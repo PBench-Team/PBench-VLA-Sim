@@ -1,0 +1,486 @@
+"""LeRobot v2.1 writer shared by v2 tasks using the three-camera schema."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from so101_nexus_core.visualization import CameraView, compose_frame, save_video
+from tasks.common.eef_pose import mat_to_euler
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+CODEBASE_VERSION = "v2.1"
+CHUNKS_SIZE = 1000
+VIDEO_CODEC = "h264"
+VIDEO_PIX_FMT = "yuv420p"
+# Dataset-facing camera keys are aligned with the collect-studio real-robot export
+# so one starVLA data_config can consume both. The sim cameras are physically
+# overhead mounts; only the dataset key names follow the real-robot convention.
+WRIST_KEY = "observation.images.wrist"
+LEFT_REAR_KEY = "observation.images.left_rear"
+RIGHT_REAR_KEY = "observation.images.right_rear"
+VIDEO_KEYS = (WRIST_KEY, LEFT_REAR_KEY, RIGHT_REAR_KEY)
+INDEX_FEATURE_NAMES = (
+    "timestamp",
+    "frame_index",
+    "episode_index",
+    "index",
+    "task_index",
+)
+STATE_KEY = "observation.pos_state"
+ACTION_KEY = "pos_action"
+EEF_STATE_KEY = "observation.eef_state"
+EEF_ACTION_KEY = "eef_action"
+JOINT_NAMES = (
+    "shoulder_pan",
+    "shoulder_lift",
+    "elbow_flex",
+    "wrist_flex",
+    "wrist_roll",
+    "gripper",
+)
+EEF_POSE_NAMES = ("x", "y", "z", "roll", "pitch", "yaw", "gripper")
+
+
+@dataclass
+class StepRecord:
+    """One synchronized 25 Hz sample in radians and native RGB resolution."""
+
+    observation_state: np.ndarray
+    action: np.ndarray
+    eef_state: np.ndarray
+    eef_action: np.ndarray
+    wrist_image: np.ndarray
+    left_rear_image: np.ndarray
+    right_rear_image: np.ndarray
+    stage: str
+    tcp_pos: list[float]
+    target_pos: list[float]
+    is_grasped: float
+    lift_height: float
+    env_success: bool
+    effective_success: bool
+    assisted_grasp: bool
+
+
+def build_modality_json() -> dict[str, Any]:
+    """Return the fixed GR00T mapping for three-camera joint-action data."""
+    n = len(JOINT_NAMES)
+    return {
+        "state": {
+            "single_arm": {"start": 0, "end": n - 1, "original_key": STATE_KEY},
+            "gripper": {"start": n - 1, "end": n, "original_key": STATE_KEY},
+            "eef_position": {"start": 0, "end": 3, "original_key": EEF_STATE_KEY},
+            "eef_rotation": {
+                "start": 3,
+                "end": 6,
+                "original_key": EEF_STATE_KEY,
+                "rotation_type": "euler_angles_rpy",
+            },
+            "eef_gripper": {"start": 6, "end": 7, "original_key": EEF_STATE_KEY},
+        },
+        "action": {
+            "single_arm": {"start": 0, "end": n - 1, "original_key": ACTION_KEY},
+            "gripper": {"start": n - 1, "end": n, "original_key": ACTION_KEY},
+            "eef_position": {"start": 0, "end": 3, "original_key": EEF_ACTION_KEY},
+            "eef_rotation": {
+                "start": 3,
+                "end": 6,
+                "original_key": EEF_ACTION_KEY,
+                "rotation_type": "euler_angles_rpy",
+            },
+            "eef_gripper": {"start": 6, "end": 7, "original_key": EEF_ACTION_KEY},
+        },
+        "video": {
+            "wrist": {"original_key": WRIST_KEY},
+            "left_rear": {"original_key": LEFT_REAR_KEY},
+            "right_rear": {"original_key": RIGHT_REAR_KEY},
+        },
+        "annotation": {
+            "human.action.task_description": {"original_key": "task_index"},
+        },
+    }
+
+
+class _VectorStatsAccumulator:
+    def __init__(self, dim: int) -> None:
+        self._count = 0
+        self._sum = np.zeros(dim, dtype=np.float64)
+        self._sumsq = np.zeros(dim, dtype=np.float64)
+        self._min = np.full(dim, np.inf, dtype=np.float64)
+        self._max = np.full(dim, -np.inf, dtype=np.float64)
+
+    def update(self, batch: np.ndarray) -> None:
+        values = np.asarray(batch, dtype=np.float64).reshape(-1, self._sum.shape[0])
+        self._count += values.shape[0]
+        self._sum += values.sum(axis=0)
+        self._sumsq += np.square(values).sum(axis=0)
+        self._min = np.minimum(self._min, values.min(axis=0))
+        self._max = np.maximum(self._max, values.max(axis=0))
+
+    def result(self) -> dict[str, list]:
+        mean = self._sum / self._count
+        variance = np.clip(self._sumsq / self._count - np.square(mean), 0.0, None)
+        return {
+            "mean": mean.tolist(),
+            "std": np.sqrt(variance).tolist(),
+            "max": self._max.tolist(),
+            "min": self._min.tolist(),
+            "count": [self._count],
+        }
+
+
+class _ImageStatsAccumulator:
+    def __init__(self, channels: int) -> None:
+        self._frame_count = 0
+        self._pixel_count = 0
+        self._sum = np.zeros(channels, dtype=np.float64)
+        self._sumsq = np.zeros(channels, dtype=np.float64)
+        self._min = np.full(channels, np.inf, dtype=np.float64)
+        self._max = np.full(channels, -np.inf, dtype=np.float64)
+
+    def update(self, frames: list[np.ndarray]) -> None:
+        for frame in frames:
+            values = np.asarray(frame, dtype=np.float64)
+            self._frame_count += 1
+            self._pixel_count += values.shape[0] * values.shape[1]
+            self._sum += values.sum(axis=(0, 1))
+            self._sumsq += np.square(values).sum(axis=(0, 1))
+            self._min = np.minimum(self._min, values.min(axis=(0, 1)))
+            self._max = np.maximum(self._max, values.max(axis=(0, 1)))
+
+    def result(self) -> dict[str, list]:
+        mean = self._sum / self._pixel_count / 255.0
+        mean_sq = self._sumsq / self._pixel_count / (255.0**2)
+        nest = lambda values: [[[float(value)]] for value in values]  # noqa: E731
+        return {
+            "mean": nest(mean),
+            "std": nest(np.sqrt(np.clip(mean_sq - np.square(mean), 0.0, None))),
+            "max": nest(self._max / 255.0),
+            "min": nest(self._min / 255.0),
+            "count": [self._frame_count],
+        }
+
+
+class LeRobotV21Writer:
+    """Write synchronized three-camera LeRobot v2.1 episodes.
+
+    Column names, EEF layout, camera keys, parquet dtypes, and per-episode
+    statistics all match the collect-studio real-robot export so a single
+    starVLA data_config can consume both. Sim-only extras (trials.jsonl,
+    expert_traces/, collection_manifest.json, video_checksums.jsonl) are
+    additive and do not exist on the real-robot side.
+    """
+
+    def __init__(
+        self,
+        root: Path,
+        *,
+        fps: int,
+        image_shape: tuple[int, int, int] = (480, 640, 3),
+        overwrite: bool = False,
+    ) -> None:
+        self.root = root
+        self.fps = fps
+        self.image_shape = image_shape
+        if overwrite and root.exists():
+            shutil.rmtree(root)
+        if root.exists() and any(root.iterdir()) and not overwrite:
+            raise FileExistsError(f"{root} is not empty; pass --overwrite or choose another dir")
+        self.data_dir = root / "data" / "chunk-000"
+        self.video_root = root / "videos" / "chunk-000"
+        self.meta_dir = root / "meta"
+        self.trace_dir = self.meta_dir / "expert_traces"
+        self._task_list: list[str] = []
+        self._total_frames = 0
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.trace_dir.mkdir(parents=True, exist_ok=True)
+        for video_key in (*VIDEO_KEYS, "preview"):
+            (self.video_root / video_key).mkdir(parents=True, exist_ok=True)
+        self._episodes_stats: list[dict] = []
+
+    def _features(self) -> dict[str, dict]:
+        video_info = {
+            "video.fps": float(self.fps),
+            "video.height": self.image_shape[0],
+            "video.width": self.image_shape[1],
+            "video.channels": self.image_shape[2],
+            "video.codec": VIDEO_CODEC,
+            "video.pix_fmt": VIDEO_PIX_FMT,
+            "video.is_depth_map": False,
+            "has_audio": False,
+        }
+        video_feature = {
+            "dtype": "video",
+            "shape": list(self.image_shape),
+            "names": ["height", "width", "channels"],
+            "info": video_info,
+        }
+        joint_names = [f"{name}.pos" for name in JOINT_NAMES]
+        features = {
+            STATE_KEY: {"dtype": "float32", "shape": [6], "names": joint_names},
+            ACTION_KEY: {"dtype": "float32", "shape": [6], "names": joint_names},
+            EEF_STATE_KEY: {
+                "dtype": "float32",
+                "shape": [7],
+                "names": list(EEF_POSE_NAMES),
+            },
+            EEF_ACTION_KEY: {
+                "dtype": "float32",
+                "shape": [7],
+                "names": list(EEF_POSE_NAMES),
+            },
+            **{key: dict(video_feature) for key in VIDEO_KEYS},
+        }
+        scalar_dtypes = {
+            "timestamp": "float32",
+            "frame_index": "int64",
+            "episode_index": "int64",
+            "index": "int64",
+            "task_index": "int64",
+        }
+        for name in INDEX_FEATURE_NAMES:
+            features[name] = {"dtype": scalar_dtypes[name], "shape": [1], "names": None}
+        return features
+
+    def write_metadata(self, *, total_episodes: int) -> None:
+        tasks = self._task_list or [""]
+        info = {
+            "codebase_version": CODEBASE_VERSION,
+            "robot_type": "sim_so101",
+            "total_episodes": total_episodes,
+            "total_frames": self._total_frames,
+            "total_tasks": len(tasks),
+            "total_videos": total_episodes * len(VIDEO_KEYS),
+            "total_chunks": 1,
+            "chunks_size": CHUNKS_SIZE,
+            "fps": self.fps,
+            "splits": {"train": f"0:{total_episodes}"},
+            "data_path": "data/chunk-{episode_chunk:03d}/episode_{episode_index:06d}.parquet",
+            "video_path": (
+                "videos/chunk-{episode_chunk:03d}/{video_key}/"
+                "episode_{episode_index:06d}.mp4"
+            ),
+            "features": self._features(),
+        }
+        (self.meta_dir / "info.json").write_text(json.dumps(info, indent=2) + "\n")
+        with (self.meta_dir / "tasks.jsonl").open("w", encoding="utf-8") as handle:
+            for task_index, task in enumerate(tasks):
+                handle.write(json.dumps({"task_index": task_index, "task": task}) + "\n")
+        with (self.meta_dir / "episodes_stats.jsonl").open("w", encoding="utf-8") as handle:
+            for entry in self._episodes_stats:
+                handle.write(json.dumps(entry) + "\n")
+        (self.meta_dir / "modality.json").write_text(
+            json.dumps(build_modality_json(), indent=2) + "\n"
+        )
+
+    def write_episode(
+        self,
+        *,
+        episode_index: int,
+        records: list[StepRecord],
+        save_preview: bool,
+        task: str,
+    ) -> None:
+        if not task:
+            raise ValueError("task instruction must not be empty")
+        if task not in self._task_list:
+            self._task_list.append(task)
+        task_index = self._task_list.index(task)
+        rows: list[dict] = []
+        frames = {key: [] for key in VIDEO_KEYS}
+        preview_frames = []
+        for frame_index, record in enumerate(records):
+            rows.append(
+                {
+                    STATE_KEY: record.observation_state.tolist(),
+                    ACTION_KEY: record.action.tolist(),
+                    EEF_STATE_KEY: np.asarray(record.eef_state, dtype=np.float64).tolist(),
+                    EEF_ACTION_KEY: np.asarray(record.eef_action, dtype=np.float64).tolist(),
+                    "timestamp": frame_index / self.fps,
+                    "frame_index": frame_index,
+                    "episode_index": episode_index,
+                    "index": self._total_frames + frame_index,
+                    "task_index": task_index,
+                }
+            )
+            frames[WRIST_KEY].append(record.wrist_image)
+            frames[LEFT_REAR_KEY].append(record.left_rear_image)
+            frames[RIGHT_REAR_KEY].append(record.right_rear_image)
+            if save_preview:
+                preview_frames.append(
+                    compose_frame(
+                        [
+                            CameraView("wrist", record.wrist_image),
+                            CameraView("left_rear", record.left_rear_image),
+                            CameraView("right_rear", record.right_rear_image),
+                        ],
+                        tile_w=319,
+                        tile_h=228,
+                        step=frame_index,
+                        reward=record.lift_height,
+                        success=record.effective_success,
+                    )
+                )
+
+        self._episodes_stats.append(
+            {"episode_index": episode_index, "stats": self._episode_stats(rows, frames)}
+        )
+        self._total_frames += len(records)
+        episode_name = f"episode_{episode_index:06d}"
+        # Explicit pyarrow schema: fixed-size float32 lists, matching the
+        # collect-studio export exactly (pandas would emit list<double>,
+        # contradicting the float32 declared in info.json features).
+        vector_widths = {
+            STATE_KEY: len(JOINT_NAMES),
+            ACTION_KEY: len(JOINT_NAMES),
+            EEF_STATE_KEY: len(EEF_POSE_NAMES),
+            EEF_ACTION_KEY: len(EEF_POSE_NAMES),
+        }
+        columns = {
+            key: pa.array(
+                [row[key] for row in rows], type=pa.list_(pa.float32(), width)
+            )
+            for key, width in vector_widths.items()
+        }
+        columns["timestamp"] = pa.array(
+            [row["timestamp"] for row in rows], type=pa.float32()
+        )
+        for name in ("frame_index", "episode_index", "index", "task_index"):
+            columns[name] = pa.array([row[name] for row in rows], type=pa.int64())
+        pq.write_table(pa.table(columns), self.data_dir / f"{episode_name}.parquet")
+        video_jobs = [
+            (frames[key], self.video_root / key / f"{episode_name}.mp4") for key in VIDEO_KEYS
+        ]
+        if save_preview:
+            video_jobs.append(
+                (preview_frames, self.video_root / "preview" / f"{episode_name}.mp4")
+            )
+        with ThreadPoolExecutor(max_workers=len(video_jobs)) as executor:
+            futures = [
+                executor.submit(save_video, video_frames, str(path), self.fps)
+                for video_frames, path in video_jobs
+            ]
+            for future in futures:
+                future.result()
+        self._write_trace(episode_name, records)
+        checksums = {
+            key: hashlib.sha256(
+                (self.video_root / key / f"{episode_name}.mp4").read_bytes()
+            ).hexdigest()
+            for key in VIDEO_KEYS
+        }
+        with (self.meta_dir / "video_checksums.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(
+                json.dumps({"episode_index": episode_index, "sha256": checksums}) + "\n"
+            )
+        with (self.meta_dir / "episodes.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(
+                json.dumps(
+                    {"episode_index": episode_index, "tasks": [task], "length": len(records)}
+                )
+                + "\n"
+            )
+
+    def _episode_stats(
+        self,
+        rows: list[dict],
+        frames: dict[str, list[np.ndarray]],
+    ) -> dict[str, dict]:
+        """Return per-episode statistics in the v2.1 episodes_stats.jsonl layout."""
+        stats: dict[str, dict] = {}
+        for key, dim in (
+            (STATE_KEY, len(JOINT_NAMES)),
+            (ACTION_KEY, len(JOINT_NAMES)),
+            (EEF_STATE_KEY, len(EEF_POSE_NAMES)),
+            (EEF_ACTION_KEY, len(EEF_POSE_NAMES)),
+        ):
+            accumulator = _VectorStatsAccumulator(dim)
+            accumulator.update(np.asarray([row[key] for row in rows], dtype=np.float64))
+            stats[key] = accumulator.result()
+        for key in INDEX_FEATURE_NAMES:
+            accumulator = _VectorStatsAccumulator(1)
+            accumulator.update(np.asarray([[row[key]] for row in rows], dtype=np.float64))
+            stats[key] = accumulator.result()
+        for key in VIDEO_KEYS:
+            image_accumulator = _ImageStatsAccumulator(self.image_shape[2])
+            image_accumulator.update(frames[key])
+            stats[key] = image_accumulator.result()
+        return stats
+
+    def _write_trace(self, episode_name: str, records: list[StepRecord]) -> None:
+        trace = [
+            {
+                "frame_index": frame_index,
+                "stage": record.stage,
+                "tcp_pos": record.tcp_pos,
+                "target_pos": record.target_pos,
+                "is_grasped": record.is_grasped,
+                "lift_height": record.lift_height,
+                "env_success": record.env_success,
+                "effective_success": record.effective_success,
+                "assisted_grasp": record.assisted_grasp,
+            }
+            for frame_index, record in enumerate(records)
+        ]
+        (self.trace_dir / f"{episode_name}.json").write_text(
+            json.dumps(trace, indent=2) + "\n"
+        )
+
+    def write_trial_result(
+        self,
+        *,
+        attempt_index: int,
+        trial: Any,
+        success: bool,
+        frame_count: int,
+        episode_index: int | None = None,
+        reject_reason: str | None = None,
+        records: list[StepRecord] | None = None,
+    ) -> None:
+        final_record = records[-1] if records else None
+        row = {
+            "attempt_index": attempt_index,
+            "episode_index": episode_index,
+            "success": success,
+            "frame_count": frame_count,
+            "reject_reason": reject_reason,
+            "trial": trial.to_dict(),
+            "final_metrics": {
+                "env_success": None if final_record is None else final_record.env_success,
+                "effective_success": (
+                    None if final_record is None else final_record.effective_success
+                ),
+                "lift_height": None if final_record is None else final_record.lift_height,
+                "is_grasped": None if final_record is None else final_record.is_grasped,
+            },
+        }
+        with (self.meta_dir / "trials.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
+
+
+__all__ = [
+    "ACTION_KEY",
+    "EEF_ACTION_KEY",
+    "EEF_POSE_NAMES",
+    "EEF_STATE_KEY",
+    "LEFT_REAR_KEY",
+    "RIGHT_REAR_KEY",
+    "STATE_KEY",
+    "VIDEO_KEYS",
+    "WRIST_KEY",
+    "LeRobotV21Writer",
+    "StepRecord",
+    "build_modality_json",
+    "mat_to_euler",
+]

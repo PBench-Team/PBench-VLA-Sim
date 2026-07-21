@@ -1,0 +1,206 @@
+"""所有 v2 任务共用的桌面、坐标系和双相机配置。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import mujoco
+import numpy as np
+
+TABLE_WIDTH_M = 0.450
+TABLE_DEPTH_M = 0.450
+TABLE_THICKNESS_M = 0.015
+TABLE_CENTER_M = np.array([0.0, TABLE_DEPTH_M / 2.0, -TABLE_THICKNESS_M / 2.0])
+GROUND_Z_M = -0.500
+TABLE_RGBA = "0.75 0.35 0.22 1"
+
+ROBOT_TABLE_OVERLAP_M = 0.010
+ROBOT_BASE_FRONT_M = 0.08346093
+ROBOT_BASE_Y_M = ROBOT_TABLE_OVERLAP_M - ROBOT_BASE_FRONT_M
+ROBOT_SUPPORT_WIDTH_M = 0.800
+ROBOT_SUPPORT_DEPTH_M = 0.120
+ROBOT_SUPPORT_CENTER_M = np.array([
+    0.0,
+    -ROBOT_SUPPORT_DEPTH_M / 2.0,
+    -TABLE_THICKNESS_M / 2.0,
+])
+ROBOT_SUPPORT_RGBA = "0.45 0.45 0.45 1"
+
+# 服务器 EGL 渲染时，方向光 shadow map 会在无限地面的远处/掠射角区域产生
+# shadow acne 噪点（Mac 渲染无此问题）。地面只保留碰撞、不参与渲染（alpha=0），
+# 背景色改由 flat skybox 提供，保证两台机器渲染一致。
+GROUND_RGBA = "0.42 0.46 0.5 0"
+SKYBOX_TEXTURE_XML = (
+    '<texture type="skybox" builtin="flat" rgb1="0.66 0.71 0.78" '
+    'rgb2="0.66 0.71 0.78" width="32" height="32"/>'
+)
+
+CAMERA_WIDTH = 640
+CAMERA_HEIGHT = 480
+WRIST_CAMERA_NAME = "wrist_cam"
+
+WRIST_FOVY_DEG = 90.0
+WRIST_PITCH_DEG = -20.0
+WRIST_POSITION_M = np.array([0.0, 0.060, -0.025])
+
+# 第三视角为左后上方 / 右后上方各一个，对齐真机装法：相机俯视 43.5 度，光轴相对
+# 正后方（+y）向桌面中线偏转 26 度，距各自注视点 0.65 m。左右严格镜像（x 取反），
+# 左相机在 x<0、光轴朝 +x 偏。位置由这组角度推导，避免坐标与装法两处各写一份。
+THIRD_PERSON_SIDES = ("left", "right")
+THIRD_PERSON_CAMERA_NAMES = {"left": "overhead_left_cam", "right": "overhead_right_cam"}
+THIRD_PERSON_OBSERVATION_NAMES = {
+    "left": "overhead_left_camera",
+    "right": "overhead_right_camera",
+}
+THIRD_PERSON_FOVY_DEG = 52.5
+THIRD_PERSON_PITCH_DEG = 43.5
+THIRD_PERSON_YAW_DEG = 26.0
+THIRD_PERSON_DISTANCE_M = 0.650
+THIRD_PERSON_LOOKAT_M = {
+    "left": np.array([-0.035, 0.200, 0.0]),
+    "right": np.array([0.035, 0.200, 0.0]),
+}
+
+ROBOT_YAW_DEG = 90.0
+
+
+def third_person_axis(
+    side: str,
+    pitch_deg: float = THIRD_PERSON_PITCH_DEG,
+    yaw_deg: float = THIRD_PERSON_YAW_DEG,
+) -> np.ndarray:
+    """第三视角相机的光轴单位向量：俯角 ``pitch_deg``，向桌面中线偏转 ``yaw_deg``。
+
+    ``side`` 为 ``"left"``（x<0，光轴朝 +x 偏）或 ``"right"``（x>0，朝 -x 偏）。
+    默认角度即真机装法，调参工具会传入其它角度试摆位。
+    """
+    if side not in THIRD_PERSON_SIDES:
+        raise ValueError(f"第三视角只有 {THIRD_PERSON_SIDES}, 收到 {side!r}")
+    pitch = np.radians(pitch_deg)
+    yaw = np.radians(yaw_deg) * (1.0 if side == "left" else -1.0)
+    horizontal = np.cos(pitch)
+    return np.array([horizontal * np.sin(yaw), horizontal * np.cos(yaw), -np.sin(pitch)])
+
+
+THIRD_PERSON_POSITION_M = {
+    side: THIRD_PERSON_LOOKAT_M[side] - THIRD_PERSON_DISTANCE_M * third_person_axis(side)
+    for side in THIRD_PERSON_SIDES
+}
+
+
+def horizontal_fov_deg(vertical_fov_deg: float, width: int, height: int) -> float:
+    """由垂直视角和原生画幅计算水平视角。"""
+    vertical = np.radians(vertical_fov_deg)
+    return float(np.degrees(2.0 * np.arctan(width / height * np.tan(vertical / 2.0))))
+
+
+THIRD_PERSON_FOVX_DEG = horizontal_fov_deg(
+    THIRD_PERSON_FOVY_DEG, CAMERA_WIDTH, CAMERA_HEIGHT
+)
+
+
+def _camera_xyaxes(position: np.ndarray, lookat: np.ndarray) -> str:
+    forward = np.asarray(lookat, dtype=float) - np.asarray(position, dtype=float)
+    forward /= np.linalg.norm(forward)
+    right = np.cross(forward, np.array([0.0, 0.0, 1.0]))
+    right /= np.linalg.norm(right)
+    up = np.cross(right, forward)
+    values = np.concatenate((right, up))
+    return " ".join(f"{value:.9f}" for value in values)
+
+
+def _third_person_camera_xml(side: str) -> str:
+    position = THIRD_PERSON_POSITION_M[side]
+    xyaxes = _camera_xyaxes(position, THIRD_PERSON_LOOKAT_M[side])
+    pos = " ".join(f"{value:.9f}" for value in position)
+    return (
+        f'    <camera name="{THIRD_PERSON_CAMERA_NAMES[side]}"\n'
+        f'            pos="{pos}"\n'
+        f'            xyaxes="{xyaxes}" fovy="{THIRD_PERSON_FOVY_DEG}"/>'
+    )
+
+
+def common_worldbody_xml() -> str:
+    """返回可嵌入任务 MJCF ``worldbody`` 的公共静态场景。"""
+    table = TABLE_CENTER_M
+    support = ROBOT_SUPPORT_CENTER_M
+    support_half = (
+        ROBOT_SUPPORT_WIDTH_M / 2.0,
+        ROBOT_SUPPORT_DEPTH_M / 2.0,
+        TABLE_THICKNESS_M / 2.0,
+    )
+    cameras = "\n".join(
+        _third_person_camera_xml(side) for side in THIRD_PERSON_SIDES
+    )
+    return f"""
+    <light pos="0 -0.6 1.4" dir="0 0.45 -0.89" directional="true"
+           diffuse="0.65 0.65 0.65"/>
+    <light pos="-0.5 0.5 1.2" dir="0.35 -0.35 -0.87" directional="true"
+           diffuse="0.35 0.35 0.35"/>
+    <geom name="ground" type="plane" pos="0 0 {GROUND_Z_M}" size="0 0 0.01"
+          rgba="{GROUND_RGBA}" contype="1" conaffinity="1" condim="3"
+          friction="2 0.005 0.0001" solref="0.005 1"
+          solimp="0.99 0.999 0.001"/>
+    <geom name="table" type="box"
+          size="{TABLE_WIDTH_M / 2.0} {TABLE_DEPTH_M / 2.0} {TABLE_THICKNESS_M / 2.0}"
+          pos="{table[0]} {table[1]} {table[2]}" rgba="{TABLE_RGBA}"
+          contype="1" conaffinity="1" condim="3" friction="2 0.005 0.0001"
+          solref="0.005 1" solimp="0.99 0.999 0.001"/>
+    <geom name="robot_support" type="box"
+          size="{support_half[0]} {support_half[1]} {support_half[2]}"
+          pos="{support[0]} {support[1]} {support[2]}"
+          rgba="{ROBOT_SUPPORT_RGBA}" contype="1" conaffinity="1" condim="3"
+          friction="2 0.005 0.0001" solref="0.005 1"
+          solimp="0.99 0.999 0.001"/>
+{cameras}
+"""
+
+
+def apply_common_model_config(model: mujoco.MjModel) -> None:
+    """在编译后固定 SO101 朝向及腕部相机内外参。"""
+    base = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "base")
+    yaw = np.radians(ROBOT_YAW_DEG) / 2.0
+    model.body_pos[base] = [0.0, ROBOT_BASE_Y_M, 0.0]
+    model.body_quat[base] = [np.cos(yaw), 0.0, 0.0, np.sin(yaw)]
+
+    camera = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_CAMERA, WRIST_CAMERA_NAME)
+    if camera < 0:
+        raise ValueError(f"模型缺少腕部相机 {WRIST_CAMERA_NAME!r}")
+    # 固定相机（cam_mode=0）只读 cam_pos / cam_quat；cam_pos0 和 cam_mat0 是 track
+    # 模式才用的派生量，写了不会影响渲染。保持真实安装的正向画面，不做旋转、镜像或后处理。
+    model.cam_pos[camera] = WRIST_POSITION_M
+    pitch = np.radians(WRIST_PITCH_DEG)
+    quat = np.zeros(4)
+    mujoco.mju_euler2Quat(quat, np.array([pitch, 0.0, 0.0]), "XYZ")
+    model.cam_quat[camera] = quat
+    model.cam_fovy[camera] = WRIST_FOVY_DEG
+
+
+@dataclass
+class TaskCameraRenderer:
+    """以固定 640×480 输出腕部与左右两个第三视角 RGB 图像。"""
+
+    model: mujoco.MjModel
+
+    def __post_init__(self) -> None:
+        self._renderer = mujoco.Renderer(
+            self.model, height=CAMERA_HEIGHT, width=CAMERA_WIDTH
+        )
+        self._option = mujoco.MjvOption()
+        self._option.geomgroup[3] = 0
+
+    def render(self, data: mujoco.MjData) -> dict[str, np.ndarray]:
+        images = {}
+        for observation_name, camera_name in (
+            ("wrist_camera", WRIST_CAMERA_NAME),
+            *(
+                (THIRD_PERSON_OBSERVATION_NAMES[side], THIRD_PERSON_CAMERA_NAMES[side])
+                for side in THIRD_PERSON_SIDES
+            ),
+        ):
+            self._renderer.update_scene(data, camera=camera_name, scene_option=self._option)
+            images[observation_name] = self._renderer.render().copy()
+        return images
+
+    def close(self) -> None:
+        self._renderer.close()

@@ -1,0 +1,81 @@
+{
+  "task": "desk_place_all",
+  "box_kind": "small",
+  "shapes": [
+    "cuboid"
+  ],
+  "motion": [
+    {
+      "body": "block_cuboid",
+      "shape": "cuboid",
+      "picked": true,
+      "dual_pad_contact_maintained": true,
+      "released": true,
+      "lift_m": 0.09693242225641024,
+      "target_center_m": [
+        0.0,
+        0.34,
+        0.02
+      ],
+      "final_center_m": [
+        0.0077800595126964614,
+        0.3473377799436821,
+        0.01998942102713927
+      ],
+      "target_error_m": 0.010694500480293667,
+      "lower_residual_m": 0.017047481822108884,
+      "placed": true
+    }
+  ],
+  "probe_success": true,
+  "success": true,
+  "num_blocks": 1,
+  "num_correctly_placed": 1,
+  "num_remaining": 0,
+  "box_interior_m": {
+    "x_min": -0.039,
+    "x_max": 0.039,
+    "y_min": 0.30100000000000005,
+    "y_max": 0.379,
+    "bottom_z": 0.005,
+    "rim_z": 0.06
+  },
+  "blocks": {
+    "block_cuboid": {
+      "in_box": true,
+      "center_xy_inside": true,
+      "solid_xy_fraction": 1.0,
+      "solid_below_rim_fraction": 1.0,
+      "minimum_solid_xy_fraction": 0.5,
+      "supported_by_box": true,
+      "table_contact": false,
+      "robot_contact": false,
+      "released": true,
+      "stable": true,
+      "speed_m_s": 0.0009479770785258412,
+      "angular_speed_rad_s": 0.023350001196096013,
+      "center_m": [
+        0.0077800583278156326,
+        0.3473374288591662,
+        0.019990301594456493
+      ],
+      "aabb_m": {
+        "min": [
+          -0.007304236873933115,
+          0.3222826320847248,
+          0.004983101269973499
+        ],
+        "max": [
+          0.02286435352956438,
+          0.3723922256336076,
+          0.03499750191893949
+        ]
+      },
+      "legacy_fully_inside": true
+    }
+  },
+  "videos": {
+    "multiview": "/Users/pengkun/code/so101-vla-release/so101-nexus/tasks/desk_place_all/feasibility/videos/probe_small_cuboid.mp4",
+    "dataset_views": "/Users/pengkun/code/so101-vla-release/so101-nexus/tasks/desk_place_all/feasibility/videos/probe_small_cuboid_dataset_views.mp4"
+  }
+}

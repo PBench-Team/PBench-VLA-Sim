@@ -1,0 +1,30 @@
+# 数据与训练产物
+datasets/
+real_world/datasets/
+artifacts/
+checkpoints/
+/Real-data/
+/exports/
+*.zip
+**/eval/results/**/videos/
+**/eval_videos/
+**/feasibility/videos/*.mp4
+**/feasibility/diversity_probe_*.json
+**/probe_reports/
+
+# 日志、环境与缓存
+*.log
+*.bak
+*.bak.*
+*.pid
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+
+# 编辑器与本地工具
+.vscode/
+.codex/
+.claude/

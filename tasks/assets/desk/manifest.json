@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "name": "desk",
+  "source": {
+    "directory": "DESK_STL",
+    "stored_unit": "millimeter",
+    "mesh_scale_to_meters": [0.001, 0.001, 0.001]
+  },
+  "boxes": {
+    "large": {
+      "raw": "raw/box_large.stl",
+      "sha256": "98d00d9390ff099f0a65cfaf0c5a0620325e18a115399f02a8b0420461306e8f",
+      "triangles": 900,
+      "outer_mm": [300, 200, 60],
+      "top_opening_mm": [280, 180],
+      "collision": "5 box primitives"
+    },
+    "medium": {
+      "raw": "raw/box_medium.stl",
+      "sha256": "3059c51c39b65410aad2516e79dfc996deac9ab42d8a776088ff8882ed30b684",
+      "triangles": 900,
+      "outer_mm": [200, 200, 60],
+      "top_opening_mm": [180, 180],
+      "collision": "5 box primitives"
+    },
+    "small": {
+      "raw": "raw/box_small.stl",
+      "sha256": "eb2f8005f54cd89ad7ec70848d986aeb826e5187fe43cd02a5258cfa33e937b9",
+      "triangles": 900,
+      "outer_mm": [100, 100, 60],
+      "top_opening_mm": [80, 80],
+      "collision": "5 box primitives"
+    }
+  },
+  "blocks": {
+    "cube": {
+      "raw": "raw/cube.stl",
+      "sha256": "6fc7d06e676cbf5c2ef0a308b0b7a442d891de29068087036782c24a72af695e",
+      "triangles": 596,
+      "extent_mm": [30, 30, 30],
+      "mass_kg": 0.03,
+      "collision": "1 box primitive"
+    },
+    "cuboid": {
+      "raw": "raw/cuboid.stl",
+      "sha256": "e5e7673eb20399b21ffdbf46bdb80fa82ca77a2ae7aaeb32795b4dd8f325f6ee",
+      "triangles": 1034,
+      "extent_mm": [30, 50, 30],
+      "mass_kg": 0.045,
+      "collision": "1 box primitive"
+    },
+    "l_block": {
+      "raw": "raw/l_block.stl",
+      "sha256": "c7b6c94edd4b5ba5d3b1004da40b761b837c1e02881da03e516b572e6fe39726",
+      "triangles": 458,
+      "extent_mm": [60, 80, 30],
+      "mass_kg": 0.06,
+      "collision": "2 box primitives"
+    }
+  },
+  "physical_approximation": {
+    "box_floor_mm": 5,
+    "box_wall_mm": 10,
+    "visual_holes_have_collision": false,
+    "common_table_top_z_m": 0.0
+  }
+}

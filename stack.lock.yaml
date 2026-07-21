@@ -1,0 +1,10 @@
+schema: so101_stack_lock_v2
+so101_nexus:
+  repository: git@github.com:VLA-Bench/so101-nexus-mujoco.git
+  commit: 0da2260acb0eeba93358995355921aa64b7e18ca
+starvla:
+  repository: git@github.com:VLA-Bench/starVLA.git
+  commit: e5275bd16554253611a7941e993f7286abf01542
+contracts:
+  dataset: lerobot-v2.1-so101-radian-v1
+  policy_api: starvla-websocket-msgpack-v1

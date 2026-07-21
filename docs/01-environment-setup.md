@@ -1,0 +1,77 @@
+# 分仓后的环境配置
+
+项目使用两个独立 Python 环境：`so101-nexus-mujoco` 的 uv 环境负责仿真、采集和 eval
+client；`starVLA` 的 conda 环境负责训练和 policy server。三个仓库可以放在任意位置。
+
+## 路径变量
+
+```bash
+export SO101_WORKSPACE_ROOT=/path/to/so101-vla-workspace
+export SO101_PROJECT_ROOT="$SO101_WORKSPACE_ROOT/so101-vla-project"
+export SO101_NEXUS_ROOT="$SO101_WORKSPACE_ROOT/so101-nexus-mujoco"
+export STARVLA_ROOT="$SO101_WORKSPACE_ROOT/starVLA"
+export DATA_ROOT_DIR="$SO101_WORKSPACE_ROOT/artifacts/datasets"
+export RUN_ROOT_DIR="$SO101_WORKSPACE_ROOT/artifacts/checkpoints"
+```
+
+服务器可按实际目录设置，例如：
+
+```bash
+export SO101_PROJECT_ROOT=/work/pengkun/so101-vla-project
+export SO101_NEXUS_ROOT=/work/pengkun/so101-nexus-mujoco
+export STARVLA_ROOT=/work/pengkun/starVLA
+export DATA_ROOT_DIR=/work/pengkun/so101-artifacts/datasets
+export RUN_ROOT_DIR=/work/pengkun/so101-artifacts/checkpoints
+```
+
+## 仿真环境
+
+```bash
+cd "$SO101_NEXUS_ROOT"
+uv sync --package so101-nexus-mujoco
+
+uv pip install \
+  --python "$SO101_NEXUS_ROOT/.venv/bin/python" \
+  -r "$SO101_PROJECT_ROOT/requirements-eval.txt"
+```
+
+从项目仓执行任务时，用 `--project` 指向 Nexus 环境：
+
+```bash
+cd "$SO101_PROJECT_ROOT"
+MUJOCO_GL=egl uv run \
+  --project "$SO101_NEXUS_ROOT" \
+  --package so101-nexus-mujoco \
+  python tasks/desk_place_all/feasibility/probe_scene.py
+```
+
+## 训练环境
+
+StarVLA 继续使用 Python 3.10 conda 环境。首次配置时在模型框架仓执行其安装步骤：
+
+```bash
+cd "$STARVLA_ROOT"
+conda activate starVLA
+pip install -e .
+```
+
+基座模型和 checkpoint 不进入任何 Git 仓库。默认可继续放在 StarVLA 的本机
+`playground/` 下，也可以通过 `BASE_VLM` 与 `RUN_ROOT_DIR` 指向统一产物目录。
+
+```bash
+cd "$STARVLA_ROOT"
+export BASE_VLM=/path/to/artifacts/pretrained/Qwen3.5-0.8B
+CUDA_VISIBLE_DEVICES=0,1 \
+  examples/desk01_sim_qwenoft/train_files/run_qwen35_0p8b_joint.sh
+```
+
+训练脚本会进入 `STARVLA_ROOT` 后调用框架入口；配置、DeepSpeed 文件和实验说明也保留在
+StarVLA 的对应 `examples/` 目录。
+
+## 闭环评测
+
+先在 StarVLA conda 环境启动 policy server，再在 Nexus uv 环境运行项目仓中的 eval client。
+两边只通过 websocket 通信；client 通过 `STARVLA_ROOT` 加载当前兼容客户端实现。
+
+GitHub 分仓完成后，应进一步将 websocket client 固化为独立的小包或稳定协议实现，从而移除
+最后一处源码路径依赖。

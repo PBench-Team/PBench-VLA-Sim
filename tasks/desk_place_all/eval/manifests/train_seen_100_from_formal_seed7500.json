@@ -1,0 +1,610 @@
+{
+  "schema": "desk_place_all_eval_manifest_v1",
+  "mode": "train-seen",
+  "source_dataset": "datasets/desk_place_all_lerobot_v21_tricam_white_20260718",
+  "source_collection_manifest": "so101-nexus/datasets/desk_place_all_lerobot_v21_tricam_white_20260718/meta/collection_manifest.json",
+  "sample_method": "random.Random(7500).sample(selected_episodes, 100)",
+  "sample_seed": 7500,
+  "episodes": [
+    {
+      "episode_index": 0,
+      "seed": 100100,
+      "train_episode_index": 100,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 1,
+      "seed": 100483,
+      "train_episode_index": 466,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 2,
+      "seed": 100369,
+      "train_episode_index": 368,
+      "stratum": "N=1|box=large|shapes=l_block"
+    },
+    {
+      "episode_index": 3,
+      "seed": 100303,
+      "train_episode_index": 302,
+      "stratum": "N=1|box=large|shapes=l_block"
+    },
+    {
+      "episode_index": 4,
+      "seed": 100095,
+      "train_episode_index": 95,
+      "stratum": "N=1|box=medium|shapes=cube"
+    },
+    {
+      "episode_index": 5,
+      "seed": 100176,
+      "train_episode_index": 175,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 6,
+      "seed": 100072,
+      "train_episode_index": 72,
+      "stratum": "N=1|box=medium|shapes=cuboid"
+    },
+    {
+      "episode_index": 7,
+      "seed": 100125,
+      "train_episode_index": 125,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 8,
+      "seed": 100186,
+      "train_episode_index": 185,
+      "stratum": "N=2|box=medium|shapes=cuboid+cube"
+    },
+    {
+      "episode_index": 9,
+      "seed": 100055,
+      "train_episode_index": 55,
+      "stratum": "N=2|box=large|shapes=l_block+cuboid"
+    },
+    {
+      "episode_index": 10,
+      "seed": 100373,
+      "train_episode_index": 372,
+      "stratum": "N=2|box=medium|shapes=cuboid+cube"
+    },
+    {
+      "episode_index": 11,
+      "seed": 100078,
+      "train_episode_index": 78,
+      "stratum": "N=2|box=large|shapes=cuboid+cube"
+    },
+    {
+      "episode_index": 12,
+      "seed": 100040,
+      "train_episode_index": 40,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 13,
+      "seed": 100296,
+      "train_episode_index": 295,
+      "stratum": "N=1|box=large|shapes=cuboid"
+    },
+    {
+      "episode_index": 14,
+      "seed": 100050,
+      "train_episode_index": 50,
+      "stratum": "N=1|box=large|shapes=cube"
+    },
+    {
+      "episode_index": 15,
+      "seed": 100509,
+      "train_episode_index": 481,
+      "stratum": "N=2|box=medium|shapes=l_block+cuboid"
+    },
+    {
+      "episode_index": 16,
+      "seed": 100112,
+      "train_episode_index": 112,
+      "stratum": "N=2|box=medium|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 17,
+      "seed": 100007,
+      "train_episode_index": 7,
+      "stratum": "N=1|box=large|shapes=l_block"
+    },
+    {
+      "episode_index": 18,
+      "seed": 100111,
+      "train_episode_index": 111,
+      "stratum": "N=2|box=medium|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 19,
+      "seed": 100216,
+      "train_episode_index": 215,
+      "stratum": "N=2|box=medium|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 20,
+      "seed": 100274,
+      "train_episode_index": 273,
+      "stratum": "N=1|box=large|shapes=l_block"
+    },
+    {
+      "episode_index": 21,
+      "seed": 100375,
+      "train_episode_index": 374,
+      "stratum": "N=1|box=large|shapes=cube"
+    },
+    {
+      "episode_index": 22,
+      "seed": 100223,
+      "train_episode_index": 222,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 23,
+      "seed": 100549,
+      "train_episode_index": 492,
+      "stratum": "N=2|box=medium|shapes=l_block+cuboid"
+    },
+    {
+      "episode_index": 24,
+      "seed": 100068,
+      "train_episode_index": 68,
+      "stratum": "N=2|box=medium|shapes=l_block+cuboid"
+    },
+    {
+      "episode_index": 25,
+      "seed": 100299,
+      "train_episode_index": 298,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 26,
+      "seed": 100512,
+      "train_episode_index": 483,
+      "stratum": "N=1|box=medium|shapes=l_block"
+    },
+    {
+      "episode_index": 27,
+      "seed": 100045,
+      "train_episode_index": 45,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 28,
+      "seed": 100455,
+      "train_episode_index": 447,
+      "stratum": "N=1|box=medium|shapes=l_block"
+    },
+    {
+      "episode_index": 29,
+      "seed": 100206,
+      "train_episode_index": 205,
+      "stratum": "N=1|box=medium|shapes=cube"
+    },
+    {
+      "episode_index": 30,
+      "seed": 100403,
+      "train_episode_index": 402,
+      "stratum": "N=1|box=medium|shapes=cuboid"
+    },
+    {
+      "episode_index": 31,
+      "seed": 100401,
+      "train_episode_index": 400,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 32,
+      "seed": 100280,
+      "train_episode_index": 279,
+      "stratum": "N=2|box=large|shapes=l_block+cuboid"
+    },
+    {
+      "episode_index": 33,
+      "seed": 100114,
+      "train_episode_index": 114,
+      "stratum": "N=1|box=medium|shapes=l_block"
+    },
+    {
+      "episode_index": 34,
+      "seed": 100256,
+      "train_episode_index": 255,
+      "stratum": "N=1|box=medium|shapes=cuboid"
+    },
+    {
+      "episode_index": 35,
+      "seed": 100284,
+      "train_episode_index": 283,
+      "stratum": "N=1|box=medium|shapes=cube"
+    },
+    {
+      "episode_index": 36,
+      "seed": 100249,
+      "train_episode_index": 248,
+      "stratum": "N=2|box=large|shapes=cuboid+cube"
+    },
+    {
+      "episode_index": 37,
+      "seed": 100405,
+      "train_episode_index": 404,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 38,
+      "seed": 100023,
+      "train_episode_index": 23,
+      "stratum": "N=2|box=medium|shapes=l_block+cuboid"
+    },
+    {
+      "episode_index": 39,
+      "seed": 100088,
+      "train_episode_index": 88,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 40,
+      "seed": 100014,
+      "train_episode_index": 14,
+      "stratum": "N=1|box=medium|shapes=cuboid"
+    },
+    {
+      "episode_index": 41,
+      "seed": 100291,
+      "train_episode_index": 290,
+      "stratum": "N=1|box=medium|shapes=cube"
+    },
+    {
+      "episode_index": 42,
+      "seed": 100209,
+      "train_episode_index": 208,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 43,
+      "seed": 100287,
+      "train_episode_index": 286,
+      "stratum": "N=2|box=medium|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 44,
+      "seed": 100034,
+      "train_episode_index": 34,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 45,
+      "seed": 100030,
+      "train_episode_index": 30,
+      "stratum": "N=2|box=medium|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 46,
+      "seed": 100316,
+      "train_episode_index": 315,
+      "stratum": "N=1|box=medium|shapes=cuboid"
+    },
+    {
+      "episode_index": 47,
+      "seed": 100137,
+      "train_episode_index": 137,
+      "stratum": "N=2|box=large|shapes=l_block+cuboid"
+    },
+    {
+      "episode_index": 48,
+      "seed": 100397,
+      "train_episode_index": 396,
+      "stratum": "N=2|box=medium|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 49,
+      "seed": 100347,
+      "train_episode_index": 346,
+      "stratum": "N=2|box=medium|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 50,
+      "seed": 100232,
+      "train_episode_index": 231,
+      "stratum": "N=1|box=medium|shapes=cuboid"
+    },
+    {
+      "episode_index": 51,
+      "seed": 100404,
+      "train_episode_index": 403,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 52,
+      "seed": 100091,
+      "train_episode_index": 91,
+      "stratum": "N=1|box=large|shapes=cube"
+    },
+    {
+      "episode_index": 53,
+      "seed": 100259,
+      "train_episode_index": 258,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 54,
+      "seed": 100161,
+      "train_episode_index": 160,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 55,
+      "seed": 100251,
+      "train_episode_index": 250,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 56,
+      "seed": 100041,
+      "train_episode_index": 41,
+      "stratum": "N=1|box=large|shapes=cube"
+    },
+    {
+      "episode_index": 57,
+      "seed": 100035,
+      "train_episode_index": 35,
+      "stratum": "N=1|box=medium|shapes=l_block"
+    },
+    {
+      "episode_index": 58,
+      "seed": 100312,
+      "train_episode_index": 311,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 59,
+      "seed": 100026,
+      "train_episode_index": 26,
+      "stratum": "N=2|box=medium|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 60,
+      "seed": 100082,
+      "train_episode_index": 82,
+      "stratum": "N=1|box=large|shapes=l_block"
+    },
+    {
+      "episode_index": 61,
+      "seed": 100101,
+      "train_episode_index": 101,
+      "stratum": "N=1|box=large|shapes=cube"
+    },
+    {
+      "episode_index": 62,
+      "seed": 100145,
+      "train_episode_index": 145,
+      "stratum": "N=1|box=medium|shapes=cube"
+    },
+    {
+      "episode_index": 63,
+      "seed": 100248,
+      "train_episode_index": 247,
+      "stratum": "N=2|box=medium|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 64,
+      "seed": 100162,
+      "train_episode_index": 161,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 65,
+      "seed": 100344,
+      "train_episode_index": 343,
+      "stratum": "N=1|box=medium|shapes=cube"
+    },
+    {
+      "episode_index": 66,
+      "seed": 100384,
+      "train_episode_index": 383,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 67,
+      "seed": 100132,
+      "train_episode_index": 132,
+      "stratum": "N=1|box=large|shapes=l_block"
+    },
+    {
+      "episode_index": 68,
+      "seed": 100144,
+      "train_episode_index": 144,
+      "stratum": "N=1|box=medium|shapes=cube"
+    },
+    {
+      "episode_index": 69,
+      "seed": 100471,
+      "train_episode_index": 457,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 70,
+      "seed": 100004,
+      "train_episode_index": 4,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 71,
+      "seed": 100164,
+      "train_episode_index": 163,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 72,
+      "seed": 100150,
+      "train_episode_index": 150,
+      "stratum": "N=2|box=medium|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 73,
+      "seed": 100191,
+      "train_episode_index": 190,
+      "stratum": "N=2|box=large|shapes=cuboid+cube"
+    },
+    {
+      "episode_index": 74,
+      "seed": 100330,
+      "train_episode_index": 329,
+      "stratum": "N=1|box=large|shapes=l_block"
+    },
+    {
+      "episode_index": 75,
+      "seed": 100422,
+      "train_episode_index": 421,
+      "stratum": "N=1|box=medium|shapes=cube"
+    },
+    {
+      "episode_index": 76,
+      "seed": 100213,
+      "train_episode_index": 212,
+      "stratum": "N=1|box=large|shapes=cuboid"
+    },
+    {
+      "episode_index": 77,
+      "seed": 100477,
+      "train_episode_index": 463,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 78,
+      "seed": 100278,
+      "train_episode_index": 277,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 79,
+      "seed": 100039,
+      "train_episode_index": 39,
+      "stratum": "N=2|box=large|shapes=l_block+cuboid"
+    },
+    {
+      "episode_index": 80,
+      "seed": 100243,
+      "train_episode_index": 242,
+      "stratum": "N=1|box=medium|shapes=l_block"
+    },
+    {
+      "episode_index": 81,
+      "seed": 100370,
+      "train_episode_index": 369,
+      "stratum": "N=2|box=medium|shapes=cuboid+cube"
+    },
+    {
+      "episode_index": 82,
+      "seed": 100423,
+      "train_episode_index": 422,
+      "stratum": "N=1|box=large|shapes=l_block"
+    },
+    {
+      "episode_index": 83,
+      "seed": 100203,
+      "train_episode_index": 202,
+      "stratum": "N=2|box=large|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 84,
+      "seed": 100008,
+      "train_episode_index": 8,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 85,
+      "seed": 100102,
+      "train_episode_index": 102,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 86,
+      "seed": 100018,
+      "train_episode_index": 18,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 87,
+      "seed": 100200,
+      "train_episode_index": 199,
+      "stratum": "N=2|box=medium|shapes=cuboid+cube"
+    },
+    {
+      "episode_index": 88,
+      "seed": 100301,
+      "train_episode_index": 300,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 89,
+      "seed": 100376,
+      "train_episode_index": 375,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 90,
+      "seed": 100042,
+      "train_episode_index": 42,
+      "stratum": "N=3|box=large|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 91,
+      "seed": 100476,
+      "train_episode_index": 462,
+      "stratum": "N=1|box=medium|shapes=l_block"
+    },
+    {
+      "episode_index": 92,
+      "seed": 100009,
+      "train_episode_index": 9,
+      "stratum": "N=2|box=medium|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 93,
+      "seed": 100167,
+      "train_episode_index": 166,
+      "stratum": "N=1|box=large|shapes=cube"
+    },
+    {
+      "episode_index": 94,
+      "seed": 100175,
+      "train_episode_index": 174,
+      "stratum": "N=2|box=large|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 95,
+      "seed": 100180,
+      "train_episode_index": 179,
+      "stratum": "N=2|box=large|shapes=l_block+cuboid"
+    },
+    {
+      "episode_index": 96,
+      "seed": 100152,
+      "train_episode_index": 152,
+      "stratum": "N=2|box=large|shapes=l_block+cuboid"
+    },
+    {
+      "episode_index": 97,
+      "seed": 100383,
+      "train_episode_index": 382,
+      "stratum": "N=3|box=medium|shapes=l_block+cuboid+cube"
+    },
+    {
+      "episode_index": 98,
+      "seed": 100264,
+      "train_episode_index": 263,
+      "stratum": "N=2|box=large|shapes=l_block+cube"
+    },
+    {
+      "episode_index": 99,
+      "seed": 100169,
+      "train_episode_index": 168,
+      "stratum": "N=2|box=medium|shapes=cuboid+cube"
+    }
+  ]
+}

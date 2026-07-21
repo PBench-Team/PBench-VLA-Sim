@@ -1,0 +1,81 @@
+{
+  "task": "desk_place_all",
+  "box_kind": "small",
+  "shapes": [
+    "l_block"
+  ],
+  "motion": [
+    {
+      "body": "block_l_block",
+      "shape": "l_block",
+      "picked": true,
+      "dual_pad_contact_maintained": true,
+      "released": true,
+      "lift_m": 0.09383754606411726,
+      "target_center_m": [
+        0.0,
+        0.34,
+        0.02
+      ],
+      "final_center_m": [
+        0.0027351793745270248,
+        0.3447045652516681,
+        0.04442764400008115
+      ],
+      "target_error_m": 0.005441887578592624,
+      "lower_residual_m": 0.02601451516628706,
+      "placed": true
+    }
+  ],
+  "probe_success": true,
+  "success": true,
+  "num_blocks": 1,
+  "num_correctly_placed": 1,
+  "num_remaining": 0,
+  "box_interior_m": {
+    "x_min": -0.039,
+    "x_max": 0.039,
+    "y_min": 0.30100000000000005,
+    "y_max": 0.379,
+    "bottom_z": 0.005,
+    "rim_z": 0.06
+  },
+  "blocks": {
+    "block_l_block": {
+      "in_box": true,
+      "center_xy_inside": true,
+      "solid_xy_fraction": 1.0,
+      "solid_below_rim_fraction": 0.836734693877551,
+      "minimum_solid_xy_fraction": 0.5,
+      "supported_by_box": true,
+      "table_contact": false,
+      "robot_contact": false,
+      "released": true,
+      "stable": true,
+      "speed_m_s": 7.504742150368057e-14,
+      "angular_speed_rad_s": 2.721222039344174e-16,
+      "center_m": [
+        -0.007288433475898809,
+        0.3378941500002157,
+        0.03713755281220407
+      ],
+      "aabb_m": {
+        "min": [
+          -0.027396890278936888,
+          0.30628645138090205,
+          0.004999079897122328
+        ],
+        "max": [
+          0.03272521572290501,
+          0.3831226791224343,
+          0.08385620810303987
+        ]
+      },
+      "legacy_fully_inside": false
+    }
+  },
+  "videos": {
+    "multiview": "/Users/pengkun/code/so101-vla-release/so101-nexus/tasks/desk_place_all/feasibility/videos/probe_small_l_block.mp4",
+    "dataset_views": "/Users/pengkun/code/so101-vla-release/so101-nexus/tasks/desk_place_all/feasibility/videos/probe_small_l_block_dataset_views.mp4"
+  }
+}

@@ -1,0 +1,189 @@
+{
+  "task": "desk_place_all",
+  "box_kind": "medium",
+  "shapes": [
+    "l_block",
+    "cuboid",
+    "cube"
+  ],
+  "motion": [
+    {
+      "body": "block_l_block",
+      "shape": "l_block",
+      "picked": true,
+      "dual_pad_contact_maintained": true,
+      "released": true,
+      "lift_m": 0.09383754609953072,
+      "target_center_m": [
+        -0.045,
+        0.34,
+        0.02
+      ],
+      "final_center_m": [
+        -0.045025557117567505,
+        0.35726029320884023,
+        0.019998560318833906
+      ],
+      "target_error_m": 0.017260312129894803,
+      "lower_residual_m": 0.018698486204365757,
+      "placed": true
+    },
+    {
+      "body": "block_cuboid",
+      "shape": "cuboid",
+      "picked": true,
+      "dual_pad_contact_maintained": true,
+      "released": true,
+      "lift_m": 0.12864543834829748,
+      "target_center_m": [
+        0.045,
+        0.315,
+        0.02
+      ],
+      "final_center_m": [
+        0.051530815919901836,
+        0.3262972544390833,
+        0.019996437694309522
+      ],
+      "target_error_m": 0.01304911929752467,
+      "lower_residual_m": 0.012809139190224018,
+      "placed": true
+    },
+    {
+      "body": "block_cube",
+      "shape": "cube",
+      "picked": true,
+      "dual_pad_contact_maintained": true,
+      "released": true,
+      "lift_m": 0.09985121321176697,
+      "target_center_m": [
+        0.045,
+        0.375,
+        0.02
+      ],
+      "final_center_m": [
+        0.052849906720405807,
+        0.38527584959473077,
+        0.019994553779421647
+      ],
+      "target_error_m": 0.01293112989698119,
+      "lower_residual_m": 0.018540226983081755,
+      "placed": true
+    }
+  ],
+  "probe_success": true,
+  "success": true,
+  "num_blocks": 3,
+  "num_correctly_placed": 3,
+  "num_remaining": 0,
+  "box_interior_m": {
+    "x_min": -0.08900000000000001,
+    "x_max": 0.08900000000000001,
+    "y_min": 0.251,
+    "y_max": 0.42900000000000005,
+    "bottom_z": 0.005,
+    "rim_z": 0.06
+  },
+  "blocks": {
+    "block_l_block": {
+      "in_box": true,
+      "center_xy_inside": true,
+      "solid_xy_fraction": 1.0,
+      "solid_below_rim_fraction": 1.0,
+      "minimum_solid_xy_fraction": 0.5,
+      "supported_by_box": true,
+      "table_contact": false,
+      "robot_contact": false,
+      "released": true,
+      "stable": true,
+      "speed_m_s": 1.4452030853335e-06,
+      "angular_speed_rad_s": 7.244115465819352e-17,
+      "center_m": [
+        -0.05384441884316035,
+        0.3462046305255268,
+        0.019999264327631175
+      ],
+      "aabb_m": {
+        "min": [
+          -0.07931103383933588,
+          0.3141550155399257,
+          0.004995828243139305
+        ],
+        "max": [
+          -0.010740080395799139,
+          0.39589196891234674,
+          0.0350013624241728
+        ]
+      },
+      "legacy_fully_inside": true
+    },
+    "block_cuboid": {
+      "in_box": true,
+      "center_xy_inside": true,
+      "solid_xy_fraction": 1.0,
+      "solid_below_rim_fraction": 1.0,
+      "minimum_solid_xy_fraction": 0.5,
+      "supported_by_box": true,
+      "table_contact": false,
+      "robot_contact": false,
+      "released": true,
+      "stable": true,
+      "speed_m_s": 0.0006922486248568138,
+      "angular_speed_rad_s": 0.025807205580200464,
+      "center_m": [
+        0.051537705504530025,
+        0.32629457608241913,
+        0.019993451481520357
+      ],
+      "aabb_m": {
+        "min": [
+          0.028494105917986956,
+          0.2975566059395123,
+          0.004988662221421854
+        ],
+        "max": [
+          0.0745813050910731,
+          0.355032546225326,
+          0.03499824074161886
+        ]
+      },
+      "legacy_fully_inside": true
+    },
+    "block_cube": {
+      "in_box": true,
+      "center_xy_inside": true,
+      "solid_xy_fraction": 1.0,
+      "solid_below_rim_fraction": 1.0,
+      "minimum_solid_xy_fraction": 0.5,
+      "supported_by_box": true,
+      "table_contact": false,
+      "robot_contact": false,
+      "released": true,
+      "stable": true,
+      "speed_m_s": 0.0028398457060782537,
+      "angular_speed_rad_s": 0.14842685111248077,
+      "center_m": [
+        0.05284957215174724,
+        0.3852736693175471,
+        0.019992765154572954
+      ],
+      "aabb_m": {
+        "min": [
+          0.035747403344355846,
+          0.3681683933177016,
+          0.004989051763053184
+        ],
+        "max": [
+          0.06995174095913863,
+          0.40237894531739254,
+          0.034996478546092724
+        ]
+      },
+      "legacy_fully_inside": true
+    }
+  },
+  "videos": {
+    "multiview": "/Users/pengkun/code/so101-vla-release/so101-nexus/tasks/desk_place_all/feasibility/videos/final_medium_all.mp4",
+    "dataset_views": "/Users/pengkun/code/so101-vla-release/so101-nexus/tasks/desk_place_all/feasibility/videos/final_medium_all_dataset_views.mp4"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "run_id": "so101_desk_place_all_qwen35_0p8b_full_joint",
+  "checkpoint": "/work/pengkun/so101-vla-release/starVLA/playground/Checkpoints/so101_desk_place_all_qwen35_0p8b_full_joint/checkpoints/steps_5000_pytorch_model.pt",
+  "mode": "dev",
+  "action_space": "joint",
+  "manifest": null,
+  "manifest_checksum": null,
+  "episodes": 2,
+  "successes": 0,
+  "success_rate": 0.0,
+  "wilson_95": {
+    "low": 0.0,
+    "high": 0.6576197724933469
+  },
+  "groups": {
+    "box_kind:medium": {
+      "success": 0,
+      "total": 2,
+      "success_rate": 0.0,
+      "wilson_95": {
+        "low": 0.0,
+        "high": 0.6576197724933469
+      }
+    },
+    "num_blocks:N=2": {
+      "success": 0,
+      "total": 2,
+      "success_rate": 0.0,
+      "wilson_95": {
+        "low": 0.0,
+        "high": 0.6576197724933469
+      }
+    },
+    "overall:overall": {
+      "success": 0,
+      "total": 2,
+      "success_rate": 0.0,
+      "wilson_95": {
+        "low": 0.0,
+        "high": 0.6576197724933469
+      }
+    }
+  },
+  "failure_reason_counts": {
+    "timeout": 2
+  },
+  "mean_steps": 600.0,
+  "action_clip_count": 0,
+  "non_finite_action_count": 0,
+  "ik_failure_count": 0,
+  "ik_resid_p99_max": 0.0
+}

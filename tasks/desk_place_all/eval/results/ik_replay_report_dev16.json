@@ -1,0 +1,15 @@
+{
+  "dataset": "datasets/desk_place_all_lerobot_v21_tricam_white_20260718_dev16",
+  "episodes": 16,
+  "frames": 4815,
+  "tcp_position_error_p99_m": 0.0014731997763738035,
+  "arm_joint_error_p99_rad": 0.04654219955505383,
+  "gripper_error_max_rad": 0.0,
+  "ik_failure_count": 0,
+  "pass": true,
+  "thresholds": {
+    "tcp_position_error_p99_m": 0.003,
+    "arm_joint_error_p99_rad": 0.05,
+    "gripper_error_max_rad": 0.0
+  }
+}
