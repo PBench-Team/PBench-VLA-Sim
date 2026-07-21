@@ -41,9 +41,10 @@ ARM_JOINTS = (
 # 用户在原生 MuJoCo Viewer 中确认的收缩姿态。shoulder_lift 使用模型合法下限；
 # Viewer 中输入 -1.75 rad 时实际也会限幅到该值。初始化不添加随机扰动。
 INITIAL_QPOS_RAD = np.array(
-    [0.0, -1.7453292519943224, 1.59, 1.05, 0.0, -0.1745]
+    [0.0, -1.7453292519943224, 1.58, 1.05, 0.0, -0.1745]
 )
 ROBOT_FORWARD_OFFSET_M = 0.030
+SLIDING_FRICTION = 0.6
 
 BOX = BoxInstance("target_box", "large", (0.0, 0.34), "gray")
 BLOCKS = (
@@ -62,7 +63,7 @@ BLOCKS = (
     BlockInstance(
         "block_l_block",
         "l_block",
-        (0.0, 0.15, BLOCK_SPECS["l_block"]["extent_m"][2] / 2.0),
+        (0.0, 0.125, BLOCK_SPECS["l_block"]["extent_m"][2] / 2.0),
         "blue",
     ),
 )
@@ -132,6 +133,9 @@ class DeskPlaceAllV2Env:
 def make_env() -> DeskPlaceAllV2Env:
     """构建采集与 eval 后续共同使用的唯一 v2 场景。"""
     model = compile_model(TASK["name"], (BOX,), BLOCKS)
+    # MuJoCo friction 的第一项是无量纲滑动摩擦；后两项是带长度单位的
+    # 扭转与滚动摩擦，不能统一写成同一个数值。
+    model.geom_friction[:, 0] = SLIDING_FRICTION
     base = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "base")
     model.body_pos[base, 1] += ROBOT_FORWARD_OFFSET_M
     env = DeskPlaceAllV2Env(

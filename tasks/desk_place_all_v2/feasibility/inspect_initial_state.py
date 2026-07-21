@@ -40,8 +40,23 @@ def main() -> None:
             )
         )
     print("初态穿透接触（geom1, geom2, 距离 mm）:", penetrations)
-    print("关闭窗口退出；右侧 Control 面板可继续微调 actuator。")
-    mujoco.viewer.launch(env.model, env.data)
+    print("关闭窗口退出；拖拽关节后不会自动回位。")
+
+    with mujoco.viewer.launch_passive(env.model, env.data) as viewer:
+        while viewer.is_running():
+            # 每步将 ctrl 同步为当前 qpos，消除位置伺服的自动回位
+            for name in ARM_JOINTS:
+                joint = mujoco.mj_name2id(
+                    env.model, mujoco.mjtObj.mjOBJ_JOINT, name
+                )
+                actuator = mujoco.mj_name2id(
+                    env.model, mujoco.mjtObj.mjOBJ_ACTUATOR, name
+                )
+                env.data.ctrl[actuator] = env.data.qpos[
+                    env.model.jnt_qposadr[joint]
+                ]
+            mujoco.mj_step(env.model, env.data)
+            viewer.sync()
 
 
 if __name__ == "__main__":
