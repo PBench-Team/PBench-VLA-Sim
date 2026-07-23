@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DESK01 场景编辑器</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --border: #d9dce1; --text: #23272e;
+    --accent: #2f6fdd; --danger: #c0392b; --warn: #b26a00; --ok: #1e8449;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+         background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; }
+  header, footer { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+                   background: var(--panel); border-bottom: 1px solid var(--border); }
+  footer { border-top: 1px solid var(--border); border-bottom: none; }
+  button { padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px;
+           background: #fff; cursor: pointer; font-size: 13px; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:disabled { background: #a9c3ef; border-color: #a9c3ef; cursor: default; }
+  main { flex: 1; display: grid; grid-template-columns: 230px 1fr 360px; min-height: 0; }
+  aside { background: var(--panel); overflow-y: auto; padding: 10px; }
+  #assetPanel { border-right: 1px solid var(--border); display: flex; flex-direction: column;
+                overflow: hidden; padding: 0; }
+  #assetList { flex: 1; overflow-y: auto; padding: 10px 10px 4px; }
+  #statsCard { border-top: 1px solid var(--border); background: #fafbfc; padding: 10px 12px;
+               flex: none; }
+  #statsCard .sc-title { font-size: 12px; font-weight: 600; color: #666; margin-bottom: 6px;
+                         display: flex; align-items: baseline; gap: 6px; }
+  #statsCard .sc-title .sc-note { font-weight: 400; color: #aaa; font-size: 11px; }
+  #statsCard .sc-row { display: flex; align-items: center; gap: 6px; padding: 1.5px 0; font-size: 12px; }
+  #statsCard .sc-row .name { color: #555; flex: 1; white-space: nowrap; overflow: hidden;
+                             text-overflow: ellipsis; }
+  #statsCard .sc-row .num { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 18px;
+                            text-align: right; }
+  #statsCard .sc-row.dim .num { color: #bbb; font-weight: 400; }
+  #statsCard .sc-badge { font-size: 11px; background: #e3ecfb; color: var(--accent);
+                         border-radius: 4px; padding: 0 5px; flex: none; }
+  #statsCard .sc-badge.none { background: #f0e6d2; color: var(--warn); }
+  #statsCard .sc-divider { border-top: 1px dashed var(--border); margin: 6px 0; }
+  #taskPanel { border-left: 1px solid var(--border); }
+  #viewport { position: relative; min-width: 0; }
+  #threeMount { position: absolute; inset: 0; }
+  #threeFallback { position: absolute; inset: 0; display: none; align-items: center;
+                   justify-content: center; color: var(--warn); padding: 20px; text-align: center; }
+  h3 { margin: 8px 0 6px; font-size: 13px; color: #666; }
+  .asset-item { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+  .chip { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.25);
+          display: inline-block; flex: none; }
+  .tab { padding: 4px 10px; border-radius: 6px; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  #stats { margin-left: auto; font-size: 12px; color: #666; white-space: nowrap; }
+  .card { border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 10px;
+          background: #fbfcfd; }
+  .card-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .card-head .no { font-weight: 600; }
+  .card-head .ops { margin-left: auto; display: flex; gap: 4px; }
+  .card-head .ops button { padding: 1px 7px; font-size: 12px; }
+  .tag { font-size: 11px; background: #e3ecfb; color: var(--accent); border-radius: 4px;
+         padding: 0 5px; white-space: nowrap; }
+  .tag.none { background: #f0e6d2; color: var(--warn); }
+  .trow { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+  .trow select { flex: 1; min-width: 0; padding: 2px 4px; }
+  .instr { font-size: 12px; color: #555; font-style: italic; margin-top: 6px;
+           border-top: 1px dashed var(--border); padding-top: 5px; word-break: break-all; }
+  #dirtyBadge { color: var(--warn); font-weight: 600; }
+  #message { font-size: 13px; }
+  #message.err { color: var(--danger); white-space: pre-line; }
+  #message.ok { color: var(--ok); }
+  #warnings { padding: 4px 12px; background: #fdf6e7; color: var(--warn); font-size: 12px;
+              border-top: 1px solid var(--border); display: none; white-space: pre-line; }
+  .hint { font-size: 12px; color: #999; }
+  #enumOverlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none;
+                 align-items: center; justify-content: center; z-index: 10; }
+  #enumModal { background: #fff; border-radius: 10px; width: min(760px, 92vw); max-height: 82vh;
+               display: flex; flex-direction: column; padding: 12px 14px; gap: 8px; }
+  #enumList { overflow-y: auto; flex: 1; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+  .erow { display: flex; gap: 8px; align-items: baseline; padding: 5px 2px;
+          border-bottom: 1px solid #f0f0f0; font-size: 13px; }
+  .erow:last-child { border-bottom: none; }
+  .erow .instr2 { color: #444; word-break: break-all; }
+  .erow.exists { opacity: .45; }
+  #enumModal .bar { display: flex; align-items: center; gap: 8px; }
+  #exportModal { background: #fff; border-radius: 10px; width: min(860px, 94vw); max-height: 86vh;
+                 display: flex; flex-direction: column; padding: 12px 14px; gap: 8px; }
+  #exportModal .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #exportTree { overflow-y: auto; flex: 1; min-height: 120px; border: 1px solid var(--border);
+                border-radius: 6px; padding: 6px 10px; }
+  #exportTree details { margin: 2px 0; }
+  #exportTree summary { cursor: pointer; font-weight: 600; }
+  #exportTree .titem { margin-left: 22px; padding: 2px 0; font-weight: 400; font-size: 13px;
+                       display: flex; gap: 6px; align-items: baseline; }
+  #exportTree .titem .instr2 { color: #555; word-break: break-all; }
+  #exportResult { width: 100%; height: 110px; font: 11px/1.4 ui-monospace, monospace;
+                  border: 1px solid var(--border); border-radius: 6px; padding: 6px;
+                  white-space: pre; resize: vertical; }
+  .flt { font-size: 12px; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<header>
+  <button id="prevScene" title="上一场景 (←)">◀</button>
+  <div id="sceneTabs" style="display:flex;gap:4px;"></div>
+  <button id="nextScene" title="下一场景 (→)">▶</button>
+  <button id="addScene">+ 新建场景</button>
+  <button id="delScene">删除场景</button>
+  <button id="exportBtn">导出…</button>
+  <span style="margin-left:auto;"></span>
+</header>
+<main>
+  <aside id="assetPanel">
+    <div id="assetList"></div>
+    <div id="statsCard"></div>
+  </aside>
+  <section id="viewport">
+    <div id="threeMount"></div>
+    <div id="threeFallback">3D 预览加载失败（Three.js CDN 不可达）。编辑与保存功能不受影响。</div>
+  </section>
+  <aside id="taskPanel"></aside>
+</main>
+<div id="warnings"></div>
+<div id="enumOverlay">
+  <div id="enumModal">
+    <div class="bar">
+      <b>枚举当前场景的全部合法任务</b>
+      <span id="enumCount" class="hint"></span>
+      <label class="hint" style="margin-left:auto;"><input type="checkbox" id="enumAll"> 含未归类</label>
+      <button id="enumClose">关闭</button>
+    </div>
+    <div id="enumList"></div>
+    <div class="bar">
+      <button id="enumSelectAll">全选</button>
+      <button id="enumAdd" class="primary">添加选中到当前场景</button>
+      <span id="enumMsg" class="hint"></span>
+    </div>
+  </div>
+</div>
+<div id="exportOverlay" style="position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:10;">
+  <div id="exportModal">
+    <div class="bar">
+      <b>导出任务（基于当前草稿，未保存的修改也会包含）</b>
+      <button id="exportClose" style="margin-left:auto;">关闭</button>
+    </div>
+    <div class="bar">
+      <span class="flt">按子任务过滤（不勾 = 不限制）：</span>
+      <span id="exportFilters"></span>
+    </div>
+    <div id="exportTree"></div>
+    <div class="bar">
+      <button id="exportGen" class="primary">生成导出内容</button>
+      <span id="exportMsg" class="hint"></span>
+      <span style="margin-left:auto;"></span>
+      <button id="dlTasks" disabled>下载 tasks.jsonl</button>
+      <button id="dlScenes" disabled>下载 scenes.jsonl</button>
+    </div>
+    <textarea id="exportResult" readonly placeholder="tasks.jsonl 预览（生成后显示）"></textarea>
+  </div>
+</div>
+<footer>
+  <span id="dirtyBadge"></span>
+  <button id="saveBtn" class="primary" disabled>保存</button>
+  <button id="revertBtn" disabled>恢复</button>
+  <span id="message"></span>
+  <span class="hint" style="margin-left:auto;">数据存于 scenes/scenes.json，可直接手改后刷新页面</span>
+</footer>
+
+<script type="module">
+// ----------------------------------------------------------------------------------
+// 状态：saved = 上次保存的快照（collapse 形式），draft = 内存草稿。一切编辑只动 draft。
+// ----------------------------------------------------------------------------------
+let meta = null;          // 目录、布局常量、子任务名
+let stats = null;         // 全局统计（基于已保存数据）
+let saved = [];           // [{id, boxes:[id], blocks:[id], tasks:[{targets}]}]
+let draft = [];
+let cur = 0;              // 当前场景下标
+let dirty = false;
+let classifyToken = 0;    // 防止 classify 异步响应乱序
+
+const SIZE_ZH = { large: '大', medium: '中', small: '小' };
+const COLOR_ZH = { red: '红', yellow: '黄', blue: '蓝' };
+const SHAPE_ZH = { cube: '立方', cuboid: '长方', l_block: 'L块' };
+const COLOR_HEX = { red: 0xd84a4a, yellow: 0xe6c93c, blue: 0x4a78d8 };
+const BLOCK_HEIGHT = { cube: 0.03, cuboid: 0.03, l_block: 0.06 };  // 仅展示用
+
+const $ = (sel) => document.querySelector(sel);
+const deepcopy = (o) => JSON.parse(JSON.stringify(o));
+
+function collapseScene(sc) {
+  return {
+    id: sc.scene_id,
+    boxes: sc.boxes.map(b => b.id),
+    blocks: sc.blocks.map(b => b.id),
+    tasks: sc.tasks.map(t => ({ targets: { ...t.targets } })),
+  };
+}
+
+function boxLabel(bid) { const a = meta.box_attrs[bid]; return `${SIZE_ZH[a.size]}·${COLOR_ZH[a.color]}盒`; }
+function blockLabel(bid) { const a = meta.block_attrs[bid]; return `${COLOR_ZH[a.color]}·${SHAPE_ZH[a.shape]}`; }
+
+function markDirty() {
+  dirty = true;
+  updateFooter();
+}
+
+function updateFooter(msg, cls) {
+  $('#dirtyBadge').textContent = dirty ? '● 未保存' : '';
+  $('#saveBtn').disabled = !dirty;
+  $('#revertBtn').disabled = !dirty;
+  const m = $('#message');
+  m.textContent = msg || '';
+  m.className = cls || '';
+}
+
+// ----------------------------------------------------------------------------------
+// 渲染：顶部 tabs / 统计
+// ----------------------------------------------------------------------------------
+function renderTabs() {
+  const tabs = $('#sceneTabs');
+  tabs.innerHTML = '';
+  draft.forEach((sc, i) => {
+    const b = document.createElement('button');
+    b.className = 'tab' + (i === cur ? ' active' : '');
+    b.textContent = sc.id;
+    b.onclick = () => { cur = i; renderAll(); };
+    tabs.appendChild(b);
+  });
+}
+
+function renderStats() {
+  const el = $('#statsCard');
+  if (!stats || !meta) { el.innerHTML = ''; return; }
+  const sc = draft[cur];
+  const draftCount = sc ? sc.tasks.length : 0;
+  const savedCount = sc ? (stats.per_scene_tasks[sc.id] ?? 0) : 0;
+  const countText = dirty ? `${draftCount}（已存 ${savedCount}）` : `${savedCount}`;
+  let html = `<div class="sc-title">本场景任务 <span class="num">${countText}</span>`
+           + `<span class="sc-note" style="margin-left:auto;">统计</span></div>`
+           + `<div class="sc-divider"></div>`
+           + `<div class="sc-title">全局子任务覆盖 <span class="sc-note" style="margin-left:auto;">基于已保存数据</span></div>`;
+  for (const [sid, name] of Object.entries(meta.subtasks)) {
+    const n = stats.per_subtask[sid] ?? 0;
+    html += `<div class="sc-row${n ? '' : ' dim'}"><span class="sc-badge">${sid}</span>`
+          + `<span class="name">${name}</span><span class="num">${n}</span></div>`;
+  }
+  html += `<div class="sc-row${stats.unclassified ? '' : ' dim'}"><span class="sc-badge none">—</span>`
+        + `<span class="name">未归类/基础放置</span><span class="num">${stats.unclassified}</span></div>`;
+  el.innerHTML = html;
+}
+
+// ----------------------------------------------------------------------------------
+// 渲染：左栏资产勾选
+// ----------------------------------------------------------------------------------
+function renderAssets() {
+  const panel = $('#assetList');
+  panel.innerHTML = '';
+  if (!draft.length) { panel.innerHTML = '<p class="hint">没有场景，请新建。</p>'; return; }
+  const sc = draft[cur];
+  const mkGroup = (title, ids, kind, labelFn, colorOf) => {
+    const h = document.createElement('h3'); h.textContent = title; panel.appendChild(h);
+    for (const id of ids) {
+      const row = document.createElement('label');
+      row.className = 'asset-item';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = sc[kind].includes(id);
+      cb.onchange = () => toggleAsset(kind, id, cb.checked);
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.style.background = '#' + COLOR_HEX[colorOf(id)].toString(16).padStart(6, '0');
+      row.append(cb, chip, document.createTextNode(`${labelFn(id)} ${id}`));
+      panel.appendChild(row);
+    }
+  };
+  mkGroup('盒子（尺寸·颜色）', meta.box_ids, 'boxes', boxLabel, id => meta.box_attrs[id].color);
+  mkGroup('物块（颜色·形状）', meta.block_ids, 'blocks', blockLabel, id => meta.block_attrs[id].color);
+  const hint = document.createElement('p');
+  hint.className = 'hint';
+  hint.textContent = '勾选只改草稿，点底部「保存」才写入 JSON。';
+  panel.appendChild(hint);
+}
+
+function toggleAsset(kind, id, checked) {
+  const sc = draft[cur];
+  if (kind === 'boxes') {
+    if (checked) sc.boxes.push(id);
+    else {
+      sc.boxes = sc.boxes.filter(b => b !== id);
+      sc.tasks.forEach(t => { for (const k in t.targets) if (t.targets[k] === id) t.targets[k] = null; });
+    }
+  } else {
+    if (checked) { sc.blocks.push(id); sc.tasks.forEach(t => { t.targets[id] = null; }); }
+    else {
+      sc.blocks = sc.blocks.filter(b => b !== id);
+      sc.tasks.forEach(t => { delete t.targets[id]; });
+    }
+  }
+  markDirty();
+  renderAll();
+}
+
+// ----------------------------------------------------------------------------------
+// 渲染：右栏任务卡片
+// ----------------------------------------------------------------------------------
+function renderTasks() {
+  const panel = $('#taskPanel');
+  panel.innerHTML = '';
+  if (!draft.length) return;
+  const sc = draft[cur];
+  const head = document.createElement('h3');
+  head.textContent = `任务卡片（${sc.tasks.length}）`;
+  panel.appendChild(head);
+
+  sc.tasks.forEach((task, ti) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.index = ti;
+
+    const ch = document.createElement('div');
+    ch.className = 'card-head';
+    ch.innerHTML = `<span class="no">#${ti + 1}</span><span class="tags"></span>`;
+    const ops = document.createElement('span');
+    ops.className = 'ops';
+    const dup = document.createElement('button');
+    dup.textContent = '复制';
+    dup.onclick = () => { sc.tasks.splice(ti + 1, 0, deepcopy(task)); markDirty(); renderAll(); };
+    const del = document.createElement('button');
+    del.textContent = '删除';
+    del.onclick = () => { if (confirm(`删除场景 ${sc.id} 的任务 #${ti + 1}？`)) { sc.tasks.splice(ti, 1); markDirty(); renderAll(); } };
+    ops.append(dup, del);
+    ch.appendChild(ops);
+    card.appendChild(ch);
+
+    if (!sc.blocks.length) {
+      const p = document.createElement('div');
+      p.className = 'hint';
+      p.textContent = '当前场景没有物块，请先在左栏勾选。';
+      card.appendChild(p);
+    }
+    for (const bid of sc.blocks) {
+      const row = document.createElement('div');
+      row.className = 'trow';
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.style.background = '#' + COLOR_HEX[meta.block_attrs[bid].color].toString(16).padStart(6, '0');
+      const lab = document.createElement('span');
+      lab.textContent = blockLabel(bid);
+      const sel = document.createElement('select');
+      const optDesk = document.createElement('option');
+      optDesk.value = '';
+      optDesk.textContent = '留桌';
+      sel.appendChild(optDesk);
+      for (const boxId of sc.boxes) {
+        const o = document.createElement('option');
+        o.value = boxId;
+        o.textContent = boxLabel(boxId);
+        sel.appendChild(o);
+      }
+      sel.value = task.targets[bid] ?? '';
+      sel.onchange = () => { task.targets[bid] = sel.value || null; markDirty(); onTargetsChanged(); };
+      row.append(chip, lab, sel);
+      card.appendChild(row);
+    }
+    const instr = document.createElement('div');
+    instr.className = 'instr';
+    card.appendChild(instr);
+    panel.appendChild(card);
+  });
+
+  const add = document.createElement('button');
+  add.textContent = '+ 添加任务';
+  add.disabled = !sc.blocks.length;
+  add.onclick = () => {
+    const targets = {};
+    sc.blocks.forEach(b => { targets[b] = null; });
+    sc.tasks.push({ targets });
+    markDirty();
+    renderAll();
+  };
+  const enumBtn = document.createElement('button');
+  enumBtn.textContent = '枚举全部任务…';
+  enumBtn.disabled = !sc.blocks.length;
+  enumBtn.onclick = openEnumerator;
+  panel.append(add, enumBtn);
+}
+
+// ----------------------------------------------------------------------------------
+// 一键枚举：列出当前场景资产下所有合法任务组合，勾选后批量加入草稿
+// ----------------------------------------------------------------------------------
+let enumTasks = [];  // 最近一次枚举结果
+
+function existingKeys() {
+  return new Set(draft[cur].tasks.map(t => JSON.stringify(t.targets)));
+}
+
+async function openEnumerator() {
+  const sc = draft[cur];
+  $('#enumOverlay').style.display = 'flex';
+  $('#enumList').innerHTML = '<p class="hint">枚举中…</p>';
+  $('#enumMsg').textContent = '';
+  const includeAll = $('#enumAll').checked;
+  let payload;
+  try {
+    const res = await fetch('/api/enumerate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ boxes: sc.boxes, blocks: sc.blocks, all: includeAll }),
+    });
+    payload = await res.json();
+    if (!res.ok) throw new Error((payload.errors || []).join('; '));
+  } catch (e) {
+    $('#enumList').innerHTML = `<p class="hint">枚举失败：${e.message}</p>`;
+    return;
+  }
+  enumTasks = payload.tasks;
+  renderEnumList();
+}
+
+function renderEnumList() {
+  const list = $('#enumList');
+  list.innerHTML = '';
+  const exists = existingKeys();
+  let addable = 0;
+  enumTasks.forEach((t, i) => {
+    const key = JSON.stringify(t.targets);
+    const row = document.createElement('label');
+    row.className = 'erow' + (exists.has(key) ? ' exists' : '');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.dataset.index = i;
+    if (exists.has(key)) { cb.disabled = true; } else { addable++; }
+    const tags = document.createElement('span');
+    tags.innerHTML = t.subtasks.length
+      ? t.subtasks.map(s => `<span class="tag">${s}</span>`).join(' ')
+      : '<span class="tag none">未归类</span>';
+    const instr = document.createElement('span');
+    instr.className = 'instr2';
+    instr.textContent = t.instruction + (exists.has(key) ? '（已存在）' : '');
+    row.append(cb, tags, instr);
+    list.appendChild(row);
+  });
+  $('#enumCount').textContent = `共 ${enumTasks.length} 条，可添加 ${addable} 条`;
+}
+
+function enumAddSelected() {
+  const sc = draft[cur];
+  const exists = existingKeys();
+  let added = 0;
+  document.querySelectorAll('#enumList input[type=checkbox]:checked').forEach(cb => {
+    const t = enumTasks[Number(cb.dataset.index)];
+    const key = JSON.stringify(t.targets);
+    if (exists.has(key)) return;
+    sc.tasks.push({ targets: deepcopy(t.targets) });
+    exists.add(key);
+    added++;
+  });
+  if (added) { markDirty(); renderAll(); $('#enumOverlay').style.display = 'flex'; }
+  $('#enumMsg').textContent = added ? `已添加 ${added} 条（保存后生效）` : '没有可添加的选中项';
+  renderEnumList();  // 刷新“已存在”标记
+}
+
+// ----------------------------------------------------------------------------------
+// 导出：场景=文件夹、任务=子项的树形勾选 + 子任务过滤 → tasks.jsonl / scenes.jsonl
+// ----------------------------------------------------------------------------------
+let exportInfo = null;    // classify_all 结果：每场景每任务的 {subtasks, instruction}
+let exportBlobs = null;   // {tasks_jsonl, scenes_jsonl}
+
+const EXPORT_FILTERS = () => [...Object.keys(meta.subtasks), '__none__'];
+const filterLabel = (k) => k === '__none__' ? '未归类' : k;
+
+function renderExportFilters() {
+  const box = $('#exportFilters');
+  box.innerHTML = '';
+  for (const k of EXPORT_FILTERS()) {
+    const lab = document.createElement('label');
+    lab.className = 'flt';
+    lab.innerHTML = `<input type="checkbox" class="expFlt" value="${k}"> ${filterLabel(k)}`;
+    box.appendChild(lab);
+  }
+}
+
+async function openExporter() {
+  $('#exportOverlay').style.display = 'flex';
+  $('#exportTree').innerHTML = '<p class="hint">计算任务归类中…</p>';
+  $('#exportMsg').textContent = '';
+  $('#exportResult').value = '';
+  exportBlobs = null;
+  $('#dlTasks').disabled = $('#dlScenes').disabled = true;
+  try {
+    const res = await fetch('/api/classify_all', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenes: draft }),
+    });
+    const payload = await res.json();
+    if (!res.ok) throw new Error((payload.errors || []).join('; '));
+    exportInfo = payload.scenes;
+  } catch (e) {
+    $('#exportTree').innerHTML = `<p class="hint">加载失败：${e.message}</p>`;
+    return;
+  }
+  renderExportTree();
+}
+
+function renderExportTree() {
+  const tree = $('#exportTree');
+  tree.innerHTML = '';
+  const infoById = Object.fromEntries(exportInfo.map(s => [s.id, s]));
+  draft.forEach((sc) => {
+    const det = document.createElement('details');
+    det.open = true;
+    const sum = document.createElement('summary');
+    const scb = document.createElement('input');
+    scb.type = 'checkbox';
+    scb.checked = true;
+    scb.dataset.scene = sc.id;
+    scb.className = 'expScene';
+    sum.append(scb, ` 场景 ${sc.id}（${sc.tasks.length} 个任务）`);
+    det.appendChild(sum);
+    (infoById[sc.id]?.tasks || []).forEach((info, ti) => {
+      const row = document.createElement('label');
+      row.className = 'titem';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = true;
+      cb.className = 'expTask';
+      cb.dataset.scene = sc.id;
+      cb.dataset.index = ti;
+      const tags = document.createElement('span');
+      tags.innerHTML = info.subtasks.length
+        ? info.subtasks.map(s => `<span class="tag">${s}</span>`).join(' ')
+        : '<span class="tag none">未归类</span>';
+      const text = document.createElement('span');
+      text.className = 'instr2';
+      text.textContent = `#${ti + 1} ${info.instruction || '（空任务）'}`;
+      row.append(cb, tags, text);
+      det.appendChild(row);
+      cb.onchange = () => syncSceneCb(sc.id);
+    });
+    scb.onchange = () => {
+      det.querySelectorAll('.expTask').forEach(cb => { cb.checked = scb.checked; });
+      scb.indeterminate = false;
+    };
+    tree.appendChild(det);
+  });
+}
+
+function syncSceneCb(sceneId) {
+  const scb = document.querySelector(`.expScene[data-scene="${sceneId}"]`);
+  const cbs = [...document.querySelectorAll(`.expTask[data-scene="${sceneId}"]`)];
+  const n = cbs.filter(c => c.checked).length;
+  scb.checked = n === cbs.length;
+  scb.indeterminate = n > 0 && n < cbs.length;
+}
+
+async function doExport() {
+  const byScene = {};
+  document.querySelectorAll('.expTask:checked').forEach(cb => {
+    (byScene[cb.dataset.scene] ||= []).push(Number(cb.dataset.index));
+  });
+  const selection = draft.filter(sc => byScene[sc.id]?.length)
+    .map(sc => ({ scene: sc.id, tasks: byScene[sc.id].sort((a, b) => a - b) }));
+  const subtasks = [...document.querySelectorAll('.expFlt:checked')].map(c => c.value);
+  if (!selection.length) { $('#exportMsg').textContent = '请先勾选任务'; return; }
+  $('#exportMsg').textContent = '生成中…';
+  try {
+    const res = await fetch('/api/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenes: draft, selection, subtasks }),
+    });
+    const payload = await res.json();
+    if (!res.ok) throw new Error((payload.errors || []).join('; '));
+    exportBlobs = payload;
+    $('#exportResult').value = payload.tasks_jsonl || '（无内容：子任务过滤后没有匹配的任务）';
+    $('#exportMsg').textContent = `已生成 ${payload.count} 条（tasks.jsonl 与 scenes.jsonl 逐行对应）`;
+    $('#dlTasks').disabled = $('#dlScenes').disabled = !payload.count;
+  } catch (e) {
+    $('#exportMsg').textContent = `生成失败：${e.message}`;
+  }
+}
+
+function downloadText(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/jsonl' }));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// targets 变化后：轻量更新（不重渲染卡片本身，避免打断下拉操作）
+function onTargetsChanged() {
+  renderWarnings();
+  refreshClassify();
+}
+
+// 调 server 现算每个任务的子任务与指令（判别逻辑唯一来源在 Python）
+async function refreshClassify() {
+  if (!draft.length) return;
+  const sc = draft[cur];
+  const token = ++classifyToken;
+  const results = await Promise.all(sc.tasks.map(t =>
+    fetch('/api/classify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ boxes: sc.boxes, blocks: sc.blocks, targets: t.targets }),
+    }).then(r => r.json()).catch(() => null)
+  ));
+  if (token !== classifyToken) return;  // 期间又改了，丢弃过期结果
+  document.querySelectorAll('#taskPanel .card').forEach(card => {
+    const r = results[Number(card.dataset.index)];
+    if (!r) return;
+    const tags = card.querySelector('.tags');
+    tags.innerHTML = '';
+    if (r.subtasks && r.subtasks.length) {
+      for (const sid of r.subtasks) {
+        const s = document.createElement('span');
+        s.className = 'tag';
+        s.textContent = `${sid} ${meta.subtasks[sid]}`;
+        tags.appendChild(s);
+      }
+    } else {
+      const s = document.createElement('span');
+      s.className = 'tag none';
+      s.textContent = '未归类/基础放置';
+      tags.appendChild(s);
+    }
+    card.querySelector('.instr').textContent = r.instruction || '（空任务）';
+  });
+}
+
+// ----------------------------------------------------------------------------------
+// 客户端即时警告（server 端 validate_scene 兜底；这里只提升体验）
+// ----------------------------------------------------------------------------------
+function computeWarnings() {
+  if (!draft.length) return [];
+  const L = meta.layout;
+  const sc = draft[cur];
+  const warns = [];
+  if (sc.blocks.length > L.BLOCK_SLOTS_M.length)
+    warns.push(`物块数 ${sc.blocks.length} 超过出生槽位数 ${L.BLOCK_SLOTS_M.length}`);
+  const sizes = sc.boxes.map(b => meta.box_attrs[b].size).sort();
+  const wl = L.BOX_CONFIG_WHITELIST.map(c => c.slice().sort().join(','));
+  if (sc.boxes.length && !wl.includes(sizes.join(',')))
+    warns.push(`盒摆放 (${sizes.join('+')}) 不在白名单内`);
+  sc.tasks.forEach((t, ti) => {
+    const counts = {};
+    for (const tid of Object.values(t.targets)) {
+      if (tid) counts[tid] = (counts[tid] || 0) + 1;
+    }
+    for (const [tid, n] of Object.entries(counts)) {
+      const cap = L.BOX_CAPACITY[meta.box_attrs[tid].size];
+      if (n > cap) warns.push(`任务 #${ti + 1}: ${boxLabel(tid)} 放入 ${n} 块超过容量 ${cap}`);
+    }
+  });
+  return warns;
+}
+
+function renderWarnings() {
+  const w = computeWarnings();
+  const el = $('#warnings');
+  el.style.display = w.length ? 'block' : 'none';
+  el.textContent = w.map(x => '⚠ ' + x).join('\n');
+}
+
+// ----------------------------------------------------------------------------------
+// 3D 预览（Three.js 简化模型；坐标映射 MuJoCo(x,y,z) → Three(x, z, -(y-0.25))）
+// ----------------------------------------------------------------------------------
+let three = null;  // { renderer, scene, camera, controls, assetGroup, THREE }
+
+function boxCenters(sizes) {  // 与 scene.py::box_centers 一致
+  const L = meta.layout;
+  const widths = sizes.map(s => L.BOX_OUTER_X_M[s]);
+  const gap = (2 * L.DESK_HALF_X_M - widths.reduce((a, b) => a + b, 0)) / (widths.length + 1);
+  const centers = [];
+  let cursor = -L.DESK_HALF_X_M + gap;
+  for (const w of widths) { centers.push(cursor + w / 2); cursor += w + gap; }
+  return centers;
+}
+
+async function initThree() {
+  try {
+    const THREE = await import('three');
+    const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+    const mount = $('#threeMount');
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(devicePixelRatio);
+    mount.appendChild(renderer.domElement);
+    const scene3 = new THREE.Scene();
+    scene3.background = new THREE.Color(0xf5f6f8);
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 10);
+    camera.position.set(0, 0.45, 0.5);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0, 0);
+    scene3.add(new THREE.AmbientLight(0xffffff, 0.9));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    sun.position.set(0.5, 1, 0.3);
+    scene3.add(sun);
+    const desk = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.01, 0.55),
+      new THREE.MeshLambertMaterial({ color: 0xd8cfc0 })
+    );
+    desk.position.y = -0.005;
+    scene3.add(desk);
+    const assetGroup = new THREE.Group();
+    scene3.add(assetGroup);
+    three = { renderer, scene: scene3, camera, controls, assetGroup, THREE };
+    const resize = () => {
+      const w = mount.clientWidth, h = mount.clientHeight;
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    new ResizeObserver(resize).observe(mount);
+    resize();
+    (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene3, camera); })();
+    rebuild3D();
+  } catch (e) {
+    console.error('Three.js 加载失败', e);
+    $('#threeFallback').style.display = 'flex';
+  }
+}
+
+const toThree = (x, y, z) => [x, z, -(y - 0.25)];  // MuJoCo → Three 坐标
+
+function makeBoxMesh(sizeKey, colorHex) {
+  const { THREE } = three;
+  const L = meta.layout;
+  const w = L.BOX_OUTER_X_M[sizeKey], d = L.BOX_OUTER_Y_M[sizeKey], h = 0.05, t = 0.004;
+  const mat = new THREE.MeshLambertMaterial({ color: colorHex, transparent: true, opacity: 0.85 });
+  const g = new THREE.Group();
+  const bottom = new THREE.Mesh(new THREE.BoxGeometry(w, t, d), mat);
+  bottom.position.y = t / 2;
+  g.add(bottom);
+  const walls = [
+    [w, h, t, 0, h / 2, d / 2 - t / 2], [w, h, t, 0, h / 2, -d / 2 + t / 2],
+    [t, h, d, w / 2 - t / 2, h / 2, 0], [t, h, d, -w / 2 + t / 2, h / 2, 0],
+  ];
+  for (const [sx, sy, sz, px, py, pz] of walls) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+    m.position.set(px, py, pz);
+    g.add(m);
+  }
+  return g;
+}
+
+function makeBlockMesh(shape, colorHex) {
+  const { THREE } = three;
+  const mat = new THREE.MeshLambertMaterial({ color: colorHex });
+  const h = BLOCK_HEIGHT[shape];
+  const g = new THREE.Group();
+  if (shape === 'l_block') {  // 用两个长方体拼出 L 俯视外形 (0.06 x 0.08)
+    const a = new THREE.Mesh(new THREE.BoxGeometry(0.06, h, 0.03), mat);
+    a.position.set(0, h / 2, -0.025);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.03, h, 0.08), mat);
+    b.position.set(-0.015, h / 2, 0);
+    g.add(a, b);
+  } else {
+    const [ex, ey] = meta.layout.BLOCK_EXTENT_XY_M[shape];
+    const m = new THREE.Mesh(new THREE.BoxGeometry(ex, h, ey), mat);
+    m.position.y = h / 2;
+    g.add(m);
+  }
+  return g;
+}
+
+function rebuild3D() {
+  if (!three || !draft.length) return;
+  const { assetGroup } = three;
+  while (assetGroup.children.length) {
+    const c = assetGroup.children.pop();
+    c.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+  }
+  const sc = draft[cur];
+  const L = meta.layout;
+  const centers = boxCenters(sc.boxes.map(b => meta.box_attrs[b].size));
+  sc.boxes.forEach((bid, i) => {
+    const a = meta.box_attrs[bid];
+    const mesh = makeBoxMesh(a.size, COLOR_HEX[a.color]);
+    mesh.position.set(...toThree(centers[i], L.BOX_Y_M, 0));
+    assetGroup.add(mesh);
+  });
+  sc.blocks.forEach((bid, i) => {
+    if (i >= L.BLOCK_SLOTS_M.length) return;
+    const a = meta.block_attrs[bid];
+    const mesh = makeBlockMesh(a.shape, COLOR_HEX[a.color]);
+    mesh.position.set(...toThree(L.BLOCK_SLOTS_M[i][0], L.BLOCK_SLOTS_M[i][1], 0));
+    assetGroup.add(mesh);
+  });
+}
+
+// ----------------------------------------------------------------------------------
+// 保存 / 恢复 / 场景增删
+// ----------------------------------------------------------------------------------
+async function saveScenes(force = false) {
+  updateFooter('保存中…');
+  let res, payload;
+  try {
+    res = await fetch('/api/scenes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenes: draft, force }),
+    });
+    payload = await res.json();
+  } catch (e) {
+    updateFooter('保存失败：无法连接服务器', 'err');
+    return;
+  }
+  if (res.status === 200) {
+    saved = payload.scenes.map(collapseScene);
+    draft = deepcopy(saved);
+    stats = payload.stats;
+    dirty = false;
+    if (cur >= draft.length) cur = Math.max(0, draft.length - 1);
+    renderAll();
+    updateFooter('已保存到 scenes/scenes.json', 'ok');
+  } else if (res.status === 409) {
+    const desc = payload.conflicts.map(c => `场景 ${c.id} 与场景 ${c.matches}`).join('、');
+    if (confirm(`${desc} 的资产完全相同。\n仍要保存吗？`)) saveScenes(true);
+    else updateFooter('已取消保存', 'err');
+  } else {
+    updateFooter('校验失败，未写盘：\n' + (payload.errors || []).join('\n'), 'err');
+  }
+}
+
+function revert() {
+  if (!confirm('放弃所有未保存的修改，恢复到上次保存的状态？')) return;
+  draft = deepcopy(saved);
+  if (cur >= draft.length) cur = Math.max(0, draft.length - 1);
+  dirty = false;
+  renderAll();
+  updateFooter('已恢复', 'ok');
+}
+
+function addScene() {
+  const used = new Set(draft.map(s => s.id));
+  let suggestion = '';
+  for (let i = 0; i < 26; i++) {
+    const c = String.fromCharCode(65 + i);
+    if (!used.has(c)) { suggestion = c; break; }
+  }
+  const id = prompt('新场景 id（唯一）：', suggestion);
+  if (!id) return;
+  if (used.has(id)) { alert(`场景 id ${id} 已存在`); return; }
+  draft.push({ id, boxes: [], blocks: [], tasks: [] });
+  cur = draft.length - 1;
+  markDirty();
+  renderAll();
+}
+
+function delScene() {
+  if (!draft.length) return;
+  const sc = draft[cur];
+  if (!confirm(`删除场景 ${sc.id}（含 ${sc.tasks.length} 个任务）？保存后生效。`)) return;
+  draft.splice(cur, 1);
+  cur = Math.max(0, cur - 1);
+  markDirty();
+  renderAll();
+}
+
+// ----------------------------------------------------------------------------------
+// 总渲染 / 启动
+// ----------------------------------------------------------------------------------
+function renderAll() {
+  renderTabs();
+  renderStats();
+  renderAssets();
+  renderTasks();
+  renderWarnings();
+  rebuild3D();
+  refreshClassify();
+  updateFooter();
+}
+
+async function boot() {
+  initThree();  // 异步，失败有 fallback 提示
+  let payload;
+  try {
+    payload = await (await fetch('/api/scenes')).json();
+  } catch (e) {
+    updateFooter('无法加载 /api/scenes，请确认通过 server.py 访问本页', 'err');
+    return;
+  }
+  meta = payload.meta;
+  stats = payload.stats;
+  saved = payload.scenes.map(collapseScene);
+  draft = deepcopy(saved);
+  renderAll();
+
+  $('#prevScene').onclick = () => { if (cur > 0) { cur--; renderAll(); } };
+  $('#nextScene').onclick = () => { if (cur < draft.length - 1) { cur++; renderAll(); } };
+  $('#addScene').onclick = addScene;
+  $('#delScene').onclick = delScene;
+  $('#saveBtn').onclick = () => saveScenes(false);
+  $('#revertBtn').onclick = revert;
+  $('#enumClose').onclick = () => { $('#enumOverlay').style.display = 'none'; };
+  $('#enumAll').onchange = openEnumerator;
+  $('#enumSelectAll').onclick = () => {
+    document.querySelectorAll('#enumList input[type=checkbox]:not(:disabled)').forEach(cb => { cb.checked = true; });
+  };
+  $('#enumAdd').onclick = enumAddSelected;
+  $('#enumOverlay').addEventListener('click', (e) => {
+    if (e.target.id === 'enumOverlay') $('#enumOverlay').style.display = 'none';
+  });
+  renderExportFilters();
+  $('#exportBtn').onclick = openExporter;
+  $('#exportClose').onclick = () => { $('#exportOverlay').style.display = 'none'; };
+  $('#exportOverlay').addEventListener('click', (e) => {
+    if (e.target.id === 'exportOverlay') $('#exportOverlay').style.display = 'none';
+  });
+  $('#exportGen').onclick = doExport;
+  $('#dlTasks').onclick = () => exportBlobs && downloadText('tasks.jsonl', exportBlobs.tasks_jsonl);
+  $('#dlScenes').onclick = () => exportBlobs && downloadText('scenes.jsonl', exportBlobs.scenes_jsonl);
+  document.addEventListener('keydown', (e) => {
+    if (['SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    if (e.key === 'ArrowLeft' && cur > 0) { cur--; renderAll(); }
+    if (e.key === 'ArrowRight' && cur < draft.length - 1) { cur++; renderAll(); }
+  });
+  window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+}
+
+boot();
+</script>
+</body>
+</html>
