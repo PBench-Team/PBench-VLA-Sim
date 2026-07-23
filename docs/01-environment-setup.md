@@ -17,11 +17,11 @@ export RUN_ROOT_DIR="$SO101_WORKSPACE_ROOT/artifacts/checkpoints"
 服务器可按实际目录设置，例如：
 
 ```bash
-export SO101_PROJECT_ROOT=/work/pengkun/so101-vla-project
-export SO101_NEXUS_ROOT=/work/pengkun/so101-nexus-mujoco
-export STARVLA_ROOT=/work/pengkun/starVLA
-export DATA_ROOT_DIR=/work/pengkun/so101-artifacts/datasets
-export RUN_ROOT_DIR=/work/pengkun/so101-artifacts/checkpoints
+export SO101_PROJECT_ROOT=/work/pengkun/so101-vla-migration/so101-vla-project
+export SO101_NEXUS_ROOT=/work/pengkun/so101-vla-migration/so101-nexus-mujoco
+export STARVLA_ROOT=/work/pengkun/so101-vla-migration/starVLA
+export DATA_ROOT_DIR=/work/pengkun/so101-vla-migration/artifacts/datasets
+export RUN_ROOT_DIR=/work/pengkun/so101-vla-migration/artifacts/checkpoints
 ```
 
 ## 仿真环境
