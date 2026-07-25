@@ -10,7 +10,7 @@
   **子任务由 ``classify_targets`` 从 ``targets`` 自动派生，不入库**；**坐标不入库**，由布局函数算。
 - 指令一律**显式点名目标盒（尺寸 + 颜色）**，由 ``targets`` 套模板生成，全子任务共用。
 - 成功判据**通用**：每个放置块在其 ``targets`` 指定盒内、留桌块不在任何盒里；由
-  ``tasks/common/desk_success.py::placement_metrics`` 支撑，无子任务专属逻辑。
+  ``tasks/desk01/success.py::placement_metrics`` 支撑，无子任务专属逻辑。
 
 MuJoCo / 资产相关的 import 一律**惰性**，纯 Python 部分在无仿真环境下也能运行：
 ``python tasks/desk01/scene.py``。
@@ -34,6 +34,17 @@ HERE = Path(__file__).resolve().parent
 SCENES_PATH = HERE / "scenes" / "scenes.json"
 
 TASK_NAME = "desk01"
+
+# 成功判据的声明式说明（权威实现在本文件 ``evaluate``，度量在 ``desk01/success.py``）。
+# 放在这里是为了兑现 tasks/README.md「scene.py 包含成功判据」这条规则。
+SUCCESS_CRITERIA = {
+    "placed_block_center_over_target_box_opening": True,
+    "minimum_solid_xy_fraction": 0.5,
+    "placed_block_supported_by_target_box": True,
+    "no_placed_block_contacts_table_or_robot": True,
+    "left_on_desk_block_in_no_box": True,
+    "all_blocks_stable": True,
+}
 
 # 子任务命名（沿用用户定义）。用 T 前缀以免与生命周期阶段 S0–S6 混淆。
 # 子任务只是对同一份资产给出的不同 targets，由分类器从 targets 派生。
@@ -106,8 +117,16 @@ BOX_OUTER_Y_M = {"large": 0.200, "medium": 0.200, "small": 0.100}
 BOX_CAPACITY = {"large": 4, "medium": 3, "small": 2}  # 小盒=2 为资产事实；中/大为 S2 待验证假设
 # 物块 footprint（俯视外形，米），供前端示意图用；z 高度不入库。
 BLOCK_EXTENT_XY_M = {"cube": (0.030, 0.030), "cuboid": (0.030, 0.050), "l_block": (0.060, 0.080)}
-# 物块出生槽位：前排单排（y=0.15），最多 5 个，x 均匀铺开。
-BLOCK_SLOTS_M = ((-0.18, 0.15), (-0.09, 0.15), (0.00, 0.15), (0.09, 0.15), (0.18, 0.15))
+# 物块出生槽位：前排单排，最多 5 个，x 均匀铺开。
+#
+# y=0.19 是实测出来的，不能随手改小：机械臂初始位姿的夹爪就停在 (x≈0, y≈0.15) 正上方，
+# 中心槽位放在 y≤0.17 会与夹爪初态穿模 4~14 mm（只有 x=0 那一列会撞）。上界则由盒子
+# 决定——L 块 y 向 80 mm，槽位 y≥0.22 时其远端会伸进 y=0.25 起的盒壁。可用窗口是
+# [0.19, 0.21]，取下界以尽量保留搬运行程。改动前后必须重跑 feasibility/probe_scene.py。
+BLOCK_SLOT_Y_M = 0.19
+BLOCK_SLOTS_M = tuple(
+    (x, BLOCK_SLOT_Y_M) for x in (-0.18, -0.09, 0.00, 0.09, 0.18)
+)
 
 # 盒子摆放白名单（尽量少设计）：大 / 中中 / 中小小 / 大小；禁止大中。（按尺寸多重集判定）
 BOX_CONFIG_WHITELIST = (
@@ -444,7 +463,7 @@ def make_env(scene: dict) -> DeskEnv:
 
 def evaluate(env: DeskEnv, targets: dict[str, str | None]) -> dict:
     """通用成功判据：放置块须在其目标盒内；留桌块须不在任何盒里。"""
-    from tasks.common.desk_success import placement_metrics
+    from tasks.desk01.success import placement_metrics
 
     metrics = placement_metrics(env.model, env.data, env.boxes, env.blocks)
     box_names = [box.name for box in env.boxes]

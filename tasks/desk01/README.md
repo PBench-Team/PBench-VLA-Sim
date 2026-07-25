@@ -11,7 +11,7 @@
 | 语言指令 | 由 `scene.py::build_instruction` 从 `targets` 生成，一律显式点名目标盒 |
 | 成功判据 | `scene.py::evaluate`：每个放置块在其目标盒内、留桌块不在任何盒里（通用，无子任务专属逻辑） |
 | 所用资产 | [`assets/desk/`](../assets/desk/)（大/中/小盒 × 红/黄/蓝；立方/长方/L 块 × 红/黄/蓝） |
-| 当前阶段 | S1（场景设计 + scene.py 桥；待 S2 可行性验证） |
+| 当前阶段 | S1→S2（场景设计完成；已合入原 `desk_place_all_v2` 的初态与探针，S2 验收待跑） |
 
 > 术语区分：**任务标签用 `T1–T5`**（子任务），**阶段用 `S0–S6`**（生命周期），两者不要混淆。
 
@@ -52,6 +52,11 @@
 - `scene.py` — 加载/保存、指令生成、子任务分类（`classify_targets`）、一键枚举
   （`enumerate_tasks`）、结构校验（纯 Python）；确定性布局 + `make_env` + 通用 `evaluate`
   （惰性 import MuJoCo/资产，需 so101_nexus 仿真环境）。
+- `success.py` — 把盒/块语义适配到 `tasks/common/placement.py` 的容器无关放置度量，
+  并把通用 key 翻译回 desk 词汇（`in_box` / `supported_by_box` / `table_contact`）。
+- `feasibility/` — S2 探针与记录：`probe_scene.py`（全场景初态零穿模 + 静置无漂移 + 三相机冒烟）、
+  `probe_easy_grasp.py`（单块无干扰夹取基线）、`pick_place_probe.py`（多物体抓放，desk 抓放
+  语义所在）、`inspect_initial_state.py`（原生 Viewer 人工检查）、`NOTES.md`（结论与待复验项）。
 - `web/server.py` — 场景编辑前端的本地服务器（纯标准库）：静态托管 `web/` + JSON API
   （`/api/scenes` 读写、`/api/classify` 现算子任务与指令）；判别/校验全部复用 `scene.py`。
 - `web/index.html` — 单文件前端（原生 JS + Three.js CDN）：场景翻页、资产勾选、3D 预览、
@@ -75,6 +80,13 @@ uv run --project "$SO101_NEXUS_ROOT" --package so101-nexus-mujoco python -c \
 
 # Web 场景编辑器（本地，零依赖）：翻页浏览/勾选资产/3D 预览/编辑任务/统计，手动保存写回 JSON
 python tasks/desk01/web/server.py --port 8000   # 浏览器打开 http://127.0.0.1:8000/
+
+# S2 探针（需仿真环境）
+"$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/feasibility/probe_scene.py
+"$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/feasibility/probe_easy_grasp.py
+
+# 原生 Viewer 人工检查初态（macOS 需 mjpython）
+"$SO101_NEXUS_ROOT/.venv/bin/mjpython" tasks/desk01/feasibility/inspect_initial_state.py --scene A
 ```
 
 ## 阶段记录
@@ -82,11 +94,16 @@ python tasks/desk01/web/server.py --port 8000   # 浏览器打开 http://127.0.0
 ### S1 场景设计
 - [x] `scenes/scenes.json`：3 个场景覆盖 T1–T5
 - [x] `scene.py`：加载/保存 + 指令模板 + 子任务分类 + 一键枚举 + 通用成功判据 + 确定性布局
-- [ ] 无头渲染冒烟、spawn 无穿模（需仿真环境）
+- [x] 无头渲染冒烟、spawn 无穿模（`feasibility/probe_scene.py`）
 
 ### S2 可行性验证
-- [ ] 探针脚本 + 多视角验收视频
-- [ ] 盒容量（中/大）与出生槽位的真值确认（当前为假设值）
+- [x] 探针脚本就位（`probe_scene.py` / `probe_easy_grasp.py` / `pick_place_probe.py`）
+- [x] `probe_scene.py` 三个场景全通过（初态零穿模、静置漂移 `<3 μm`、三相机成像正常）
+- [x] 出生槽位由 `y=0.15` 修正为 `y=0.19`——中心槽位原先与夹爪初态穿模，见
+      [`feasibility/NOTES.md`](feasibility/NOTES.md)
+- [ ] `pick_place_probe.py` 多物体抓放在全部场景跑通 + 多视角验收视频
+- [ ] 人工验收（原生 Viewer 初态检查）
+- [ ] 盒容量（中/大）真值确认（当前为假设值）
 
 ## 待确认
 

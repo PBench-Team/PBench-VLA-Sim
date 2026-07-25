@@ -16,7 +16,9 @@ TABLE_RGBA = "0.75 0.35 0.22 1"
 
 ROBOT_TABLE_OVERLAP_M = 0.010
 ROBOT_BASE_FRONT_M = 0.08346093
-ROBOT_BASE_Y_M = ROBOT_TABLE_OVERLAP_M - ROBOT_BASE_FRONT_M
+# desk_place_all_v2 的 S1 实测结论：基座整体沿 +y 前移 30 mm，改善桌面前排可达性。
+ROBOT_FORWARD_OFFSET_M = 0.030
+ROBOT_BASE_Y_M = ROBOT_TABLE_OVERLAP_M - ROBOT_BASE_FRONT_M + ROBOT_FORWARD_OFFSET_M
 ROBOT_SUPPORT_WIDTH_M = 0.800
 ROBOT_SUPPORT_DEPTH_M = 0.120
 ROBOT_SUPPORT_CENTER_M = np.array([
@@ -34,6 +36,10 @@ SKYBOX_TEXTURE_XML = (
     '<texture type="skybox" builtin="flat" rgb1="0.66 0.71 0.78" '
     'rgb2="0.66 0.71 0.78" width="32" height="32"/>'
 )
+
+# MuJoCo friction 的第一项是无量纲滑动摩擦；后两项是带长度单位的扭转与滚动摩擦，
+# 不能统一写成同一个数值。这里只统一滑动摩擦，扭转与滚动保持各资产自己的取值。
+SLIDING_FRICTION = 0.6
 
 CAMERA_WIDTH = 640
 CAMERA_HEIGHT = 480
@@ -111,7 +117,8 @@ THIRD_PERSON_FOVX_DEG = horizontal_fov_deg(
 )
 
 
-def _camera_xyaxes(position: np.ndarray, lookat: np.ndarray) -> str:
+def camera_xyaxes(position: np.ndarray, lookat: np.ndarray) -> str:
+    """由相机位置与注视点算出 MJCF ``xyaxes``（右向量 + 上向量）。"""
     forward = np.asarray(lookat, dtype=float) - np.asarray(position, dtype=float)
     forward /= np.linalg.norm(forward)
     right = np.cross(forward, np.array([0.0, 0.0, 1.0]))
@@ -123,7 +130,7 @@ def _camera_xyaxes(position: np.ndarray, lookat: np.ndarray) -> str:
 
 def _third_person_camera_xml(side: str) -> str:
     position = THIRD_PERSON_POSITION_M[side]
-    xyaxes = _camera_xyaxes(position, THIRD_PERSON_LOOKAT_M[side])
+    xyaxes = camera_xyaxes(position, THIRD_PERSON_LOOKAT_M[side])
     pos = " ".join(f"{value:.9f}" for value in position)
     return (
         f'    <camera name="{THIRD_PERSON_CAMERA_NAMES[side]}"\n'
@@ -132,9 +139,12 @@ def _third_person_camera_xml(side: str) -> str:
     )
 
 
-def common_worldbody_xml() -> str:
-    """返回可嵌入任务 MJCF ``worldbody`` 的公共静态场景。"""
-    table = TABLE_CENTER_M
+def rig_worldbody_xml() -> str:
+    """返回所有任务共用的实验台：灯光、地面、机器人底座支撑和两个第三视角相机。
+
+    **不含桌面**。需要桌面的任务自行拼接 :func:`table_geom_xml`，这样 fridge、stove
+    这类不在桌面上做的任务不会被迫带上一张 450 mm 的桌子。
+    """
     support = ROBOT_SUPPORT_CENTER_M
     support_half = (
         ROBOT_SUPPORT_WIDTH_M / 2.0,
@@ -153,11 +163,6 @@ def common_worldbody_xml() -> str:
           rgba="{GROUND_RGBA}" contype="1" conaffinity="1" condim="3"
           friction="2 0.005 0.0001" solref="0.005 1"
           solimp="0.99 0.999 0.001"/>
-    <geom name="table" type="box"
-          size="{TABLE_WIDTH_M / 2.0} {TABLE_DEPTH_M / 2.0} {TABLE_THICKNESS_M / 2.0}"
-          pos="{table[0]} {table[1]} {table[2]}" rgba="{TABLE_RGBA}"
-          contype="1" conaffinity="1" condim="3" friction="2 0.005 0.0001"
-          solref="0.005 1" solimp="0.99 0.999 0.001"/>
     <geom name="robot_support" type="box"
           size="{support_half[0]} {support_half[1]} {support_half[2]}"
           pos="{support[0]} {support[1]} {support[2]}"
@@ -165,6 +170,18 @@ def common_worldbody_xml() -> str:
           friction="2 0.005 0.0001" solref="0.005 1"
           solimp="0.99 0.999 0.001"/>
 {cameras}
+"""
+
+
+def table_geom_xml() -> str:
+    """返回 450×450 mm 桌面 geom（名为 ``table``，台面上表面在 z=0）。"""
+    table = TABLE_CENTER_M
+    return f"""
+    <geom name="table" type="box"
+          size="{TABLE_WIDTH_M / 2.0} {TABLE_DEPTH_M / 2.0} {TABLE_THICKNESS_M / 2.0}"
+          pos="{table[0]} {table[1]} {table[2]}" rgba="{TABLE_RGBA}"
+          contype="1" conaffinity="1" condim="3" friction="2 0.005 0.0001"
+          solref="0.005 1" solimp="0.99 0.999 0.001"/>
 """
 
 
@@ -200,11 +217,12 @@ def apply_common_model_config(
     *,
     override_wrist_camera: bool = True,
 ) -> None:
-    """在编译后固定 SO101 朝向，并按需覆盖腕部相机内外参。"""
+    """在编译后固定 SO101 朝向与全局滑动摩擦，并按需覆盖腕部相机内外参。"""
     base = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "base")
     yaw = np.radians(ROBOT_YAW_DEG) / 2.0
     model.body_pos[base] = [0.0, ROBOT_BASE_Y_M, 0.0]
     model.body_quat[base] = [np.cos(yaw), 0.0, 0.0, np.sin(yaw)]
+    model.geom_friction[:, 0] = SLIDING_FRICTION
 
     if not override_wrist_camera:
         return

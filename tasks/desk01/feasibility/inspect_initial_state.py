@@ -1,11 +1,13 @@
-"""
-在 MuJoCo 原生 Viewer 中人工检查 desk_place_all_v2 初始化状态。
-可视化运行命令：
-cd /Users/pengkun/code/so101-vla-migration/so101-nexus-mujoco
-uv run mjpython /Users/pengkun/code/so101-vla-migration/so101-vla-project/tasks/desk_place_all_v2/feasibility/inspect_initial_state.py
+"""在 MuJoCo 原生 Viewer 中人工检查 desk01 某个场景的初始化状态。
+
+需要原生窗口，因此必须用 ``mjpython`` 运行（macOS）：
+
+    cd "$SO101_NEXUS_ROOT"
+    uv run mjpython "$SO101_PROJECT_ROOT/tasks/desk01/feasibility/inspect_initial_state.py" --scene A
 """
 from __future__ import annotations
 
+import argparse  # noqa: E402
 import sys
 from pathlib import Path
 
@@ -16,22 +18,29 @@ import mujoco  # noqa: E402
 import mujoco.viewer  # noqa: E402
 import numpy as np  # noqa: E402
 
-from tasks.desk_place_all_v2.scene import (  # noqa: E402
-    ARM_JOINTS,
-    INITIAL_QPOS_RAD,
-    make_env,
+from tasks.common.scene_base import (  # noqa: E402
+    ROBOT_INITIAL_QPOS_RAD,
+    ROBOT_JOINT_NAMES,
 )
+from tasks.desk01.scene import get_scene, make_env  # noqa: E402
 
 
 def main() -> None:
-    env = make_env()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scene", default="A", help="scenes.json 中的场景 id")
+    args = parser.parse_args()
+
+    scene = get_scene(args.scene)
+    env = make_env(scene)
+    print(f"场景 {scene['scene_id']}：盒 {[b['id'] for b in scene['boxes']]}"
+          f" | 块 {[b['id'] for b in scene['blocks']]}")
     qpos = []
-    for name in ARM_JOINTS:
+    for name in ROBOT_JOINT_NAMES:
         joint = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_JOINT, name)
         qpos.append(float(env.data.qpos[env.model.jnt_qposadr[joint]]))
 
     print("初始化关节（rad）:", np.round(qpos, 7).tolist())
-    print("期望关节（rad）:", INITIAL_QPOS_RAD.tolist())
+    print("期望关节（rad）:", ROBOT_INITIAL_QPOS_RAD.tolist())
     penetrations = []
     for contact in env.data.contact:
         if contact.dist >= 0.0:
@@ -59,7 +68,7 @@ def main() -> None:
                     name,
                 )
             ]
-            for name in ARM_JOINTS
+            for name in ROBOT_JOINT_NAMES
         ]
         actuator_ids = [
             mujoco.mj_name2id(
@@ -67,16 +76,16 @@ def main() -> None:
                 mujoco.mjtObj.mjOBJ_ACTUATOR,
                 name,
             )
-            for name in ARM_JOINTS
+            for name in ROBOT_JOINT_NAMES
         ]
         while viewer.is_running():
             # qpos0 必须保持模型原始零位，否则 qpos-qpos0 会令初态几何等价于
             # 零位伸展。Viewer 的原生 Reset 将 time/qpos/ctrl 清零后，在下一帧
             # 显式恢复任务初态。
             if env.data.time == 0.0:
-                env.data.qpos[qpos_addresses] = INITIAL_QPOS_RAD
+                env.data.qpos[qpos_addresses] = ROBOT_INITIAL_QPOS_RAD
                 mujoco.mj_forward(env.model, env.data)
-            env.data.ctrl[actuator_ids] = INITIAL_QPOS_RAD
+            env.data.ctrl[actuator_ids] = ROBOT_INITIAL_QPOS_RAD
             mujoco.mj_step(env.model, env.data)
             viewer.sync()
 

@@ -14,7 +14,7 @@ from tasks.common.scene_base import (
     CAMERA_WIDTH,
     SKYBOX_TEXTURE_XML,
     apply_common_model_config,
-    common_worldbody_xml,
+    rig_worldbody_xml,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -151,7 +151,7 @@ def scene_xml(model_name: str, task_worldbody_xml: str = "") -> str:
     <global offwidth="{CAMERA_WIDTH}" offheight="{CAMERA_HEIGHT}"/>
   </visual>
   <worldbody>
-{common_worldbody_xml()}
+{rig_worldbody_xml()}
     <geom name="pedestal" type="box" size="0.078 0.058 0.02"
           pos="{PEDESTAL_WORLD[0]} {PEDESTAL_WORLD[1]} {PEDESTAL_WORLD[2]}"
           rgba="{BLUE_RGBA}" contype="1" conaffinity="1" condim="3"

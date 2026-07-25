@@ -6,7 +6,7 @@ import hashlib
 import json
 import shutil
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -66,11 +66,11 @@ class StepRecord:
     stage: str
     tcp_pos: list[float]
     target_pos: list[float]
-    is_grasped: float
-    lift_height: float
     env_success: bool
     effective_success: bool
-    assisted_grasp: bool
+    # 任务专属标量（抬升高度、是否夹住等）放这里，写入 trace 与 trials.jsonl。
+    # 数据集 schema 不随任务变化，写这个 dict 即可，不要往本类加字段。
+    metrics: dict[str, float] = field(default_factory=dict)
 
 
 def build_modality_json() -> dict[str, Any]:
@@ -328,7 +328,7 @@ class LeRobotV21Writer:
                         tile_w=319,
                         tile_h=228,
                         step=frame_index,
-                        reward=record.lift_height,
+                        reward=record.metrics.get("reward", 0.0),
                         success=record.effective_success,
                     )
                 )
@@ -425,11 +425,9 @@ class LeRobotV21Writer:
                 "stage": record.stage,
                 "tcp_pos": record.tcp_pos,
                 "target_pos": record.target_pos,
-                "is_grasped": record.is_grasped,
-                "lift_height": record.lift_height,
                 "env_success": record.env_success,
                 "effective_success": record.effective_success,
-                "assisted_grasp": record.assisted_grasp,
+                **record.metrics,
             }
             for frame_index, record in enumerate(records)
         ]
@@ -461,8 +459,7 @@ class LeRobotV21Writer:
                 "effective_success": (
                     None if final_record is None else final_record.effective_success
                 ),
-                "lift_height": None if final_record is None else final_record.lift_height,
-                "is_grasped": None if final_record is None else final_record.is_grasped,
+                **({} if final_record is None else final_record.metrics),
             },
         }
         with (self.meta_dir / "trials.jsonl").open("a", encoding="utf-8") as handle:

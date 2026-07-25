@@ -1,5 +1,8 @@
-"""在无干扰单方块场景中验证 desk_place_all_v2 的真实双指夹取。"""
-""""""
+"""在无干扰单方块场景中验证 desk01 的真实双指夹取。
+
+刻意不走 ``scene.py``：这里要的是最容易的一档（单块、无盒子、无干扰物），
+用来把「夹爪能不能稳定夹住并抬起」与「场景布局是否可达」两件事分开定位。
+"""
 
 from __future__ import annotations
 
@@ -13,17 +16,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2]))
 
-import mujoco
-import mujoco.viewer
-import numpy as np
+import mujoco  # noqa: E402
+import mujoco.viewer  # noqa: E402
+import numpy as np  # noqa: E402
 
-from tasks.assets.desk.model import BLOCK_SPECS, BlockInstance, compile_model
-from tasks.common.desk_pick_place_probe import DeskPickPlaceProbe
-from tasks.desk_place_all_v2.scene import (
-    INITIAL_QPOS_RAD,
-    ROBOT_FORWARD_OFFSET_M,
-    SLIDING_FRICTION,
-)
+from tasks.assets.desk.model import BLOCK_SPECS, BlockInstance, compile_model  # noqa: E402
+from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD, SLIDING_FRICTION  # noqa: E402
+from tasks.desk01.feasibility.pick_place_probe import DeskPickPlaceProbe  # noqa: E402
 
 EASY_CUBE = BlockInstance(
     "easy_cube",
@@ -101,11 +100,12 @@ class GraspContactRecorder:
 
 
 def make_easy_grasp_env() -> EasyGraspEnv:
-    """构建单方块、无盒子和无干扰物的确定性夹取场景。"""
-    model = compile_model("desk_place_all_v2_easy_grasp", (), (EASY_CUBE,))
-    model.geom_friction[:, 0] = SLIDING_FRICTION
-    base = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "base")
-    model.body_pos[base, 1] += ROBOT_FORWARD_OFFSET_M
+    """构建单方块、无盒子和无干扰物的确定性夹取场景。
+
+    基座前移与统一滑动摩擦由 ``compile_model`` 内的 ``apply_common_model_config``
+    施加，这里不再做编译后手改。
+    """
+    model = compile_model("desk01_easy_grasp", (), (EASY_CUBE,))
     return EasyGraspEnv(model=model, data=mujoco.MjData(model))
 
 
@@ -132,7 +132,7 @@ def _execute_easy_grasp(
     env: EasyGraspEnv, recorder: GraspContactRecorder
 ) -> dict:
     probe = DeskPickPlaceProbe(env, recorder=recorder)
-    probe.arm.init_rest(settle=25, pose=INITIAL_QPOS_RAD)
+    probe.arm.init_rest(settle=25, pose=ROBOT_INITIAL_QPOS_RAD)
     initial_penetration = _unexpected_initial_penetration(env)
     body = mujoco.mj_name2id(
         env.model, mujoco.mjtObj.mjOBJ_BODY, EASY_CUBE.name

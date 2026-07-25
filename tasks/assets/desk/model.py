@@ -16,7 +16,8 @@ from tasks.common.scene_base import (
     CAMERA_WIDTH,
     SKYBOX_TEXTURE_XML,
     apply_common_model_config,
-    common_worldbody_xml,
+    rig_worldbody_xml,
+    table_geom_xml,
 )
 
 if TYPE_CHECKING:
@@ -241,7 +242,8 @@ def scene_xml(
     <global offwidth="{CAMERA_WIDTH}" offheight="{CAMERA_HEIGHT}"/>
   </visual>
   <worldbody>
-{common_worldbody_xml()}
+{rig_worldbody_xml()}
+{table_geom_xml()}
 {world}
   </worldbody>
 </mujoco>
@@ -266,32 +268,3 @@ def compile_model(
 
     apply_common_model_config(model, override_wrist_camera=False)
     return model
-
-
-def body_aabb(
-    model: mujoco.MjModel,
-    data: mujoco.MjData,
-    body_name: str,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Return the world AABB over collision geoms attached to a body."""
-    body_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, body_name)
-    lows, highs = [], []
-    for geom_id in range(model.ngeom):
-        if model.geom_bodyid[geom_id] != body_id or model.geom_contype[geom_id] == 0:
-            continue
-        center, half = model.geom_aabb[geom_id, :3], model.geom_aabb[geom_id, 3:]
-        corners = center + half * np.array(
-            [
-                [sx, sy, sz]
-                for sx in (-1, 1)
-                for sy in (-1, 1)
-                for sz in (-1, 1)
-            ]
-        )
-        rotation = data.geom_xmat[geom_id].reshape(3, 3)
-        world = (rotation @ corners.T).T + data.geom_xpos[geom_id]
-        lows.append(world.min(axis=0))
-        highs.append(world.max(axis=0))
-    if not lows:
-        raise ValueError(f"body {body_name!r} has no collision geoms")
-    return np.min(lows, axis=0), np.max(highs, axis=0)

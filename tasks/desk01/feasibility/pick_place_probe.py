@@ -1,4 +1,8 @@
-"""Shared S2 helpers for physical DESK_STL block pick-and-place probes."""
+"""desk01 的 S2 物理抓放探针。
+
+阶段名与几何偏移都是 desk 抓放语义（``l_block`` 的竖边中心偏移、按形状取的夹持半宽、
+``lower_into_box`` 等），因此归属任务而非 ``tasks/common/``。
+"""
 
 from __future__ import annotations
 
@@ -9,7 +13,7 @@ import imageio
 import mujoco
 import numpy as np
 
-from tasks.common.expert_lib import Arm
+from tasks.common.arm import Arm
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD, TaskCameraRenderer
 
 if TYPE_CHECKING:

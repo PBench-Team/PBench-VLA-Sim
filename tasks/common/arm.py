@@ -1,10 +1,13 @@
-"""Scripted-control helpers for experimental SO101 appliance manipulation."""
+"""SO101 机械臂的脚本化控制层：IK、逼近、夹持与分帧推进。
+
+与任务无关，只认识机器人自身的关节、TCP site 和夹爪 pad；抓取目标一律由调用方
+以 body 名传入。
+"""
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import Protocol, runtime_checkable
 
-import imageio
 import mujoco
 import numpy as np
 
@@ -14,98 +17,19 @@ REST = np.array([0.0, -1.5707963, 1.5707963, 0.66, 0.0, -1.1])
 SUBSTEPS = 20  # 0.001 * 20 = 50 Hz control
 
 
-class Recorder:
-    def __init__(self, model, lookat, distance, azimuth, elevation,
-                 w=640, h=480, every=2):
-        self.renderer = mujoco.Renderer(model, height=h, width=w)
-        self.cam = mujoco.MjvCamera()
-        self.cam.lookat[:] = lookat
-        self.cam.distance = distance
-        self.cam.azimuth = azimuth
-        self.cam.elevation = elevation
-        self.opt = mujoco.MjvOption()
-        self.opt.geomgroup[3] = 0  # hide collision geoms
-        self.frames: list[np.ndarray] = []
-        self.every = every
-        self._i = 0
+@runtime_checkable
+class RecorderProtocol(Protocol):
+    """Arm 每个控制步回调的录制器契约。
 
-    def capture(self, data):
-        if self._i % self.every == 0:
-            self.renderer.update_scene(data, camera=self.cam,
-                                       scene_option=self.opt)
-            self.frames.append(self.renderer.render())
-        self._i += 1
+    仓内有多个鸭子类型实现（视频录制、数据集写入、接触诊断等），此前只靠约定维系；
+    这里把契约写明。``set_stage`` 可选，Arm 只在存在时调用。
+    """
 
-    def save(self, path: Path, fps: int = 25):
-        path = Path(path)
-        try:
-            imageio.mimsave(path.with_suffix(".mp4"), self.frames, fps=fps,
-                            codec="libx264", quality=7)
-            out = path.with_suffix(".mp4")
-        except Exception as e:  # no ffmpeg -> gif
-            print("mp4 failed:", e, "-> gif")
-            imageio.mimsave(path.with_suffix(".gif"), self.frames[::2],
-                            duration=2 / fps)
-            out = path.with_suffix(".gif")
-        print(f"saved {out} ({len(self.frames)} frames)")
-        return out
-
-
-class MultiViewRecorder:
-    """Render several fixed cameras into one tiled frame."""
-
-    def __init__(self, model, views, w=480, h=360, every=2, columns=2):
-        self.renderer = mujoco.Renderer(model, height=h, width=w)
-        self.cameras = []
-        for view in views:
-            camera = mujoco.MjvCamera()
-            camera.lookat[:] = view["lookat"]
-            camera.distance = view["distance"]
-            camera.azimuth = view["azimuth"]
-            camera.elevation = view["elevation"]
-            self.cameras.append(camera)
-        self.opt = mujoco.MjvOption()
-        self.opt.geomgroup[3] = 0
-        self.frames: list[np.ndarray] = []
-        self.every = every
-        self.columns = columns
-        self._i = 0
-
-    def frame(self, data):
-        images = []
-        for camera in self.cameras:
-            self.renderer.update_scene(data, camera=camera, scene_option=self.opt)
-            images.append(self.renderer.render())
-        rows = []
-        for start in range(0, len(images), self.columns):
-            row = images[start:start + self.columns]
-            if len(row) < self.columns:
-                row.extend([np.zeros_like(images[0])] * (self.columns - len(row)))
-            rows.append(np.hstack(row))
-        return np.vstack(rows)
-
-    def capture(self, data):
-        if self._i % self.every == 0:
-            self.frames.append(self.frame(data))
-        self._i += 1
-
-    def save(self, path: Path, fps: int = 25):
-        path = Path(path)
-        try:
-            imageio.mimsave(path.with_suffix(".mp4"), self.frames, fps=fps,
-                            codec="libx264", quality=7)
-            out = path.with_suffix(".mp4")
-        except Exception as exc:
-            print("mp4 failed:", exc, "-> gif")
-            imageio.mimsave(path.with_suffix(".gif"), self.frames[::2],
-                            duration=2 / fps)
-            out = path.with_suffix(".gif")
-        print(f"saved {out} ({len(self.frames)} frames)")
-        return out
+    def capture(self, data: mujoco.MjData) -> None: ...
 
 
 class Arm:
-    def __init__(self, model, data, recorder: Recorder | None = None):
+    def __init__(self, model, data, recorder: RecorderProtocol | None = None):
         self.m, self.d, self.rec = model, data, recorder
         self.jids = np.array([mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, n)
                               for n in JOINTS])

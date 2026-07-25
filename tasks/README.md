@@ -1,22 +1,28 @@
 # 任务工作区（tasks/）
 
-本目录是 SO101 VLA 的 v2 任务工作区。新任务只在这里开发；v1 数据管线已经迁入
-`archive/picklift_v1/`，只作为 legacy 参考，不再新增实现。
+本目录是 SO101 VLA 的 v2 任务工作区。新任务只在这里开发；已失效的实现迁入 `archive/`，
+只作为 legacy 参考，不再新增实现（`archive/picklift_v1/` 是 v1 数据管线，
+`archive/desk_place_all/` 是被 desk01 取代的旧桌面任务，两者都已冻结、不可直接运行）。
 
 ## 当前目录
 
 ```text
 tasks/
   _template/                 # 新任务模板
-  assets/                    # 可复用任务资产
-  common/                    # 场景、专家、采集与 eval 公共层
-  desk_place_all/            # S3：三相机数据集发布前人工验收
-  desk_place_all_v2/         # S1：重新验证固定初态与场景
-  desk_sort_same_color/      # S1：同色匹配任务与 50 条场景设计
+  assets/                    # 可复用任务资产（desk / stove / fridge）
+  common/                    # 跨任务公共层，只放与具体任务无关的东西
+  tools/                     # 开发工具（相机调参页等），不是库
+  desk01/                    # S1→S2：统一桌面分拣任务
 ```
 
 任务在 S1 至少包含 `README.md` 和 `scene.py`；进入 S2 后新增 `feasibility/`，进入采集后
 增加 `expert/`，进入闭环评测后增加 `eval/`。
+
+`common/` 的边界：只放任何任务都能复用的东西 —— 实验台与相机 rig（`scene_base.py`）、
+机械臂控制（`arm.py`）、EEF 位姿换算（`eef_pose.py`）、容器无关的放置度量
+（`placement.py`）、LeRobot v2.1 写盘（`recorder.py`）、轨道相机录像（`video.py`）。
+凡是认识具体资产或任务语义的代码（成功判据的资产适配、抓放探针的形状偏移与阶段名）
+一律下沉到任务目录，`common/` 不得反向 import `tasks.assets.*` 或 `tasks.<task>.*`。
 
 ## 必须遵守的规则
 
@@ -35,6 +41,4 @@ tasks/
 
 | 任务 | 阶段 | 当前状态 |
 | --- | --- | --- |
-| `desk_place_all` | S3 | 白色三相机正式集已完成自动门禁，待人工抽查与原子发布。 |
-| `desk_place_all_v2` | S1 | 固定初态与前移基座方案待无头冒烟和人工验收。 |
-| `desk_sort_same_color` | S1 | 已保留场景与 50 条任务设计；待将设计接入场景后进入 S2 可行性验证。 |
+| `desk01` | S1→S2 | 场景目录、子任务分类器与 web 编辑器已就绪；已合入原 `desk_place_all_v2` 的固定初态、基座前移与统一摩擦，S2 探针与人工验收待跑（含 L 块槽位复验，见 `desk01/feasibility/NOTES.md`）。 |

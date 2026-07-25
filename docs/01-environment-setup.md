@@ -42,7 +42,7 @@ cd "$SO101_PROJECT_ROOT"
 MUJOCO_GL=egl uv run \
   --project "$SO101_NEXUS_ROOT" \
   --package so101-nexus-mujoco \
-  python tasks/desk_place_all/feasibility/probe_scene.py
+  python tasks/desk01/feasibility/probe_scene.py
 ```
 
 ## 训练环境

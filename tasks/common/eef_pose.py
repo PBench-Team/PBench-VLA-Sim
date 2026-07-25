@@ -5,7 +5,7 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from tasks.common.expert_lib import Arm
+from tasks.common.arm import Arm
 
 
 def mat_to_euler(mat: np.ndarray) -> np.ndarray:

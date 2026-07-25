@@ -8,15 +8,19 @@
 
 用法::
 
-    uv run --project "$SO101_NEXUS_ROOT" --package so101-nexus-mujoco python tasks/common/camera_tuner.py
-    uv run --project "$SO101_NEXUS_ROOT" --package so101-nexus-mujoco python tasks/common/camera_tuner.py \
-        --task desk_place_all_v2 --port 8765
+    "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/tools/camera_tuner/camera_tuner.py
+    "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/tools/camera_tuner/camera_tuner.py \
+        --task desk01 --scene A --port 8765
+
+``--task`` 指 ``tasks/<task>/scene.py``。若该任务的 ``make_env`` 需要场景参数
+（desk01 就是），用 ``--scene`` 指定 ``scenes.json`` 里的场景 id。
 """
 
 from __future__ import annotations
 
 import argparse
 import importlib
+import inspect
 import io
 import json
 import os
@@ -31,7 +35,7 @@ if platform.system() == "Darwin" and os.environ.get("MUJOCO_GL") == "egl":
     del os.environ["MUJOCO_GL"]
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1]))
+sys.path.insert(0, str(HERE.parents[2]))
 
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
@@ -40,6 +44,7 @@ from PIL import Image  # noqa: E402
 from tasks.common.scene_base import (  # noqa: E402
     CAMERA_HEIGHT,
     CAMERA_WIDTH,
+    ROBOT_JOINT_NAMES,
     TABLE_CENTER_M,
     THIRD_PERSON_DISTANCE_M,
     THIRD_PERSON_FOVY_DEG,
@@ -51,20 +56,13 @@ from tasks.common.scene_base import (  # noqa: E402
     WRIST_FOVY_DEG,
     WRIST_PITCH_DEG,
     WRIST_POSITION_M,
-    _camera_xyaxes,
+    camera_xyaxes,
     horizontal_fov_deg,
     third_person_axis,
 )
 
 PAGE_PATH = HERE / "camera_tuner.html"
-ARM_JOINTS = (
-    "shoulder_pan",
-    "shoulder_lift",
-    "elbow_flex",
-    "wrist_flex",
-    "wrist_roll",
-    "gripper",
-)
+ARM_JOINTS = ROBOT_JOINT_NAMES
 LEFT_RGBA = (0.20, 0.55, 0.95, 1.0)
 RIGHT_RGBA = (0.95, 0.45, 0.15, 1.0)
 LOOKAT_RGBA = (0.15, 0.80, 0.35, 1.0)
@@ -72,7 +70,7 @@ LOOKAT_RGBA = (0.15, 0.80, 0.35, 1.0)
 # 预览初始姿态的五个臂关节：把腕部相机举到桌面上方（约 0.28 m 高、光轴朝下 43 度、
 # 落点在桌面中心区），且不与桌面/自身穿模。夹爪另取关节下限（见 preview_pose）。
 #
-# 这里不能直接用 expert_lib.REST：REST 的 gripper=-1.1 是喂给 data.ctrl 的**饱和闭合
+# 这里不能直接用 arm.REST：REST 的 gripper=-1.1 是喂给 data.ctrl 的**饱和闭合
 # 指令**，执行器 ctrlrange 会把它限幅到关节下限 -0.1745 才收敛成闭合；而调参页是直接
 # 写 qpos 渲染，mj_forward 不做限幅，-1.1 越界 63 度会把动爪甩到手掌背面、渲成张开
 # 65 mm 的坏姿态。REST 同时也让相机只有 0.099 m 高、几乎贴着桌面。
@@ -191,9 +189,14 @@ def _add_ray(scene: mujoco.MjvScene, start: np.ndarray, end: np.ndarray, rgba: t
 class TunerScene:
     """持有 MuJoCo 场景与离屏渲染器，按请求渲染任意相机参数。"""
 
-    def __init__(self, task: str) -> None:
+    def __init__(self, task: str, scene_id: str | None = None) -> None:
         module = importlib.import_module(f"tasks.{task}.scene")
-        self.env = module.make_env()
+        # 任务的 make_env 签名不统一：单场景任务是零参，desk01 这类场景目录式任务
+        # 需要传入展开后的 scene。按签名分派，避免这里写死任务名。
+        if inspect.signature(module.make_env).parameters:
+            self.env = module.make_env(module.get_scene(scene_id))
+        else:
+            self.env = module.make_env()
         self.model = self.env.model
         self.data = self.env.data
         self.renderer = mujoco.Renderer(self.model, height=CAMERA_HEIGHT, width=CAMERA_WIDTH)
@@ -310,7 +313,7 @@ def snippet_text(cameras: dict[str, CameraConfig]) -> str:
     lines.append("# 编译期写进 MJCF 的等效值, 由上面常量推导, 仅供核对")
     for side in ("left", "right"):
         config = cameras[side]
-        lines.append(f'# {side:>5}: xyaxes="{_camera_xyaxes(config.position, config.lookat)}"')
+        lines.append(f'# {side:>5}: xyaxes="{camera_xyaxes(config.position, config.lookat)}"')
     return "\n".join(lines)
 
 
@@ -491,12 +494,15 @@ def make_handler(scene: TunerScene, task: str) -> type[BaseHTTPRequestHandler]:
 def main() -> None:
     """启动本地调参服务。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--task", default="desk_sort_same_color", help="用哪个任务的场景做预览")
+    parser.add_argument("--task", default="desk01", help="用哪个任务的场景做预览")
+    parser.add_argument(
+        "--scene", default="A", help="场景 id；仅对 make_env 需要场景参数的任务生效"
+    )
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--host", default="127.0.0.1")
     args = parser.parse_args()
 
-    scene = TunerScene(args.task)
+    scene = TunerScene(args.task, args.scene)
     server = HTTPServer((args.host, args.port), make_handler(scene, args.task))
     print(f"相机调参页: http://{args.host}:{args.port}/  (任务: {args.task}, Ctrl-C 退出)")
     try:
