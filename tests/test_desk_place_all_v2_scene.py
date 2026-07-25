@@ -26,7 +26,7 @@ def _arm_qpos(env) -> np.ndarray:
 def test_reset_uses_fixed_initial_pose_without_perturbation() -> None:
     env = make_env()
     try:
-        assert INITIAL_QPOS_RAD[ARM_JOINTS.index("elbow_flex")] == 1.58
+        assert INITIAL_QPOS_RAD[ARM_JOINTS.index("elbow_flex")] == 1.59
         assert np.array_equal(_arm_qpos(env), INITIAL_QPOS_RAD)
         env.data.qpos[:] += 0.01
         env.reset()

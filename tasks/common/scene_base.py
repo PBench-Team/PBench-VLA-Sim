@@ -62,6 +62,18 @@ THIRD_PERSON_LOOKAT_M = {
 }
 
 ROBOT_YAW_DEG = 90.0
+ROBOT_JOINT_NAMES = (
+    "shoulder_pan",
+    "shoulder_lift",
+    "elbow_flex",
+    "wrist_flex",
+    "wrist_roll",
+    "gripper",
+)
+# tasks 最早使用的收缩初态，单位为 rad；不经过 LeRobot 标定或归一化换算。
+ROBOT_INITIAL_QPOS_RAD = np.array(
+    [0.0, -1.7453292519943224, 1.59, 1.05, 0.0, -0.1745]
+)
 
 
 def third_person_axis(
@@ -156,12 +168,46 @@ def common_worldbody_xml() -> str:
 """
 
 
-def apply_common_model_config(model: mujoco.MjModel) -> None:
-    """在编译后固定 SO101 朝向及腕部相机内外参。"""
+def reset_task_data(model: mujoco.MjModel, data: mujoco.MjData) -> None:
+    """恢复原有初态，并同步位置执行器目标。"""
+    mujoco.mj_resetData(model, data)
+    for name, value in zip(
+        ROBOT_JOINT_NAMES,
+        ROBOT_INITIAL_QPOS_RAD,
+        strict=True,
+    ):
+        joint = mujoco.mj_name2id(
+            model,
+            mujoco.mjtObj.mjOBJ_JOINT,
+            name,
+        )
+        if joint < 0:
+            raise ValueError(f"模型缺少机械臂关节 {name!r}")
+        actuator = mujoco.mj_name2id(
+            model,
+            mujoco.mjtObj.mjOBJ_ACTUATOR,
+            name,
+        )
+        if actuator < 0:
+            raise ValueError(f"模型缺少机械臂执行器 {name!r}")
+        data.qpos[model.jnt_qposadr[joint]] = value
+        data.ctrl[actuator] = value
+    mujoco.mj_forward(model, data)
+
+
+def apply_common_model_config(
+    model: mujoco.MjModel,
+    *,
+    override_wrist_camera: bool = True,
+) -> None:
+    """在编译后固定 SO101 朝向，并按需覆盖腕部相机内外参。"""
     base = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "base")
     yaw = np.radians(ROBOT_YAW_DEG) / 2.0
     model.body_pos[base] = [0.0, ROBOT_BASE_Y_M, 0.0]
     model.body_quat[base] = [np.cos(yaw), 0.0, 0.0, np.sin(yaw)]
+
+    if not override_wrist_camera:
+        return
 
     camera = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_CAMERA, WRIST_CAMERA_NAME)
     if camera < 0:

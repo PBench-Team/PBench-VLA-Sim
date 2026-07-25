@@ -15,7 +15,12 @@ from tasks.assets.desk.model import (
     compile_model,
 )
 from tasks.common.desk_success import MIN_SOLID_XY_FRACTION, placement_metrics
-from tasks.common.scene_base import TaskCameraRenderer
+from tasks.common.scene_base import (
+    ROBOT_INITIAL_QPOS_RAD,
+    ROBOT_JOINT_NAMES,
+    TaskCameraRenderer,
+    reset_task_data,
+)
 
 TASK = {
     "name": "desk_place_all_v2",
@@ -29,20 +34,8 @@ TASK = {
     },
 }
 
-ARM_JOINTS = (
-    "shoulder_pan",
-    "shoulder_lift",
-    "elbow_flex",
-    "wrist_flex",
-    "wrist_roll",
-    "gripper",
-)
-
-# 用户在原生 MuJoCo Viewer 中确认的收缩姿态。shoulder_lift 使用模型合法下限；
-# Viewer 中输入 -1.75 rad 时实际也会限幅到该值。初始化不添加随机扰动。
-INITIAL_QPOS_RAD = np.array(
-    [0.0, -1.7453292519943224, 1.58, 1.05, 0.0, -0.1745]
-)
+ARM_JOINTS = ROBOT_JOINT_NAMES
+INITIAL_QPOS_RAD = ROBOT_INITIAL_QPOS_RAD
 ROBOT_FORWARD_OFFSET_M = 0.030
 SLIDING_FRICTION = 0.6
 
@@ -57,13 +50,13 @@ BLOCKS = (
     BlockInstance(
         "block_cuboid",
         "cuboid",
-        (-0.08, 0.15, BLOCK_SPECS["cuboid"]["extent_m"][2] / 2.0),
+        (-0.18, 0.15, BLOCK_SPECS["cuboid"]["extent_m"][2] / 2.0),
         "yellow",
     ),
     BlockInstance(
         "block_l_block",
         "l_block",
-        (0.0, 0.125, BLOCK_SPECS["l_block"]["extent_m"][2] / 2.0),
+        (0.10, 0.125, BLOCK_SPECS["l_block"]["extent_m"][2] / 2.0),
         "blue",
     ),
 )
@@ -106,17 +99,7 @@ class DeskPlaceAllV2Env:
         return task_info(self.model, self.data, self.box, self.blocks)
 
     def reset(self) -> dict:
-        mujoco.mj_resetData(self.model, self.data)
-        for name, value in zip(ARM_JOINTS, INITIAL_QPOS_RAD, strict=True):
-            joint = mujoco.mj_name2id(
-                self.model, mujoco.mjtObj.mjOBJ_JOINT, name
-            )
-            actuator = mujoco.mj_name2id(
-                self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, name
-            )
-            self.data.qpos[self.model.jnt_qposadr[joint]] = value
-            self.data.ctrl[actuator] = value
-        mujoco.mj_forward(self.model, self.data)
+        reset_task_data(self.model, self.data)
         return self.get_info()
 
     def render_cameras(self) -> dict[str, np.ndarray]:

@@ -16,7 +16,7 @@ from tasks.assets.desk.model import (
     compile_model,
 )
 from tasks.common.desk_success import MIN_SOLID_XY_FRACTION, placement_metrics
-from tasks.common.scene_base import TaskCameraRenderer
+from tasks.common.scene_base import TaskCameraRenderer, reset_task_data
 
 TASK = {
     "name": "desk_place_all",
@@ -274,8 +274,7 @@ class DeskPlaceAllEnv:
 
     def reset(self) -> dict:
         """Reset the compiled model to its authored deterministic state."""
-        mujoco.mj_resetData(self.model, self.data)
-        mujoco.mj_forward(self.model, self.data)
+        reset_task_data(self.model, self.data)
         return self.get_info()
 
     def render_cameras(self) -> dict[str, np.ndarray]:
@@ -340,7 +339,7 @@ def make_env(
     )
     model = compile_model(TASK["name"], (box,), blocks)
     data = mujoco.MjData(model)
-    mujoco.mj_forward(model, data)
+    reset_task_data(model, data)
     return DeskPlaceAllEnv(
         model=model,
         data=data,

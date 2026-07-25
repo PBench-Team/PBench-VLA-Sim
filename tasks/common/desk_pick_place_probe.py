@@ -10,12 +10,12 @@ import mujoco
 import numpy as np
 
 from tasks.common.expert_lib import Arm
-from tasks.common.scene_base import TaskCameraRenderer
+from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD, TaskCameraRenderer
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-INITIAL_POSE = np.array([0.0, -1.7453292519943224, 1.59, 1.05, 0.0, -0.1745])
+INITIAL_POSE = ROBOT_INITIAL_QPOS_RAD.copy()
 PARK = np.array([0.0, -1.5707963, 1.5707963, 0.66, -1.58, -1.1])
 VIEWS = (
     {"lookat": (0.0, 0.23, 0.08), "distance": 0.72, "azimuth": 125, "elevation": -24},

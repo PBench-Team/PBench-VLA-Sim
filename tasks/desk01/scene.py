@@ -389,10 +389,9 @@ class DeskEnv:
     _camera_renderer: Any = field(default=None, init=False, repr=False)
 
     def reset(self) -> None:
-        import mujoco
+        from tasks.common.scene_base import reset_task_data
 
-        mujoco.mj_resetData(self.model, self.data)
-        mujoco.mj_forward(self.model, self.data)
+        reset_task_data(self.model, self.data)
 
     def evaluate(self, targets: dict[str, str | None]) -> dict:
         return evaluate(self, targets)
@@ -437,7 +436,9 @@ def make_env(scene: dict) -> DeskEnv:
     )
     model = compile_model(TASK_NAME, boxes, blocks)
     data = mujoco.MjData(model)
-    mujoco.mj_forward(model, data)
+    from tasks.common.scene_base import reset_task_data
+
+    reset_task_data(model, data)
     return DeskEnv(model=model, data=data, boxes=boxes, blocks=blocks, scene=scene)
 
 

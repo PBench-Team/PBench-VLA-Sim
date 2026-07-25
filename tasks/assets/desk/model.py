@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import mujoco
 import numpy as np
-from so101_nexus_core import get_so101_simulation_dir
+from so101_nexus_core import get_so101_menagerie_model_path
 
 from tasks.common.scene_base import (
     CAMERA_HEIGHT,
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 HERE = Path(__file__).resolve().parent
-ROBOT_XML = get_so101_simulation_dir() / "so101_new_calib.xml"
+ROBOT_XML = get_so101_menagerie_model_path()
 
 BOX_WALL_M = 0.010
 BOX_FLOOR_M = 0.005
@@ -264,9 +264,7 @@ def compile_model(
     finally:
         path.unlink(missing_ok=True)
 
-    gripper = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, "gripper")
-    model.actuator_forcerange[gripper] = [-2.94, 2.94]
-    apply_common_model_config(model)
+    apply_common_model_config(model, override_wrist_camera=False)
     return model
 
 
