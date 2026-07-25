@@ -1,5 +1,16 @@
 # 任务卡：桌面全部物块放入盒子
 
+> **⚠️ 已冻结归档（2026-07-25）**
+>
+> 本目录原为 `tasks/desk_place_all/`，已失效，仅作为设计、参数与实验结论的参考保留。
+>
+> - 代码 `import tasks.common.*`。`tasks/common/` 已完成拆分（`expert_lib` → `arm` +
+>   `video`，`desk_success` → `common/placement` + `desk01/success`，
+>   `desk_pick_place_probe` 移入 `desk01/feasibility/`），因此**本目录不可直接运行**。
+> - 本目录及其子文档中的所有路径均为归档前路径（`tasks/desk_place_all/...`），不再逐条改写。
+> - 新一代实现见 [`tasks/desk01/`](../../tasks/desk01/)：它把 `desk_place_all`、
+>   `desk_sort_same_color`、`desk_sort_diff_color` 统一成同一个任务。
+
 ## 概要
 
 | 项 | 内容 |
