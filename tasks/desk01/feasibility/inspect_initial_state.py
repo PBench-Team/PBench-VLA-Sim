@@ -2,8 +2,8 @@
 
 需要原生窗口，因此必须用 ``mjpython`` 运行（macOS）：
 
-    cd "$SO101_NEXUS_ROOT"
-    uv run mjpython "$SO101_PROJECT_ROOT/tasks/desk01/feasibility/inspect_initial_state.py" --scene A
+cd /Users/pengkun/code/so101-vla-migration/so101-nexus-mujoco
+uv run mjpython /Users/pengkun/code/so101-vla-migration/so101-vla-project/tasks/desk01/feasibility/inspect_initial_state.py --scene A --free
 """
 from __future__ import annotations
 
@@ -28,6 +28,11 @@ from tasks.desk01.scene import get_scene, make_env  # noqa: E402
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scene", default="A", help="scenes.json 中的场景 id")
+    parser.add_argument(
+        "--free",
+        action="store_true",
+        help="不保持初始姿态，机械臂可自由拖拽/下垂",
+    )
     args = parser.parse_args()
 
     scene = get_scene(args.scene)
@@ -79,13 +84,17 @@ def main() -> None:
             for name in ROBOT_JOINT_NAMES
         ]
         while viewer.is_running():
-            # qpos0 必须保持模型原始零位，否则 qpos-qpos0 会令初态几何等价于
-            # 零位伸展。Viewer 的原生 Reset 将 time/qpos/ctrl 清零后，在下一帧
-            # 显式恢复任务初态。
-            if env.data.time == 0.0:
-                env.data.qpos[qpos_addresses] = ROBOT_INITIAL_QPOS_RAD
-                mujoco.mj_forward(env.model, env.data)
-            env.data.ctrl[actuator_ids] = ROBOT_INITIAL_QPOS_RAD
+            if not args.free:
+                # qpos0 必须保持模型原始零位，否则 qpos-qpos0 会令初态几何等价于
+                # 零位伸展。Viewer 的原生 Reset 将 time/qpos/ctrl 清零后，在下一帧
+                # 显式恢复任务初态。
+                if env.data.time == 0.0:
+                    env.data.qpos[qpos_addresses] = ROBOT_INITIAL_QPOS_RAD
+                    mujoco.mj_forward(env.model, env.data)
+                env.data.ctrl[actuator_ids] = ROBOT_INITIAL_QPOS_RAD
+            else:
+                # 自由模式：ctrl 跟踪当前关节角，位置误差为零，机械臂不受力
+                env.data.ctrl[actuator_ids] = env.data.qpos[qpos_addresses]
             mujoco.mj_step(env.model, env.data)
             viewer.sync()
 
