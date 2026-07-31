@@ -6,7 +6,8 @@ import mujoco
 import numpy as np
 import pytest
 
-from tasks.common.arm import Arm
+from tasks.assets.desk.model import DESK_PHYSICS_TIMESTEP_S
+from tasks.common.arm import Arm, SUBSTEPS
 from tasks.common.scene_base import (
     ROBOT_BASE_Y_M,
     ROBOT_INITIAL_QPOS_RAD,
@@ -47,6 +48,13 @@ def test_all_collision_geoms_use_uniform_sliding_friction(env) -> None:
     np.testing.assert_allclose(
         env.model.geom_friction[collision_enabled, 0], SLIDING_FRICTION
     )
+
+
+def test_desk_physics_runs_at_intended_fifty_hz_control_rate(env) -> None:
+    assert env.model.opt.timestep == pytest.approx(
+        DESK_PHYSICS_TIMESTEP_S
+    )
+    assert SUBSTEPS * env.model.opt.timestep == pytest.approx(0.020)
 
 
 def test_initial_state_has_no_penetration(env) -> None:

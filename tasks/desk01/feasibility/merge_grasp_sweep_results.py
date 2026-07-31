@@ -72,13 +72,15 @@ def merge_results(paths: list[Path]) -> tuple[list[str], dict[str, Any]]:
             "seed",
             "poses_per_cell",
             "candidate_profile",
+            "cell_sampling",
+            "physics",
             "motion",
             "thresholds",
         ):
-            if summary[key] != reference[key]:
+            if summary.get(key) != reference.get(key):
                 raise ValueError(
-                    f"incompatible {key}: {summary[key]!r} "
-                    f"!= {reference[key]!r}"
+                    f"incompatible {key}: {summary.get(key)!r} "
+                    f"!= {reference.get(key)!r}"
                 )
     merged = deepcopy(reference)
     merged["by_shape"] = {}

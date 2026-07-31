@@ -14,6 +14,7 @@ import json
 import math
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -26,10 +27,11 @@ import numpy as np  # noqa: E402
 
 from tasks.assets.desk.model import (  # noqa: E402
     BLOCK_SPECS,
+    DESK_PHYSICS_TIMESTEP_S,
     BlockInstance,
     compile_model,
 )
-from tasks.common.arm import Arm  # noqa: E402
+from tasks.common.arm import Arm, SUBSTEPS  # noqa: E402
 from tasks.common.scene_base import (  # noqa: E402
     ROBOT_INITIAL_QPOS_RAD,
     reset_task_data,
@@ -51,27 +53,40 @@ from tasks.desk01.layout import (  # noqa: E402
     BLOCK_REACH_RADIUS_M,
     TABLE_X_BOUNDS_M,
     TABLE_Y_BOUNDS_M,
+    AssetPlacement,
     _center_sampling_bounds,
+    placement_overlaps_initial_robot,
 )
 from tasks.desk01.planning import (  # noqa: E402
     CLOSED_GRIPPER_PCT,
-    GRASP_FACE_CLEARANCE_M,
+    GRASP_APPROACH_LIMIT_RAD,
+    GRASP_PINCH_AXIS_SCORE_MIN,
     OPEN_GRIPPER_PCT,
     PREGRASP_HEIGHT_M,
     GraspCandidate,
     JointWaypoint,
     KinematicCollisionChecker,
+    _grasp_reference_ids,
     _pad_span_m,
     _route_between,
     _route_cost,
     _solve_grasp_center_pose,
     _waypoints_with_labels,
     generate_grasp_candidates,
+    grasp_geometry_priority,
+    pick_fixed_pad_target,
 )
 
 SHAPES = ("cube", "cuboid", "l_block")
 X_LABELS = ("left", "center", "right")
 Y_LABELS = ("near", "middle", "far")
+EXCLUDED_CELLS_BY_SHAPE = {
+    "cube": (),
+    "cuboid": (),
+    # The deployment layout's initial-robot proxy covers this entire
+    # shape-aware bin for every L-block yaw.
+    "l_block": ("center_near",),
+}
 BLOCK_NAME = "probe_block"
 CARTESIAN_NODE_M = 0.005
 SHORT_LIFT_M = 0.030
@@ -94,6 +109,7 @@ PHASE_DEFAULTS = {
 }
 ARTIFACT_ROOT = HERE.parents[3] / "artifacts" / "desk01_grasp_benchmark"
 DEFAULT_CALIBRATION = ARTIFACT_ROOT / "desk01_grasp_reliability_v2.json"
+RADIAL_SCORE_PRIOR_STRENGTH = 4.0
 
 
 @dataclass
@@ -112,6 +128,9 @@ class PickCyclePlan:
     grasp: GraspCandidate
     waypoints: tuple[JointWaypoint, ...]
     joint_path_length: float
+    planned_at_grasp_position_residual_m: float
+    planned_at_grasp_pinch_axis_score: float
+    planned_at_grasp_approach_error_rad: float
     predicted_retention_success: float
     predicted_acquisition_success: float
     predicted_penetration_p95_m: float
@@ -121,8 +140,13 @@ class PickCyclePlan:
 class GraspSweepMonitor:
     """Track 50 Hz retention gaps, penetration, contacts, and a compact trace."""
 
-    def __init__(self, env: SingleBlockEnv) -> None:
+    def __init__(
+        self,
+        env: SingleBlockEnv,
+        frame_callback: Callable[[mujoco.MjData, str], None] | None = None,
+    ) -> None:
         self.env = env
+        self.frame_callback = frame_callback
         self.arm: Arm | None = None
         self.robot_bodies: set[int] = set()
         self.robot_geoms: set[int] = set()
@@ -131,6 +155,8 @@ class GraspSweepMonitor:
         self.maximum_penetration_m = 0.0
         self.unexpected_contacts: list[dict[str, Any]] = []
         self.stage = "initial"
+        self.preclose_reference_m: np.ndarray | None = None
+        self.maximum_preclose_displacement_m = 0.0
         self.retention_active = False
         self.retention_tracker: PreReleaseContactTracker | None = None
         self.trace: list[dict[str, Any]] = []
@@ -163,6 +189,14 @@ class GraspSweepMonitor:
 
     def set_stage(self, stage: str) -> None:
         self.stage = stage
+        if stage.startswith("close"):
+            self.preclose_reference_m = None
+
+    def begin_preclose_tracking(self, object_center_m: np.ndarray) -> None:
+        self.preclose_reference_m = np.asarray(
+            object_center_m,
+            dtype=float,
+        ).copy()
 
     def begin_retention(self) -> PreReleaseContactTracker:
         self.retention_active = True
@@ -214,6 +248,20 @@ class GraspSweepMonitor:
 
     def capture(self, data: mujoco.MjData) -> None:
         assert self.arm is not None
+        if self.preclose_reference_m is not None:
+            body = mujoco.mj_name2id(
+                self.env.model,
+                mujoco.mjtObj.mjOBJ_BODY,
+                BLOCK_NAME,
+            )
+            self.maximum_preclose_displacement_m = max(
+                self.maximum_preclose_displacement_m,
+                float(
+                    np.linalg.norm(
+                        data.xpos[body] - self.preclose_reference_m
+                    )
+                ),
+            )
         if self.retention_active:
             assert self.retention_tracker is not None
             self.retention_tracker.observe(
@@ -263,6 +311,8 @@ class GraspSweepMonitor:
                     "depth_m": -float(contact.dist),
                 }
             )
+        if self.frame_callback is not None:
+            self.frame_callback(data, self.stage)
 
 
 def make_single_block_env(
@@ -383,12 +433,32 @@ def _calibrated_score(
         return 0.5, 0.5, math.inf, math.inf, "v2_unobserved"
     penetration = result.get("penetration_p95_m")
     path_length = result.get("mean_path_length")
+    retention = float(result["retention_posterior_mean"])
+    acquisition = float(result["acquisition_posterior_mean"])
+    source = "v2_cell" if cell_result is not None else "v2_global"
+    if calibration["schema"] == "desk01_grasp_reliability_v3":
+        alignment_bin = radial_alignment_bin(center_xy, pinch_axis)
+        radial_result = shape_data.get(
+            "candidate_radial_reliability",
+            {},
+        ).get(candidate_id, {}).get(alignment_bin)
+        if radial_result is not None:
+            attempts = int(radial_result["attempts"])
+            retention = (
+                int(radial_result["retention_successes"])
+                + RADIAL_SCORE_PRIOR_STRENGTH * retention
+            ) / (attempts + RADIAL_SCORE_PRIOR_STRENGTH)
+            acquisition = (
+                int(radial_result["acquisition_successes"])
+                + RADIAL_SCORE_PRIOR_STRENGTH * acquisition
+            ) / (attempts + RADIAL_SCORE_PRIOR_STRENGTH)
+            source = f"v3_{source.removeprefix('v2_')}_radial"
     return (
-        float(result["retention_posterior_mean"]),
-        float(result["acquisition_posterior_mean"]),
+        retention,
+        acquisition,
         math.inf if penetration is None else float(penetration),
         math.inf if path_length is None else float(path_length),
-        "v2_cell" if cell_result is not None else "v2_global",
+        source,
     )
 
 
@@ -438,6 +508,7 @@ def _plan_pick_cycle_candidates(
         ranked_grasps.append((grasp, score))
     ranked_grasps.sort(
         key=lambda item: (
+            grasp_geometry_priority(item[0]),
             -item[1][0],
             -item[1][1],
             item[1][2],
@@ -449,16 +520,8 @@ def _plan_pick_cycle_candidates(
         if grasp.required_opening_m > max_opening:
             failures["gripper_opening"] += 1
             continue
-        point = np.asarray(grasp.world_point_m)
         pinch_axis = np.asarray(grasp.world_pinch_axis)
-        fixed_pad = (
-            point
-            - (
-                grasp.required_opening_m / 2.0
-                + GRASP_FACE_CLEARANCE_M
-            )
-            * pinch_axis
-        )
+        fixed_pad = pick_fixed_pad_target(grasp)
         pregrasp_fixed_pad = fixed_pad + np.array(
             [0.0, 0.0, PREGRASP_HEIGHT_M]
         )
@@ -478,6 +541,8 @@ def _plan_pick_cycle_candidates(
             pinch_axis,
             grip_pct=OPEN_GRIPPER_PCT,
             start_q=pregrasp[0] if pregrasp else start_q,
+            approach_limit_rad=GRASP_APPROACH_LIMIT_RAD,
+            pinch_axis_score_min=GRASP_PINCH_AXIS_SCORE_MIN,
             fixed_pad_reference=True,
             signed_pinch_axis=True,
         )
@@ -627,6 +692,9 @@ def _plan_pick_cycle_candidates(
                 grasp=grasp,
                 waypoints=waypoints,
                 joint_path_length=_route_cost(qpath),
+                planned_at_grasp_position_residual_m=at_grasp[1],
+                planned_at_grasp_pinch_axis_score=at_grasp[2],
+                planned_at_grasp_approach_error_rad=at_grasp[3],
                 predicted_retention_success=retention,
                 predicted_acquisition_success=acquisition,
                 predicted_penetration_p95_m=penetration,
@@ -640,6 +708,7 @@ def _plan_pick_cycle_candidates(
             break
     plans.sort(
         key=lambda plan: (
+            grasp_geometry_priority(plan.grasp),
             -plan.predicted_retention_success,
             -plan.predicted_acquisition_success,
             plan.predicted_penetration_p95_m,
@@ -684,14 +753,16 @@ def _execute_pick_cycle(
     *,
     settle_frames: int,
     close_squeeze_pct: float,
+    frame_callback: Callable[[mujoco.MjData, str], None] | None = None,
 ) -> dict[str, Any]:
     initial_center, settle_drift, initial_contacts = _reset_and_settle(
         env,
         settle_frames=settle_frames,
     )
-    monitor = GraspSweepMonitor(env)
+    monitor = GraspSweepMonitor(env, frame_callback)
     arm = Arm(env.model, env.data, monitor)
     monitor.bind_arm(arm)
+    monitor.begin_preclose_tracking(initial_center)
     body = mujoco.mj_name2id(
         env.model,
         mujoco.mjtObj.mjOBJ_BODY,
@@ -704,6 +775,7 @@ def _execute_pick_cycle(
     acquisition = None
     tracker: PreReleaseContactTracker | None = None
     lifted_center_z = float(initial_center[2])
+    realized_grasp_metrics: dict[str, Any] | None = None
 
     for waypoint in plan.waypoints:
         stage = waypoint.stage
@@ -723,6 +795,72 @@ def _execute_pick_cycle(
             frames = max(frames, config.gripper_segment_frames)
         monitor.set_stage(stage)
         if stage.startswith("close"):
+            if realized_grasp_metrics is None:
+                fixed_pad = _grasp_reference_ids(env.model)[0]
+                target_axis = np.asarray(
+                    plan.grasp.world_pinch_axis,
+                    dtype=float,
+                )
+                target_fixed_pad = pick_fixed_pad_target(plan.grasp)
+                approach_world = (
+                    np.asarray(
+                        env.data.site_xmat[arm.tcp],
+                        dtype=float,
+                    ).reshape(3, 3)
+                    @ arm.approach_axis_local()
+                )
+                realized_grasp_metrics = {
+                    "target_at_grasp_qpos_rad": [
+                        float(value) for value in target_q[:5]
+                    ],
+                    "realized_at_grasp_qpos_rad": [
+                        float(value) for value in arm.qpos()[:5]
+                    ],
+                    "realized_at_grasp_max_joint_error_rad": float(
+                        np.max(
+                            np.abs(arm.qpos()[:5] - target_q[:5])
+                        )
+                    ),
+                    "realized_at_grasp_max_ctrl_error_rad": float(
+                        np.max(
+                            np.abs(
+                                env.data.ctrl[arm.aids[:5]]
+                                - target_q[:5]
+                            )
+                        )
+                    ),
+                    "realized_at_grasp_max_joint_velocity_rad_s": float(
+                        np.max(np.abs(env.data.qvel[arm.dadr[:5]]))
+                    ),
+                    "target_fixed_pad_position_m": [
+                        float(value) for value in target_fixed_pad
+                    ],
+                    "realized_fixed_pad_position_m": [
+                        float(value)
+                        for value in env.data.geom_xpos[fixed_pad]
+                    ],
+                    "realized_at_grasp_position_residual_m": float(
+                        np.linalg.norm(
+                            env.data.geom_xpos[fixed_pad]
+                            - target_fixed_pad
+                        )
+                    ),
+                    "realized_at_grasp_pinch_axis_score": float(
+                        np.dot(arm.pad_axis(), target_axis)
+                    ),
+                    "realized_at_grasp_approach_error_rad": float(
+                        math.acos(
+                            np.clip(
+                                np.dot(
+                                    approach_world,
+                                    [0.0, 0.0, -1.0],
+                                ),
+                                -1.0,
+                                1.0,
+                            )
+                        )
+                    ),
+                }
             target_q[5] = env.data.ctrl[arm.aids][5]
             arm.move_ctrl(target_q, config.minimum_segment_frames)
             contacted = arm.close_until_contact(
@@ -782,6 +920,8 @@ def _execute_pick_cycle(
     )
     if acquisition is None:
         raise RuntimeError("pick cycle has no close waypoint")
+    if realized_grasp_metrics is None:
+        raise RuntimeError("pick cycle has no realized grasp metrics")
     acquisition_failure = acquisition_failure_reason(acquisition)
     acquisition_success = acquisition_failure is None
     pre_release_loss = bool(tracker is not None and tracker.pre_release_loss)
@@ -845,6 +985,19 @@ def _execute_pick_cycle(
         "candidate_id": plan.grasp.candidate_id,
         "candidate_geometry": plan.grasp.to_dict(),
         "joint_path_length": plan.joint_path_length,
+        "planned_at_grasp_position_residual_m": (
+            plan.planned_at_grasp_position_residual_m
+        ),
+        "planned_at_grasp_pinch_axis_score": (
+            plan.planned_at_grasp_pinch_axis_score
+        ),
+        "planned_at_grasp_approach_error_rad": (
+            plan.planned_at_grasp_approach_error_rad
+        ),
+        **realized_grasp_metrics,
+        "maximum_preclose_displacement_m": (
+            monitor.maximum_preclose_displacement_m
+        ),
         "predicted_retention_success": (
             plan.predicted_retention_success
         ),
@@ -886,7 +1039,7 @@ def _sample_pose(
         return float(rng.uniform(edges[index], edges[index + 1]))
 
     attrs = {"id": BLOCK_NAME, "shape": shape}
-    for _ in range(1_000):
+    for _ in range(10_000):
         yaw = float(rng.uniform(-math.pi, math.pi))
         bounds = _center_sampling_bounds("block", attrs, yaw)
         if bounds is None:
@@ -902,10 +1055,32 @@ def _sample_pose(
             <= radius
             <= BLOCK_REACH_RADIUS_M[1]
         ):
+            placement = AssetPlacement(
+                asset_id=BLOCK_NAME,
+                role="block",
+                center_m=(
+                    center_xy[0],
+                    center_xy[1],
+                    float(BLOCK_SPECS[shape]["extent_m"][2] / 2.0),
+                ),
+                yaw_rad=yaw,
+            )
+            if placement_overlaps_initial_robot(placement, attrs):
+                continue
             return center_xy, yaw
     raise RuntimeError(
-        f"could not sample reachable {shape} pose in bin "
+        f"could not sample deployment-valid {shape} pose in bin "
         f"{x_bin}/{y_bin}"
+    )
+
+
+def _included_cells(shape: str) -> tuple[tuple[int, int, str], ...]:
+    excluded = set(EXCLUDED_CELLS_BY_SHAPE[shape])
+    return tuple(
+        (x_bin, y_bin, f"{x_label}_{y_label}")
+        for y_bin, y_label in enumerate(Y_LABELS)
+        for x_bin, x_label in enumerate(X_LABELS)
+        if f"{x_label}_{y_label}" not in excluded
     )
 
 
@@ -1169,6 +1344,7 @@ def reliability_calibration_payload(
             "seed": summary["seed"],
             "poses_per_cell": summary["poses_per_cell"],
             "candidate_profile": summary["candidate_profile"],
+            "cell_sampling": summary["cell_sampling"],
             "thresholds": summary["thresholds"],
         },
         "ranking_priority": [
@@ -1204,11 +1380,28 @@ def _admission_report(summary: dict[str, Any]) -> dict[str, Any]:
     report = {}
     for shape, metrics in summary["by_shape"].items():
         denominator = metrics["initial_valid"]
-        cell_pass = all(
-            cell["initial_valid"] == 20
-            and cell["top1_retention_successes"] >= 16
-            for cell in metrics["by_cell"].values()
-        ) and len(metrics["by_cell"]) == 9
+        poses_per_cell = int(summary["poses_per_cell"])
+        included_cells = summary.get("cell_sampling", {}).get(
+            "included_by_shape",
+            {},
+        ).get(
+            shape,
+            [
+                f"{x_label}_{y_label}"
+                for y_label in Y_LABELS
+                for x_label in X_LABELS
+            ],
+        )
+        expected_denominator = len(included_cells) * poses_per_cell
+        required_cell_top1 = math.ceil(0.80 * poses_per_cell)
+        required_top1 = math.ceil(0.90 * expected_denominator)
+        required_at_2 = math.ceil(0.95 * expected_denominator)
+        cell_pass = set(metrics["by_cell"]) == set(included_cells) and all(
+            metrics["by_cell"][cell]["initial_valid"] == poses_per_cell
+            and metrics["by_cell"][cell]["top1_retention_successes"]
+            >= required_cell_top1
+            for cell in included_cells
+        )
         top1 = metrics["top1_retention_successes"]
         at2 = metrics["retention_success_at_2"]
         coverage = metrics["planning_coverage"]
@@ -1217,9 +1410,9 @@ def _admission_report(summary: dict[str, Any]) -> dict[str, Any]:
             <= MAXIMUM_GRIPPER_PENETRATION_M
         )
         passed = bool(
-            denominator == 180
-            and top1 >= 162
-            and at2 >= 171
+            denominator == expected_denominator
+            and top1 >= required_top1
+            and at2 >= required_at_2
             and cell_pass
             and coverage >= 0.95
             and penetration_ok
@@ -1227,6 +1420,11 @@ def _admission_report(summary: dict[str, Any]) -> dict[str, Any]:
         report[shape] = {
             "passed": passed,
             "denominator": denominator,
+            "expected_denominator": expected_denominator,
+            "included_cells": included_cells,
+            "required_top1_retention_successes": required_top1,
+            "required_retention_success_at_2": required_at_2,
+            "required_top1_per_cell": required_cell_top1,
             "top1_retention_successes": top1,
             "top1_retention_rate": (
                 top1 / denominator if denominator else 0.0
@@ -1239,6 +1437,7 @@ def _admission_report(summary: dict[str, Any]) -> dict[str, Any]:
             "success_at_2_wilson_95": _wilson_interval(at2, denominator),
             "planning_coverage": coverage,
             "all_cells_top1_at_least_16_of_20": cell_pass,
+            "all_included_cells_top1_at_least_80pct": cell_pass,
             "successful_penetration_at_most_3mm": penetration_ok,
         }
     return report
@@ -1246,8 +1445,11 @@ def _admission_report(summary: dict[str, Any]) -> dict[str, Any]:
 
 def _load_calibration(path: Path) -> dict[str, Any]:
     calibration = json.loads(path.read_text())
-    if calibration.get("schema") != "desk01_grasp_reliability_v2":
-        raise ValueError(f"{path} is not a desk01 v2 grasp calibration")
+    if calibration.get("schema") not in {
+        "desk01_grasp_reliability_v2",
+        "desk01_grasp_reliability_v3",
+    }:
+        raise ValueError(f"{path} is not a desk01 v2/v3 grasp calibration")
     return calibration
 
 
@@ -1281,6 +1483,8 @@ def run_sweep(args: argparse.Namespace) -> dict[str, Any]:
         for y_bin, y_label in enumerate(Y_LABELS):
             for x_bin, x_label in enumerate(X_LABELS):
                 cell = f"{x_label}_{y_label}"
+                if cell in EXCLUDED_CELLS_BY_SHAPE[shape]:
+                    continue
                 valid_in_cell = 0
                 proposals_in_cell = 0
                 while (
@@ -1555,6 +1759,26 @@ def run_sweep(args: argparse.Namespace) -> dict[str, Any]:
         "max_proposals_per_cell": args.max_proposals_per_cell,
         "candidate_profile": args.candidate_profile,
         "close_squeeze_pct": args.close_squeeze_pct,
+        "cell_sampling": {
+            "initial_robot_occupancy_filter": (
+                "tasks.desk01.layout.placement_overlaps_initial_robot"
+            ),
+            "included_by_shape": {
+                shape: [cell for _, _, cell in _included_cells(shape)]
+                for shape in SHAPES
+            },
+            "excluded_by_shape": {
+                shape: list(EXCLUDED_CELLS_BY_SHAPE[shape])
+                for shape in SHAPES
+            },
+        },
+        "physics": {
+            "timestep_s": DESK_PHYSICS_TIMESTEP_S,
+            "substeps_per_control_frame": SUBSTEPS,
+            "control_frame_s": DESK_PHYSICS_TIMESTEP_S * SUBSTEPS,
+            "control_frequency_hz": 1.0
+            / (DESK_PHYSICS_TIMESTEP_S * SUBSTEPS),
+        },
         "motion": {
             "cartesian_node_m": CARTESIAN_NODE_M,
             "lift_m": SHORT_LIFT_M,

@@ -374,3 +374,91 @@ A0/`seed=100004` 的三个物体在各自释放后均正确落盒，但原 80 �
 同四实例仍为 `0/4`，最长单例耗时约 206 秒。因此两项实验均未进入正式
 策略，保留既有的 `0.020 rad/frame` 普通运动和 `0.010 rad/frame`
 高位搬运速度。
+
+## 1 ms / 50 Hz Phase A/B 重基准（2026-07-31）
+
+修正 SO101 include 覆盖 desk 时间步的问题后，在 87 使用独立产物目录重新执行完整
+Phase A/B。新 summary 显式记录 `timestep_s=0.001`、`substeps=20`、
+`control_frame_s=0.02` 和 `control_frequency_hz=50`，避免再仅靠运行约定推断时间尺度。
+
+Phase A 使用 seed 11101、生产候选、每格 4 个初态合法 pose。cube、cuboid、L-block 的
+top-1 retention 分别为 `30/36、28/36、26/36`，success@2 分别为
+`30/36、29/36、29/36`；可规划数为 `35/36、34/36、34/36`。成功最大穿透分别为
+`2.244、2.621、1.818 mm`。
+
+Phase B 使用 seed 22202、扩展候选、每格 2 个初态合法 pose。三形状均为 `18/18`
+可规划；top-1 retention 为 `15/18、13/18、16/18`，success@2 为
+`15/18、14/18、16/18`。生成的实验标定
+`desk01_grasp_reliability_v2_fixed_timestep.json` 晋级候选数为 16、17、17，没有覆盖
+生产 v1 或历史 v2。
+
+与旧 10 Hz 数值相比，新 Phase A 只有 cuboid top-1 提升，cube/L-block 以及三个形状的
+success@2 均没有一致提升；新 Phase B 的 top-1 三形状均提升，但 cube/L-block 的
+success@2 各下降 1。旧 10 Hz 结果不是有效控制组，这一对照只说明时间尺度修正实质改变了
+动态分布，不能据此宣称新标定通过。
+
+每个形状从 Phase A 保留一条 top-1 成功和一条
+`no_opposing_pad_contact` 失败三相机重放，共 6 条 976×240、25 fps 视频；每条均有
+同名 JSON、contact sheet 和日志。OpenCV 解码 6/6 通过，contact sheet 人工检查与
+结构化成功/失败一致。统计 JSONL、实验标定、视频和关键源码均保存 SHA-256。
+
+完整文本、manifest、JSONL、标定和视频位于：
+
+```text
+/work/pengkun/so101-vla-migration/artifacts/
+  desk01_grasp_fixed_timestep_rebaseline_20260731/
+```
+
+本轮未运行 Phase C、未消费新的 admission seed、未启动正式采集。下一步先让基准采样
+复用部署布局的初始机器人占位约束，再用新 seed 执行独立 Phase C。
+
+## 部署域 Phase A/B 重基准（2026-07-31）
+
+无干扰基准已直接复用 `layout.placement_overlaps_initial_robot`。cube/cuboid 的 9 个区域
+仍存在部署合法 pose；L-block 的 `center_near` 在 10,000 次确定性条件采样中仍为空，
+因此显式排除。summary 和标定同时记录 included/excluded cells，admission 门槛按 included
+cell 数量计算，不再把不存在的部署姿态计入失败分母。
+
+Phase A 使用 seed 11101、生产候选、每格 4 个 pose：
+
+- cube：可规划 `33/36`，top-1 `26/36`，success@2 `28/36`；
+- cuboid：可规划 `35/36`，top-1 `25/36`，success@2 `27/36`；
+- L-block：可规划 `32/32`，top-1 `27/32`，success@2 `29/32`。
+
+Phase B 使用 seed 22202、扩展候选、每格 2 个 pose：
+
+- cube：可规划 `17/18`，top-1 `14/18`，success@2 `14/18`；
+- cuboid：可规划 `16/18`，top-1 `10/18`，success@2 `11/18`；
+- L-block：可规划 `16/16`，top-1 `13/16`，success@2 `15/16`。
+
+部署域实验标定 `desk01_grasp_reliability_v2_deployment_domain.json` 晋级候选数分别为
+17、15、14，没有覆盖生产配置。Phase A 保留每形状成功/失败各一条，并额外保留 cuboid
+`excessive_penetration`，共 7 条三相机视频；OpenCV 解码和 contact sheet 人工检查通过。
+
+完整产物位于：
+
+```text
+/work/pengkun/so101-vla-migration/artifacts/
+  desk01_grasp_deployment_domain_rebaseline_20260731/
+```
+
+本轮本地与 87 定向测试均为 `79 passed`。没有执行 Phase C、没有消费新 admission seed、
+没有启动正式采集。下一阶段是用全新 seed 运行部署域独立 Phase C。
+
+## 拾取侧静夹爪安全间隙（2026-07-31）
+
+视频复核发现打开的静夹爪在 descend 末端离物块表面只有 1 mm。部署域 Phase A/B 的
+1307 次候选执行中，静夹爪沿夹持轴向内误差 P90 为 2.7 mm；代表失败视频达到
+3.518–6.600 mm，安全裕量不足。为避免影响已夹持后的放置几何，新增拾取专用
+`PICK_FACE_CLEARANCE_M=0.004`，原 `GRASP_FACE_CLEARANCE_M=0.001` 保持不变。
+生产规划、基准探针和记录指标共用 `pick_fixed_pad_target`。
+
+从旧 Phase A 各选一条 `no_opposing_pad_contact` 失败 pose 原样重放。cube、cuboid、
+L-block 的闭合前位移分别从 3.873、2.333、4.173 mm 降至 0.981、0、0 mm，三条均由
+失败变为 acquisition/retention/cycle 全成功；最大穿透为 1.387、1.023、1.268 mm。
+三条新视频共 508/499/555 帧，均为 976×240、25 fps，OpenCV 解码和 contact sheet
+人工检查通过。87 的 JUnit 记录为 80 tests、0 failures、0 errors；本地同样 80 passed。
+
+本轮只完成最小跨形状因果验证，没有把 1 mm Phase A/B 结果冒充 4 mm 准入证据，也没有
+运行 Phase C 或正式采集。下一步先以相同 Phase A/B seed 做 4 mm 配对重基准并重建标定；
+确认全域没有回归后，才使用新 seed 执行独立 Phase C。

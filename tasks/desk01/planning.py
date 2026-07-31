@@ -57,8 +57,13 @@ IK_POSITION_LIMIT_M = 0.010
 # safety gate, while IK accepts a tilted approach up to 70°.
 IK_APPROACH_LIMIT_RAD = math.radians(70.0)
 PINCH_AXIS_SCORE_MIN = 0.75
+GRASP_APPROACH_LIMIT_RAD = math.radians(45.0)
+GRASP_PINCH_AXIS_SCORE_MIN = 0.90
 GRASP_Z_OFFSET_M = 0.004
 GRASP_FACE_CLEARANCE_M = 0.001
+# Pickup-only margin for open static-jaw tracking error.  Held-object placement
+# geometry continues to use GRASP_FACE_CLEARANCE_M.
+PICK_FACE_CLEARANCE_M = 0.004
 
 
 @dataclass(frozen=True)
@@ -83,6 +88,15 @@ class GraspCandidate:
             "world_pinch_axis": list(self.world_pinch_axis),
             "required_opening_m": self.required_opening_m,
         }
+
+
+def pick_fixed_pad_target(grasp: GraspCandidate) -> np.ndarray:
+    """Return the open static-pad target with pickup-only safety clearance."""
+    point = np.asarray(grasp.world_point_m)
+    axis = np.asarray(grasp.world_pinch_axis)
+    return point - (
+        grasp.required_opening_m / 2.0 + PICK_FACE_CLEARANCE_M
+    ) * axis
 
 
 @dataclass(frozen=True)
@@ -121,6 +135,9 @@ class ObjectPlan:
     grasp_success_probability: float
     grasp_reliability_attempts: int
     grasp_reliability_source: str
+    grasp_position_residual_m: float = 0.0
+    grasp_pinch_axis_score: float = 1.0
+    grasp_approach_error_rad: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -133,6 +150,9 @@ class ObjectPlan:
             "grasp_success_probability": self.grasp_success_probability,
             "grasp_reliability_attempts": self.grasp_reliability_attempts,
             "grasp_reliability_source": self.grasp_reliability_source,
+            "grasp_position_residual_m": self.grasp_position_residual_m,
+            "grasp_pinch_axis_score": self.grasp_pinch_axis_score,
+            "grasp_approach_error_rad": self.grasp_approach_error_rad,
         }
 
 
@@ -410,6 +430,30 @@ def generate_grasp_candidates(
             )
         )
     return tuple(out)
+
+
+def grasp_geometry_priority(grasp: GraspCandidate) -> int:
+    """Prefer long, continuous faces after a candidate is feasible."""
+    candidate_id = grasp.candidate_id
+    if grasp.shape == "cuboid":
+        return int(not candidate_id.startswith(("short_", "short_axis_")))
+    if grasp.shape == "l_block":
+        order = (
+            "vertical_high",
+            "vertical_mid",
+            "vertical_low",
+            "horizontal_tip",
+            "horizontal_mid",
+        )
+        return next(
+            (
+                index
+                for index, prefix in enumerate(order)
+                if candidate_id.startswith(prefix)
+            ),
+            len(order),
+        )
+    return 0
 
 
 def _axis_grid(low: float, high: float, step: float = 0.010) -> tuple[float, ...]:
@@ -983,6 +1027,7 @@ def _solve_grasp_center_pose(
     start_q: np.ndarray,
     position_limit_m: float = IK_POSITION_LIMIT_M,
     approach_limit_rad: float = IK_APPROACH_LIMIT_RAD,
+    pinch_axis_score_min: float = PINCH_AXIS_SCORE_MIN,
     fixed_pad_reference: bool = False,
     signed_pinch_axis: bool = False,
 ) -> tuple[np.ndarray, float, float, float] | None:
@@ -1053,7 +1098,7 @@ def _solve_grasp_center_pose(
         if (
             residual > position_limit_m
             or approach_error > approach_limit_rad
-            or axis_score < PINCH_AXIS_SCORE_MIN
+            or axis_score < pinch_axis_score_min
         ):
             return None
         return qpos, residual, float(axis_score), approach_error
@@ -1390,10 +1435,7 @@ def _plan_one_object(
             continue
         point = np.asarray(grasp.world_point_m)
         pick_axis = np.asarray(grasp.world_pinch_axis)
-        pick_fixed_pad = (
-            point
-            - (grasp.required_opening_m / 2.0 + GRASP_FACE_CLEARANCE_M) * pick_axis
-        )
+        pick_fixed_pad = pick_fixed_pad_target(grasp)
         pregrasp = _solve_grasp_center_pose(
             arm,
             pick_fixed_pad + np.array([0.0, 0.0, PREGRASP_HEIGHT_M]),
@@ -1411,6 +1453,8 @@ def _plan_one_object(
             pick_axis,
             grip_pct=OPEN_GRIPPER_PCT,
             start_q=pregrasp[0] if pregrasp else start_q,
+            approach_limit_rad=GRASP_APPROACH_LIMIT_RAD,
+            pinch_axis_score_min=GRASP_PINCH_AXIS_SCORE_MIN,
             fixed_pad_reference=True,
             signed_pinch_axis=True,
         )
@@ -1617,6 +1661,9 @@ def _plan_one_object(
                 grasp_success_probability=reliability.probability,
                 grasp_reliability_attempts=reliability.attempts,
                 grasp_reliability_source=reliability.source,
+                grasp_position_residual_m=at_grasp[1],
+                grasp_pinch_axis_score=at_grasp[2],
+                grasp_approach_error_rad=at_grasp[3],
             )
         )
     if not plans:
@@ -1624,6 +1671,7 @@ def _plan_one_object(
     return min(
         plans,
         key=lambda plan: (
+            grasp_geometry_priority(plan.grasp),
             -plan.grasp_success_probability,
             plan.joint_path_length,
         ),

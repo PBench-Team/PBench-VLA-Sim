@@ -12,8 +12,26 @@ import pytest
 import tasks.desk01.expert.retry as retry_module
 import tasks.desk01.planning as planning_module
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
+from tasks.desk01.feasibility.build_grasp_reliability_v3 import (
+    build_v3_calibration,
+)
+from tasks.desk01.feasibility.compare_grasp_sweep_rollouts import (
+    compare_rollouts,
+)
 from tasks.desk01.feasibility.merge_grasp_sweep_results import merge_results
-from tasks.desk01.feasibility.probe_single_grasp_sweep import _sample_pose
+from tasks.desk01.feasibility.probe_single_grasp_sweep import (
+    EXCLUDED_CELLS_BY_SHAPE,
+    _admission_report,
+    _calibrated_score,
+    _execute_pick_cycle,
+    _included_cells,
+    _plan_pick_cycle_candidates,
+    _sample_pose,
+    make_single_block_env,
+)
+from tasks.desk01.feasibility.probe_recorded_grasp_candidates import (
+    recorded_poses,
+)
 from tasks.desk01.expert.collect import _recorded_transport_contact_audit
 from tasks.desk01.expert.executor import (
     ExecutionConfig,
@@ -41,8 +59,12 @@ from tasks.desk01.layout import (
 from tasks.desk01.pipeline import build_difficulty_quotas
 from tasks.desk01.planning import (
     EpisodePlan,
+    GraspCandidate,
+    PICK_FACE_CLEARANCE_M,
     PlanningFailure,
     generate_grasp_candidates,
+    grasp_geometry_priority,
+    pick_fixed_pad_target,
     plan_box_placement_options,
     plan_episode,
 )
@@ -442,21 +464,366 @@ def test_grasp_sweep_merge_reconstructs_failure_stage_counts(
     }
 
 
+def test_v3_radial_calibration_uses_every_phase_b_candidate_attempt() -> None:
+    base = {
+        "schema": "desk01_grasp_reliability_v2",
+        "source": {},
+        "by_shape": {"cube": {}},
+    }
+    rows = [
+        {
+            "shape": "cube",
+            "center_xy_m": [0.2, 0.0],
+            "candidate_attempts": [
+                {
+                    "candidate_id": "candidate",
+                    "candidate_geometry": {
+                        "world_pinch_axis": [0.0, 1.0, 0.0],
+                    },
+                    "acquisition_success": True,
+                    "retention_success": True,
+                },
+                {
+                    "candidate_id": "candidate",
+                    "candidate_geometry": {
+                        "world_pinch_axis": [1.0, 0.0, 0.0],
+                    },
+                    "acquisition_success": False,
+                    "retention_success": False,
+                },
+            ],
+        }
+    ]
+
+    calibration = build_v3_calibration(base, rows)
+
+    radial = calibration["by_shape"]["cube"][
+        "candidate_radial_reliability"
+    ]
+    assert set(radial) == {"candidate"}
+    radial = radial["candidate"]
+    assert radial["0.00_0.25"] == {
+        "attempts": 1,
+        "acquisition_successes": 1,
+        "retention_successes": 1,
+    }
+    assert radial["0.75_1.00"] == {
+        "attempts": 1,
+        "acquisition_successes": 0,
+        "retention_successes": 0,
+    }
+
+
+def test_v3_radial_calibration_can_target_one_shape() -> None:
+    base = {
+        "schema": "desk01_grasp_reliability_v2",
+        "source": {},
+        "by_shape": {"cube": {}, "l_block": {}},
+    }
+
+    calibration = build_v3_calibration(base, [], {"l_block"})
+
+    assert "candidate_radial_reliability" not in calibration["by_shape"]["cube"]
+    assert calibration["by_shape"]["l_block"][
+        "candidate_radial_reliability"
+    ] == {}
+
+
+def test_v3_score_prefers_reliable_radial_alignment() -> None:
+    candidate = {
+        "retention_posterior_mean": 0.75,
+        "acquisition_posterior_mean": 0.75,
+        "penetration_p95_m": 0.002,
+        "mean_path_length": 1.0,
+    }
+    calibration = {
+        "schema": "desk01_grasp_reliability_v3",
+        "by_shape": {
+            "cube": {
+                "candidate_reliability": {"candidate": candidate},
+                "candidate_reliability_by_cell": {},
+                "candidate_radial_reliability": {
+                    "candidate": {
+                        "0.00_0.25": {
+                            "attempts": 10,
+                            "acquisition_successes": 9,
+                            "retention_successes": 9,
+                        },
+                        "0.75_1.00": {
+                            "attempts": 10,
+                            "acquisition_successes": 2,
+                            "retention_successes": 1,
+                        },
+                    },
+                },
+            }
+        },
+    }
+
+    tangential = _calibrated_score(
+        calibration,
+        "cube",
+        "right_near",
+        "candidate",
+        (0.2, 0.0),
+        (0.0, 1.0, 0.0),
+    )
+    radial = _calibrated_score(
+        calibration,
+        "cube",
+        "right_near",
+        "candidate",
+        (0.2, 0.0),
+        (1.0, 0.0, 0.0),
+    )
+
+    assert tangential[0] > radial[0]
+    assert tangential[1] > radial[1]
+    assert tangential[4] == "v3_global_radial"
+
+
+def test_grasp_sweep_comparison_requires_and_reports_paired_poses() -> None:
+    row = {
+        "shape": "cube",
+        "cell": "left_near",
+        "proposal_index": 3,
+        "center_xy_m": [-0.1, 0.05],
+        "yaw_rad": 0.25,
+        "candidate_attempts": [{"candidate_id": "baseline"}],
+        "acquisition_success": False,
+        "retention_success": False,
+        "cycle_success": False,
+    }
+    changed = {
+        **row,
+        "candidate_attempts": [{"candidate_id": "v3"}],
+        "acquisition_success": True,
+        "retention_success": True,
+        "retention_success_at_2": True,
+        "cycle_success": True,
+    }
+
+    comparison = compare_rollouts([row], [changed])["by_shape"]["cube"]
+
+    assert comparison["baseline"]["top1_retention_successes"] == 0
+    assert comparison["experiment"]["top1_retention_successes"] == 1
+    assert comparison["top1_retention_transitions"] == {
+        "False_to_True": 1
+    }
+    assert comparison["top1_candidate_changed"] == 1
+
+
+def test_recorded_candidate_probe_selects_only_exact_scored_poses(
+    tmp_path,
+) -> None:
+    path = tmp_path / "rollouts.jsonl"
+    path.write_text(
+        "\n".join(
+            json.dumps(row)
+            for row in (
+                {
+                    "shape": "l_block",
+                    "cell": "center_near",
+                    "proposal_index": 4,
+                    "center_xy_m": [0.01, 0.12],
+                    "yaw_rad": 0.5,
+                    "retention_success": False,
+                },
+                {
+                    "shape": "l_block",
+                    "cell": "center_near",
+                    "proposal_index": 5,
+                    "center_xy_m": [0.02, 0.13],
+                    "yaw_rad": 0.6,
+                },
+                {
+                    "shape": "cube",
+                    "cell": "center_near",
+                    "proposal_index": 6,
+                    "center_xy_m": [0.03, 0.14],
+                    "yaw_rad": 0.7,
+                    "retention_success": True,
+                },
+            )
+        )
+        + "\n"
+    )
+
+    assert recorded_poses(path, "l_block", "center_near") == [
+        {
+            "proposal_index": 4,
+            "center_xy_m": [0.01, 0.12],
+            "yaw_rad": 0.5,
+        }
+    ]
+
+
 def test_single_grasp_sweep_samples_every_cell_inside_reach_ring() -> None:
     rng = np.random.default_rng(123)
     for shape in ("cube", "cuboid", "l_block"):
-        for y_bin in range(3):
-            for x_bin in range(3):
-                for _ in range(3):
-                    center_xy, _ = _sample_pose(
-                        rng,
-                        shape,
-                        x_bin,
-                        y_bin,
-                    )
-                    radius = np.linalg.norm(center_xy)
-                    assert BLOCK_REACH_RADIUS_M[0] <= radius
-                    assert radius <= BLOCK_REACH_RADIUS_M[1]
+        attrs = {"id": "probe_block", "shape": shape}
+        for x_bin, y_bin, _ in _included_cells(shape):
+            for _ in range(3):
+                center_xy, yaw = _sample_pose(
+                    rng,
+                    shape,
+                    x_bin,
+                    y_bin,
+                )
+                radius = np.linalg.norm(center_xy)
+                assert BLOCK_REACH_RADIUS_M[0] <= radius
+                assert radius <= BLOCK_REACH_RADIUS_M[1]
+                placement = AssetPlacement(
+                    "probe_block",
+                    "block",
+                    (*center_xy, 0.015),
+                    yaw,
+                )
+                assert not placement_overlaps_initial_robot(
+                    placement,
+                    attrs,
+                )
+
+
+def test_grasp_sweep_excludes_only_deployment_empty_l_block_cell() -> None:
+    assert EXCLUDED_CELLS_BY_SHAPE == {
+        "cube": (),
+        "cuboid": (),
+        "l_block": ("center_near",),
+    }
+    assert len(_included_cells("cube")) == 9
+    assert len(_included_cells("cuboid")) == 9
+    assert len(_included_cells("l_block")) == 8
+    with pytest.raises(RuntimeError, match="deployment-valid"):
+        _sample_pose(
+            np.random.default_rng(123),
+            "l_block",
+            1,
+            0,
+        )
+
+
+def test_grasp_sweep_admission_scales_with_deployment_valid_cells() -> None:
+    cells = [cell for _, _, cell in _included_cells("l_block")]
+    metrics = {
+        "initial_valid": 160,
+        "top1_retention_successes": 144,
+        "retention_success_at_2": 152,
+        "planning_coverage": 0.95,
+        "maximum_successful_penetration_m": 0.003,
+        "by_cell": {
+            cell: {
+                "initial_valid": 20,
+                "top1_retention_successes": 18,
+            }
+            for cell in cells
+        },
+    }
+    report = _admission_report(
+        {
+            "poses_per_cell": 20,
+            "cell_sampling": {
+                "included_by_shape": {"l_block": cells},
+            },
+            "by_shape": {"l_block": metrics},
+        }
+    )["l_block"]
+
+    assert report["passed"]
+    assert report["expected_denominator"] == 160
+    assert report["required_top1_retention_successes"] == 144
+    assert report["required_retention_success_at_2"] == 152
+
+
+def test_grasp_sweep_records_planned_and_realized_ik_accuracy() -> None:
+    center_xy = (0.15, 0.20)
+    yaw_rad = 0.3
+    env = make_single_block_env("cube", center_xy, yaw_rad)
+    try:
+        plans, _ = _plan_pick_cycle_candidates(
+            env,
+            profile="production",
+            cell="right_middle",
+            calibration=None,
+            allowed_candidate_ids=None,
+            max_feasible_plans=1,
+        )
+    finally:
+        env.close()
+
+    rollout_env = make_single_block_env("cube", center_xy, yaw_rad)
+    try:
+        result = _execute_pick_cycle(
+            rollout_env,
+            plans[0],
+            settle_frames=25,
+            close_squeeze_pct=1.5,
+        )
+    finally:
+        rollout_env.close()
+
+    target = np.asarray(result["target_fixed_pad_position_m"])
+    realized = np.asarray(result["realized_fixed_pad_position_m"])
+    assert result["realized_at_grasp_position_residual_m"] == pytest.approx(
+        np.linalg.norm(realized - target)
+    )
+    assert result["planned_at_grasp_position_residual_m"] >= 0.0
+    assert -1.0 <= result["realized_at_grasp_pinch_axis_score"] <= 1.0
+    assert 0.0 <= result["realized_at_grasp_approach_error_rad"] <= np.pi
+    assert result["realized_at_grasp_max_joint_error_rad"] >= 0.0
+    assert result["realized_at_grasp_max_ctrl_error_rad"] >= 0.0
+    assert result["realized_at_grasp_max_joint_velocity_rad_s"] >= 0.0
+    assert result["maximum_preclose_displacement_m"] >= 0.0
+
+
+def test_grasp_geometry_prefers_long_faces_and_l_block_top_down() -> None:
+    def candidate(shape: str, candidate_id: str) -> GraspCandidate:
+        return GraspCandidate(
+            block_id="block",
+            shape=shape,
+            candidate_id=candidate_id,
+            local_point_m=(0.0, 0.0, 0.0),
+            local_pinch_axis=(1.0, 0.0, 0.0),
+            world_point_m=(0.0, 0.0, 0.0),
+            world_pinch_axis=(1.0, 0.0, 0.0),
+            required_opening_m=0.02,
+        )
+
+    l_block_order = (
+        "vertical_high_height_+0mm_fixed_pos",
+        "vertical_mid_height_+0mm_fixed_pos",
+        "vertical_low_height_+0mm_fixed_pos",
+        "horizontal_tip_height_+0mm_fixed_pos",
+        "horizontal_mid_height_+0mm_fixed_pos",
+    )
+    assert [
+        grasp_geometry_priority(candidate("l_block", item))
+        for item in l_block_order
+    ] == list(range(5))
+    assert grasp_geometry_priority(
+        candidate("cuboid", "short_axis_x_offset_+0mm_height_+0mm_fixed_pos")
+    ) < grasp_geometry_priority(
+        candidate("cuboid", "long_axis_y_offset_+0mm_height_+0mm_fixed_pos")
+    )
+
+
+def test_pick_fixed_pad_target_keeps_open_static_jaw_clear() -> None:
+    grasp = GraspCandidate(
+        block_id="block",
+        shape="cube",
+        candidate_id="face",
+        local_point_m=(0.0, 0.0, 0.0),
+        local_pinch_axis=(1.0, 0.0, 0.0),
+        world_point_m=(0.2, 0.1, 0.02),
+        world_pinch_axis=(0.0, 1.0, 0.0),
+        required_opening_m=0.03,
+    )
+
+    target = pick_fixed_pad_target(grasp)
+
+    assert target == pytest.approx(
+        [0.2, 0.1 - 0.015 - PICK_FACE_CLEARANCE_M, 0.02]
+    )
 
 
 def test_exact_footprint_gap_for_rotated_assets() -> None:

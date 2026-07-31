@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 HERE = Path(__file__).resolve().parent
 ROBOT_XML = get_so101_menagerie_model_path()
 
+DESK_PHYSICS_TIMESTEP_S = 0.001
 BOX_WALL_M = 0.010
 BOX_FLOOR_M = 0.005
 BOX_HEIGHT_M = 0.060
@@ -251,7 +252,7 @@ def scene_xml(
     world = "\n".join([*(_box_xml(box) for box in boxes), *(_block_xml(b) for b in blocks)])
     return f"""
 <mujoco model="{model_name}">
-  <option timestep="0.001" gravity="0 0 -9.81" integrator="implicitfast"
+  <option timestep="{DESK_PHYSICS_TIMESTEP_S}" gravity="0 0 -9.81" integrator="implicitfast"
           cone="elliptic" impratio="10" noslip_iterations="5"/>
   <compiler angle="radian"/>
   <include file="{ROBOT_XML.resolve()}"/>
@@ -289,4 +290,7 @@ def compile_model(
         path.unlink(missing_ok=True)
 
     apply_common_model_config(model, override_wrist_camera=False)
+    # The included SO101 model declares a 5 ms timestep after this scene's
+    # <option>, so enforce the desk task's intended 1 ms physics rate here.
+    model.opt.timestep = DESK_PHYSICS_TIMESTEP_S
     return model
