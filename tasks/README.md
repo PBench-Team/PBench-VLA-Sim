@@ -9,11 +9,15 @@
 ```text
 tasks/
   _template/                 # 新任务模板
-  assets/                    # 可复用任务资产（desk / stove / fridge）
+  assets/                    # 可复用任务资产
   common/                    # 跨任务公共层，只放与具体任务无关的东西
   tools/                     # 开发工具（相机调参页等），不是库
-  desk01/                    # S1→S2：统一桌面分拣任务
+  desk01/                    # S2：随机桌面夹取/分拣
+  microwave/                 # S0：开门、抽屉、按钮（待补充）
+  stove/                     # S0：夹取、盖盖、旋钮（待补充）
 ```
+
+三个任务族的边界、随机布局定义和门禁见 [`ROADMAP.md`](ROADMAP.md)。
 
 任务在 S1 至少包含 `README.md` 和 `scene.py`；进入 S2 后新增 `feasibility/`，进入采集后
 增加 `expert/`，进入闭环评测后增加 `eval/`。
@@ -27,6 +31,8 @@ tasks/
 ## 必须遵守的规则
 
 - `scene.py` 是采集与闭环 eval 共用的唯一场景源，包含环境构建、英文 instruction 与成功判据。
+- 所有 episode 从 `common/scene_base.py::ROBOT_INITIAL_QPOS_RAD` 开始；任务动作完成后必须在
+  不重置物体的前提下碰撞检查回到同一姿态。任务语义成功但机器人未回位仍算失败。
 - 生命周期为 S0 资产引入、S1 场景设计、S2 可行性验证、S3 专家采集、S4 训练、S5 闭环 eval、S6 归档。
   **S2 的多视角视频人工验收是 S3 的前置门禁。**
 - 新任务全链路使用弧度。数据集使用 LeRobot v2.1；关节列为
@@ -41,4 +47,6 @@ tasks/
 
 | 任务 | 阶段 | 当前状态 |
 | --- | --- | --- |
-| `desk01` | S1→S2 | 场景目录、子任务分类器与 web 编辑器已就绪；已合入原 `desk_place_all_v2` 的固定初态、基座前移与统一摩擦，S2 探针与人工验收待跑（含 L 块槽位复验，见 `desk01/feasibility/NOTES.md`）。 |
+| `desk01` | S2 | 无干扰 A/B/C 已完成；top-1 约 74–75%、success@2 约 85–88%，未达到 90%/95% 准入。正式采集冻结，继续优化夹取；见 [`desk01/STATUS.md`](desk01/STATUS.md)。 |
+| `microwave` | S0 | 已建立范围占位；资产与任务细节待补充。 |
+| `stove` | S0 | 已建立范围占位；资产与任务细节待补充。 |

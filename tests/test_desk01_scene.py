@@ -6,6 +6,7 @@ import mujoco
 import numpy as np
 import pytest
 
+from tasks.common.arm import Arm
 from tasks.common.scene_base import (
     ROBOT_BASE_Y_M,
     ROBOT_INITIAL_QPOS_RAD,
@@ -13,6 +14,7 @@ from tasks.common.scene_base import (
     SLIDING_FRICTION,
 )
 from tasks.desk01.feasibility.probe_easy_grasp import run_easy_grasp
+from tasks.desk01.layout import instantiate_scene
 from tasks.desk01.scene import get_scene, load_scenes, make_env
 
 SCENE_IDS = [scene["scene_id"] for scene in load_scenes()]
@@ -83,6 +85,49 @@ def test_evaluate_reports_failure_at_initial_state(env) -> None:
     assert result["num_correct"] == 0
 
 
+def test_leave_on_table_requires_release_support_and_stability() -> None:
+    environment = make_env(get_scene("C"))
+    try:
+        Arm(environment.model, environment.data).step_frames(30)
+        targets = {block.name: None for block in environment.blocks}
+        settled = environment.evaluate(targets)
+        assert settled["success"], settled
+
+        block_name = environment.blocks[0].name
+        body = mujoco.mj_name2id(
+            environment.model,
+            mujoco.mjtObj.mjOBJ_BODY,
+            block_name,
+        )
+        joint = int(environment.model.body_jntadr[body])
+        dof = int(environment.model.jnt_dofadr[joint])
+        environment.data.qvel[dof] = 0.2
+        mujoco.mj_forward(environment.model, environment.data)
+        moving = environment.evaluate(targets)
+        assert not moving["per_block"][block_name]
+        assert not moving["placement_metrics"][block_name][
+            environment.boxes[0].name
+        ]["stable"]
+    finally:
+        environment.close()
+
+
 def test_easy_grasp_probe_lifts_and_holds_cube() -> None:
     result = run_easy_grasp()
     assert result["success"], result
+
+
+def test_randomized_box_body_uses_sampled_yaw() -> None:
+    instance = instantiate_scene(get_scene("C"), 19, task_index=0)
+    environment = make_env(instance)
+    try:
+        assert environment.instance == instance
+        box = environment.boxes[0]
+        body = mujoco.mj_name2id(
+            environment.model, mujoco.mjtObj.mjOBJ_BODY, box.name
+        )
+        actual_x_axis = environment.data.xmat[body].reshape(3, 3)[:2, 0]
+        expected_x_axis = np.array([np.cos(box.yaw_rad), np.sin(box.yaw_rad)])
+        np.testing.assert_allclose(actual_x_axis, expected_x_axis, atol=1e-7)
+    finally:
+        environment.close()

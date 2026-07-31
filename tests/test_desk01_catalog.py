@@ -6,12 +6,22 @@
 from __future__ import annotations
 
 import json
+import math
 
+import numpy as np
 import pytest
 
+from tasks.common.placement import inside_container_xy
+from tasks.desk01.layout import (
+    BOX_YAW_LIMIT_RAD,
+    SceneInstance,
+    instantiate_scene,
+    validate_instance_geometry,
+)
 from tasks.desk01.scene import (
-    BLOCK_SLOTS_M,
     BOX_CAPACITY,
+    MAX_BLOCKS_PER_SCENE,
+    MAX_SCENES,
     SUBTASKS,
     block_attrs,
     box_attrs,
@@ -23,6 +33,7 @@ from tasks.desk01.scene import (
     get_scene,
     load_scenes,
     save_scenes,
+    validate_catalog,
     validate_scene,
 )
 
@@ -116,13 +127,73 @@ def test_enumerate_respects_box_capacity() -> None:
             assert count <= BOX_CAPACITY[box_attrs(box_id)["size"]]
 
 
-def test_validate_rejects_more_blocks_than_slots() -> None:
+def test_validate_rejects_more_blocks_than_planner_limit() -> None:
     scene = expand_scene(
         {
             "id": "TooMany",
             "boxes": ["large_red"],
-            "blocks": ["cube_red"] * (len(BLOCK_SLOTS_M) + 1),
+            "blocks": ["cube_red"] * (MAX_BLOCKS_PER_SCENE + 1),
             "tasks": [],
         }
     )
     assert validate_scene(scene) != []
+
+
+def test_random_layout_is_reproducible_and_round_trips() -> None:
+    scene = get_scene("A")
+    first = instantiate_scene(scene, 1234, task_index=1)
+    second = instantiate_scene(scene, 1234, task_index=1)
+    assert first == second
+    assert SceneInstance.from_dict(first.to_dict()) == first
+    assert validate_instance_geometry(scene, first) == []
+
+
+def test_boxes_use_limited_yaw_while_blocks_cover_full_yaw() -> None:
+    scene = get_scene("A")
+    instances = [instantiate_scene(scene, seed) for seed in range(100)]
+    assert all(
+        abs(box.yaw_rad) <= BOX_YAW_LIMIT_RAD
+        for instance in instances
+        for box in instance.boxes
+    )
+    assert any(
+        abs(block.yaw_rad) > math.radians(90)
+        for instance in instances
+        for block in instance.blocks
+    )
+
+
+def test_boxes_and_blocks_share_the_full_table_domain() -> None:
+    scene = get_scene("A")
+    instances = [instantiate_scene(scene, seed) for seed in range(100)]
+    box_y = [box.center_m[1] for instance in instances for box in instance.boxes]
+    block_y = [block.center_m[1] for instance in instances for block in instance.blocks]
+    assert min(box_y) < 0.20
+    assert max(block_y) > 0.30
+    assert min(block_y) < max(box_y)
+
+
+def test_oriented_container_check_does_not_fall_back_to_world_aabb() -> None:
+    yaw = math.radians(45)
+    region = {
+        "center_xy_m": [0.0, 0.0],
+        "half_opening_xy_m": [0.10, 0.04],
+        "yaw_rad": yaw,
+        "x_min": -0.10,
+        "x_max": 0.10,
+        "y_min": -0.10,
+        "y_max": 0.10,
+    }
+    rotation = np.array(
+        [[math.cos(yaw), -math.sin(yaw)], [math.sin(yaw), math.cos(yaw)]]
+    )
+    inside = rotation @ np.array([0.09, 0.0])
+    points = np.vstack([inside, np.array([0.09, 0.09])])
+    assert inside_container_xy(points, region).tolist() == [True, False]
+
+
+def test_catalog_limit_is_explicit() -> None:
+    assert MAX_SCENES == 10
+    template = get_scene("C")
+    scenes = [{**template, "scene_id": f"S{index}"} for index in range(MAX_SCENES + 1)]
+    assert any("超过上限" in error for error in validate_catalog(scenes))

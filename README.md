@@ -50,6 +50,8 @@ CUDA_VISIBLE_DEVICES=0,1 \
 ## 生命周期与数据约定
 
 - 新任务遵循 `tasks/README.md` 的 S0–S6 门禁。
+- 三个任务族（桌面、微波炉、灶台）的边界与实施顺序见
+  [`tasks/ROADMAP.md`](tasks/ROADMAP.md)。
 - S2 多视角视频人工验收完成后才能进入专家采集。
 - 数据集使用 LeRobot v2.1；关节和 EEF 全链路使用弧度。
 - attempt 全部记录到 `trials.jsonl`；闭环结果必须保存 `results.jsonl` 和 `summary.json`。

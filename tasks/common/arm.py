@@ -343,11 +343,36 @@ class Arm:
             grip = self.d.ctrl[self.aids][5]
             self.move_ctrl(np.array([*q_cmd, grip]), frames)
 
-    def close_until_contact(self, target_bodies, min_pct=1.0, start_pct=None,
-                            squeeze_pct=1.5, max_frames=60):
+    def close_until_contact(
+        self,
+        target_bodies,
+        min_pct=1.0,
+        start_pct=None,
+        squeeze_pct=1.5,
+        max_frames=60,
+        *,
+        static_contact_geoms=None,
+        moving_contact_geoms=None,
+        pinch_axis=None,
+        minimum_normal_alignment=0.0,
+    ):
         tgeoms = set()
         for b in target_bodies:
             tgeoms |= self.body_geoms(b)
+        static_geoms = (
+            set(self.pads["static"])
+            if static_contact_geoms is None
+            else set(static_contact_geoms)
+        )
+        moving_geoms = (
+            set(self.pads["moving"])
+            if moving_contact_geoms is None
+            else set(moving_contact_geoms)
+        )
+        axis = None
+        if pinch_axis is not None:
+            axis = np.asarray(pinch_axis, dtype=float)
+            axis /= np.linalg.norm(axis)
         cur = self.d.ctrl[self.aids][5]
         cur_pct = (cur - self.lo[5]) / (self.hi[5] - self.lo[5]) * 100
         if start_pct is None:
@@ -361,12 +386,18 @@ class Arm:
                 pair = {c.geom1, c.geom2}
                 if not (pair & tgeoms):
                     continue
+                if (
+                    axis is not None
+                    and abs(float(np.dot(np.asarray(c.frame[:3]), axis)))
+                    < minimum_normal_alignment
+                ):
+                    continue
                 mujoco.mj_contactForce(self.m, self.d, i, fbuf)
                 if abs(fbuf[0]) < 0.05:
                     continue
-                if pair & set(self.pads["static"]):
+                if pair & static_geoms:
                     hit_s = True
-                if pair & set(self.pads["moving"]):
+                if pair & moving_geoms:
                     hit_m = True
             if hit_s and hit_m:
                 pct = max(pct - squeeze_pct, min_pct)

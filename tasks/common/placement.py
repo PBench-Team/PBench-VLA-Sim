@@ -1,7 +1,8 @@
 """容器无关的「物体是否被放进容器」度量。
 
-这里只做几何与接触推理，不认识任何具体资产：容器由一组 ``bounds``（内腔包围盒）描述，
-物体由 body 名描述。desk 的盒/块语义在 ``tasks/desk01/success.py`` 里适配。
+这里只做几何与接触推理，不认识任何具体资产：容器由开口中心、局部半尺寸和 yaw 描述，
+同时兼容旧的世界轴 ``bounds``；物体由 body 名描述。desk 的盒/块语义在
+``tasks/desk01/success.py`` 里适配。
 
 判定不用「AABB 完全包含」——L 形块的 AABB 是 60×80 mm，比小盒 80×80 mm 的开口还大，
 完全包含判据会把合法放置判成失败。改为对碰撞基元采样求实体占比，并沿接触图确认承托。
@@ -9,7 +10,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import mujoco
 import numpy as np
@@ -64,7 +65,7 @@ def solid_fractions(
     model: mujoco.MjModel,
     data: mujoco.MjData,
     body_name: str,
-    bounds: Mapping[str, float],
+    bounds: Mapping[str, Any],
 ) -> tuple[float, float]:
     """估算物体实体在容器开口俯视投影内的占比，以及其中位于开口平面以下的占比。
 
@@ -86,12 +87,7 @@ def solid_fractions(
         ):
             raise FloatingPointError(f"碰撞 geom {geom} 位姿含非有限值")
         world = (_UNIT_BOX_SAMPLES * size) @ rotation.T + position
-        inside_xy = (
-            (bounds["x_min"] <= world[:, 0])
-            & (world[:, 0] <= bounds["x_max"])
-            & (bounds["y_min"] <= world[:, 1])
-            & (world[:, 1] <= bounds["y_max"])
-        )
+        inside_xy = inside_container_xy(world[:, :2], bounds)
         xy_fractions.append(float(np.mean(inside_xy)))
         below_rim_fractions.append(
             float(
@@ -109,6 +105,29 @@ def solid_fractions(
         float(np.average(xy_fractions, weights=volumes)),
         float(np.average(below_rim_fractions, weights=volumes)),
     )
+
+
+def inside_container_xy(
+    points_xy: np.ndarray,
+    bounds: Mapping[str, Any],
+) -> np.ndarray:
+    """Return whether world XY points lie inside an axis-aligned or yawed opening."""
+    points = np.asarray(points_xy, dtype=float)
+    if "center_xy_m" not in bounds:
+        return (
+            (bounds["x_min"] <= points[:, 0])
+            & (points[:, 0] <= bounds["x_max"])
+            & (bounds["y_min"] <= points[:, 1])
+            & (points[:, 1] <= bounds["y_max"])
+        )
+
+    center = np.asarray(bounds["center_xy_m"], dtype=float)
+    half = np.asarray(bounds["half_opening_xy_m"], dtype=float)
+    yaw = float(bounds.get("yaw_rad", 0.0))
+    c, s = np.cos(yaw), np.sin(yaw)
+    world_to_local = np.array([[c, s], [-s, c]])
+    local = (points - center) @ world_to_local.T
+    return np.all(np.abs(local) <= half + 1e-12, axis=1)
 
 
 def contact_context(
@@ -188,7 +207,9 @@ def containment_metrics(
 ) -> dict[str, dict[str, dict]]:
     """返回每个 (物体, 容器) 组合的承托感知放置指标。
 
-    ``containers`` 为容器名 → 内腔 ``bounds``（``x_min/x_max/y_min/y_max/bottom_z/rim_z``）。
+    ``containers`` 为容器名 → 内腔描述。推荐字段是
+    ``center_xy_m/half_opening_xy_m/yaw_rad/bottom_z/rim_z``；旧的
+    ``x_min/x_max/y_min/y_max`` 仍受支持。
     ``contained`` 是总判据：质心落在开口俯视投影内、实体占比达标、被该容器承托、
     不再接触支撑面、已脱离机械臂，且已静止。
     """
@@ -206,10 +227,7 @@ def containment_metrics(
         stable = speed <= 0.05 and angular_speed <= 0.5
         result[item] = {}
         for container, bounds in containers.items():
-            center_inside = bool(
-                bounds["x_min"] <= center[0] <= bounds["x_max"]
-                and bounds["y_min"] <= center[1] <= bounds["y_max"]
-            )
+            center_inside = bool(inside_container_xy(center[None, :2], bounds)[0])
             solid_xy_fraction, solid_below_rim_fraction = solid_fractions(
                 model, data, item, bounds
             )

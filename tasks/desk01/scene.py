@@ -29,11 +29,14 @@ if TYPE_CHECKING:  # 仅类型检查时引入，运行期惰性 import
     import mujoco
 
     from tasks.assets.desk.model import BlockInstance, BoxInstance
+    from tasks.desk01.layout import SceneInstance
 
 HERE = Path(__file__).resolve().parent
 SCENES_PATH = HERE / "scenes" / "scenes.json"
 
 TASK_NAME = "desk01"
+MAX_SCENES = 10
+MAX_BLOCKS_PER_SCENE = 5
 
 # 成功判据的声明式说明（权威实现在本文件 ``evaluate``，度量在 ``desk01/success.py``）。
 # 放在这里是为了兑现 tasks/README.md「scene.py 包含成功判据」这条规则。
@@ -107,7 +110,8 @@ def collapse_scene(scene: dict) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------------------
-# 布局常量（与 tasks/assets/desk/model.py 保持一致）
+# 旧的确定性布局常量（只供基线探针/未指定 SceneInstance 时使用）。
+# 正式随机 episode 由 layout.py 物化；盒和块共享同一桌面域，不使用以下前后排槽位。
 # --------------------------------------------------------------------------------------
 
 BOX_Y_M = 0.35
@@ -117,7 +121,7 @@ BOX_OUTER_Y_M = {"large": 0.200, "medium": 0.200, "small": 0.100}
 BOX_CAPACITY = {"large": 4, "medium": 3, "small": 2}  # 小盒=2 为资产事实；中/大为 S2 待验证假设
 # 物块 footprint（俯视外形，米），供前端示意图用；z 高度不入库。
 BLOCK_EXTENT_XY_M = {"cube": (0.030, 0.030), "cuboid": (0.030, 0.050), "l_block": (0.060, 0.080)}
-# 物块出生槽位：前排单排，最多 5 个，x 均匀铺开。
+# 旧基线的物块出生槽位：前排单排，最多 5 个，x 均匀铺开。
 #
 # y=0.19 是实测出来的，不能随手改小：机械臂初始位姿的夹爪就停在 (x≈0, y≈0.15) 正上方，
 # 中心槽位放在 y≤0.17 会与夹爪初态穿模 4~14 mm（只有 x=0 那一列会撞）。上界则由盒子
@@ -128,7 +132,7 @@ BLOCK_SLOTS_M = tuple(
     (x, BLOCK_SLOT_Y_M) for x in (-0.18, -0.09, 0.00, 0.09, 0.18)
 )
 
-# 盒子摆放白名单（尽量少设计）：大 / 中中 / 中小小 / 大小；禁止大中。（按尺寸多重集判定）
+# 盒资产组合白名单（不约束空间位置）：大 / 中中 / 中小小 / 大小；禁止大中。
 BOX_CONFIG_WHITELIST = (
     ("large",),
     ("medium",),
@@ -353,12 +357,15 @@ def validate_scene(scene: dict) -> list[str]:
     for bid in blk_by_id:
         if bid not in ALL_BLOCK_IDS:
             errors.append(f"{sid}: 未知块 id {bid!r}")
-    if len(scene["blocks"]) > len(BLOCK_SLOTS_M):
-        errors.append(f"{sid}: 物块数 {len(scene['blocks'])} 超过槽位数 {len(BLOCK_SLOTS_M)}")
+    if len(scene["blocks"]) > MAX_BLOCKS_PER_SCENE:
+        errors.append(
+            f"{sid}: 物块数 {len(scene['blocks'])} 超过当前规划器上限 "
+            f"{MAX_BLOCKS_PER_SCENE}"
+        )
 
     sizes = tuple(sorted(b["size"] for b in scene["boxes"]))
     if scene["boxes"] and sizes not in {tuple(sorted(c)) for c in BOX_CONFIG_WHITELIST}:
-        errors.append(f"{sid}: 盒摆放 {sizes} 不在白名单内")
+        errors.append(f"{sid}: 盒资产组合 {sizes} 不在白名单内")
 
     for index, task in enumerate(scene["tasks"]):
         tag = f"{sid}/task{index}"
@@ -381,13 +388,37 @@ def validate_scene(scene: dict) -> list[str]:
     return errors
 
 
+def validate_catalog(scenes: list[dict]) -> list[str]:
+    """Validate cross-scene invariants in addition to each scene itself."""
+    errors: list[str] = []
+    if len(scenes) > MAX_SCENES:
+        errors.append(f"场景数 {len(scenes)} 超过上限 {MAX_SCENES}")
+    ids = [scene["scene_id"] for scene in scenes]
+    if len(set(ids)) != len(ids):
+        errors.append("场景 id 重复")
+    signatures: dict[tuple[tuple[str, ...], tuple[str, ...]], str] = {}
+    for item in scenes:
+        errors.extend(validate_scene(item))
+        signature = (
+            tuple(sorted(box["id"] for box in item["boxes"])),
+            tuple(sorted(block["id"] for block in item["blocks"])),
+        )
+        if signature in signatures:
+            errors.append(
+                f"{item['scene_id']}: 资产集合与场景 {signatures[signature]} 重复"
+            )
+        else:
+            signatures[signature] = item["scene_id"]
+    return errors
+
+
 # --------------------------------------------------------------------------------------
 # 确定性布局 → MuJoCo env（惰性 import；需要 so101_nexus 仿真环境）
 # --------------------------------------------------------------------------------------
 
 
 def box_centers(sizes: list[str]) -> list[float]:
-    """把盒子沿桌面后排从左到右等间隙排开，返回中心 x 列表。"""
+    """返回旧基线布局的盒中心；随机 episode 不调用此函数。"""
     widths = [BOX_OUTER_X_M[size] for size in sizes]
     gap = (2 * DESK_HALF_X_M - sum(widths)) / (len(widths) + 1)
     centers: list[float] = []
@@ -405,6 +436,7 @@ class DeskEnv:
     boxes: tuple["BoxInstance", ...]
     blocks: tuple["BlockInstance", ...]
     scene: dict[str, Any]
+    instance: "SceneInstance | None" = None
     _camera_renderer: Any = field(default=None, init=False, repr=False)
 
     def reset(self) -> None:
@@ -428,41 +460,97 @@ class DeskEnv:
             self._camera_renderer = None
 
 
-def make_env(scene: dict) -> DeskEnv:
-    """由场景资产（尺寸/颜色/形状）确定性布局并编译 MuJoCo 模型。scene 为展开形式。"""
+def make_env(
+    scene: dict | SceneInstance,
+    *,
+    instance: SceneInstance | None = None,
+) -> DeskEnv:
+    """Compile a deterministic template or an exact randomized instance.
+
+    ``make_env(instance)`` resolves a saved catalog template by ``scene_id``.
+    ``make_env(scene, instance=instance)`` also supports an unsaved Web draft.
+    """
     import mujoco
 
     from tasks.assets.desk.model import BLOCK_SPECS, BlockInstance, BoxInstance, compile_model
+    from tasks.desk01.layout import SceneInstance
 
-    sizes = [b["size"] for b in scene["boxes"]]
-    centers = box_centers(sizes)
-    boxes = tuple(
-        BoxInstance(name=b["id"], kind=b["size"], center_xy=(cx, BOX_Y_M), color=b["color"])
-        for b, cx in zip(scene["boxes"], centers, strict=True)
-    )
-    blocks = tuple(
-        BlockInstance(
-            name=b["id"],
-            shape=b["shape"],
-            center_m=(
-                BLOCK_SLOTS_M[i][0],
-                BLOCK_SLOTS_M[i][1],
-                float(BLOCK_SPECS[b["shape"]]["extent_m"][2] / 2.0),
-            ),
-            color=b["color"],
+    if isinstance(scene, SceneInstance):
+        if instance is not None:
+            raise ValueError("instance was provided twice")
+        instance = scene
+        scene = get_scene(instance.scene_id)
+    elif instance is not None and instance.scene_id != scene["scene_id"]:
+        raise ValueError(
+            f"instance scene_id={instance.scene_id!r} does not match "
+            f"{scene['scene_id']!r}"
         )
-        for i, b in enumerate(scene["blocks"])
-    )
+
+    if instance is None:
+        sizes = [b["size"] for b in scene["boxes"]]
+        centers = box_centers(sizes)
+        boxes = tuple(
+            BoxInstance(
+                name=b["id"],
+                kind=b["size"],
+                center_xy=(cx, BOX_Y_M),
+                color=b["color"],
+            )
+            for b, cx in zip(scene["boxes"], centers, strict=True)
+        )
+        blocks = tuple(
+            BlockInstance(
+                name=b["id"],
+                shape=b["shape"],
+                center_m=(
+                    BLOCK_SLOTS_M[i][0],
+                    BLOCK_SLOTS_M[i][1],
+                    float(BLOCK_SPECS[b["shape"]]["extent_m"][2] / 2.0),
+                ),
+                color=b["color"],
+            )
+            for i, b in enumerate(scene["blocks"])
+        )
+    else:
+        box_poses = {placement.asset_id: placement for placement in instance.boxes}
+        block_poses = {placement.asset_id: placement for placement in instance.blocks}
+        boxes = tuple(
+            BoxInstance(
+                name=b["id"],
+                kind=b["size"],
+                center_xy=tuple(box_poses[b["id"]].center_m[:2]),
+                color=b["color"],
+                yaw_rad=box_poses[b["id"]].yaw_rad,
+            )
+            for b in scene["boxes"]
+        )
+        blocks = tuple(
+            BlockInstance(
+                name=b["id"],
+                shape=b["shape"],
+                center_m=tuple(block_poses[b["id"]].center_m),
+                color=b["color"],
+                yaw_rad=block_poses[b["id"]].yaw_rad,
+            )
+            for b in scene["blocks"]
+        )
     model = compile_model(TASK_NAME, boxes, blocks)
     data = mujoco.MjData(model)
     from tasks.common.scene_base import reset_task_data
 
     reset_task_data(model, data)
-    return DeskEnv(model=model, data=data, boxes=boxes, blocks=blocks, scene=scene)
+    return DeskEnv(
+        model=model,
+        data=data,
+        boxes=boxes,
+        blocks=blocks,
+        scene=scene,
+        instance=instance,
+    )
 
 
 def evaluate(env: DeskEnv, targets: dict[str, str | None]) -> dict:
-    """通用成功判据：放置块须在其目标盒内；留桌块须不在任何盒里。"""
+    """通用成功判据：目标放稳进盒；其余物块释放并稳定留在桌面。"""
     from tasks.desk01.success import placement_metrics
 
     metrics = placement_metrics(env.model, env.data, env.boxes, env.blocks)
@@ -471,7 +559,17 @@ def evaluate(env: DeskEnv, targets: dict[str, str | None]) -> dict:
     for block in env.blocks:
         target = targets.get(block.name)
         if target is None:
-            per_block[block.name] = not any(metrics[block.name][name]["in_box"] for name in box_names)
+            representative = metrics[block.name][box_names[0]]
+            per_block[block.name] = bool(
+                not any(
+                    metrics[block.name][name]["in_box"]
+                    for name in box_names
+                )
+                and representative["table_contact"]
+                and representative["released"]
+                and representative["stable"]
+                and not representative["robot_contact"]
+            )
         else:
             per_block[block.name] = bool(metrics[block.name][target]["in_box"])
     return {

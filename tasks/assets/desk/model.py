@@ -91,6 +91,7 @@ class BoxInstance:
     kind: str
     center_xy: tuple[float, float]
     color: str
+    yaw_rad: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -110,15 +111,34 @@ def box_opening_m(kind: str) -> np.ndarray:
     return outer - 2.0 * BOX_WALL_M
 
 
-def box_interior(box: BoxInstance, clearance_m: float = 0.0) -> dict[str, float]:
-    """Return usable world bounds through the box rim."""
+def box_interior(box: BoxInstance, clearance_m: float = 0.0) -> dict[str, object]:
+    """Return the oriented usable opening through the box rim.
+
+    ``center_xy_m`` / ``half_opening_xy_m`` / ``yaw_rad`` are authoritative.
+    The world-axis bounds are retained as a diagnostic AABB for callers that
+    display the region, but containment code must use the oriented fields.
+    """
     half = box_opening_m(box.kind) / 2.0 - clearance_m
     center = np.asarray(box.center_xy, dtype=float)
+    c, s = np.cos(box.yaw_rad), np.sin(box.yaw_rad)
+    rotation = np.array([[c, -s], [s, c]])
+    local_corners = np.array(
+        [
+            [-half[0], -half[1]],
+            [-half[0], half[1]],
+            [half[0], half[1]],
+            [half[0], -half[1]],
+        ]
+    )
+    world_corners = local_corners @ rotation.T + center
     return {
-        "x_min": float(center[0] - half[0]),
-        "x_max": float(center[0] + half[0]),
-        "y_min": float(center[1] - half[1]),
-        "y_max": float(center[1] + half[1]),
+        "center_xy_m": center.tolist(),
+        "half_opening_xy_m": half.tolist(),
+        "yaw_rad": float(box.yaw_rad),
+        "x_min": float(world_corners[:, 0].min()),
+        "x_max": float(world_corners[:, 0].max()),
+        "y_min": float(world_corners[:, 1].min()),
+        "y_max": float(world_corners[:, 1].max()),
         "bottom_z": BOX_FLOOR_M,
         "rim_z": BOX_HEIGHT_M,
     }
@@ -145,11 +165,13 @@ def _box_xml(box: BoxInstance) -> str:
     spec = BOX_SPECS[box.kind]
     outer = spec["outer_m"]
     x, y = box.center_xy
+    half_yaw = box.yaw_rad / 2.0
+    quat = f"{np.cos(half_yaw):.9f} 0 0 {np.sin(half_yaw):.9f}"
     visual_pos = (-outer[0] / 2.0, -outer[1] / 2.0, 0.0)
     wall_z = BOX_FLOOR_M + (BOX_HEIGHT_M - BOX_FLOOR_M) / 2.0
     wall_half_z = (BOX_HEIGHT_M - BOX_FLOOR_M) / 2.0
     return f"""
-    <body name="{box.name}" pos="{x:.8f} {y:.8f} 0">
+    <body name="{box.name}" pos="{x:.8f} {y:.8f} 0" quat="{quat}">
       <geom name="{box.name}_visual" type="mesh" mesh="desk_box_{box.kind}_visual"
             pos="{visual_pos[0]:.8f} {visual_pos[1]:.8f} 0"
             rgba="{COLORS[box.color]}" contype="0" conaffinity="0"
