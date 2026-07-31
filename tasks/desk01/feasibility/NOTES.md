@@ -462,3 +462,29 @@ L-block 的闭合前位移分别从 3.873、2.333、4.173 mm 降至 0.981、0、
 本轮只完成最小跨形状因果验证，没有把 1 mm Phase A/B 结果冒充 4 mm 准入证据，也没有
 运行 Phase C 或正式采集。下一步先以相同 Phase A/B seed 做 4 mm 配对重基准并重建标定；
 确认全域没有回归后，才使用新 seed 执行独立 Phase C。
+
+## 4 mm Phase A/B 配对重基准（2026-07-31）
+
+以源码提交 `153b605` 在 87 重跑与 1 mm 部署域基线完全相同的 Phase A/B 合同。Phase A
+仍为 seed 11101、每 included cell 4 个 pose；Phase B 为 seed 22202、每格 2 个 pose。
+三个形状分片均退出 0，未覆盖生产标定。
+
+Phase A 的 4 mm 可规划/top-1/success@2 为 cube `32/36、31/36、31/36`，cuboid
+`35/36、33/36、33/36`，L-block `32/32、30/32、31/32`。Phase B 为 cube
+`17/18、15/18、16/18`，cuboid `17/18、17/18、17/18`，L-block
+`16/16、16/16、16/16`。两个阶段的三个形状 top-1 和 success@2 均不低于 1 mm 基线；
+所有成功最大穿透均低于 3 mm。
+
+新标定 `desk01_grasp_reliability_v2_pick_clearance4mm.json` 晋级候选数为 17、15、13。
+配对比较发现 3 条成功→失败回归：Phase A cube `center_near/6` 在 4 mm 下无可行 IK；
+Phase A L-block `left_far/21` top-1 无双侧接触但 rank 2 成功；Phase B cube
+`right_far/17` 因扩展候选可行集和未标定顺序变化选择了失败 top-1。三条均写入
+`regression_audit.json`，后两条保留三相机失败视频，cube 不可规划项显式记录无视频原因。
+
+另保留 cube/cuboid/L-block 各一条 Phase B 成功视频，共 5 条 976×240、25 fps 视频；
+OpenCV 解码 5/5、contact sheet 人工检查和 JSON 结果一致。本地与 87 定向测试均为
+80 passed。视频工具 `--all-candidates` 的提前截断问题已做一行修正，不影响 sweep 数据。
+
+本轮没有运行 Phase C、没有消费 admission seed、没有启动正式采集。配对门禁通过，下一步
+使用全新 seed 55505 运行独立 Phase C，并重点监控 cube `center_near/right_far` 与
+L-block `left_far`。

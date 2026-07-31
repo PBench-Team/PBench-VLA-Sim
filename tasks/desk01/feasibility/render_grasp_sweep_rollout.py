@@ -126,7 +126,7 @@ def main() -> None:
                     ]
                 )
             ),
-            max_feasible_plans=args.rank,
+            max_feasible_plans=None if args.all_candidates else args.rank,
         )
     finally:
         planning_env.close()

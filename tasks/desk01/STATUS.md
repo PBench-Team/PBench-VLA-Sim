@@ -31,19 +31,26 @@ Phase B 为 14/18、10/18、13/16。新的部署域标定已经生成，但尚�
 轴向向内误差 P90 为 2.7 mm。拾取侧现单独预留 4 mm，搬运和放置仍保持原 1 mm 几何。
 三个形状各复用一条历史 `no_opposing_pad_contact` 失败 pose 后均变为完整 cycle 成功；
 闭合前位移分别从 3.873/2.333/4.173 mm 降至 0.981/0/0 mm。该改动改变了抓取动态，
-因此上一轮部署域 Phase A/B 只作为 1 mm 基线，必须先重跑 4 mm Phase A/B，不能直接进入
-Phase C。
+因此上一轮部署域 Phase A/B 只作为 1 mm 基线。
+
+4 mm 配对 Phase A/B 现已完成。Phase A 的 top-1 retention 为 cube 31/36、cuboid
+33/36、L-block 30/32，success@2 为 31/36、33/36、31/32；Phase B 分别为
+15/18、17/18、16/16 和 16/18、17/18、16/16。三个形状的 top-1 和 success@2 均不低于
+1 mm 基线，成功最大穿透为 2.630 mm 以下。3 条成功→失败回归已逐条归因，其中 2 条有
+视频、1 条因 4 mm 下不可规划而保存 planning diagnostics。可以进入全新 seed 的独立
+Phase C，但本轮尚未运行。
 
 因此当前决策为：
 
 - 正式数据集采集继续冻结，不启动 `expert/collect.py`；
 - 不进入有障碍物路径规划优化；
 - 旧 C0 的 20 条成功数据保留，不追加新的 LeRobot episode；
-- 正确时间步和部署域约束下的 1 mm Phase A/B 已重建，但 4 mm 修改后需要配对重跑；
-  尚未消费新的 admission seed；
+- 正确时间步、部署域和 4 mm 拾取间隙下的配对 Phase A/B 已完成；尚未消费新的
+  admission seed；
 - `desk01_grasp_reliability_v2.json` 保留为本轮实验产物，不覆盖生产使用的
   `grasp_reliability.json`；
-- 新的部署域 v2 标定只作为 1 mm 对照和 4 mm Phase B 的候选输入，不直接用于 Phase C。
+- 新的 `desk01_grasp_reliability_v2_pick_clearance4mm.json` 仅作为下一轮独立 Phase C
+  的实验输入，不覆盖生产配置。
 
 ## 目录职责
 
@@ -285,6 +292,29 @@ Phase A 保留每形状一条成功、一条 `no_opposing_pad_contact`，并额�
 sheet 人工检查通过。本地与 87 的 desk01 定向测试均为 `80 passed`。这是针对根因的最小
 跨形状验证，不代替全域统计重基准。
 
+### 10. 2026-07-31 4 mm Phase A/B 配对重基准
+
+保持部署域、seed、pose 密度、候选库、1 ms/50 Hz 时间尺度和成功判据不变，仅将拾取侧
+静夹爪间隙从 1 mm 改为 4 mm。
+
+| 阶段 | 形状 | 1 mm top-1 / @2 | 4 mm top-1 / @2 | 4 mm 可规划 | 成功最大穿透 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | cube | 26/36、28/36 | 31/36、31/36 | 32/36 | 2.201 mm |
+| A | cuboid | 25/36、27/36 | 33/36、33/36 | 35/36 | 2.630 mm |
+| A | l_block | 27/32、29/32 | 30/32、31/32 | 32/32 | 1.382 mm |
+| B | cube | 14/18、14/18 | 15/18、16/18 | 17/18 | 2.544 mm |
+| B | cuboid | 10/18、11/18 | 17/18、17/18 | 17/18 | 2.382 mm |
+| B | l_block | 13/16、15/16 | 16/16、16/16 | 16/16 | 1.972 mm |
+
+新标定晋级候选数为 cube 17、cuboid 15、L-block 13。Phase A/B 共出现 3 条
+成功→失败回归：cube `center_near/6` 因 4 mm 目标超出唯一可行 IK；L-block
+`left_far/21` top-1 无双侧接触但备用候选成功；Phase B cube `right_far/17` 是未标定
+扩展候选顺序变化，新标定负责重新排序。3 条均已结构化记录，后两条保存视频。
+
+本地和 87 定向测试均为 `80 passed`。5 条视频（3 成功、2 回归失败）均通过 OpenCV 解码，
+contact sheet 人工检查与 JSON 一致。Phase B 视频审计同时修正了 `--all-candidates` 仍提前
+截断候选的问题；该修正不影响 Phase A/B sweep 数据。
+
 ## 87 服务器产物
 
 根目录：
@@ -378,6 +408,22 @@ regression_C_line25.json
     videos/*_clearance4mm.{mp4,json,contact_sheet.png}
 ```
 
+4 mm Phase A/B 配对重基准位于：
+
+```text
+/work/pengkun/so101-vla-migration/artifacts/
+  desk01_grasp_pick_clearance4mm_rebaseline_20260731/
+    RESULTS.md
+    run_manifest.json
+    regression_audit.json
+    phase_{a,b}_rollouts.jsonl
+    phase_{a,b}_vs_1mm.json
+    desk01_grasp_reliability_v2_pick_clearance4mm.json
+    server_tests.xml
+    sha256.txt
+    videos/*.{mp4,json,contact_sheet.png}
+```
+
 ## 后续工作
 
 ### P0：按正确时间尺度和部署域重建无干扰基准（已完成）
@@ -386,11 +432,14 @@ regression_C_line25.json
 2. 基准已复用部署布局占位判定，L-block `center_near` 已从 included cells 显式排除。
 3. 旧 10 Hz 和占位对齐前数据只作历史诊断，不再参与标定或准入。
 
-### P1：重建 4 mm 基准，再执行独立准入
+### P1：重建 4 mm 配对基准（已完成）
 
-- 先使用与 1 mm 部署域基线相同的 Phase A/B seed 和 pose 密度配对重跑，量化三形状、
-  各区域和各失败类型的净变化，并重建 4 mm 标定。
-- 只有 Phase A/B 没有显著回归，才使用全新、未消费的 seed 进入 Phase C。
+- 已使用相同 Phase A/B seed 和 pose 密度完成配对重跑、回归审计和 4 mm 标定。
+- 三个形状的 top-1、success@2 和成功穿透通过配对门禁。
+
+### P2：执行独立准入
+
+- 使用全新 seed 55505，不复用 Phase A/B pose。
 - cube/cuboid 为 9 区域 × 20，L-block 为 8 个部署合法区域 × 20。
 - 保持 5 mm 节点、30 mm 抬升、20 mm 往返和当前分层成功标准不变。
 - 继续以所有初态合法 pose 为分母，不跳过不可规划姿态。
@@ -398,7 +447,7 @@ regression_C_line25.json
   top-1 ≥144/160、success@2 ≥152/160。三者还须同时满足每区域 80%、覆盖率 95%
   和成功穿透 ≤3 mm，才允许进入下一阶段。
 
-### P2：通过无干扰门禁后
+### P3：通过无干扰门禁后
 
 1. 恢复有干扰多物体路径规划验证，区分夹取失败与路径失败；
 2. 复验三个场景的全部任务、盒内联合排布、顺序搜索、释放稳定和最终回位；
