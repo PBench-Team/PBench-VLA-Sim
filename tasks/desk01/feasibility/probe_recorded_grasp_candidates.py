@@ -1,4 +1,4 @@
-"""Evaluate every feasible grasp candidate on exact poses from a prior sweep."""
+"""Audit or evaluate grasp candidates on exact poses from a prior sweep."""
 
 from __future__ import annotations
 
@@ -23,7 +23,12 @@ from tasks.desk01.feasibility.probe_single_grasp_sweep import (  # noqa: E402
 )
 
 
-def recorded_poses(path: Path, shape: str, cell: str) -> list[dict[str, Any]]:
+def recorded_poses(
+    path: Path,
+    shape: str,
+    cell: str,
+    failure_stage: str | None = None,
+) -> list[dict[str, Any]]:
     poses = []
     for line in path.read_text().splitlines():
         row = json.loads(line)
@@ -31,6 +36,10 @@ def recorded_poses(path: Path, shape: str, cell: str) -> list[dict[str, Any]]:
             row.get("shape") == shape
             and row.get("cell") == cell
             and "retention_success" in row
+            and (
+                failure_stage is None
+                or row.get("failure_stage") == failure_stage
+            )
         ):
             poses.append(
                 {
@@ -53,6 +62,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--start-index", type=int, default=0)
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--failure-stage")
+    parser.add_argument(
+        "--planning-only",
+        action="store_true",
+        help="compare promoted/full planning coverage without rollouts",
+    )
     parser.add_argument(
         "--close-squeeze-pct",
         type=float,
@@ -74,6 +89,7 @@ def main() -> None:
         args.source_rollouts,
         args.shape,
         args.cell,
+        args.failure_stage,
     )
     poses = poses[args.start_index :]
     if args.limit is not None:
@@ -83,6 +99,10 @@ def main() -> None:
     candidate_counts: dict[str, Counter[str]] = defaultdict(Counter)
     oracle_successes = 0
     plannable = 0
+    promoted_plannable = 0
+    promoted_ids = set(
+        calibration["by_shape"][args.shape]["promoted_candidate_ids"]
+    )
 
     for pose_number, pose in enumerate(poses, start=1):
         center_xy = tuple(pose["center_xy_m"])
@@ -97,12 +117,21 @@ def main() -> None:
                 calibration=calibration,
                 allowed_candidate_ids=None,
                 max_feasible_plans=None,
+                include_ik_diagnostics=True,
             )
         finally:
             planning_env.close()
 
+        promoted_plans = tuple(
+            plan
+            for plan in plans
+            if plan.grasp.candidate_id in promoted_ids
+        )
         attempts = []
-        for rank, plan in enumerate(plans, start=1):
+        for rank, plan in enumerate(
+            () if args.planning_only else plans,
+            start=1,
+        ):
             rollout_env = make_single_block_env(args.shape, center_xy, yaw)
             try:
                 result = _execute_pick_cycle(
@@ -123,17 +152,26 @@ def main() -> None:
                 result["retention_success"]
             )
 
-        oracle_success = any(
-            attempt["retention_success"] for attempt in attempts
+        oracle_success = (
+            None
+            if args.planning_only
+            else any(attempt["retention_success"] for attempt in attempts)
         )
         plannable += int(bool(plans))
-        oracle_successes += int(oracle_success)
+        promoted_plannable += int(bool(promoted_plans))
+        oracle_successes += int(bool(oracle_success))
         row = {
             "shape": args.shape,
             "cell": args.cell,
             **pose,
             "planning_failures": planning_failures,
             "feasible_candidate_count": len(plans),
+            "full_feasible_candidate_ids": [
+                plan.grasp.candidate_id for plan in plans
+            ],
+            "promoted_feasible_candidate_ids": [
+                plan.grasp.candidate_id for plan in promoted_plans
+            ],
             "oracle_retention_success": oracle_success,
             "candidate_attempts": attempts,
         }
@@ -142,7 +180,8 @@ def main() -> None:
         print(
             f"shape={args.shape} cell={args.cell} "
             f"pose={pose_number}/{len(poses)} "
-            f"plans={len(plans)} oracle_retention={oracle_success}",
+            f"plans={len(plans)} promoted={len(promoted_plans)} "
+            f"oracle_retention={oracle_success}",
             flush=True,
         )
 
@@ -155,9 +194,14 @@ def main() -> None:
         "calibration": str(args.calibration.resolve()),
         "close_squeeze_pct": args.close_squeeze_pct,
         "start_index": args.start_index,
+        "failure_stage": args.failure_stage,
+        "planning_only": args.planning_only,
         "poses": len(poses),
         "plannable": plannable,
-        "oracle_retention_successes": oracle_successes,
+        "promoted_plannable": promoted_plannable,
+        "oracle_retention_successes": (
+            None if args.planning_only else oracle_successes
+        ),
         "candidate_reliability": {
             candidate_id: dict(counts)
             for candidate_id, counts in sorted(candidate_counts.items())

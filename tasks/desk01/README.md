@@ -11,7 +11,7 @@
 | 语言指令 | 由 `scene.py::build_instruction` 从 `targets` 生成，一律显式点名目标盒 |
 | 成功判据 | `scene.py::evaluate`：每个放置块在其目标盒内、留桌块不在任何盒里（通用，无子任务专属逻辑） |
 | 所用资产 | [`assets/desk/`](../assets/desk/)（大/中/小盒 × 红/黄/蓝；立方/长方/L 块 × 红/黄/蓝） |
-| 当前阶段 | S2（无干扰 A/B/C 已完成但未通过准入；夹取优化中，正式采集冻结） |
+| 当前阶段 | S2（C2 中 cube/L-block 通过，cuboid @2 差 1 条；开始 20 条正式观察采集） |
 
 > 术语区分：**任务标签用 `T1–T5`**（子任务），**阶段用 `S0–S6`**（生命周期），两者不要混淆。
 > 当前门禁结果、87 产物和下一步以 [`STATUS.md`](STATUS.md) 为准。
@@ -79,7 +79,7 @@
   70 mm 释放，以保留更可靠的短边抓点；物体间使用共享初始位的张爪状态作为安全中转，
   并在任务完成后不重置物体地闭合夹爪回初始位。
 - `grasp_quality.py` / `grasp_reliability.json` — acquisition / retention 分层判据、
-  50 Hz 连续三帧真实脱离检测、最大 3 mm 夹爪压入，以及旧版 v1 可靠性表。
+  50 Hz 连续三帧真实脱离检测、最大 5 mm 夹爪压入，以及旧版 v1 可靠性表。
 - `difficulty.py` / `pipeline.py` — 难度标签和“采样 → 物理 → 规划”的单 seed 准备结果。
 - `expert/` — 接触感知自动执行、25 Hz 三相机记录、随机成功率探针、按 scene/task 采集入口
   与完整 LeRobot v2.1 分片合并器。
@@ -126,7 +126,7 @@ uv run --project "$SO101_NEXUS_ROOT" --package so101-nexus-mujoco python -c \
   --max-grasp-attempts 2 \
   --min-prepared-rollouts 50 --min-rollout-success-rate 0.90
 
-# 正式采集当前冻结；只有无干扰夹取留出门禁通过后才恢复以下入口
+# 门禁前仅允许按 scene/task 采集 20 条成功 episode，用于观察当前策略
 "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/expert/collect.py \
   --scene A --task-index 0 \
   --episodes 20 --max-attempts 1000 --max-grasp-attempts 4 \

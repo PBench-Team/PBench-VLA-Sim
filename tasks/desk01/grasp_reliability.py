@@ -76,9 +76,11 @@ def _load_calibration() -> dict:
     calibrated_penetration = source.get("thresholds", {}).get(
         "maximum_gripper_penetration_m"
     )
+    # A stricter historical penetration ceiling remains conservative here.
     if (
         not source.get("evaluate_all_candidates")
-        or calibrated_penetration != MAXIMUM_GRIPPER_PENETRATION_M
+        or calibrated_penetration is None
+        or calibrated_penetration > MAXIMUM_GRIPPER_PENETRATION_M
     ):
         raise ValueError(
             f"stale or selection-biased grasp reliability in {CALIBRATION_PATH}"

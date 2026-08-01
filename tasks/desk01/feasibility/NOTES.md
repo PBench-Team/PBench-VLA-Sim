@@ -8,12 +8,14 @@
 > `layout.py` 的同桌面域采样与 `pipeline.py` 的逐实例验证；这里提到的前后排槽位不构成
 > 新采样分布约束。
 
-## 当前成功标准与无干扰门禁（2026-07-26）
+## 当前成功标准与无干扰门禁（2026-08-01）
 
 正式结果已拆为 `acquisition_success / retention_success / cycle_success /
 episode_success`。获取阶段只承认 `fixed_jaw_box4–7` 与
-`moving_jaw_box2–3` 的双侧受力接触（单侧至少 `0.05 N`、法向对齐至少 `0.8`），
-最大穿透为 `3 mm`。获取后到显式张爪前，物体连续 3 个 50 Hz 控制帧不接触任何机器人
+`moving_jaw_box2–3` 的双侧受力接触。初始接触要求单侧至少 `0.5 N`，继续收缩后要求
+单侧至少 `3.0 N`；法向对齐至少 `0.8`，最大穿透为 `5 mm`。闭合附加量在 C2 前由
+`2.0%` 直接增至 `2.5%`；该调整来自失败视频
+的夹持偏松复核，不另做参数消融。获取后到显式张爪前，物体连续 3 个 50 Hz 控制帧不接触任何机器人
 几何才记为 `pre_release_loss`；1–2 帧接触抖动只记录，不拒绝。旧的抬升 60 mm、静置
 1 s、下滑 2 mm 和运输每帧双侧 pad 接触均已降为历史诊断，不再构成成功门槛。
 
@@ -488,3 +490,93 @@ OpenCV 解码 5/5、contact sheet 人工检查和 JSON 结果一致。本地与 
 本轮没有运行 Phase C、没有消费 admission seed、没有启动正式采集。配对门禁通过，下一步
 使用全新 seed 55505 运行独立 Phase C，并重点监控 cube `center_near/right_far` 与
 L-block `left_far`。
+
+## Phase C 独立准入（2026-08-01）
+
+按视频复核结论直接将闭合附加量从 1.5% 调为 2.0%、单侧法向力门槛从 0.05 N 调为
+0.10 N、最大允许穿透从 3 mm 调为 5 mm；未另做参数消融。以全新 seed 55505 在 87
+完成 cube/cuboid 各 180、L-block 160 个 pose，三个分片均退出 0。
+
+cube 的可规划/top-1/success@2 为 `168/180、164/180、167/180`，cuboid 为
+`170/180、160/180、165/180`，L-block 为 `157/160、151/160、156/160`。L-block
+通过，cube 因 @2、覆盖率和逐格门禁失败，cuboid 因 top-1、@2、覆盖率和逐格门禁失败；
+整体 Phase C 未通过。三形状最大成功穿透分别为 2.981、2.908、2.594 mm，没有
+`excessive_penetration`。
+
+cube/cuboid 共 22 条不可达，其中 18 条集中在 `center_near`，规划失败主要为 `pick_ik`
+和 `unreachable_approach`。cuboid 另有 9 条 top-1 `no_opposing_pad_contact`，4 条由
+rank 2 恢复。保留 5 条三相机视频：cube 成功，cuboid 和 L-block 各一组 rank-1 失败/
+rank-2 恢复；OpenCV 解码和 contact sheet 人工检查均通过。不可达项只保留 planning
+diagnostics。
+
+正式采集和多物体规划继续冻结。下一步固定 2.0%/0.10 N/5 mm 与 4 mm 安全间隙，先在
+这 22 条固定失败 pose 上检查完整扩展候选库能否恢复覆盖；优先修正 promoted candidate
+的逐格覆盖策略，只有完整库仍不可达时才增加近区专用候选。定向回归后再用新 seed 执行 C2。
+
+## Phase C 近侧 IK 覆盖修复（2026-08-01）
+
+对 Phase C 的 22 条 cube/cuboid `unreachable` pose 原位运行 planning-only 审计；不重新
+采样、不闭爪、不生成动态成功率。3 次参考点校正下，完整 expanded_v2 库只恢复 4/22，
+现有 promoted 集合为 0/22。新增的可选 IK 诊断把统一的 `pick_ik` 拆为 position、approach
+和 pinch-axis：cube `center_near` 的 26 次 pick IK 失败全部包含 at-grasp position，
+cuboid `center_near` 为 25/27，`right_near` 为 23/24；因此没有放宽 45° approach、
+10 mm 位置或 0.90 夹持轴阈值。
+
+静夹爪参考位置受 wrist roll 影响，原求解器只做 3 次 TCP→静夹爪参考点迭代校正。保持
+4 mm 拾取间隙、候选库和全部安全阈值不变，6 次校正恢复完整库 19/22、promoted 16/22；
+4 次反而恢复完整库 21/22、promoted 17/22，并减少计算量，故最终采用 4 次。四个分区的
+完整库覆盖为 cube `center_near 10/11`、`left_near 1/1`，cuboid
+`center_near 7/7`、`right_near 3/3`。按原 Phase C 分母回填，完整库规划覆盖预计为
+cube `179/180`、cuboid `180/180`；仅现有 promoted 候选也预计为 `177/180`、
+`178/180`，相关近侧格均至少 `18/20`。
+
+本轮没有动态 rollout，因此没有新增视频；JSONL、命令、日志、退出码和诊断对比均保存在
+`artifacts/desk01_phase_c_candidate_coverage_audit_20260801/`。下一步使用全新 seed 运行
+C2，动态复验 top-1 retention、success@2、逐格门禁与 5 mm 穿透上限；正式采集继续冻结。
+
+## C2 前闭合附加量调整（2026-08-01）
+
+按视频复核结论继续将 cube/cuboid/L-block 的闭合附加量从 `2.0%` 小幅提高至 `2.5%`。
+同时把双侧初始接触触发由每侧 `0.05 N` 提高至 `0.5 N`，收缩后的 acquisition 门槛由
+每侧 `0.10 N` 提高至 `2.0 N`。Phase C 的 488 次 retention 成功中有 484 次满足 2.0 N，
+而 5.0 N 只保留 319 次，因此没有采用 5.0 N。4 mm 拾取间隙、5 mm 最大穿透和 4 次
+静夹爪参考点校正保持不变；不新增参数消融，直接以全新 seed 66606 进入独立 C2。
+
+## C2 独立准入（2026-08-01）
+
+以全新 seed 66606 在 87 完成 cube/cuboid 各 180、L-block 160 个 pose，三个分片和合并
+均退出 0。本轮固定初始双侧各 0.5 N、额外收缩 2.5 个百分点、收缩后双侧各 2.0 N、
+4 mm 拾取间隙、5 mm 最大穿透和 4 次参考点校正。
+
+cube 的可规划/top-1/success@2 为 `178/180、175/180、176/180`，通过全部门禁；cuboid
+为 `176/180、166/180、170/180`，逐格、覆盖、top-1 和穿透均通过，但 success@2 比
+`171/180` 少 1 条；L-block 为 `155/160、151/160、154/160`，通过。最大成功穿透分别为
+3.319、2.828、2.174 mm，整体因 cuboid 判定未通过。
+
+全部 500 次 retention 成功候选的较小侧法向力最低 2.239 N、中位数 5.781 N。两条
+L-block rank-1 在 1.764/1.980 N 被新门槛拒绝，rank-2 分别以 5.861/4.681 N 恢复，
+证明 2 N 门槛生效且未造成 @2 失败。cuboid 的 10 条 @2 失败包括 4 条不可规划和 6 条
+`no_opposing_pad_contact`；后者均存在接触面/法向不对齐或完全没有双侧接触，不是形成
+有效双侧接触后被 2 N 误拒。唯一 cuboid acquisition 后掉落样本的较小侧为 2.457 N，
+rank-2 以 10.150 N 恢复，也说明仅提高全局力门槛不能代替候选几何和 retention 判定。
+
+保留三种形状各一条成功视频、cuboid 接触不对齐/rank-2 恢复、抬升掉落/rank-2 恢复，
+以及一条未恢复的法向不对齐失败，共 8 条视频。全部为 976×240、25 fps、479–547 帧，
+退出码 0、ffmpeg 全量解码通过，contact sheet 人工检查与 JSON 标签一致。
+
+正式采集继续冻结。下一步复用 cuboid 这 10 条固定失败 pose，审计完整 expanded_v2 候选
+库并执行剩余可行候选；目标是确定能否通过排序把至少 1 条恢复进 top-2，而不是放宽
+95% 门槛或继续改动力参数。
+
+## 3 N acquisition 与正式观察采集（2026-08-01）
+
+按后续决策将收缩后的双侧 acquisition 门槛由每侧 `2.0 N` 提高到 `3.0 N`。该参数是
+成功验收门槛，不会增加 2.5 个百分点之外的额外收缩；C2 retention 成功样本较小侧法向力
+P5 约为 `3.11 N`，因此采用 3 N，同时保留动态 retention 判定。本次不再做独立参数实验，
+直接采集 Scene A / Task 0 的 20 条成功 episode 观察当前策略，保留全部失败尝试、manifest
+与预览视频。C2 整体未通过的历史结论和 95% 大规模采集准入标准不变。
+
+采集于 15:23 在 87 以 seed 77707 启动。前 5 个初始化 attempt 中得到 2 条 Top-1 完整成功
+episode，另外 3 条在动态执行前被规划或初态物理门禁拒绝。两条成功 episode 的六次物体
+抓取中，较小侧法向力最低分别为 3.992 N 和 3.388 N，最大穿透分别为 1.640 mm 和
+1.522 mm；录制重放及运输接触审计均通过。进程继续运行，不能用该早期样本替代最终统计。

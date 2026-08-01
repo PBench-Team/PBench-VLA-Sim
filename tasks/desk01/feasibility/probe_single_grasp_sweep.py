@@ -40,6 +40,7 @@ from tasks.desk01.expert.executor import ExecutionConfig  # noqa: E402
 from tasks.desk01.grasp_quality import (  # noqa: E402
     MAXIMUM_GRIPPER_PENETRATION_M,
     MINIMUM_CONTACT_NORMAL_ALIGNMENT,
+    MINIMUM_INITIAL_CONTACT_FORCE_N,
     PreReleaseContactTracker,
     acquisition_failure_reason,
     intended_pad_geoms,
@@ -470,6 +471,7 @@ def _plan_pick_cycle_candidates(
     calibration: dict[str, Any] | None,
     allowed_candidate_ids: set[str] | None,
     max_feasible_plans: int | None = None,
+    include_ik_diagnostics: bool = False,
 ) -> tuple[tuple[PickCyclePlan, ...], dict[str, int]]:
     """Plan the fixed 30 mm lift and 20 mm horizontal out-and-back cycle."""
     arm = Arm(env.model, env.data)
@@ -525,6 +527,9 @@ def _plan_pick_cycle_candidates(
         pregrasp_fixed_pad = fixed_pad + np.array(
             [0.0, 0.0, PREGRASP_HEIGHT_M]
         )
+        pregrasp_diagnostics: dict[str, Any] | None = (
+            {} if include_ik_diagnostics else None
+        )
         pregrasp = _solve_grasp_center_pose(
             arm,
             pregrasp_fixed_pad,
@@ -534,6 +539,10 @@ def _plan_pick_cycle_candidates(
             position_limit_m=0.015,
             fixed_pad_reference=True,
             signed_pinch_axis=True,
+            diagnostics=pregrasp_diagnostics,
+        )
+        at_grasp_diagnostics: dict[str, Any] | None = (
+            {} if include_ik_diagnostics else None
         )
         at_grasp = _solve_grasp_center_pose(
             arm,
@@ -545,9 +554,19 @@ def _plan_pick_cycle_candidates(
             pinch_axis_score_min=GRASP_PINCH_AXIS_SCORE_MIN,
             fixed_pad_reference=True,
             signed_pinch_axis=True,
+            diagnostics=at_grasp_diagnostics,
         )
         if pregrasp is None or at_grasp is None:
             failures["pick_ik"] += 1
+            if include_ik_diagnostics:
+                for stage, diagnostics in (
+                    ("pregrasp", pregrasp_diagnostics),
+                    ("at_grasp", at_grasp_diagnostics),
+                ):
+                    if diagnostics is None:
+                        continue
+                    for constraint in diagnostics["failed_constraints"]:
+                        failures[f"pick_ik_{stage}_{constraint}"] += 1
             continue
         close_q = at_grasp[0].copy()
         close_q[5] = arm.grip_rad(CLOSED_GRIPPER_PCT)
@@ -871,6 +890,7 @@ def _execute_pick_cycle(
                 static_contact_geoms=pads["static"],
                 moving_contact_geoms=pads["moving"],
                 pinch_axis=plan.grasp.world_pinch_axis,
+                minimum_contact_force_n=MINIMUM_INITIAL_CONTACT_FORCE_N,
                 minimum_normal_alignment=MINIMUM_CONTACT_NORMAL_ALIGNMENT,
             )
             holding_gripper = float(env.data.ctrl[arm.aids][5])
@@ -1438,7 +1458,7 @@ def _admission_report(summary: dict[str, Any]) -> dict[str, Any]:
             "planning_coverage": coverage,
             "all_cells_top1_at_least_16_of_20": cell_pass,
             "all_included_cells_top1_at_least_80pct": cell_pass,
-            "successful_penetration_at_most_3mm": penetration_ok,
+            "successful_penetration_at_most_5mm": penetration_ok,
         }
     return report
 

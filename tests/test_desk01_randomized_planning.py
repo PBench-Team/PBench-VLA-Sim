@@ -26,6 +26,7 @@ from tasks.desk01.feasibility.probe_single_grasp_sweep import (
     _execute_pick_cycle,
     _included_cells,
     _plan_pick_cycle_candidates,
+    _reset_and_settle,
     _sample_pose,
     make_single_block_env,
 )
@@ -41,6 +42,8 @@ from tasks.desk01.expert.executor import (
 )
 from tasks.desk01.grasp_quality import (
     AcquisitionObservation,
+    MINIMUM_ACQUISITION_FORCE_N,
+    MINIMUM_INITIAL_CONTACT_FORCE_N,
     PreReleaseContactTracker,
     acquisition_failure_reason,
     intended_pad_geoms,
@@ -79,24 +82,26 @@ def _successful_acquisition_observation(
         contact_close_succeeded=True,
         fixed_contact_valid=True,
         moving_contact_valid=True,
-        fixed_force_n=0.05,
-        moving_force_n=0.05,
+        fixed_force_n=3.0,
+        moving_force_n=3.0,
         fixed_normal_alignment=0.8,
         moving_normal_alignment=0.8,
         maximum_penetration_m=penetration_m,
     )
 
 
-def test_grasp_penetration_accepts_three_mm_but_not_more() -> None:
+def test_grasp_penetration_accepts_five_mm_but_not_more() -> None:
+    assert MINIMUM_INITIAL_CONTACT_FORCE_N == 0.5
+    assert MINIMUM_ACQUISITION_FORCE_N == 3.0
     assert (
         acquisition_failure_reason(
-            _successful_acquisition_observation(0.003)
+            _successful_acquisition_observation(0.005)
         )
         is None
     )
     assert (
         acquisition_failure_reason(
-            _successful_acquisition_observation(0.003001)
+            _successful_acquisition_observation(0.005001)
         )
         == "excessive_penetration"
     )
@@ -144,6 +149,8 @@ def test_radial_alignment_reliability_prefers_tangential_cube_grasp() -> None:
 
 def test_multi_object_tasks_receive_a_longer_final_settle() -> None:
     config = ExecutionConfig()
+    assert config.close_squeeze_pct == 2.5
+    assert config.l_block_close_squeeze_pct == 2.5
     assert _final_settle_frame_count(
         {"cube_red": "large_red", "l_block_blue": None},
         config,
@@ -628,6 +635,7 @@ def test_recorded_candidate_probe_selects_only_exact_scored_poses(
                     "center_xy_m": [0.01, 0.12],
                     "yaw_rad": 0.5,
                     "retention_success": False,
+                    "failure_stage": "unreachable",
                 },
                 {
                     "shape": "l_block",
@@ -656,6 +664,25 @@ def test_recorded_candidate_probe_selects_only_exact_scored_poses(
             "yaw_rad": 0.5,
         }
     ]
+    assert recorded_poses(
+        path,
+        "l_block",
+        "center_near",
+        "unreachable",
+    ) == [
+        {
+            "proposal_index": 4,
+            "center_xy_m": [0.01, 0.12],
+            "yaw_rad": 0.5,
+        }
+    ]
+    with pytest.raises(ValueError, match="has no scored"):
+        recorded_poses(
+            path,
+            "l_block",
+            "center_near",
+            "lost_on_lift",
+        )
 
 
 def test_single_grasp_sweep_samples_every_cell_inside_reach_ring() -> None:
@@ -710,7 +737,7 @@ def test_grasp_sweep_admission_scales_with_deployment_valid_cells() -> None:
         "top1_retention_successes": 144,
         "retention_success_at_2": 152,
         "planning_coverage": 0.95,
-        "maximum_successful_penetration_m": 0.003,
+        "maximum_successful_penetration_m": 0.005,
         "by_cell": {
             cell: {
                 "initial_valid": 20,
@@ -774,6 +801,30 @@ def test_grasp_sweep_records_planned_and_realized_ik_accuracy() -> None:
     assert result["realized_at_grasp_max_ctrl_error_rad"] >= 0.0
     assert result["realized_at_grasp_max_joint_velocity_rad_s"] >= 0.0
     assert result["maximum_preclose_displacement_m"] >= 0.0
+
+
+def test_fixed_pad_correction_recovers_phase_c_near_pose() -> None:
+    env = make_single_block_env(
+        "cube",
+        (0.06494516242859702, 0.14442585968397062),
+        0.007802490170763843,
+    )
+    try:
+        _reset_and_settle(env, settle_frames=25)
+        plans, _ = _plan_pick_cycle_candidates(
+            env,
+            profile="expanded_v2",
+            cell="center_near",
+            calibration=None,
+            allowed_candidate_ids={
+                "axis_x_offset_+0mm_height_+8mm_fixed_pos"
+            },
+            max_feasible_plans=None,
+        )
+    finally:
+        env.close()
+
+    assert len(plans) == 1
 
 
 def test_grasp_geometry_prefers_long_faces_and_l_block_top_down() -> None:

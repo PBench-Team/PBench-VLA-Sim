@@ -14,6 +14,7 @@ from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.desk01.grasp_quality import (
     MAXIMUM_GRIPPER_PENETRATION_M,
     MINIMUM_CONTACT_NORMAL_ALIGNMENT,
+    MINIMUM_INITIAL_CONTACT_FORCE_N,
     PreReleaseContactTracker,
     acquisition_failure_reason,
     intended_pad_geoms,
@@ -37,8 +38,8 @@ class ExecutionConfig:
     final_settle_frames: int = 80
     multi_object_final_settle_frames: int = 200
     close_max_frames: int = 60
-    close_squeeze_pct: float = 1.5
-    l_block_close_squeeze_pct: float = 1.0
+    close_squeeze_pct: float = 2.5
+    l_block_close_squeeze_pct: float = 2.5
 
 
 @dataclass(frozen=True)
@@ -389,6 +390,9 @@ def execute_episode_plan(
                     static_contact_geoms=pads["static"],
                     moving_contact_geoms=pads["moving"],
                     pinch_axis=object_plan.grasp.world_pinch_axis,
+                    minimum_contact_force_n=(
+                        MINIMUM_INITIAL_CONTACT_FORCE_N
+                    ),
                     minimum_normal_alignment=MINIMUM_CONTACT_NORMAL_ALIGNMENT,
                 )
                 holding_gripper = float(env.data.ctrl[arm.aids][5])

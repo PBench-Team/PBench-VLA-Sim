@@ -52,6 +52,9 @@ PLACE_PAIR_CLEARANCE_M = 0.008
 MAX_PLACEMENT_PLAN_ATTEMPTS = 4
 JOINT_COLLISION_STEP_RAD = 0.020
 IK_POSITION_LIMIT_M = 0.010
+# The TCP-to-static-pad correction is coupled to wrist roll.  Four iterations
+# are needed for near-workspace grasps to converge without relaxing IK limits.
+IK_REFERENCE_CORRECTION_STEPS = 4
 # SO101 is 5-DOF before the gripper: at workspace edges the best reachable top
 # approach is not perfectly vertical.  The exact collision checker remains the
 # safety gate, while IK accepts a tilted approach up to 70°.
@@ -1030,6 +1033,7 @@ def _solve_grasp_center_pose(
     pinch_axis_score_min: float = PINCH_AXIS_SCORE_MIN,
     fixed_pad_reference: bool = False,
     signed_pinch_axis: bool = False,
+    diagnostics: dict[str, Any] | None = None,
 ) -> tuple[np.ndarray, float, float, float] | None:
     """Solve a vertical pose for the physical pad midpoint or fixed pad.
 
@@ -1048,7 +1052,7 @@ def _solve_grasp_center_pose(
     axis_score = 0.0
     roll: float | None = None
     try:
-        for _ in range(3):
+        for _ in range(IK_REFERENCE_CORRECTION_STEPS):
             q_arm, _ = arm.solve_ik(
                 tcp_target,
                 seed,
@@ -1094,12 +1098,24 @@ def _solve_grasp_center_pose(
         approach_error = float(
             math.acos(np.clip(np.dot(approach_world, [0.0, 0.0, -1.0]), -1.0, 1.0))
         )
+        failed_constraints = []
+        if residual > position_limit_m:
+            failed_constraints.append("position")
+        if approach_error > approach_limit_rad:
+            failed_constraints.append("approach")
+        if axis_score < pinch_axis_score_min:
+            failed_constraints.append("pinch_axis")
+        if diagnostics is not None:
+            diagnostics.update(
+                {
+                    "residual_m": residual,
+                    "axis_score": float(axis_score),
+                    "approach_error_rad": approach_error,
+                    "failed_constraints": failed_constraints,
+                }
+            )
         qpos = np.array([*solution, arm.grip_rad(grip_pct)], dtype=float)
-        if (
-            residual > position_limit_m
-            or approach_error > approach_limit_rad
-            or axis_score < pinch_axis_score_min
-        ):
+        if failed_constraints:
             return None
         return qpos, residual, float(axis_score), approach_error
     finally:

@@ -1,6 +1,6 @@
 # desk01 阶段状态
 
-更新日期：2026-07-31
+更新日期：2026-08-01
 
 ## 当前结论
 
@@ -38,19 +38,68 @@ Phase B 为 14/18、10/18、13/16。新的部署域标定已经生成，但尚�
 15/18、17/18、16/16 和 16/18、17/18、16/16。三个形状的 top-1 和 success@2 均不低于
 1 mm 基线，成功最大穿透为 2.630 mm 以下。3 条成功→失败回归已逐条归因，其中 2 条有
 视频、1 条因 4 mm 下不可规划而保存 planning diagnostics。可以进入全新 seed 的独立
-Phase C，但本轮尚未运行。
+Phase C。
+
+进入 Phase C 前按视频复核结论做一次直接参数调整：失败不是未找到夹取位置，而是闭合后
+夹持偏松。闭合附加量由 1.5% 提至 2.0%，双侧法向力门槛由 0.05 N 提至 0.10 N，并允许
+夹爪—目标物块最大穿透 5 mm；不单独做参数消融，直接由 Phase C 独立留出集统一验收。
+
+Phase C 已用全新 seed 55505 完成。cube 的可规划/top-1/success@2 为
+`168/180、164/180、167/180`，cuboid 为 `170/180、160/180、165/180`，均未通过；
+L-block 为 `157/160、151/160、156/160`，通过全部门禁。cube/cuboid 主要缺口集中于
+`center_near` 的 promoted candidate 可达覆盖，成功最大穿透仍低于 2.981 mm。
+
+Phase C 的 22 条 cube/cuboid 不可达 pose 已完成原位静态审计，不消费新 seed、不执行
+闭爪或动态 rollout。旧的 3 次静夹爪参考点校正下，完整 expanded_v2 候选仅恢复 4/22；
+IK 细分诊断表明 at-grasp 位置残差是主因，而不是 45° approach 门槛。保持 4 mm 间隙和
+全部 IK/碰撞阈值不变，将参考点校正改为 4 次后，完整候选恢复 21/22，现有 promoted
+候选恢复 17/22。回填 Phase C 可规划数预计为 cube 179/180、cuboid 180/180；只按现有
+promoted 集合也分别为 177/180、178/180，所有相关近侧格均至少 18/20。该结果只证明
+规划覆盖修复，不替代动态 retention 准入。
+
+C2 前按夹持偏松的视频结论继续把三种形状的闭合附加量由 2.0% 小幅提高到 2.5%；双侧
+初始接触触发由每侧 0.05 N 提高到 0.5 N，收缩后的 acquisition 门槛由每侧 0.10 N
+提高到 2.0 N，不做单独参数消融。4 mm 拾取间隙、5 mm 穿透上限、4 次参考点校正和
+现有 Phase B 标定排序保持不变，使用全新 seed 66606 直接运行独立 C2。
+
+C2 已完成。cube 的可规划/top-1/success@2 为 `178/180、175/180、176/180`，通过；
+cuboid 为 `176/180、166/180、170/180`，只因 success@2 比 171 门槛少 1 条而未通过；
+L-block 为 `155/160、151/160、154/160`，通过。三种形状全部通过逐格、规划覆盖和
+5 mm 穿透门槛，最大成功穿透分别为 3.319、2.828、2.174 mm。
+
+新力门槛按设计生效：全部 500 次 retention 成功候选的较小侧法向力最低 2.239 N、
+中位数 5.781 N。两条 L-block rank-1 分别以 1.764/1.980 N 被 2 N acquisition 门槛
+拒绝，rank-2 均恢复；没有造成 @2 缺口。cuboid 的 10 条 @2 失败由 4 条不可规划和 6 条
+双侧接触/法向不对齐组成，不是 2 N 门槛误拒。整体 C2 按预设合同仍判定未通过。
+
+用户随后决定把 acquisition 门槛由每侧 2.0 N 提高到 3.0 N，并直接采集 Scene A / Task 0
+的 20 条成功 episode 观察当前策略。该门槛只提高成功验收要求，不会在接触后继续驱动夹爪
+收缩；实际附加收缩仍为 2.5 个百分点。C2 成功样本较小侧法向力 P5 约为 3.11 N，因此
+3.0 N 属于保守但有数据依据的选择。此次采集是门禁前允许的正式小批次，不改变 C2 整体
+未通过的结论，也不授权进入大规模采集。
+
+本批已于 2026-08-01 15:23 在 87 以 seed 77707 启动，输出写入
+`artifacts/datasets/desk01_A_task0_force3n_seed77707_20260801_lerobot_v21/`，运行契约和日志
+位于 `artifacts/desk01_formal_collection_force3n_seed77707_20260801/`。启动前本地与 87
+定向测试均为 81 passed，五个关键源码文件的 SHA-256 校验通过。早期前 5 个初始化 attempt
+中有 2 条成功 episode，二者都是 Top-1 完成；其余拒绝发生在动态执行前。该早期数字仅用于
+运行健康检查，最终策略结论以 20 条完成后的 manifest 和失败分母为准。
 
 因此当前决策为：
 
-- 正式数据集采集继续冻结，不启动 `expert/collect.py`；
+- 启动 Scene A / Task 0 的 20 条成功 episode 正式观察采集，保留失败分母和预览视频；
 - 不进入有障碍物路径规划优化；
-- 旧 C0 的 20 条成功数据保留，不追加新的 LeRobot episode；
-- 正确时间步、部署域和 4 mm 拾取间隙下的配对 Phase A/B 已完成；尚未消费新的
-  admission seed；
+- 旧 C0 的 20 条成功数据保留且不覆盖；本批写入新的独立 LeRobot 数据集目录；
+- 正确时间步、部署域和 4 mm 拾取间隙下的 Phase A/B 与独立 Phase C 已完成；
+  admission seed 55505 已消费且整体未通过；
+- 近侧 IK 参考点收敛修复已通过 22 条失败 pose 的静态原位回放；下一步使用新 seed 运行
+  C2 后规划覆盖已经通过；
+- C2 seed 66606 已消费，cube/L-block 通过，cuboid success@2 为 170/180，整体未通过；
+- 本批完成后根据 manifest、失败分母和视频判断当前策略效果；95% 准入标准保持不变；
 - `desk01_grasp_reliability_v2.json` 保留为本轮实验产物，不覆盖生产使用的
   `grasp_reliability.json`；
-- 新的 `desk01_grasp_reliability_v2_pick_clearance4mm.json` 仅作为下一轮独立 Phase C
-  的实验输入，不覆盖生产配置。
+- 新的 `desk01_grasp_reliability_v2_pick_clearance4mm.json` 仅作为 Phase C 实验输入，
+  未覆盖生产配置。
 
 ## 目录职责
 
@@ -114,8 +163,8 @@ tasks/desk01/
 ### 2. 分层成功标准
 
 - `acquisition_success`：只承认 `fixed_jaw_box4–7` 和
-  `moving_jaw_box2–3` 的双侧有效受力接触；单侧力至少 0.05 N、法向对齐至少 0.8、
-  最大穿透不超过 3 mm。
+  `moving_jaw_box2–3` 的双侧有效受力接触；初始接触每侧至少 0.5 N，额外收缩后每侧
+  至少 3.0 N，法向对齐至少 0.8、最大穿透不超过 5 mm。
 - `retention_success`：获取后完成标准短抬升和水平往返，显式 release 前没有真实脱离。
 - `cycle_success`：放回误差不超过 10 mm、释放后稳定、无意外碰撞且机器人回位。
 - `episode_success`：完整任务语义、释放、稳定、碰撞和回位均正确。
@@ -315,6 +364,27 @@ sheet 人工检查通过。本地与 87 的 desk01 定向测试均为 `80 passed
 contact sheet 人工检查与 JSON 一致。Phase B 视频审计同时修正了 `--all-candidates` 仍提前
 截断候选的问题；该修正不影响 Phase A/B sweep 数据。
 
+### 11. 2026-08-01 Phase C 独立准入
+
+按 seed 55505 运行 520 个初态合法 pose。运行前直接将闭合附加量调整为 2.0%、单侧
+法向力门槛调整为 0.10 N、最大允许穿透调整为 5 mm；不另做参数消融。三个分片均退出 0，
+本地与 87 定向测试均为 80 passed。
+
+| 形状 | 可规划 | top-1 | success@2 | 逐格门禁 | 最大成功穿透 | 结论 |
+| --- | ---: | ---: | ---: | --- | ---: | --- |
+| cube | 168/180 | 164/180 | 167/180 | 未通过 | 2.981 mm | 未通过 |
+| cuboid | 170/180 | 160/180 | 165/180 | 未通过 | 2.908 mm | 未通过 |
+| l_block | 157/160 | 151/160 | 156/160 | 通过 | 2.594 mm | 通过 |
+
+cube `center_near` 只有 9/20 可规划，cuboid 为 13/20；22 条 cube/cuboid 不可达中
+18 条集中在该格，主要失败为 `pick_ik` 和 `unreachable_approach`。cuboid 另有 9 条
+top-1 双侧接触不足，其中 4 条由 rank 2 恢复。所有成功动作穿透均低于 3 mm，没有因新
+5 mm 上限掩盖安全异常。
+
+保存 5 条三相机视频：cube 成功、cuboid 同 pose 的 rank-1 失败/rank-2 恢复、L-block
+同 pose 的抬升掉落/rank-2 恢复。视频全部完整解码，contact sheet 人工检查与 JSON 一致。
+不可达样本无可执行轨迹，单独保存 planning diagnostics。
+
 ## 87 服务器产物
 
 根目录：
@@ -424,6 +494,22 @@ regression_C_line25.json
     videos/*.{mp4,json,contact_sheet.png}
 ```
 
+Phase C 独立准入位于：
+
+```text
+/work/pengkun/so101-vla-migration/artifacts/
+  desk01_grasp_pick_clearance4mm_phase_c_20260801/
+    RESULTS.md
+    run_contract.json
+    run_manifest.json
+    failure_audit.json
+    phase_c_{cube,cuboid,l_block}.jsonl
+    phase_c_rollouts.jsonl
+    server_tests.xml
+    sha256.txt
+    videos/*.{mp4,json,contact_sheet.png}
+```
+
 ## 后续工作
 
 ### P0：按正确时间尺度和部署域重建无干扰基准（已完成）
@@ -437,7 +523,7 @@ regression_C_line25.json
 - 已使用相同 Phase A/B seed 和 pose 密度完成配对重跑、回归审计和 4 mm 标定。
 - 三个形状的 top-1、success@2 和成功穿透通过配对门禁。
 
-### P2：执行独立准入
+### P2：执行独立准入（已完成，整体未通过）
 
 - 使用全新 seed 55505，不复用 Phase A/B pose。
 - cube/cuboid 为 9 区域 × 20，L-block 为 8 个部署合法区域 × 20。
@@ -445,7 +531,17 @@ regression_C_line25.json
 - 继续以所有初态合法 pose 为分母，不跳过不可规划姿态。
 - cube/cuboid 分别要求 top-1 ≥162/180、success@2 ≥171/180；L-block 要求
   top-1 ≥144/160、success@2 ≥152/160。三者还须同时满足每区域 80%、覆盖率 95%
-  和成功穿透 ≤3 mm，才允许进入下一阶段。
+  和成功穿透 ≤5 mm，才允许进入下一阶段。
+
+### P2.1：修复近区候选覆盖后执行 C2
+
+1. 固定夹紧参数与 4 mm 安全间隙，不再继续放宽成功标准；L-block 暂时冻结。
+2. 对 Phase C 的 22 条 cube/cuboid 不可达 pose 使用完整扩展库做覆盖审计；若完整库
+   可规划，修改晋级策略以保证逐格几何覆盖，而不是扩充单次执行的回退次数。
+3. 若完整库仍不可规划，再增加近区专用 fixed-side/approach 候选，并重放固定失败 pose；
+   不用新随机 seed 调参。
+4. 对 cuboid 的 9 条双侧接触不足重排候选，保留 rank-1 失败/rank-2 成功视频回归。
+5. 定向回归通过后，用新的未消费 seed 执行同合同 C2；C2 通过前不进入 P3。
 
 ### P3：通过无干扰门禁后
 

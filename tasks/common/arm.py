@@ -354,6 +354,7 @@ class Arm:
         static_contact_geoms=None,
         moving_contact_geoms=None,
         pinch_axis=None,
+        minimum_contact_force_n=0.05,
         minimum_normal_alignment=0.0,
     ):
         tgeoms = set()
@@ -393,7 +394,7 @@ class Arm:
                 ):
                     continue
                 mujoco.mj_contactForce(self.m, self.d, i, fbuf)
-                if abs(fbuf[0]) < 0.05:
+                if abs(fbuf[0]) < minimum_contact_force_n:
                     continue
                 if pair & static_geoms:
                     hit_s = True
