@@ -485,6 +485,7 @@ def instantiate_scene(
     seed: int,
     *,
     task_index: int | None = None,
+    sampling_mode: str | None = None,
 ) -> SceneInstance:
     """Sample one deterministic, non-overlapping full-table scene instance."""
     if task_index is not None and not 0 <= task_index < len(scene["tasks"]):
@@ -497,11 +498,14 @@ def instantiate_scene(
         *(("block", block) for block in scene["blocks"]),
     ]
     rng = np.random.default_rng(seed)
-    sampling_mode = (
-        "full_table"
-        if seed % 2 == 0
-        else "initial_clearance_guided"
-    )
+    if sampling_mode is None:
+        sampling_mode = (
+            "full_table"
+            if seed % 2 == 0
+            else "initial_clearance_guided"
+        )
+    if sampling_mode not in {"full_table", "initial_clearance_guided"}:
+        raise ValueError(f"unsupported sampling mode {sampling_mode!r}")
     proposal_count = 0
     rejections: Counter[str] = Counter()
 

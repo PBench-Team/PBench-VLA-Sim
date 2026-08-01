@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from time import perf_counter
 from typing import Any
 
 import mujoco
@@ -31,6 +32,7 @@ class LayoutPhysicsReport:
     max_block_drift_m: float
     min_block_z_m: float
     settle_seconds: float
+    timings_s: dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -42,6 +44,7 @@ class LayoutPhysicsReport:
             "max_block_drift_m": self.max_block_drift_m,
             "min_block_z_m": self.min_block_z_m,
             "settle_seconds": self.settle_seconds,
+            "timings_s": dict(self.timings_s),
         }
 
 
@@ -95,6 +98,7 @@ def validate_instance_physics(
     if settle_steps < 0:
         raise ValueError("settle_steps must be non-negative")
     scene = get_scene(instance.scene_id) if scene is None else scene
+    validation_started = perf_counter()
     geometry_errors = tuple(validate_instance_geometry(scene, instance))
     if geometry_errors:
         return LayoutPhysicsReport(
@@ -106,10 +110,16 @@ def validate_instance_physics(
             max_block_drift_m=0.0,
             min_block_z_m=0.0,
             settle_seconds=0.0,
+            timings_s={
+                "physics_validation": perf_counter() - validation_started,
+            },
         )
 
+    environment_started = perf_counter()
     env = make_env(scene, instance=instance)
+    environment_build_s = perf_counter() - environment_started
     model, data = env.model, env.data
+    physics_started = perf_counter()
     try:
         robot_bodies = _robot_body_ids(model)
         initial_penetrations = tuple(
@@ -183,6 +193,10 @@ def validate_instance_physics(
             max_block_drift_m=max_drift,
             min_block_z_m=min_z,
             settle_seconds=settle_steps * float(model.opt.timestep),
+            timings_s={
+                "environment_build": environment_build_s,
+                "physics_settle_validation": perf_counter() - physics_started,
+            },
         )
     finally:
         env.close()

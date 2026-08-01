@@ -12,7 +12,8 @@ import heapq
 import itertools
 import math
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from time import perf_counter
 from typing import Any
 
 import mujoco
@@ -168,6 +169,7 @@ class EpisodePlan:
     placement_option_index: int = 0
     estimated_grasp_success_probability: float = 1.0
     final_waypoints: tuple[JointWaypoint, ...] = ()
+    planning_metrics: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -187,6 +189,7 @@ class EpisodePlan:
                 self.estimated_grasp_success_probability
             ),
             "explored_order_states": self.explored_order_states,
+            "planning_metrics": dict(self.planning_metrics),
         }
 
 
@@ -194,9 +197,46 @@ class EpisodePlan:
 class PlanningFailure:
     reason: str
     details: dict[str, Any]
+    planning_metrics: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"success": False, "reason": self.reason, "details": self.details}
+        return {
+            "success": False,
+            "reason": self.reason,
+            "details": self.details,
+            "planning_metrics": dict(self.planning_metrics),
+        }
+
+
+@dataclass
+class _PlanningStats:
+    ik_solve_calls: int = 0
+    placement_entry_checks: int = 0
+    object_plan_calls: int = 0
+    candidate_full_plans: int = 0
+    placement_options_tried: int = 0
+    explored_order_states: int = 0
+    fallback_replans: int = 0
+    timings_s: dict[str, float] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ik_solve_calls": self.ik_solve_calls,
+            "placement_entry_checks": self.placement_entry_checks,
+            "object_plan_calls": self.object_plan_calls,
+            "candidate_full_plans": self.candidate_full_plans,
+            "placement_options_tried": self.placement_options_tried,
+            "explored_order_states": self.explored_order_states,
+            "fallback_replans": self.fallback_replans,
+            "timings_s": dict(self.timings_s),
+        }
+
+
+def _with_planning_metrics(
+    result: EpisodePlan | PlanningFailure,
+    stats: _PlanningStats,
+) -> EpisodePlan | PlanningFailure:
+    return replace(result, planning_metrics=stats.to_dict())
 
 
 def _block_by_name(env, block_id: str):
@@ -583,6 +623,7 @@ def plan_box_placement_options(
     targets: dict[str, str | None],
     *,
     max_solutions: int = MAX_PLACEMENT_PLAN_ATTEMPTS,
+    planning_stats: _PlanningStats | None = None,
 ) -> tuple[dict[str, PlacementCandidate], ...] | PlanningFailure:
     """Generate a small set of joint box packings with shared entry checks."""
     if max_solutions <= 0:
@@ -689,6 +730,7 @@ def plan_box_placement_options(
                     checker,
                     block_id,
                     candidate,
+                    planning_stats=planning_stats,
                 )
             return entry_cache[entry_key]
 
@@ -1034,6 +1076,7 @@ def _solve_grasp_center_pose(
     fixed_pad_reference: bool = False,
     signed_pinch_axis: bool = False,
     diagnostics: dict[str, Any] | None = None,
+    planning_stats: _PlanningStats | None = None,
 ) -> tuple[np.ndarray, float, float, float] | None:
     """Solve a vertical pose for the physical pad midpoint or fixed pad.
 
@@ -1053,6 +1096,8 @@ def _solve_grasp_center_pose(
     roll: float | None = None
     try:
         for _ in range(IK_REFERENCE_CORRECTION_STEPS):
+            if planning_stats is not None:
+                planning_stats.ik_solve_calls += 1
             q_arm, _ = arm.solve_ik(
                 tcp_target,
                 seed,
@@ -1129,8 +1174,12 @@ def _placement_entry_is_free(
     checker: KinematicCollisionChecker,
     block_id: str,
     placement: PlacementCandidate,
+    *,
+    planning_stats: _PlanningStats | None = None,
 ) -> bool:
     """Check one release pose and its vertical entry against all box rims."""
+    if planning_stats is not None:
+        planning_stats.placement_entry_checks += 1
     block = _block_by_name(env, block_id)
     box = _box_by_name(env, placement.target_box_id)
     c, s = math.cos(placement.yaw_rad), math.sin(placement.yaw_rad)
@@ -1161,6 +1210,7 @@ def _placement_entry_is_free(
             approach_limit_rad=math.radians(70.0),
             fixed_pad_reference=True,
             signed_pinch_axis=True,
+            planning_stats=planning_stats,
         )
         drop = _solve_grasp_center_pose(
             arm,
@@ -1170,6 +1220,7 @@ def _placement_entry_is_free(
             start_q=hover[0] if hover else start_q,
             fixed_pad_reference=True,
             signed_pinch_axis=True,
+            planning_stats=planning_stats,
         )
         if hover is None or drop is None:
             continue
@@ -1425,13 +1476,15 @@ def _plan_one_object(
     start_q: np.ndarray,
     diagnostics: Counter[str] | None = None,
     excluded_grasp_candidates: frozenset[str] = frozenset(),
+    planning_stats: _PlanningStats | None = None,
 ) -> ObjectPlan | None:
     def reject(reason: str) -> None:
         if diagnostics is not None:
             diagnostics[reason] += 1
 
+    if planning_stats is not None:
+        planning_stats.object_plan_calls += 1
     max_opening = _pad_span_m(arm, OPEN_GRIPPER_PCT) - 0.002
-    plans: list[ObjectPlan] = []
     block = _block_by_name(env, block_id)
     block_body = mujoco.mj_name2id(
         env.model,
@@ -1442,14 +1495,33 @@ def _plan_one_object(
         float(value) for value in env.data.xpos[block_body]
     )
     target_box = _box_by_name(env, target_box_id)
-    for grasp in generate_grasp_candidates(env, block_id):
+    candidates = generate_grasp_candidates(env, block_id)
+    reliability_by_candidate = {
+        grasp.candidate_id: estimate_grasp_reliability(
+            grasp.shape,
+            grasp.candidate_id,
+            block_center_m,
+            grasp.world_pinch_axis,
+        )
+        for grasp in candidates
+    }
+    ranked_candidates = sorted(
+        candidates,
+        key=lambda grasp: (
+            grasp_geometry_priority(grasp),
+            -reliability_by_candidate[grasp.candidate_id].probability,
+            grasp.candidate_id,
+        ),
+    )
+    for grasp in ranked_candidates:
         if grasp.candidate_id in excluded_grasp_candidates:
             reject("excluded_after_dynamic_failure")
             continue
         if grasp.required_opening_m > max_opening:
             reject("gripper_opening")
             continue
-        point = np.asarray(grasp.world_point_m)
+        if planning_stats is not None:
+            planning_stats.candidate_full_plans += 1
         pick_axis = np.asarray(grasp.world_pinch_axis)
         pick_fixed_pad = pick_fixed_pad_target(grasp)
         pregrasp = _solve_grasp_center_pose(
@@ -1462,6 +1534,7 @@ def _plan_one_object(
             approach_limit_rad=math.radians(70.0),
             fixed_pad_reference=True,
             signed_pinch_axis=True,
+            planning_stats=planning_stats,
         )
         at_grasp = _solve_grasp_center_pose(
             arm,
@@ -1473,6 +1546,7 @@ def _plan_one_object(
             pinch_axis_score_min=GRASP_PINCH_AXIS_SCORE_MIN,
             fixed_pad_reference=True,
             signed_pinch_axis=True,
+            planning_stats=planning_stats,
         )
         lift = _solve_grasp_center_pose(
             arm,
@@ -1484,6 +1558,7 @@ def _plan_one_object(
             approach_limit_rad=math.radians(70.0),
             fixed_pad_reference=True,
             signed_pinch_axis=True,
+            planning_stats=planning_stats,
         )
         if pregrasp is None or at_grasp is None or lift is None:
             reject("pick_ik")
@@ -1515,6 +1590,7 @@ def _plan_one_object(
             approach_limit_rad=math.radians(70.0),
             fixed_pad_reference=True,
             signed_pinch_axis=True,
+            planning_stats=planning_stats,
         )
         drop = _solve_grasp_center_pose(
             arm,
@@ -1524,6 +1600,7 @@ def _plan_one_object(
             start_q=hover[0] if hover else lift[0],
             fixed_pad_reference=True,
             signed_pinch_axis=True,
+            planning_stats=planning_stats,
         )
         if hover is None or drop is None:
             reject("place_ik")
@@ -1660,38 +1737,22 @@ def _plan_one_object(
         )
         waypoints = _waypoints_with_labels(segments)  # type: ignore[arg-type]
         qpath = [np.asarray(waypoint.qpos_rad) for waypoint in waypoints]
-        reliability = estimate_grasp_reliability(
-            grasp.shape,
-            grasp.candidate_id,
-            block_center_m,
-            grasp.world_pinch_axis,
+        reliability = reliability_by_candidate[grasp.candidate_id]
+        return ObjectPlan(
+            block_id=block_id,
+            target_box_id=target_box_id,
+            grasp=grasp,
+            placement=placement,
+            waypoints=waypoints,
+            joint_path_length=_route_cost(qpath),
+            grasp_success_probability=reliability.probability,
+            grasp_reliability_attempts=reliability.attempts,
+            grasp_reliability_source=reliability.source,
+            grasp_position_residual_m=at_grasp[1],
+            grasp_pinch_axis_score=at_grasp[2],
+            grasp_approach_error_rad=at_grasp[3],
         )
-        plans.append(
-            ObjectPlan(
-                block_id=block_id,
-                target_box_id=target_box_id,
-                grasp=grasp,
-                placement=placement,
-                waypoints=waypoints,
-                joint_path_length=_route_cost(qpath),
-                grasp_success_probability=reliability.probability,
-                grasp_reliability_attempts=reliability.attempts,
-                grasp_reliability_source=reliability.source,
-                grasp_position_residual_m=at_grasp[1],
-                grasp_pinch_axis_score=at_grasp[2],
-                grasp_approach_error_rad=at_grasp[3],
-            )
-        )
-    if not plans:
-        return None
-    return min(
-        plans,
-        key=lambda plan: (
-            grasp_geometry_priority(plan.grasp),
-            -plan.grasp_success_probability,
-            plan.joint_path_length,
-        ),
-    )
+    return None
 
 
 def _set_block_pose(env, placement: PlacementCandidate) -> None:
@@ -1721,6 +1782,7 @@ def _plan_episode_with_placements(
     placement_option_index: int,
     object_plan_cache: dict[tuple[Any, ...], ObjectPlan | None],
     required_object_order: tuple[str, ...] | None = None,
+    planning_stats: _PlanningStats | None = None,
 ) -> EpisodePlan | PlanningFailure:
     saved = (env.data.qpos.copy(), env.data.qvel.copy(), env.data.ctrl.copy())
     arm = Arm(env.model, env.data)
@@ -1751,6 +1813,8 @@ def _plan_episode_with_placements(
             ):
                 continue
             explored += 1
+            if planning_stats is not None:
+                planning_stats.explored_order_states += 1
             if completed == remaining:
                 env.data.qpos[:] = start_block_qpos
                 env.data.qvel[:] = 0.0
@@ -1838,6 +1902,7 @@ def _plan_episode_with_placements(
                         frozenset(
                             excluded_grasp_candidates.get(block_id, set())
                         ),
+                        planning_stats,
                     )
                 plan = object_plan_cache[cache_key]
                 if plan is None:
@@ -1891,9 +1956,25 @@ def plan_episode(
     required_object_order: tuple[str, ...] | None = None,
 ) -> EpisodePlan | PlanningFailure:
     """Search box packings, object order, grasp candidates, and motion paths."""
+    planning_started = perf_counter()
+    planning_stats = _PlanningStats()
+
+    def finish(
+        result: EpisodePlan | PlanningFailure,
+    ) -> EpisodePlan | PlanningFailure:
+        planning_stats.timings_s["planning_search"] = (
+            perf_counter() - planning_started
+        )
+        return _with_planning_metrics(result, planning_stats)
+
     unknown = set(targets) - {block.name for block in env.blocks}
     if unknown:
-        return PlanningFailure("unknown_target_blocks", {"blocks": sorted(unknown)})
+        return finish(
+            PlanningFailure(
+                "unknown_target_blocks",
+                {"blocks": sorted(unknown)},
+            )
+        )
     remaining = frozenset(block_id for block_id, box_id in targets.items() if box_id)
     if (
         required_object_order is not None
@@ -1908,26 +1989,35 @@ def plan_episode(
             "required_object_order must contain every targeted block exactly once"
         )
     if not remaining:
-        return EpisodePlan(
-            object_plans=(),
-            placement_targets={},
-            total_joint_path_length=0.0,
-            explored_order_states=1,
-            estimated_grasp_success_probability=1.0,
+        return finish(
+            EpisodePlan(
+                object_plans=(),
+                placement_targets={},
+                total_joint_path_length=0.0,
+                explored_order_states=1,
+                estimated_grasp_success_probability=1.0,
+            )
         )
     excluded = (
         {} if excluded_grasp_candidates is None else excluded_grasp_candidates
     )
+    placement_started = perf_counter()
     placement_options = plan_box_placement_options(
         env,
         targets,
         max_solutions=MAX_PLACEMENT_PLAN_ATTEMPTS,
+        planning_stats=planning_stats,
+    )
+    planning_stats.timings_s["placement_planning"] = (
+        perf_counter() - placement_started
     )
     if isinstance(placement_options, PlanningFailure):
-        return placement_options
+        return finish(placement_options)
     option_failures: list[PlanningFailure] = []
     object_plan_cache: dict[tuple[Any, ...], ObjectPlan | None] = {}
+    grasp_path_started = perf_counter()
     for option_index, placements in enumerate(placement_options):
+        planning_stats.placement_options_tried += 1
         result = _plan_episode_with_placements(
             env,
             targets,
@@ -1937,39 +2027,147 @@ def plan_episode(
             placement_option_index=option_index,
             object_plan_cache=object_plan_cache,
             required_object_order=required_object_order,
+            planning_stats=planning_stats,
         )
         if isinstance(result, EpisodePlan):
-            return result
+            planning_stats.timings_s["grasp_path_planning"] = (
+                perf_counter() - grasp_path_started
+            )
+            return finish(result)
         option_failures.append(result)
 
+    planning_stats.timings_s["grasp_path_planning"] = (
+        perf_counter() - grasp_path_started
+    )
+
     if not option_failures:
-        return PlanningFailure(
-            "box_packing_option_exhausted",
-            {
-                "target_blocks": sorted(remaining),
-                "placement_options_tried": 0,
-            },
+        return finish(
+            PlanningFailure(
+                "box_packing_option_exhausted",
+                {
+                    "target_blocks": sorted(remaining),
+                    "placement_options_tried": 0,
+                },
+            )
         )
     last_failure = option_failures[-1]
-    return PlanningFailure(
-        last_failure.reason,
-        {
-            **last_failure.details,
-            "placement_options_tried": len(option_failures),
-            "placement_option_failures": [
-                {
-                    "option_index": failure.details.get(
-                        "placement_option_index"
-                    ),
-                    "reason": failure.reason,
-                    "explored_order_states": failure.details.get(
-                        "explored_order_states"
-                    ),
-                }
-                for failure in option_failures
-            ],
-        },
+    return finish(
+        PlanningFailure(
+            last_failure.reason,
+            {
+                **last_failure.details,
+                "placement_options_tried": len(option_failures),
+                "placement_option_failures": [
+                    {
+                        "option_index": failure.details.get(
+                            "placement_option_index"
+                        ),
+                        "reason": failure.reason,
+                        "explored_order_states": failure.details.get(
+                            "explored_order_states"
+                        ),
+                    }
+                    for failure in option_failures
+                ],
+            },
+        )
     )
+
+
+def replan_failed_object(
+    env,
+    targets: dict[str, str | None],
+    plan: EpisodePlan,
+    block_id: str,
+    *,
+    excluded_grasp_candidates: set[str],
+) -> EpisodePlan | PlanningFailure:
+    """Replace only one failed grasp while preserving the episode layout/order."""
+    planning_started = perf_counter()
+    stats = _PlanningStats()
+    stats.fallback_replans = 1
+    indices = [
+        index
+        for index, object_plan in enumerate(plan.object_plans)
+        if object_plan.block_id == block_id
+    ]
+    if len(indices) != 1:
+        return _with_planning_metrics(
+            PlanningFailure(
+                "fallback_block_not_in_plan",
+                {"block_id": block_id},
+            ),
+            stats,
+        )
+    index = indices[0]
+    target_box_id = targets.get(block_id)
+    if target_box_id is None:
+        return _with_planning_metrics(
+            PlanningFailure(
+                "fallback_block_has_no_target_box",
+                {"block_id": block_id},
+            ),
+            stats,
+        )
+
+    saved = (env.data.qpos.copy(), env.data.qvel.copy(), env.data.ctrl.copy())
+    arm = Arm(env.model, env.data)
+    initial_q = arm.qpos()
+    initial_q[5] = arm.grip_rad(OPEN_GRIPPER_PCT)
+    try:
+        for completed in plan.object_plans[:index]:
+            _set_block_pose(env, completed.placement)
+        mujoco.mj_forward(env.model, env.data)
+        checker = KinematicCollisionChecker(env, arm)
+        replacement = _plan_one_object(
+            env,
+            arm,
+            checker,
+            block_id,
+            target_box_id,
+            plan.object_plans[index].placement,
+            initial_q if index == 0 else _transit_qpos(arm),
+            Counter(),
+            frozenset(excluded_grasp_candidates),
+            stats,
+        )
+        stats.timings_s["targeted_fallback_planning"] = (
+            perf_counter() - planning_started
+        )
+        if replacement is None:
+            return _with_planning_metrics(
+                PlanningFailure(
+                    "no_grasp_fallback_candidate",
+                    {
+                        "block_id": block_id,
+                        "excluded_grasp_candidates": sorted(
+                            excluded_grasp_candidates
+                        ),
+                    },
+                ),
+                stats,
+            )
+        object_plans = list(plan.object_plans)
+        previous = object_plans[index]
+        object_plans[index] = replacement
+        probability = math.prod(
+            object_plan.grasp_success_probability
+            for object_plan in object_plans
+        )
+        result = replace(
+            plan,
+            object_plans=tuple(object_plans),
+            total_joint_path_length=(
+                plan.total_joint_path_length
+                - previous.joint_path_length
+                + replacement.joint_path_length
+            ),
+            estimated_grasp_success_probability=probability,
+        )
+        return _with_planning_metrics(result, stats)
+    finally:
+        env.data.qpos[:], env.data.qvel[:], env.data.ctrl[:] = saved
+        mujoco.mj_forward(env.model, env.data)
 
 
 __all__ = [
@@ -1983,4 +2181,5 @@ __all__ = [
     "plan_box_placement_options",
     "plan_box_placements",
     "plan_episode",
+    "replan_failed_object",
 ]

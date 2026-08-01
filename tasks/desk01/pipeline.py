@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Any
 
 from tasks.desk01.difficulty import (
@@ -28,6 +29,7 @@ class PreparedEpisode:
     plan: EpisodePlan | PlanningFailure | None
     difficulty: DifficultyReport | None
     reject_reason: str | None
+    timings_s: dict[str, float]
 
     @property
     def success(self) -> bool:
@@ -46,6 +48,7 @@ class PreparedEpisode:
                 None if self.difficulty is None else self.difficulty.to_dict()
             ),
             "reject_reason": self.reject_reason,
+            "timings_s": dict(self.timings_s),
         }
 
 
@@ -55,15 +58,28 @@ def prepare_episode(
     layout_seed: int,
     *,
     settle_steps: int = 250,
+    sampling_mode: str | None = None,
 ) -> PreparedEpisode:
     """Materialize exactly one seed, then run physics and planning gates."""
-    instance = instantiate_scene(scene, layout_seed, task_index=task_index)
+    attempt_started = perf_counter()
+    sampling_started = perf_counter()
+    instance = instantiate_scene(
+        scene,
+        layout_seed,
+        task_index=task_index,
+        sampling_mode=sampling_mode,
+    )
+    timings_s = {"layout_sampling": perf_counter() - sampling_started}
+    physics_started = perf_counter()
     physics = validate_instance_physics(
         instance,
         scene=scene,
         settle_steps=settle_steps,
     )
+    timings_s["physics_validation"] = perf_counter() - physics_started
+    timings_s.update(physics.timings_s)
     if not physics.passed:
+        timings_s["prepare_episode"] = perf_counter() - attempt_started
         return PreparedEpisode(
             scene_id=scene["scene_id"],
             task_index=task_index,
@@ -73,14 +89,25 @@ def prepare_episode(
             plan=None,
             difficulty=None,
             reject_reason="physics_validation_failed",
+            timings_s=timings_s,
         )
 
+    planning_started = perf_counter()
     env = make_env(scene, instance=instance)
     try:
         plan = plan_episode(env, scene["tasks"][task_index]["targets"])
     finally:
         env.close()
+    timings_s["planning_total"] = perf_counter() - planning_started
+    planning_metrics = getattr(plan, "planning_metrics", {})
+    timings_s.update(
+        {
+            key: float(value)
+            for key, value in planning_metrics.get("timings_s", {}).items()
+        }
+    )
     if isinstance(plan, PlanningFailure):
+        timings_s["prepare_episode"] = perf_counter() - attempt_started
         return PreparedEpisode(
             scene_id=scene["scene_id"],
             task_index=task_index,
@@ -90,9 +117,11 @@ def prepare_episode(
             plan=plan,
             difficulty=None,
             reject_reason=plan.reason,
+            timings_s=timings_s,
         )
 
     tagged_instance, difficulty = classify_difficulty(scene, instance, plan)
+    timings_s["prepare_episode"] = perf_counter() - attempt_started
     return PreparedEpisode(
         scene_id=scene["scene_id"],
         task_index=task_index,
@@ -102,6 +131,7 @@ def prepare_episode(
         plan=plan,
         difficulty=difficulty,
         reject_reason=None,
+        timings_s=timings_s,
     )
 
 

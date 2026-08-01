@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import mujoco
@@ -10,6 +11,7 @@ import numpy as np
 import pytest
 
 import tasks.desk01.expert.retry as retry_module
+import tasks.desk01.expert.recording as recording_module
 import tasks.desk01.planning as planning_module
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.desk01.feasibility.build_grasp_reliability_v3 import (
@@ -33,12 +35,21 @@ from tasks.desk01.feasibility.probe_single_grasp_sweep import (
 from tasks.desk01.feasibility.probe_recorded_grasp_candidates import (
     recorded_poses,
 )
-from tasks.desk01.expert.collect import _recorded_transport_contact_audit
+from tasks.desk01.expert.collect import (
+    _recorded_transport_contact_audit,
+    attempt_schedule,
+)
+from tasks.desk01.expert.collect_parallel import split_quota
+from tasks.desk01.expert.merge_shards import _aggregate_manifest, _validate_shards
 from tasks.desk01.expert.executor import (
     ExecutionConfig,
     _final_settle_frame_count,
     _transport_failure_reason,
     execute_episode_plan,
+)
+from tasks.desk01.expert.recording import (
+    StepSnapshot,
+    materialize_step_records,
 )
 from tasks.desk01.grasp_quality import (
     AcquisitionObservation,
@@ -73,6 +84,7 @@ from tasks.desk01.planning import (
 )
 from tasks.desk01.scene import get_scene, make_env
 from tasks.desk01.validation import validate_instance_physics
+from tasks.desk01.timing import reliability_status, summarize_timings
 
 
 def _successful_acquisition_observation(
@@ -236,7 +248,177 @@ def test_recorded_transport_contact_audit_allows_drop_during_release() -> None:
     }
 
 
-def test_grasp_fallback_rebuilds_same_instance_and_excludes_failure(
+def test_snapshot_materialization_restores_exact_states(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeData:
+        qpos = np.array([9.0, 8.0])
+        qvel = np.array([7.0])
+        ctrl = np.array([6.0])
+        geom_xpos = np.array([9.0])
+        time = 5.0
+
+    class FakeEnv:
+        model = object()
+        data = FakeData()
+
+        def render_cameras(self):
+            value = int(self.data.geom_xpos[0])
+            frame = np.full((2, 2, 3), value, dtype=np.uint8)
+            return {
+                "wrist_camera": frame.copy(),
+                "overhead_left_camera": frame.copy(),
+                "overhead_right_camera": frame.copy(),
+            }
+
+    monkeypatch.setattr(
+        recording_module.mujoco,
+        "mj_forward",
+        lambda model, data: data.geom_xpos.__setitem__(0, data.qpos[0]),
+    )
+    snapshot = StepSnapshot(
+        qpos=np.array([3.0, 4.0]),
+        qvel=np.array([2.0]),
+        ctrl=np.array([1.0]),
+        time=0.25,
+        observation_state=np.arange(6, dtype=np.float32),
+        action=np.arange(6, dtype=np.float32) + 1,
+        eef_state=np.arange(7, dtype=np.float32),
+        eef_action=np.arange(7, dtype=np.float32) + 1,
+        stage="cube/carry",
+        tcp_pos=[1.0, 2.0, 3.0],
+        target_pos=[4.0, 5.0, 6.0],
+        env_success=False,
+        effective_success=False,
+        metrics={"contact_gap_frames": 0.0},
+        render_state={"geom_xpos": np.array([4.0])},
+    )
+    env = FakeEnv()
+    records = materialize_step_records(env, [snapshot])
+    assert len(records) == 1
+    assert np.all(records[0].wrist_image == 4)
+    np.testing.assert_array_equal(records[0].observation_state, snapshot.observation_state)
+    np.testing.assert_array_equal(env.data.qpos, [9.0, 8.0])
+    np.testing.assert_array_equal(env.data.qvel, [7.0])
+    np.testing.assert_array_equal(env.data.ctrl, [6.0])
+    np.testing.assert_array_equal(env.data.geom_xpos, [9.0])
+    assert env.data.time == 5.0
+
+
+def test_warning_only_reliability_and_timing_summary() -> None:
+    met, warning = reliability_status(
+        15,
+        20,
+        target=0.80,
+        minimum_samples=20,
+    )
+    assert met is False
+    assert warning is not None and "saved episodes remain valid" in warning
+    assert reliability_status(
+        16,
+        20,
+        target=0.80,
+        minimum_samples=20,
+    ) == (True, None)
+    summary = summarize_timings(
+        [{"planning_total": 1.0}, {"planning_total": 3.0, "offline_render": 2.0}]
+    )
+    assert summary["planning_total"] == {
+        "count": 2,
+        "sum_s": 4.0,
+        "mean_s": 2.0,
+        "p50_s": 2.0,
+        "p95_s": pytest.approx(2.9),
+        "max_s": 3.0,
+    }
+
+
+def test_parallel_attempt_schedule_is_disjoint_and_reproducible() -> None:
+    schedules = [
+        [
+            attempt_schedule(
+                local,
+                shard_index=shard,
+                num_shards=2,
+                scene_task_count=3,
+                base_seed=100,
+            )
+            for local in range(4)
+        ]
+        for shard in range(2)
+    ]
+    assert {item[0] for item in schedules[0]} == {0, 2, 4, 6}
+    assert {item[0] for item in schedules[1]} == {1, 3, 5, 7}
+    assert not set(schedules[0]) & set(schedules[1])
+    assert split_quota(10, 3) == [4, 3, 3]
+
+
+def test_merged_manifest_accumulates_reliability_and_timings() -> None:
+    common = {
+        "schema": "desk01.expert_collection.v1",
+        "video_keys": ["wrist_camera"],
+        "requested_episodes": 7,
+        "successful_episodes": 7,
+        "attempts": 12,
+        "physics_passes": 11,
+        "planning_successes": 10,
+        "executed_rollouts": 10,
+        "successful_dynamic_rollouts": 7,
+        "prepared_executions": 10,
+        "top1_successes": 6,
+        "rollout_successes": 7,
+        "recording_mode": "state_snapshot_offline_render",
+        "recording_materializations": 7,
+        "recording_materialization_failures": 0,
+        "max_grasp_attempts": 2,
+        "target_expert_success_rate": 0.80,
+        "minimum_reliability_samples": 20,
+        "sampling_mode": "initial_clearance_guided",
+        "difficulty_policy": "natural",
+        "requested_scene_tasks": [{"scene_id": "A", "task_index": 0}],
+        "planning_work_totals": {"ik_solve_calls": 10},
+    }
+    manifests = [
+        {**common, "success_at_2": 7, "collection_wall_time_s": 90.0},
+        {
+            **common,
+            "success_at_2": 8,
+            "successful_dynamic_rollouts": 8,
+            "rollout_successes": 8,
+            "collection_wall_time_s": 100.0,
+        },
+    ]
+    merged = _aggregate_manifest(
+        [Path("shard_0"), Path("shard_1")],
+        manifests,
+        [],
+        [
+            {"trial": {"timings_s": {"planning_total": 1.0}}},
+            {"trial": {"timings_s": {"planning_total": 3.0}}},
+        ],
+    )
+    assert merged["success_at_2"] == 15
+    assert merged["prepared_executions"] == 20
+    assert merged["reliability_target_met"] is False
+    assert merged["reliability_warning"] is not None
+    assert merged["planning_work_totals"]["ik_solve_calls"] == 20
+    assert merged["timing_summary"]["planning_total"]["sum_s"] == 4.0
+    assert merged["collection_wall_time_s"] == 100.0
+
+
+def test_incomplete_shard_is_rejected_before_merge(tmp_path: Path) -> None:
+    shard = tmp_path / "shard"
+    meta = shard / "meta"
+    meta.mkdir(parents=True)
+    (meta / "collection_manifest.json").write_text(
+        json.dumps({"successful_episodes": 0, "requested_episodes": 1})
+    )
+    (meta / "info.json").write_text(json.dumps({"total_episodes": 0}))
+    with pytest.raises(ValueError, match="incomplete shard"):
+        _validate_shards([shard])
+
+
+def test_grasp_fallback_replans_only_failed_object(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     instance = object()
@@ -256,10 +438,19 @@ def test_grasp_fallback_rebuilds_same_instance_and_excludes_failure(
         environments.append(env)
         return env
 
-    def fake_plan_episode(env, targets, *, excluded_grasp_candidates):
+    def fake_replan_failed_object(
+        env,
+        targets,
+        received_plan,
+        block_id,
+        *,
+        excluded_grasp_candidates,
+    ):
         assert env is environments[1]
         assert targets == {"cube_red": "large_red"}
-        assert excluded_grasp_candidates == {"cube_red": {"axis_x_pos"}}
+        assert received_plan is first_plan
+        assert block_id == "cube_red"
+        assert excluded_grasp_candidates == {"axis_x_pos"}
         return second_plan
 
     executions = iter(
@@ -290,7 +481,11 @@ def test_grasp_fallback_rebuilds_same_instance_and_excludes_failure(
             ),
         )
     )
-    monkeypatch.setattr(retry_module, "plan_episode", fake_plan_episode)
+    monkeypatch.setattr(
+        retry_module,
+        "replan_failed_object",
+        fake_replan_failed_object,
+    )
     monkeypatch.setattr(
         retry_module,
         "execute_episode_plan",
@@ -312,6 +507,122 @@ def test_grasp_fallback_rebuilds_same_instance_and_excludes_failure(
     assert len(environments) == 2
     assert environments[0] is not environments[1]
     assert all(env.closed for env in environments)
+
+
+def test_targeted_replan_preserves_order_placements_and_other_plans(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first_placement = SimpleNamespace(block_id="first")
+    second_placement = SimpleNamespace(block_id="second")
+    first = SimpleNamespace(
+        block_id="first",
+        placement=first_placement,
+        joint_path_length=4.0,
+        grasp_success_probability=0.8,
+    )
+    failed = SimpleNamespace(
+        block_id="second",
+        placement=second_placement,
+        joint_path_length=6.0,
+        grasp_success_probability=0.5,
+    )
+    replacement = SimpleNamespace(
+        block_id="second",
+        placement=second_placement,
+        joint_path_length=3.0,
+        grasp_success_probability=0.9,
+    )
+    placements = {"first": first_placement, "second": second_placement}
+    plan = EpisodePlan(
+        object_plans=(first, failed),
+        placement_targets=placements,
+        total_joint_path_length=12.0,
+        explored_order_states=3,
+        placement_option_index=2,
+        estimated_grasp_success_probability=0.4,
+    )
+
+    class FakeData:
+        qpos = np.zeros(12)
+        qvel = np.zeros(10)
+        ctrl = np.zeros(6)
+
+    env = SimpleNamespace(model=object(), data=FakeData())
+    fake_arm = SimpleNamespace(
+        qpos=lambda: np.zeros(6),
+        grip_rad=lambda value: value,
+    )
+    set_placements = []
+    captured = {}
+    monkeypatch.setattr(planning_module, "Arm", lambda model, data: fake_arm)
+    monkeypatch.setattr(
+        planning_module,
+        "KinematicCollisionChecker",
+        lambda received_env, arm: object(),
+    )
+    monkeypatch.setattr(
+        planning_module,
+        "_set_block_pose",
+        lambda received_env, placement: set_placements.append(placement),
+    )
+    monkeypatch.setattr(
+        planning_module.mujoco,
+        "mj_forward",
+        lambda model, data: None,
+    )
+    monkeypatch.setattr(
+        planning_module,
+        "_transit_qpos",
+        lambda arm: np.ones(6),
+    )
+
+    def fake_plan_one_object(
+        received_env,
+        arm,
+        checker,
+        block_id,
+        target_box_id,
+        placement,
+        start_q,
+        diagnostics,
+        excluded,
+        stats,
+    ):
+        captured.update(
+            block_id=block_id,
+            target_box_id=target_box_id,
+            placement=placement,
+            start_q=start_q.copy(),
+            excluded=excluded,
+        )
+        return replacement
+
+    monkeypatch.setattr(
+        planning_module,
+        "_plan_one_object",
+        fake_plan_one_object,
+    )
+    result = planning_module.replan_failed_object(
+        env,
+        {"first": "large_red", "second": "small_blue"},
+        plan,
+        "second",
+        excluded_grasp_candidates={"axis_x_pos"},
+    )
+    assert isinstance(result, EpisodePlan)
+    assert result.object_plans[0] is first
+    assert result.object_plans[1] is replacement
+    assert result.placement_targets is placements
+    assert result.placement_option_index == 2
+    assert result.total_joint_path_length == pytest.approx(9.0)
+    assert result.estimated_grasp_success_probability == pytest.approx(0.72)
+    assert result.planning_metrics["fallback_replans"] == 1
+    assert set_placements == [first_placement]
+    assert captured["block_id"] == "second"
+    assert captured["target_box_id"] == "small_blue"
+    assert captured["placement"] is second_placement
+    np.testing.assert_array_equal(captured["start_q"], np.ones(6))
+    assert captured["excluded"] == frozenset({"axis_x_pos"})
 
 
 def test_grasp_library_covers_both_fixed_jaw_sides() -> None:
@@ -954,6 +1265,24 @@ def test_guided_sampling_remains_available_without_being_the_only_mode() -> None
     guided = instantiate_scene(scene, 1, task_index=0)
     assert guided.sampling_mode == "initial_clearance_guided"
     assert guided.placement("large_red").center_m[1] > 0.28
+
+
+def test_production_can_force_guided_sampling_independent_of_seed_parity() -> None:
+    scene = get_scene("A")
+    first = instantiate_scene(
+        scene,
+        2,
+        task_index=0,
+        sampling_mode="initial_clearance_guided",
+    )
+    second = instantiate_scene(
+        scene,
+        2,
+        task_index=0,
+        sampling_mode="initial_clearance_guided",
+    )
+    assert first == second
+    assert first.sampling_mode == "initial_clearance_guided"
 
 
 def test_randomized_plan_preserves_state_and_executes_successfully() -> None:

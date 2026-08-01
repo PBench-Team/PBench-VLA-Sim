@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 import mujoco
 import numpy as np
 
@@ -11,10 +13,41 @@ from tasks.desk01.grasp_quality import PreReleaseContactTracker
 
 DATASET_FPS = 25
 CONTROL_TICKS_PER_SAMPLE = 2
+RENDER_STATE_FIELDS = (
+    "geom_xpos",
+    "geom_xmat",
+    "site_xpos",
+    "site_xmat",
+    "cam_xpos",
+    "cam_xmat",
+    "light_xpos",
+    "light_xdir",
+)
 
 
-class DatasetStepRecorder:
-    """Capture synchronized joints, EEF poses, images, and expert diagnostics."""
+@dataclass(frozen=True)
+class StepSnapshot:
+    """One lightweight sample from the only dynamic execution."""
+
+    qpos: np.ndarray
+    qvel: np.ndarray
+    ctrl: np.ndarray
+    time: float
+    observation_state: np.ndarray
+    action: np.ndarray
+    eef_state: np.ndarray
+    eef_action: np.ndarray
+    stage: str
+    tcp_pos: list[float]
+    target_pos: list[float]
+    env_success: bool
+    effective_success: bool
+    metrics: dict[str, float]
+    render_state: dict[str, np.ndarray] = field(default_factory=dict)
+
+
+class DatasetSnapshotRecorder:
+    """Capture state and diagnostics without rendering camera images."""
 
     def __init__(
         self,
@@ -26,7 +59,7 @@ class DatasetStepRecorder:
         self.env = env
         self.targets = targets
         self.every = every
-        self.records: list[StepRecord] = []
+        self.records: list[StepSnapshot] = []
         self.tick = 0
         self.stage = "initial"
         self.target = np.zeros(3)
@@ -146,20 +179,20 @@ class DatasetStepRecorder:
         self.tick += 1
         assert self.arm is not None
         assert self.eef_pose is not None
-        images = self.env.render_cameras()
         observation = data.qpos[self.arm.qadr].astype(np.float32).copy()
         action = data.ctrl[self.arm.aids].astype(np.float32).copy()
         evaluation = self.env.evaluate(self.targets)
         reward = float(evaluation["num_correct"] / evaluation["num_blocks"])
         self.records.append(
-            StepRecord(
+            StepSnapshot(
+                qpos=data.qpos.copy(),
+                qvel=data.qvel.copy(),
+                ctrl=data.ctrl.copy(),
+                time=float(data.time),
                 observation_state=observation,
                 action=action,
                 eef_state=self.eef_pose.pose_from_joints(data, observation),
                 eef_action=self.eef_pose.pose_from_joints(data, action),
-                wrist_image=images["wrist_camera"],
-                left_rear_image=images["overhead_left_camera"],
-                right_rear_image=images["overhead_right_camera"],
                 stage=self.stage,
                 tcp_pos=[float(value) for value in data.site_xpos[self.arm.tcp]],
                 target_pos=[float(value) for value in self.target],
@@ -181,12 +214,65 @@ class DatasetStepRecorder:
                     ),
                     "lift_height_m": self._lift_height(),
                 },
+                render_state={
+                    name: getattr(data, name).copy()
+                    for name in RENDER_STATE_FIELDS
+                },
             )
         )
+
+
+def materialize_step_records(
+    env,
+    snapshots: tuple[StepSnapshot, ...] | list[StepSnapshot],
+) -> list[StepRecord]:
+    """Render successful snapshots without replaying controls or dynamics."""
+    saved = (
+        env.data.qpos.copy(),
+        env.data.qvel.copy(),
+        env.data.ctrl.copy(),
+        float(env.data.time),
+    )
+    records: list[StepRecord] = []
+    try:
+        for snapshot in snapshots:
+            env.data.qpos[:] = snapshot.qpos
+            env.data.qvel[:] = snapshot.qvel
+            env.data.ctrl[:] = snapshot.ctrl
+            env.data.time = snapshot.time
+            mujoco.mj_forward(env.model, env.data)
+            for name, value in snapshot.render_state.items():
+                getattr(env.data, name)[:] = value
+            images = env.render_cameras()
+            records.append(
+                StepRecord(
+                    observation_state=snapshot.observation_state.copy(),
+                    action=snapshot.action.copy(),
+                    eef_state=snapshot.eef_state.copy(),
+                    eef_action=snapshot.eef_action.copy(),
+                    wrist_image=images["wrist_camera"],
+                    left_rear_image=images["overhead_left_camera"],
+                    right_rear_image=images["overhead_right_camera"],
+                    stage=snapshot.stage,
+                    tcp_pos=list(snapshot.tcp_pos),
+                    target_pos=list(snapshot.target_pos),
+                    env_success=snapshot.env_success,
+                    effective_success=snapshot.effective_success,
+                    metrics=dict(snapshot.metrics),
+                )
+            )
+        return records
+    finally:
+        env.data.qpos[:], env.data.qvel[:], env.data.ctrl[:] = saved[:3]
+        env.data.time = saved[3]
+        mujoco.mj_forward(env.model, env.data)
 
 
 __all__ = [
     "CONTROL_TICKS_PER_SAMPLE",
     "DATASET_FPS",
-    "DatasetStepRecorder",
+    "DatasetSnapshotRecorder",
+    "RENDER_STATE_FIELDS",
+    "StepSnapshot",
+    "materialize_step_records",
 ]

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from time import perf_counter
 from typing import Any
 
 from tasks.desk01.expert.executor import (
@@ -12,7 +13,11 @@ from tasks.desk01.expert.executor import (
     execute_episode_plan,
 )
 from tasks.desk01.layout import SceneInstance
-from tasks.desk01.planning import EpisodePlan, PlanningFailure, plan_episode
+from tasks.desk01.planning import (
+    EpisodePlan,
+    PlanningFailure,
+    replan_failed_object,
+)
 from tasks.desk01.scene import make_env
 
 
@@ -22,6 +27,7 @@ class GraspFallbackAttempt:
     plan: EpisodePlan | None
     execution: ExecutionResult | None
     planning_failure: PlanningFailure | None = None
+    timings_s: dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -35,6 +41,7 @@ class GraspFallbackAttempt:
                 if self.planning_failure is None
                 else self.planning_failure.to_dict()
             ),
+            "timings_s": dict(self.timings_s),
         }
 
 
@@ -42,6 +49,7 @@ class GraspFallbackAttempt:
 class GraspFallbackResult:
     attempts: tuple[GraspFallbackAttempt, ...]
     records: tuple[Any, ...] = ()
+    timings_s: dict[str, float] = field(default_factory=dict)
 
     def success_at(self, rank: int) -> bool:
         if rank <= 0:
@@ -100,6 +108,7 @@ class GraspFallbackResult:
                 if self.final_execution is None
                 else self.final_execution.to_dict()
             ),
+            "timings_s": dict(self.timings_s),
         }
 
 
@@ -118,19 +127,43 @@ def execute_with_grasp_fallback(
         raise ValueError("max_grasp_attempts must be positive")
 
     attempts: list[GraspFallbackAttempt] = []
+    total_started = perf_counter()
+    timing_totals = {
+        "dynamic_environment_build": 0.0,
+        "fallback_planning": 0.0,
+        "dynamic_execution": 0.0,
+    }
     excluded: dict[str, set[str]] = {}
     current_plan = initial_plan
     successful_records: tuple[Any, ...] = ()
 
     for rank in range(1, max_grasp_attempts + 1):
+        attempt_timings: dict[str, float] = {}
+        environment_started = perf_counter()
         env = env_factory(instance)
+        attempt_timings["dynamic_environment_build"] = (
+            perf_counter() - environment_started
+        )
+        timing_totals["dynamic_environment_build"] += attempt_timings[
+            "dynamic_environment_build"
+        ]
         try:
             if rank > 1:
-                replanned = plan_episode(
+                fallback_started = perf_counter()
+                failed_block_id = next(reversed(excluded))
+                replanned = replan_failed_object(
                     env,
                     targets,
-                    excluded_grasp_candidates=excluded,
+                    current_plan,
+                    failed_block_id,
+                    excluded_grasp_candidates=excluded[failed_block_id],
                 )
+                attempt_timings["fallback_planning"] = (
+                    perf_counter() - fallback_started
+                )
+                timing_totals["fallback_planning"] += attempt_timings[
+                    "fallback_planning"
+                ]
                 if isinstance(replanned, PlanningFailure):
                     attempts.append(
                         GraspFallbackAttempt(
@@ -138,6 +171,7 @@ def execute_with_grasp_fallback(
                             plan=None,
                             execution=None,
                             planning_failure=replanned,
+                            timings_s=attempt_timings,
                         )
                     )
                     break
@@ -146,6 +180,7 @@ def execute_with_grasp_fallback(
             recorder = (
                 None if recorder_factory is None else recorder_factory(env)
             )
+            execution_started = perf_counter()
             execution = execute_episode_plan(
                 env,
                 targets,
@@ -153,11 +188,18 @@ def execute_with_grasp_fallback(
                 config=config,
                 recorder=recorder,
             )
+            attempt_timings["dynamic_execution"] = (
+                perf_counter() - execution_started
+            )
+            timing_totals["dynamic_execution"] += attempt_timings[
+                "dynamic_execution"
+            ]
             attempts.append(
                 GraspFallbackAttempt(
                     rank=rank,
                     plan=current_plan,
                     execution=execution,
+                    timings_s=attempt_timings,
                 )
             )
             if execution.success:
@@ -187,9 +229,11 @@ def execute_with_grasp_fallback(
         finally:
             env.close()
 
+    timing_totals["grasp_fallback_total"] = perf_counter() - total_started
     return GraspFallbackResult(
         attempts=tuple(attempts),
         records=successful_records,
+        timings_s=timing_totals,
     )
 
 

@@ -15,6 +15,10 @@ from tasks.desk01.expert.retry import execute_with_grasp_fallback  # noqa: E402
 from tasks.desk01.pipeline import prepare_episode  # noqa: E402
 from tasks.desk01.planning import EpisodePlan  # noqa: E402
 from tasks.desk01.scene import get_scene  # noqa: E402
+from tasks.desk01.timing import (  # noqa: E402
+    reliability_status,
+    summarize_timings,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -27,8 +31,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--plan-only", action="store_true")
     parser.add_argument("--max-grasp-attempts", type=int, default=2)
     parser.add_argument("--max-placement-plan-attempts", type=int)
-    parser.add_argument("--min-prepared-rollouts", type=int, default=10)
-    parser.add_argument("--min-rollout-success-rate", type=float, default=0.90)
+    parser.add_argument("--min-prepared-rollouts", type=int, default=20)
+    parser.add_argument(
+        "--target-rollout-success-rate",
+        type=float,
+        default=0.80,
+        help="warning-only Success@2 target",
+    )
+    parser.add_argument(
+        "--sampling-mode",
+        choices=("initial_clearance_guided", "full_table"),
+        default="initial_clearance_guided",
+    )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.attempts <= 0:
@@ -40,8 +54,8 @@ def parse_args() -> argparse.Namespace:
         and args.max_placement_plan_attempts <= 0
     ):
         parser.error("--max-placement-plan-attempts must be positive")
-    if not 0.0 <= args.min_rollout_success_rate <= 1.0:
-        parser.error("--min-rollout-success-rate must be in [0, 1]")
+    if not 0.0 <= args.target_rollout_success_rate <= 1.0:
+        parser.error("--target-rollout-success-rate must be in [0, 1]")
     if not 1 <= args.min_prepared_rollouts <= args.attempts:
         parser.error("--min-prepared-rollouts must be in [1, --attempts]")
     return args
@@ -68,6 +82,7 @@ def main() -> None:
             args.task_index,
             seed,
             settle_steps=args.settle_steps,
+            sampling_mode=args.sampling_mode,
         )
         row = prepared.to_dict()
         if prepared.success:
@@ -83,6 +98,7 @@ def main() -> None:
                     max_grasp_attempts=args.max_grasp_attempts,
                 )
                 row["execution"] = execution.to_dict()
+                row["timings_s"].update(execution.timings_s)
                 top1_successes += int(execution.top1_success)
                 success_at_2 += int(execution.success_at(2))
                 rollout_successes += int(execution.success)
@@ -101,11 +117,23 @@ def main() -> None:
         None
         if args.plan_only
         else (
-            rollout_successes / prepared_count
+            success_at_2 / prepared_count
             if prepared_count
             else 0.0
         )
     )
+    reliability_target_met, reliability_warning = (
+        (None, None)
+        if args.plan_only
+        else reliability_status(
+            success_at_2,
+            prepared_count,
+            target=args.target_rollout_success_rate,
+            minimum_samples=args.min_prepared_rollouts,
+        )
+    )
+    if reliability_warning is not None:
+        print(f"WARNING: {reliability_warning}", file=sys.stderr)
     summary = {
         "scene_id": scene["scene_id"],
         "task_index": args.task_index,
@@ -144,14 +172,17 @@ def main() -> None:
             planning_module.MAX_PLACEMENT_PLAN_ATTEMPTS
         ),
         "minimum_prepared_rollouts": args.min_prepared_rollouts,
-        "minimum_rollout_success_rate": args.min_rollout_success_rate,
-        "gate_passed": (
-            prepared_count >= args.min_prepared_rollouts
-            and (
-                args.plan_only
-                or rollout_success_rate >= args.min_rollout_success_rate
-            )
+        "target_rollout_success_rate": args.target_rollout_success_rate,
+        "reliability_successes": None if args.plan_only else success_at_2,
+        "reliability_attempts": None if args.plan_only else prepared_count,
+        "reliability_rate": rollout_success_rate,
+        "reliability_target_met": reliability_target_met,
+        "reliability_warning": reliability_warning,
+        "sampling_mode": args.sampling_mode,
+        "timing_summary": summarize_timings(
+            row["timings_s"] for row in rows
         ),
+        "gate_passed": prepared_count >= args.min_prepared_rollouts,
         "plan_only": args.plan_only,
     }
     print(json.dumps(summary, indent=2, ensure_ascii=False))

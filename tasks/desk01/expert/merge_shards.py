@@ -18,7 +18,12 @@ import pyarrow.parquet as pq
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2]))
 
-from tasks.common.recorder import VIDEO_KEYS  # noqa: E402
+from tasks.common.recorder import VIDEO_KEYS, validate_episode_files  # noqa: E402
+from tasks.desk01.timing import (  # noqa: E402
+    reliability_status,
+    summarize_timings,
+    timing_rows_from_trials,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -160,6 +165,7 @@ def _aggregate_manifest(
     shards: list[Path],
     manifests: list[dict[str, Any]],
     selected_episodes: list[dict[str, Any]],
+    trial_rows: list[dict[str, Any]],
 ) -> dict[str, Any]:
     attempts = _sum(manifests, "attempts")
     physics = _sum(manifests, "physics_passes")
@@ -171,6 +177,21 @@ def _aggregate_manifest(
     success_at_2 = _sum(manifests, "success_at_2")
     successes = _sum(manifests, "successful_episodes")
     policy_successes = _sum(manifests, "rollout_successes")
+    target = float(_same_value(manifests, "target_expert_success_rate"))
+    minimum_samples = int(
+        _same_value(manifests, "minimum_reliability_samples")
+    )
+    expert_success_rate = success_at_2 / prepared if prepared else 0.0
+    reliability_target_met, reliability_warning = reliability_status(
+        success_at_2,
+        prepared,
+        target=target,
+        minimum_samples=minimum_samples,
+    )
+    collection_wall_time_s = max(
+        (float(item.get("collection_wall_time_s", 0.0)) for item in manifests),
+        default=0.0,
+    )
     return {
         "schema": _same_value(manifests, "schema"),
         "video_keys": _same_value(manifests, "video_keys"),
@@ -217,9 +238,10 @@ def _aggregate_manifest(
         "success_at_k_rate": (
             policy_successes / prepared if prepared else 0.0
         ),
-        "expert_success_rate": (
-            policy_successes / prepared if prepared else 0.0
-        ),
+        "expert_success_rate": expert_success_rate,
+        "reliability_successes": success_at_2,
+        "reliability_attempts": prepared,
+        "reliability_rate": expert_success_rate,
         "end_to_end_success_rate": (
             successes / attempts if attempts else 0.0
         ),
@@ -248,19 +270,49 @@ def _aggregate_manifest(
             manifests,
             "first_success_rank_counts",
         ),
-        "recording_replays": _sum(manifests, "recording_replays"),
-        "recording_replay_failures": _sum(
+        "recording_mode": _same_value(manifests, "recording_mode"),
+        "recording_materializations": _sum(
             manifests,
-            "recording_replay_failures",
+            "recording_materializations",
+        ),
+        "recording_materialization_failures": _sum(
+            manifests,
+            "recording_materialization_failures",
         ),
         "max_grasp_attempts": _same_value(
             manifests,
             "max_grasp_attempts",
         ),
-        "minimum_expert_success_rate": _same_value(
+        "target_expert_success_rate": target,
+        "minimum_reliability_samples": minimum_samples,
+        "reliability_target_met": reliability_target_met,
+        "reliability_warning": reliability_warning,
+        "sampling_mode": _same_value(manifests, "sampling_mode"),
+        "num_shards": len(shards),
+        "planning_work_totals": _counter_sum(
             manifests,
-            "minimum_expert_success_rate",
+            "planning_work_totals",
         ),
+        "timing_summary": summarize_timings(
+            timing_rows_from_trials(trial_rows)
+        ),
+        "collection_wall_time_s": collection_wall_time_s,
+        "seconds_per_saved_episode": (
+            collection_wall_time_s / successes if successes else None
+        ),
+        "episodes_per_hour": (
+            successes * 3600.0 / collection_wall_time_s
+            if collection_wall_time_s > 0.0
+            else 0.0
+        ),
+        "funnel": {
+            "initialization_candidates": attempts,
+            "physics_passes": physics,
+            "planning_successes": planning,
+            "prepared_executions": prepared,
+            "success_at_2": success_at_2,
+            "saved_episodes": successes,
+        },
         "difficulty_policy": _same_value(manifests, "difficulty_policy"),
         "requested_difficulty_quotas": None,
         "remaining_difficulty_quotas": None,
@@ -371,6 +423,12 @@ def merge_shards(
                         video_root / "preview" / f"{target_name}.mp4",
                     )
                 shutil.copy2(source_trace, trace_dir / f"{target_name}.json")
+                validate_episode_files(
+                    temporary,
+                    global_episode,
+                    frame_count,
+                    copied_checksums,
+                )
 
                 episode_map[local_episode] = global_episode
                 episode_rows.append(
@@ -447,6 +505,7 @@ def merge_shards(
             shards,
             manifests,
             selected_rows,
+            trial_rows,
         )
         (meta_dir / "collection_manifest.json").write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
@@ -464,7 +523,20 @@ def main() -> None:
         args.output_dir,
         expected_episodes=args.expected_episodes,
     )
-    print(f"merged {len(args.shard)} shards into {args.output_dir}")
+    manifest = _read_json(
+        args.output_dir / "meta" / "collection_manifest.json"
+    )
+    reliability_warning = manifest.get("reliability_warning")
+    if reliability_warning is not None:
+        print(f"WARNING: {reliability_warning}", file=sys.stderr)
+    print(
+        f"merged {len(args.shard)} shards into {args.output_dir}"
+        + (
+            ""
+            if reliability_warning is None
+            else f"; WARNING: {reliability_warning}"
+        )
+    )
 
 
 if __name__ == "__main__":

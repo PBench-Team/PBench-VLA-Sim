@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+from imageio_ffmpeg import count_frames_and_secs
 
 from so101_nexus_core.visualization import CameraView, compose_frame, save_video
 from tasks.common.eef_pose import mat_to_euler
@@ -50,6 +51,47 @@ JOINT_NAMES = (
     "gripper",
 )
 EEF_POSE_NAMES = ("x", "y", "z", "roll", "pitch", "yaw", "gripper")
+
+
+def validate_episode_files(
+    root: Path,
+    episode_index: int,
+    expected_frames: int,
+    expected_hashes: dict[str, str],
+) -> dict[str, Any]:
+    """Fully validate one written three-camera episode before accepting it."""
+    episode_name = f"episode_{episode_index:06d}"
+    parquet_path = root / "data" / "chunk-000" / f"{episode_name}.parquet"
+    parquet_frames = int(pq.read_metadata(parquet_path).num_rows)
+    if parquet_frames != expected_frames:
+        raise ValueError(
+            f"{episode_name} parquet frames {parquet_frames} != "
+            f"{expected_frames}"
+        )
+    trace_path = root / "meta" / "expert_traces" / f"{episode_name}.json"
+    trace_frames = len(json.loads(trace_path.read_text()))
+    if trace_frames != expected_frames:
+        raise ValueError(
+            f"{episode_name} trace frames {trace_frames} != {expected_frames}"
+        )
+    video_frames: dict[str, int] = {}
+    for key in VIDEO_KEYS:
+        video_path = root / "videos" / "chunk-000" / key / f"{episode_name}.mp4"
+        frame_count, _ = count_frames_and_secs(str(video_path))
+        video_frames[key] = int(frame_count)
+        if video_frames[key] != expected_frames:
+            raise ValueError(
+                f"{episode_name} {key} frames {video_frames[key]} != "
+                f"{expected_frames}"
+            )
+        actual_hash = hashlib.sha256(video_path.read_bytes()).hexdigest()
+        if actual_hash != expected_hashes[key]:
+            raise ValueError(f"{episode_name} {key} checksum mismatch")
+    return {
+        "parquet_frames": parquet_frames,
+        "trace_frames": trace_frames,
+        "video_frames": video_frames,
+    }
 
 
 @dataclass
@@ -380,6 +422,12 @@ class LeRobotV21Writer:
             ).hexdigest()
             for key in VIDEO_KEYS
         }
+        validate_episode_files(
+            self.root,
+            episode_index,
+            len(records),
+            checksums,
+        )
         with (self.meta_dir / "video_checksums.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(
                 json.dumps({"episode_index": episode_index, "sha256": checksums}) + "\n"
@@ -480,4 +528,5 @@ __all__ = [
     "StepRecord",
     "build_modality_json",
     "mat_to_euler",
+    "validate_episode_files",
 ]

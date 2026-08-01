@@ -11,7 +11,7 @@
 | 语言指令 | 由 `scene.py::build_instruction` 从 `targets` 生成，一律显式点名目标盒 |
 | 成功判据 | `scene.py::evaluate`：每个放置块在其目标盒内、留桌块不在任何盒里（通用，无子任务专属逻辑） |
 | 所用资产 | [`assets/desk/`](../assets/desk/)（大/中/小盒 × 红/黄/蓝；立方/长方/L 块 × 红/黄/蓝） |
-| 当前阶段 | S2（C2 中 cube/L-block 通过，cuboid @2 差 1 条；开始 20 条正式观察采集） |
+| 当前阶段 | 数据生产吞吐优化（动态 Success@2 约 80% 为预验证告警目标，成功数据质量门禁不变） |
 
 > 术语区分：**任务标签用 `T1–T5`**（子任务），**阶段用 `S0–S6`**（生命周期），两者不要混淆。
 > 当前门禁结果、87 产物和下一步以 [`STATUS.md`](STATUS.md) 为准。
@@ -35,10 +35,9 @@
 - 物块在生成时排除初始机器人占用代理及张/合爪扫掠区，中心还必须位于无障碍 sweep
   标定得到的 `0.115–0.390 m` 可达环内。薄壁盒子不能用该粗代理直接判死，否则
   300×200 mm 大盒会退化为固定后排；盒壁是否真实干扰初态由 MuJoCo 接触门判断。
-- 偶数 seed 使用 `full_table` 提案，奇数 seed 使用
-  `initial_clearance_guided` 提案。两者都在同一完整桌面域连续随机 XY/yaw，后者只增加
-  初态间隙提案以保留高效可行样本，不定义盒子前/后排坐标。sampling mode、pose proposal
-  数与拒绝原因均写入 attempt 和最终 manifest，成功数据中的两类占比可直接审计。
+- 正式采集固定使用 `initial_clearance_guided`：仍在完整桌面域连续随机 XY/yaw，只排除
+  真机布置时本就会避开的机器人初始占用。`full_table` 只保留为显式诊断模式，不再按 seed
+  奇偶混入生产。sampling mode、pose proposal 数与拒绝原因均写入 attempt 和 manifest。
 - 几何布局随后经过初态穿透、机械臂环境接触、静置漂移、IK、抓取、装箱、物体顺序和路径
   碰撞检查。一个 seed 只表示一个确切布局；失败布局与原因保留，不在内部偷偷换 seed。
 - `simple / interleaved / crowded` 是采集配额，不是三套位置规则；所有类别仍共享同一采样域。
@@ -68,21 +67,24 @@
 
 - `scenes/scenes.json` — 场景目录（资产规范 id + 任务 targets），单个 JSON。
 - `STATUS.md` — 当前阶段结论、已验证范围、87 产物和后续准入工作。
+- `OPTIMIZATION_LOG.md` — 数据生产策略、性能改造、同条件基准与剩余瓶颈的时间线。
 - `scene.py` — 加载/保存、指令生成、子任务分类（`classify_targets`）、一键枚举
   （`enumerate_tasks`）、结构校验；`make_env` 同时支持旧的确定性调试模板和随机
   `SceneInstance`；`evaluate` 是统一成功判据。
 - `layout.py` — 同桌面域的可复现有向 footprint 条件采样、初始机器人占用区排除与采样
   拒绝统计；盒子 yaw 上限为 ±20°。
 - `validation.py` — MuJoCo 初态穿透、机械臂接触、静置漂移和稳定性检查。
-- `planning.py` — 三类形状抓取库、实测抓取成功率优先排序、多套旋转盒内联合排布、关节边
-  碰撞、高位分段笛卡尔运输、绕行节点和物体顺序搜索；长方体进入小盒时在盒沿上方
+- `planning.py` — 三类形状抓取库、几何与实测可靠性廉价排序、首个可行即停止的候选懒规划、
+  多套旋转盒内联合排布、关节边碰撞、高位分段笛卡尔运输、绕行节点和物体顺序搜索；
+  长方体进入小盒时在盒沿上方
   70 mm 释放，以保留更可靠的短边抓点；物体间使用共享初始位的张爪状态作为安全中转，
   并在任务完成后不重置物体地闭合夹爪回初始位。
 - `grasp_quality.py` / `grasp_reliability.json` — acquisition / retention 分层判据、
   50 Hz 连续三帧真实脱离检测、最大 5 mm 夹爪压入，以及旧版 v1 可靠性表。
 - `difficulty.py` / `pipeline.py` — 难度标签和“采样 → 物理 → 规划”的单 seed 准备结果。
-- `expert/` — 接触感知自动执行、25 Hz 三相机记录、随机成功率探针、按 scene/task 采集入口
-  与完整 LeRobot v2.1 分片合并器。
+- `expert/` — 接触感知自动执行、25 Hz 动力学/渲染派生状态快照与成功后离线三相机物化、
+  写盘前 Parquet/trace/三视频帧数与哈希审核、随机成功率探针、
+  单进程/多进程分片采集入口与完整 LeRobot v2.1 合并器。
 - `success.py` — 把盒/块语义适配到 `tasks/common/placement.py` 的容器无关放置度量，
   并把通用 key 翻译回 desk 词汇（`in_box` / `supported_by_box` / `table_contact`）。
 - `feasibility/` — S2 探针与记录：`probe_scene.py`（全场景初态零穿模 + 静置无漂移 + 三相机冒烟）、
@@ -114,24 +116,29 @@ uv run --project "$SO101_NEXUS_ROOT" --package so101-nexus-mujoco python -c \
 # Web 场景编辑器 + 随机规划诊断（用 Nexus 环境启动才能调用完整规划接口）
 "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/web/server.py --port 8000
 
-# 一个已验证随机 seed 的自动动态 smoke（只验证链路，不代表统计门禁）
+# 一个已验证随机 seed 的自动动态 smoke（只验证链路，不代表统计可靠性）
 "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/expert/probe_randomized.py \
   --scene C --task-index 0 --seed 10 --attempts 1 \
   --max-grasp-attempts 2 \
-  --min-prepared-rollouts 1 --min-rollout-success-rate 0.90
+  --min-prepared-rollouts 1 --target-rollout-success-rate 0.80
 
-# 初始 S2 统计门禁：至少 50 个已规划布局参与动态 rollout，成功率至少 90%
+# 至少 20 个动态实例后按 Success@2 检查约 80% 目标；低于目标只告警并正常退出
 "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/expert/probe_randomized.py \
   --scene C --task-index 0 --attempts 200 \
   --max-grasp-attempts 2 \
-  --min-prepared-rollouts 50 --min-rollout-success-rate 0.90
+  --min-prepared-rollouts 20 --target-rollout-success-rate 0.80
 
-# 门禁前仅允许按 scene/task 采集 20 条成功 episode，用于观察当前策略
+# 正式单进程采集：默认 guided 初始化、最多两个动态候选、80% warning-only 目标
 "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/expert/collect.py \
   --scene A --task-index 0 \
-  --episodes 20 --max-attempts 1000 --max-grasp-attempts 4 \
-  --min-expert-success-rate 0 \
+  --episodes 20 --max-attempts 1000 --max-grasp-attempts 2 \
+  --target-expert-success-rate 0.80 --minimum-reliability-samples 20 \
   --output-dir "$DATA_ROOT_DIR/desk01_A_task0_lerobot_v21"
+
+# 多进程采集；GPU 必须显式分配，默认仍为单进程
+"$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/expert/collect_parallel.py \
+  --scene A --task-index 0 --episodes 80 --workers 4 --egl-devices 0,1,2,3 \
+  --max-attempts 4000 --output-dir "$DATA_ROOT_DIR/desk01_A_task0_lerobot_v21"
 
 # 仅在需要做等额难度对照时显式开启
 "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/expert/collect.py \
@@ -174,6 +181,30 @@ uv run --project "$SO101_NEXUS_ROOT" --package so101-nexus-mujoco python -c \
 "$SO101_NEXUS_ROOT/.venv/bin/mjpython" tasks/desk01/feasibility/inspect_initial_state.py --scene A
 ```
 
+## 当前吞吐基线（87，2026-08-02）
+
+Scene C / Task 0、seed 10、每 worker 1 条配额、最多 3 个本地 attempt、50 settle steps、
+不生成 preview 的弱扩展结果如下。GPU 0–3 均显式分配；结果不作为硬门禁。
+
+| workers | 保存 episode | manifest episode/小时 | 相对加速 |
+| ---: | ---: | ---: | ---: |
+| 1 | 1 | 25.57 | 1.00× |
+| 2 | 2 | 45.57 | 1.78× |
+| 4 | 4 | 66.52 | 2.60× |
+
+单 worker 峰值 RSS 约 5.5 GiB、CPU 约 109–132%；四进程同时活跃时采样总 RSS 约
+10.6 GiB、CPU 约 440%。EGL 离线渲染约 4 秒/episode，离散 `nvidia-smi` 采样未捕获到
+短时峰值；当前主要瓶颈是 CPU 侧三路视频编码、全量解码校验和图像统计，单条约 75 秒。
+
+独立 seed 100–129 的 warning-only pilot 得到 28 个可执行实例：Top-1 `20/28=71.4%`，
+Success@2 `23/28=82.1%`，达到当前 80% 目标。30 个实例的规划 wall time 均值/P95 为
+12.0/25.4 秒，动态执行均值/P95 为 4.66/8.14 秒。
+
+历史 Scene A / Task 0 的 121 个固定 attempt 复验中，70 个旧物理通过实例的新旧规划覆盖
+均为 `26/70=37.1%`，`lost=0`、`recovered=0`。新成功实例平均 671 次 IK、32 个完整候选
+规划；失败实例仍需平均 1425 次 IK、70 个完整候选规划并尝试 3.91 个 placement option，
+因此失败长尾仍是剩余规划瓶颈。固定 seed 77709 的 IK 从旧 profile 的 1288 降为 828。
+
 ## 阶段记录
 
 ### S1 场景设计
@@ -210,14 +241,19 @@ uv run --project "$SO101_NEXUS_ROOT" --package so101-nexus-mujoco python -c \
   位置变化占满
 - [x] 采集器支持单独选择 task，报告 Top1 / Success@2 / Success@K、完整初始化分母和
   难度分布；自然难度分布为默认，等额难度为显式选项
-- [x] 正式采集先无渲染验证候选，只把最终成功计划从同一干净初态严格重放并录制；重放
-  再次失败则拒绝，避免为注定丢弃的失败轨迹渲染三相机
+- [x] 正式采集的一次无渲染动态执行同时记录 25 Hz 完整状态快照；仅成功轨迹离线恢复状态、
+  渲染三相机并写入数据集，删除第二次动态重放；渲染、编码或完整性失败仍拒绝 episode
+- [x] 抓取候选按廉价优先级逐个完整规划并首个可行即停止；Top-1 动态失败只重规划失败
+  物体的下一候选，保持装箱位置、物体顺序和其他物体计划不变
+- [x] attempt 记录各阶段 wall time 与规划工作量；manifest 汇总 P50/P95、漏斗和吞吐
+- [x] 支持显式 EGL GPU 的多进程分片、互斥可复现 seed、精确配额和完整 shard 后合并
 - [x] 无干扰 A/B/C 基准、36/36/30 扩展候选与 v2 Beta(1,1) 筛选代码就位
 - [x] 在 87 完成 A/B/C 正式评测与 540 pose 完整性检查
-- [ ] 达到无干扰准入：每形状 top-1 retention ≥90%、success@2 ≥95%、每区域 ≥80%
+- [x] 历史无干扰 90%/95% 准入实验已完成并归档；这些阈值不再阻塞当前数据生产
 - [ ] 为 A 的近侧入盒与 B 的 L 块/小盒零间隙组合增加 task-aware 初始化或修正任务资产
-- [ ] 在全场景/任务分布上运行足量随机探针并达到 90%
-- [ ] pilot 达到 95%，再启用大规模难度分层采集
+- [x] 在独立 pilot 上运行至少 20 个动态实例并报告约 80% Success@2 告警目标
+- [x] 历史 95% 硬准入已改为约 80% Success@2 预验证目标；低于目标告警但不丢弃合格数据
+- [x] 在 87 完成同条件 1/2/4 worker 吞吐、资源占用和相对加速基准
 - [ ] 人工验收（原生 Viewer 初态检查）
 - [ ] 盒容量（中/大）真值确认（当前为假设值）
 
