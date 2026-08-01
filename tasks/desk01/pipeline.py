@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import perf_counter
 from typing import Any
 
@@ -12,7 +12,12 @@ from tasks.desk01.difficulty import (
     classify_difficulty,
 )
 from tasks.desk01.layout import SceneInstance, instantiate_scene
-from tasks.desk01.planning import EpisodePlan, PlanningFailure, plan_episode
+from tasks.desk01.planning import (
+    EpisodePlan,
+    PlanningFailure,
+    plan_continuous_episode,
+    plan_episode,
+)
 from tasks.desk01.scene import make_env
 from tasks.desk01.validation import LayoutPhysicsReport, validate_instance_physics
 
@@ -59,8 +64,11 @@ def prepare_episode(
     *,
     settle_steps: int = 250,
     sampling_mode: str | None = None,
+    transition_mode: str = "return_to_transit",
 ) -> PreparedEpisode:
     """Materialize exactly one seed, then run physics and planning gates."""
+    if transition_mode not in {"return_to_transit", "continuous"}:
+        raise ValueError(f"unsupported transition_mode {transition_mode!r}")
     attempt_started = perf_counter()
     sampling_started = perf_counter()
     instance = instantiate_scene(
@@ -96,6 +104,42 @@ def prepare_episode(
     env = make_env(scene, instance=instance)
     try:
         plan = plan_episode(env, scene["tasks"][task_index]["targets"])
+        reference_metrics = getattr(plan, "planning_metrics", {})
+        if transition_mode == "continuous" and isinstance(plan, EpisodePlan):
+            transition_started = perf_counter()
+            plan = plan_continuous_episode(
+                env,
+                scene["tasks"][task_index]["targets"],
+                plan,
+            )
+            timings_s["continuous_planning_total"] = (
+                perf_counter() - transition_started
+            )
+            continuous_metrics = getattr(plan, "planning_metrics", {})
+            counter_keys = (
+                set(reference_metrics)
+                | set(continuous_metrics)
+            ) - {"timings_s"}
+            combined_metrics = {
+                key: int(reference_metrics.get(key, 0))
+                + int(continuous_metrics.get(key, 0))
+                for key in counter_keys
+            }
+            combined_metrics["timings_s"] = {
+                **{
+                    f"reference_{key}": float(value)
+                    for key, value in reference_metrics.get(
+                        "timings_s", {}
+                    ).items()
+                },
+                **{
+                    key: float(value)
+                    for key, value in continuous_metrics.get(
+                        "timings_s", {}
+                    ).items()
+                },
+            }
+            plan = replace(plan, planning_metrics=combined_metrics)
     finally:
         env.close()
     timings_s["planning_total"] = perf_counter() - planning_started

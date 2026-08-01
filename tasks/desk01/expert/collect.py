@@ -172,6 +172,12 @@ def parse_args() -> argparse.Namespace:
         choices=("initial_clearance_guided", "full_table"),
         default="initial_clearance_guided",
     )
+    parser.add_argument(
+        "--inter-object-transition",
+        choices=("return_to_transit", "continuous"),
+        default="return_to_transit",
+        help="continuous is experimental; production default remains return_to_transit",
+    )
     parser.add_argument("--shard-index", type=int, default=0)
     parser.add_argument("--num-shards", type=int, default=1)
     parser.add_argument(
@@ -301,6 +307,7 @@ def main() -> None:
             layout_seed,
             settle_steps=args.settle_steps,
             sampling_mode=args.sampling_mode,
+            transition_mode=args.inter_object_transition,
         )
         if prepared.plan is not None:
             _update_planning_work(planning_work_totals, prepared.plan)
@@ -607,6 +614,7 @@ def main() -> None:
         "reliability_target_met": reliability_target_met,
         "reliability_warning": reliability_warning,
         "sampling_mode": args.sampling_mode,
+        "inter_object_transition": args.inter_object_transition,
         "shard_index": args.shard_index,
         "num_shards": args.num_shards,
         "planning_work_totals": dict(sorted(planning_work_totals.items())),

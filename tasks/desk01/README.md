@@ -11,7 +11,7 @@
 | 语言指令 | 由 `scene.py::build_instruction` 从 `targets` 生成，一律显式点名目标盒 |
 | 成功判据 | `scene.py::evaluate`：每个放置块在其目标盒内、留桌块不在任何盒里（通用，无子任务专属逻辑） |
 | 所用资产 | [`assets/desk/`](../assets/desk/)（大/中/小盒 × 红/黄/蓝；立方/长方/L 块 × 红/黄/蓝） |
-| 当前阶段 | 数据生产吞吐优化（动态 Success@2 约 80% 为预验证告警目标，成功数据质量门禁不变） |
+| 当前阶段 | 连续多夹取验证（Scene C 成对 Success@2 85.7%，质量门禁不变） |
 
 > 术语区分：**任务标签用 `T1–T5`**（子任务），**阶段用 `S0–S6`**（生命周期），两者不要混淆。
 > 当前门禁结果、87 产物和下一步以 [`STATUS.md`](STATUS.md) 为准。
@@ -77,8 +77,9 @@
 - `planning.py` — 三类形状抓取库、几何与实测可靠性廉价排序、首个可行即停止的候选懒规划、
   多套旋转盒内联合排布、关节边碰撞、高位分段笛卡尔运输、绕行节点和物体顺序搜索；
   长方体进入小盒时在盒沿上方
-  70 mm 释放，以保留更可靠的短边抓点；物体间使用共享初始位的张爪状态作为安全中转，
-  并在任务完成后不重置物体地闭合夹爪回初始位。
+  70 mm 释放，以保留更可靠的短边抓点；生产默认使用共享初始位的张爪状态作为物体间
+  安全中转，实验模式可从上一物体的安全 retreat 终态直接规划下一物体；两者都在任务完成后
+  不重置物体地闭合夹爪回初始位。
 - `grasp_quality.py` / `grasp_reliability.json` — acquisition / retention 分层判据、
   50 Hz 连续三帧真实脱离检测、最大 5 mm 夹爪压入，以及旧版 v1 可靠性表。
 - `difficulty.py` / `pipeline.py` — 难度标签和“采样 → 物理 → 规划”的单 seed 准备结果。
@@ -134,6 +135,18 @@ uv run --project "$SO101_NEXUS_ROOT" --package so101-nexus-mujoco python -c \
   --episodes 20 --max-attempts 1000 --max-grasp-attempts 2 \
   --target-expert-success-rate 0.80 --minimum-reliability-samples 20 \
   --output-dir "$DATA_ROOT_DIR/desk01_A_task0_lerobot_v21"
+
+# 实验性连续多夹取：上次放置 retreat 终态直接规划下一物体，任务结束后才回初始位
+"$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/expert/probe_continuous.py \
+  --scene C --task-index 0 --seed 100 --attempts 30 \
+  --max-grasp-attempts 2 --minimum-paired-rollouts 20 \
+  --output "$DATA_ROOT_DIR/desk01_continuous_paired_C.jsonl"
+
+# 显式采集连续轨迹；全场景验证完成前，默认仍为 return_to_transit
+"$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/expert/collect.py \
+  --scene C --task-index 0 --episodes 20 --max-attempts 200 \
+  --inter-object-transition continuous \
+  --output-dir "$DATA_ROOT_DIR/desk01_C_continuous_lerobot_v21"
 
 # 多进程采集；GPU 必须显式分配，默认仍为单进程
 "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/expert/collect_parallel.py \
@@ -205,6 +218,12 @@ Success@2 `23/28=82.1%`，达到当前 80% 目标。30 个实例的规划 wall t
 规划；失败实例仍需平均 1425 次 IK、70 个完整候选规划并尝试 3.91 个 placement option，
 因此失败长尾仍是剩余规划瓶颈。固定 seed 77709 的 IK 从旧 profile 的 1288 降为 828。
 
+同一批 Scene C / Task 0、seed 100–129 的连续多夹取成对实验中，28 个已规划实例的连续
+规划覆盖为 28/28；回位/连续的 Top-1 分别为 71.4%/75.0%，Success@2 分别为
+82.1%/85.7%。连续模式平均总关节路径由 22.02 降至 16.83 rad（-23.6%），动态执行均值
+由 4.11 降至 3.72 秒（-9.4%）。4 个连续失败实例也全部在回位模式失败，未发现连续转移
+独有的碰撞或掉落。详见 `OPTIMIZATION_LOG.md`。
+
 ## 阶段记录
 
 ### S1 场景设计
@@ -254,6 +273,8 @@ Success@2 `23/28=82.1%`，达到当前 80% 目标。30 个实例的规划 wall t
 - [x] 在独立 pilot 上运行至少 20 个动态实例并报告约 80% Success@2 告警目标
 - [x] 历史 95% 硬准入已改为约 80% Success@2 预验证目标；低于目标告警但不丢弃合格数据
 - [x] 在 87 完成同条件 1/2/4 worker 吞吐、资源占用和相对加速基准
+- [x] 在 87 完成至少 20 个固定 seed 的回位/连续转移成对动态实验；连续 Success@2 ≥80%
+- [ ] 在三个物体的 Scene A/B 验证连续模式后，再决定是否替换生产默认转移方式
 - [ ] 人工验收（原生 Viewer 初态检查）
 - [ ] 盒容量（中/大）真值确认（当前为假设值）
 

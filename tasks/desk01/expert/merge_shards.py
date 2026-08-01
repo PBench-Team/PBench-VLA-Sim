@@ -75,8 +75,9 @@ def _sum(manifests: list[dict[str, Any]], key: str) -> int:
 def _same_value(
     manifests: list[dict[str, Any]],
     key: str,
+    default: Any = None,
 ) -> Any:
-    values = [manifest.get(key) for manifest in manifests]
+    values = [manifest.get(key, default) for manifest in manifests]
     if any(value != values[0] for value in values[1:]):
         raise ValueError(f"shards disagree on manifest field {key!r}")
     return values[0]
@@ -288,6 +289,11 @@ def _aggregate_manifest(
         "reliability_target_met": reliability_target_met,
         "reliability_warning": reliability_warning,
         "sampling_mode": _same_value(manifests, "sampling_mode"),
+        "inter_object_transition": _same_value(
+            manifests,
+            "inter_object_transition",
+            "return_to_transit",
+        ),
         "num_shards": len(shards),
         "planning_work_totals": _counter_sum(
             manifests,

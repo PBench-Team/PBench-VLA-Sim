@@ -43,6 +43,11 @@ def parse_args() -> argparse.Namespace:
         choices=("initial_clearance_guided", "full_table"),
         default="initial_clearance_guided",
     )
+    parser.add_argument(
+        "--inter-object-transition",
+        choices=("return_to_transit", "continuous"),
+        default="return_to_transit",
+    )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.attempts <= 0:
@@ -83,6 +88,7 @@ def main() -> None:
             seed,
             settle_steps=args.settle_steps,
             sampling_mode=args.sampling_mode,
+            transition_mode=args.inter_object_transition,
         )
         row = prepared.to_dict()
         if prepared.success:
@@ -179,6 +185,7 @@ def main() -> None:
         "reliability_target_met": reliability_target_met,
         "reliability_warning": reliability_warning,
         "sampling_mode": args.sampling_mode,
+        "inter_object_transition": args.inter_object_transition,
         "timing_summary": summarize_timings(
             row["timings_s"] for row in rows
         ),

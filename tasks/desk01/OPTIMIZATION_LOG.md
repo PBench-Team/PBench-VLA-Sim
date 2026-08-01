@@ -40,3 +40,36 @@
 - `artifacts/desk01_single_1w_seed10_1ep_20260802/`
 - `artifacts/desk01_parallel_2w_seed10_2ep_20260802/`
 - `artifacts/desk01_parallel_4w_seed10_4ep_20260802/`
+
+## 2026-08-02：连续多夹取成对验证
+
+### 改动
+
+- 新增实验性 `continuous` 物体间转移：前一物体 release 后只退到安全悬停位，下一物体从该实际关节终态规划 pregrasp；整条任务完成后仍回初始位。
+- 成对计划固定复用参考计划的 scene/task/seed、装箱位置和物体顺序，只改变物体间转移。连续路径仍经过碰撞检查和安全绕行节点。
+- 连续模式 Top-1 失败时保留成功前缀，从失败物体开始重算整个后缀；这是因为替换抓取候选会改变 retreat 终态，不能像回位模式一样无条件复用后续路径。
+- `probe_continuous.py` 分别报告连续规划覆盖、两模式 Top-1/Success@2、失败阶段、候选变化、路径长度和耗时。正式探针与单/多进程采集入口增加 `--inter-object-transition continuous`，生产默认暂时仍为 `return_to_transit`。
+
+### 固定 seed 成对结果
+
+87 上 Scene C / Task 0、seed 100–129 共 30 个 attempt；28 个通过原物理与规划门禁，连续计划对这 28 个全部可行：
+
+| 模式 | Top-1 | Success@2 | 平均总关节路径 | 平均动态执行 |
+| --- | ---: | ---: | ---: | ---: |
+| 每物体回位 | 20/28（71.4%） | 23/28（82.1%） | 22.02 rad | 4.11 s |
+| 连续转移 | 21/28（75.0%） | 24/28（85.7%） | 16.83 rad | 3.72 s |
+
+连续模式相对回位模式 Success@2 提高 3.6 个百分点，平均总关节路径减少 23.6%，动态执行均值减少 9.4%；达到最低 60% 和目标约 80%，没有以降低质量判据换成功率。28 个实例中仅 2 个首选候选序列发生变化；seed 116 因连续路径允许 `vertical_mid_pos`，从回位模式两个候选均失败恢复为连续 Top-1 成功。
+
+### 失败归因与决策
+
+连续模式的 4 个 Success@2 失败 seed（101/110/115/122）在回位模式也全部失败：101/115 是 L-block 两个候选均 `no_opposing_pad_contact`；122 是 cube 接触失败后无可规划 fallback；110 是首个 L-block `unexpected_robot_contact` 后无可规划 fallback。首批没有观察到连续转移独有的碰撞、运输掉落或回位失败，因此不调整 3 N acquisition、retention、穿透或其他质量门禁。
+
+当前连续物化仍先生成参考回位计划以冻结装箱位置和顺序，再额外花均值 4.52 秒重规划连续路径；它改善轨迹合理性并缩短动态轨迹，但尚不是规划吞吐优化。Scene C 达标后允许显式实验采集，切换全场景生产默认前还需覆盖三个物体的 Scene A/B。
+
+三物体链路另用已知可规划的 Scene A / Task 0 / seed 77709 做非统计性冒烟：回位和连续均 Top-1 成功，连续计划总关节路径少 6.00 rad。该单例只证明三物体连续执行链路可用，不替代 Scene A/B 的统计验证。
+
+原始结果：
+
+- `artifacts/desk01_continuous_paired_C_seed100_20260802.jsonl`
+- `artifacts/desk01_continuous_paired_A_seed77709_smoke_20260802.jsonl`

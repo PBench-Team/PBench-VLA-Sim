@@ -48,6 +48,11 @@ def parse_args() -> argparse.Namespace:
         choices=("initial_clearance_guided", "full_table"),
         default="initial_clearance_guided",
     )
+    parser.add_argument(
+        "--inter-object-transition",
+        choices=("return_to_transit", "continuous"),
+        default="return_to_transit",
+    )
     parser.add_argument("--balanced-difficulty", action="store_true")
     parser.add_argument("--no-preview-videos", action="store_true")
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -121,6 +126,8 @@ def main() -> None:
             str(args.minimum_reliability_samples),
             "--sampling-mode",
             args.sampling_mode,
+            "--inter-object-transition",
+            args.inter_object_transition,
             "--shard-index",
             str(worker),
             "--num-shards",

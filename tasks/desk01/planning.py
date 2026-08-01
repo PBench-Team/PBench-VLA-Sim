@@ -170,6 +170,7 @@ class EpisodePlan:
     estimated_grasp_success_probability: float = 1.0
     final_waypoints: tuple[JointWaypoint, ...] = ()
     planning_metrics: dict[str, Any] = field(default_factory=dict)
+    transition_mode: str = "return_to_transit"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -190,6 +191,7 @@ class EpisodePlan:
             ),
             "explored_order_states": self.explored_order_states,
             "planning_metrics": dict(self.planning_metrics),
+            "transition_mode": self.transition_mode,
         }
 
 
@@ -1477,6 +1479,8 @@ def _plan_one_object(
     diagnostics: Counter[str] | None = None,
     excluded_grasp_candidates: frozenset[str] = frozenset(),
     planning_stats: _PlanningStats | None = None,
+    *,
+    return_to_transit: bool = True,
 ) -> ObjectPlan | None:
     def reject(reason: str) -> None:
         if diagnostics is not None:
@@ -1679,16 +1683,30 @@ def _plan_one_object(
             retreat_q,
             pad_contact_body=block_id,
         )
-        route_transit = _route_with_safe_nodes(
-            checker,
-            arm,
-            retreat_q,
-            transit_q,
-            grip_pct=OPEN_GRIPPER_PCT,
-            pinch_axis=place_axis,
-            pad_contact_body=block_id,
+        route_transit = (
+            _route_with_safe_nodes(
+                checker,
+                arm,
+                retreat_q,
+                transit_q,
+                grip_pct=OPEN_GRIPPER_PCT,
+                pinch_axis=place_axis,
+                pad_contact_body=block_id,
+            )
+            if return_to_transit
+            else None
         )
-        routes = (
+        route_names = [
+            "approach",
+            "descend",
+            "close",
+            "lift",
+            "carry",
+            "lower",
+            "release",
+            "retreat",
+        ]
+        routes = [
             route_approach,
             route_descend,
             route_close,
@@ -1697,20 +1715,11 @@ def _plan_one_object(
             route_lower,
             route_release,
             route_retreat,
-            route_transit,
-        )
+        ]
+        if return_to_transit:
+            route_names.append("transit")
+            routes.append(route_transit)
         if any(route is None for route in routes):
-            route_names = (
-                "approach",
-                "descend",
-                "close",
-                "lift",
-                "carry",
-                "lower",
-                "release",
-                "retreat",
-                "transit",
-            )
             failed = next(
                 name
                 for name, route in zip(route_names, routes, strict=True)
@@ -1718,23 +1727,7 @@ def _plan_one_object(
             )
             reject(f"collision_{failed}")
             continue
-        segments = list(
-            zip(
-                (
-                    "approach",
-                    "descend",
-                    "close",
-                    "lift",
-                    "carry",
-                    "lower",
-                    "release",
-                    "retreat",
-                    "transit",
-                ),
-                routes,
-                strict=True,
-            )
-        )
+        segments = list(zip(route_names, routes, strict=True))
         waypoints = _waypoints_with_labels(segments)  # type: ignore[arg-type]
         qpath = [np.asarray(waypoint.qpos_rad) for waypoint in waypoints]
         reliability = reliability_by_candidate[grasp.candidate_id]
@@ -2074,6 +2067,140 @@ def plan_episode(
     )
 
 
+def _plan_continuous_with_reference(
+    env,
+    targets: dict[str, str | None],
+    reference_plan: EpisodePlan,
+    *,
+    excluded_grasp_candidates: dict[str, set[str]],
+    start_index: int,
+    planning_stats: _PlanningStats,
+) -> EpisodePlan | PlanningFailure:
+    """Replan a fixed-order suffix from each preceding placement retreat."""
+    if not 0 <= start_index <= len(reference_plan.object_plans):
+        raise ValueError("start_index is outside the reference plan")
+    saved = (env.data.qpos.copy(), env.data.qvel.copy(), env.data.ctrl.copy())
+    arm = Arm(env.model, env.data)
+    initial_q = arm.qpos()
+    initial_q[5] = arm.grip_rad(OPEN_GRIPPER_PCT)
+    start_block_qpos = env.data.qpos.copy()
+    object_plans = list(reference_plan.object_plans[:start_index])
+    action_start = (
+        initial_q
+        if not object_plans
+        else np.asarray(object_plans[-1].waypoints[-1].qpos_rad)
+    )
+    try:
+        for index in range(start_index, len(reference_plan.object_plans)):
+            reference_object = reference_plan.object_plans[index]
+            block_id = reference_object.block_id
+            target_box_id = targets.get(block_id)
+            if target_box_id is None:
+                return PlanningFailure(
+                    "continuous_block_has_no_target_box",
+                    {"block_id": block_id, "object_index": index},
+                )
+            env.data.qpos[:] = start_block_qpos
+            env.data.qvel[:] = 0.0
+            for completed in object_plans:
+                _set_block_pose(env, completed.placement)
+            mujoco.mj_forward(env.model, env.data)
+            checker = KinematicCollisionChecker(env, arm)
+            diagnostics: Counter[str] = Counter()
+            planned = _plan_one_object(
+                env,
+                arm,
+                checker,
+                block_id,
+                target_box_id,
+                reference_object.placement,
+                action_start,
+                diagnostics,
+                frozenset(excluded_grasp_candidates.get(block_id, set())),
+                planning_stats,
+                return_to_transit=False,
+            )
+            if planned is None:
+                return PlanningFailure(
+                    "no_continuous_object_plan",
+                    {
+                        "block_id": block_id,
+                        "object_index": index,
+                        "object_order": [
+                            item.block_id
+                            for item in reference_plan.object_plans
+                        ],
+                        "placement_option_index": (
+                            reference_plan.placement_option_index
+                        ),
+                        "failed_candidate_reasons": dict(diagnostics),
+                    },
+                )
+            object_plans.append(planned)
+            action_start = np.asarray(planned.waypoints[-1].qpos_rad)
+
+        env.data.qpos[:] = start_block_qpos
+        env.data.qvel[:] = 0.0
+        for completed in object_plans:
+            _set_block_pose(env, completed.placement)
+        mujoco.mj_forward(env.model, env.data)
+        checker = KinematicCollisionChecker(env, arm)
+        final_waypoints = _plan_return_home(checker, arm, action_start)
+        if final_waypoints is None:
+            return PlanningFailure(
+                "no_collision_free_return_home",
+                {
+                    "object_order": [item.block_id for item in object_plans],
+                    "placement_option_index": (
+                        reference_plan.placement_option_index
+                    ),
+                    "transition_mode": "continuous",
+                },
+            )
+        final_qpath = [
+            action_start,
+            *(np.asarray(waypoint.qpos_rad) for waypoint in final_waypoints),
+        ]
+        return EpisodePlan(
+            object_plans=tuple(object_plans),
+            placement_targets=reference_plan.placement_targets,
+            total_joint_path_length=(
+                sum(plan.joint_path_length for plan in object_plans)
+                + _route_cost(final_qpath)
+            ),
+            explored_order_states=len(object_plans) + 1,
+            placement_option_index=reference_plan.placement_option_index,
+            estimated_grasp_success_probability=math.prod(
+                plan.grasp_success_probability for plan in object_plans
+            ),
+            final_waypoints=final_waypoints,
+            transition_mode="continuous",
+        )
+    finally:
+        env.data.qpos[:], env.data.qvel[:], env.data.ctrl[:] = saved
+        mujoco.mj_forward(env.model, env.data)
+
+
+def plan_continuous_episode(
+    env,
+    targets: dict[str, str | None],
+    reference_plan: EpisodePlan,
+) -> EpisodePlan | PlanningFailure:
+    """Keep placements/order fixed and omit inter-object transit-to-home paths."""
+    started = perf_counter()
+    stats = _PlanningStats(placement_options_tried=1)
+    result = _plan_continuous_with_reference(
+        env,
+        targets,
+        reference_plan,
+        excluded_grasp_candidates={},
+        start_index=0,
+        planning_stats=stats,
+    )
+    stats.timings_s["continuous_path_planning"] = perf_counter() - started
+    return _with_planning_metrics(result, stats)
+
+
 def replan_failed_object(
     env,
     targets: dict[str, str | None],
@@ -2082,7 +2209,7 @@ def replan_failed_object(
     *,
     excluded_grasp_candidates: set[str],
 ) -> EpisodePlan | PlanningFailure:
-    """Replace only one failed grasp while preserving the episode layout/order."""
+    """Replan one home-mode object or the dependent continuous suffix."""
     planning_started = perf_counter()
     stats = _PlanningStats()
     stats.fallback_replans = 1
@@ -2109,6 +2236,22 @@ def replan_failed_object(
             ),
             stats,
         )
+
+    if plan.transition_mode == "continuous":
+        result = _plan_continuous_with_reference(
+            env,
+            targets,
+            plan,
+            excluded_grasp_candidates={
+                block_id: set(excluded_grasp_candidates)
+            },
+            start_index=index,
+            planning_stats=stats,
+        )
+        stats.timings_s["continuous_suffix_fallback_planning"] = (
+            perf_counter() - planning_started
+        )
+        return _with_planning_metrics(result, stats)
 
     saved = (env.data.qpos.copy(), env.data.qvel.copy(), env.data.ctrl.copy())
     arm = Arm(env.model, env.data)
@@ -2180,6 +2323,7 @@ __all__ = [
     "generate_grasp_candidates",
     "plan_box_placement_options",
     "plan_box_placements",
+    "plan_continuous_episode",
     "plan_episode",
     "replan_failed_object",
 ]

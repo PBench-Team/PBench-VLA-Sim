@@ -70,7 +70,7 @@ from tasks.desk01.layout import (
     placement_gap_m,
     placement_overlaps_initial_robot,
 )
-from tasks.desk01.pipeline import build_difficulty_quotas
+from tasks.desk01.pipeline import build_difficulty_quotas, prepare_episode
 from tasks.desk01.planning import (
     EpisodePlan,
     GraspCandidate,
@@ -404,6 +404,7 @@ def test_merged_manifest_accumulates_reliability_and_timings() -> None:
     assert merged["planning_work_totals"]["ik_solve_calls"] == 20
     assert merged["timing_summary"]["planning_total"]["sum_s"] == 4.0
     assert merged["collection_wall_time_s"] == 100.0
+    assert merged["inter_object_transition"] == "return_to_transit"
 
 
 def test_incomplete_shard_is_rejected_before_merge(tmp_path: Path) -> None:
@@ -623,6 +624,183 @@ def test_targeted_replan_preserves_order_placements_and_other_plans(
     assert captured["placement"] is second_placement
     np.testing.assert_array_equal(captured["start_q"], np.ones(6))
     assert captured["excluded"] == frozenset({"axis_x_pos"})
+
+
+def test_continuous_plan_preserves_reference_order_and_uses_retreat_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first_placement = SimpleNamespace(block_id="first")
+    second_placement = SimpleNamespace(block_id="second")
+    reference = EpisodePlan(
+        object_plans=(
+            SimpleNamespace(block_id="first", placement=first_placement),
+            SimpleNamespace(block_id="second", placement=second_placement),
+        ),
+        placement_targets={
+            "first": first_placement,
+            "second": second_placement,
+        },
+        total_joint_path_length=20.0,
+        explored_order_states=3,
+        placement_option_index=4,
+    )
+
+    class FakeData:
+        qpos = np.zeros(12)
+        qvel = np.zeros(10)
+        ctrl = np.zeros(6)
+
+    env = SimpleNamespace(model=object(), data=FakeData())
+    fake_arm = SimpleNamespace(
+        qpos=lambda: np.zeros(6),
+        grip_rad=lambda value: value,
+    )
+    starts = []
+    placed = []
+    terminals = {
+        "first": np.arange(6, dtype=float) + 1.0,
+        "second": np.arange(6, dtype=float) + 11.0,
+    }
+    monkeypatch.setattr(planning_module, "Arm", lambda model, data: fake_arm)
+    monkeypatch.setattr(
+        planning_module,
+        "KinematicCollisionChecker",
+        lambda received_env, arm: object(),
+    )
+    monkeypatch.setattr(
+        planning_module,
+        "_set_block_pose",
+        lambda received_env, placement: placed.append(placement),
+    )
+    monkeypatch.setattr(
+        planning_module.mujoco,
+        "mj_forward",
+        lambda model, data: None,
+    )
+
+    def fake_plan_one_object(
+        received_env,
+        arm,
+        checker,
+        block_id,
+        target_box_id,
+        placement,
+        start_q,
+        diagnostics,
+        excluded,
+        stats,
+        *,
+        return_to_transit,
+    ):
+        starts.append((block_id, start_q.copy(), return_to_transit))
+        return SimpleNamespace(
+            block_id=block_id,
+            placement=placement,
+            waypoints=(
+                SimpleNamespace(
+                    qpos_rad=tuple(terminals[block_id]),
+                    stage="retreat",
+                ),
+            ),
+            joint_path_length=3.0,
+            grasp_success_probability=0.9,
+        )
+
+    monkeypatch.setattr(
+        planning_module,
+        "_plan_one_object",
+        fake_plan_one_object,
+    )
+    monkeypatch.setattr(
+        planning_module,
+        "_plan_return_home",
+        lambda checker, arm, start_q: (
+            SimpleNamespace(qpos_rad=tuple(np.zeros(6)), stage="return_home"),
+        ),
+    )
+
+    result = planning_module.plan_continuous_episode(
+        env,
+        {"first": "large_red", "second": "small_blue"},
+        reference,
+    )
+    assert isinstance(result, EpisodePlan)
+    assert result.transition_mode == "continuous"
+    assert [item.block_id for item in result.object_plans] == [
+        "first",
+        "second",
+    ]
+    assert result.placement_targets is reference.placement_targets
+    assert result.placement_option_index == 4
+    assert starts[0][0] == "first"
+    assert starts[0][2] is False
+    assert starts[0][1][5] == planning_module.OPEN_GRIPPER_PCT
+    np.testing.assert_array_equal(starts[1][1], terminals["first"])
+    assert all(not return_to_transit for _, _, return_to_transit in starts)
+    assert placed == [first_placement, first_placement, second_placement]
+
+
+def test_continuous_fallback_replans_failed_suffix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plans = tuple(
+        SimpleNamespace(block_id=block_id)
+        for block_id in ("first", "failed", "downstream")
+    )
+    plan = EpisodePlan(
+        object_plans=plans,
+        placement_targets={},
+        total_joint_path_length=10.0,
+        explored_order_states=4,
+        transition_mode="continuous",
+    )
+    expected = EpisodePlan(
+        object_plans=plans,
+        placement_targets={},
+        total_joint_path_length=9.0,
+        explored_order_states=4,
+        transition_mode="continuous",
+    )
+    captured = {}
+
+    def fake_replan(
+        env,
+        targets,
+        reference_plan,
+        *,
+        excluded_grasp_candidates,
+        start_index,
+        planning_stats,
+    ):
+        captured.update(
+            reference_plan=reference_plan,
+            excluded=excluded_grasp_candidates,
+            start_index=start_index,
+        )
+        return expected
+
+    monkeypatch.setattr(
+        planning_module,
+        "_plan_continuous_with_reference",
+        fake_replan,
+    )
+    result = planning_module.replan_failed_object(
+        object(),
+        {
+            "first": "box",
+            "failed": "box",
+            "downstream": "box",
+        },
+        plan,
+        "failed",
+        excluded_grasp_candidates={"axis_x_pos"},
+    )
+    assert isinstance(result, EpisodePlan)
+    assert result.object_plans == plans
+    assert result.planning_metrics["fallback_replans"] == 1
+    assert captured["reference_plan"] is plan
+    assert captured["excluded"] == {"failed": {"axis_x_pos"}}
+    assert captured["start_index"] == 1
 
 
 def test_grasp_library_covers_both_fixed_jaw_sides() -> None:
@@ -1371,3 +1549,13 @@ def test_difficulty_quotas_are_balanced_and_exact() -> None:
     quotas = build_difficulty_quotas(8)
     assert quotas == {"simple": 3, "interleaved": 3, "crowded": 2}
     assert sum(quotas.values()) == 8
+
+
+def test_prepare_episode_rejects_unknown_transition_mode() -> None:
+    with pytest.raises(ValueError, match="unsupported transition_mode"):
+        prepare_episode(
+            get_scene("C"),
+            0,
+            15,
+            transition_mode="teleport",
+        )
