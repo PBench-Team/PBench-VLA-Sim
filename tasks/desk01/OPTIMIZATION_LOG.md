@@ -73,3 +73,35 @@
 
 - `artifacts/desk01_continuous_paired_C_seed100_20260802.jsonl`
 - `artifacts/desk01_continuous_paired_A_seed77709_smoke_20260802.jsonl`
+
+## 2026-08-02：D1 / D2 连续轨迹各 50 条正式采集
+
+### 配置
+
+- 87 上同时启动两组 4-worker 分片：D1 使用 GPU 0–3、base seed 200000，D2 使用 GPU 4–7、base seed 300000。
+- 两组均使用 `initial_clearance_guided`、`continuous` 物体间转移、Success@2 80% warning-only 目标、最多两个动态候选和全部既有质量门禁；关闭非必要 preview，但保留三路训练相机视频。
+- 每组精确配额 50 条，4 个 shard 分为 13/13/12/12；所有 shard 完成后才生成最终合并数据集。
+
+### 结果
+
+| 场景 | attempts | 规划通过 | Top-1 | Success@2 | 端到端写入 | 吞吐 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| D1 | 134 | 91/134（67.9%） | 41/91（45.1%） | 50/91（54.9%） | 50/134（37.3%） | 61.89 episode/小时 |
+| D2 | 60 | 56/60（93.3%） | 44/56（78.6%） | 50/56（89.3%） | 50/60（83.3%） | 137.04 episode/小时 |
+
+D2 达到 80% 目标。D1 正常触发 warning-only，低于 80% 且低于希望的最低 60%，但 50 条已保存轨迹均通过 acquisition、retention、cycle、episode、运输接触和文件完整性审核，可以保留使用。D1 的 84 个未写入 attempt 包括 43 个 `no_collision_free_object_order`，以及动态阶段的 20 个 `unexpected_robot_contact`、16 个 `no_opposing_pad_contact`、4 个 `placement_failed` 和 1 个 `pre_release_target_miss`；后续优化应优先审计小盒附近的碰撞路线与抓取接触，而不是放宽质量门禁。
+
+D1 / D2 的规划均值分别为 41.76 / 18.85 秒，视频与 Parquet 写入审核均值为 64.30 / 64.78 秒。D1 总 wall time 2908.4 秒，D2 为 1313.5 秒。
+
+### 数据完整性
+
+- D1：50 Parquet、50 trace、150 三相机视频，共 33,328 帧。
+- D2：50 Parquet、50 trace、150 三相机视频，共 33,879 帧。
+- 合并后再次用 `validate_episode_files` 逐条复验 100 个 episode；所有 Parquet、trace 和三视频帧数一致，全部视频完整解码，300 个视频 SHA-256 与清单一致。
+
+87 最终数据集：
+
+- `artifacts/datasets/desk01_D1_continuous_50_lerobot_v21/`
+- `artifacts/datasets/desk01_D2_continuous_50_lerobot_v21/`
+
+原始分片与 worker 日志保留在同级 `_shards/` 目录，不经 Mutagen 同步回本地。
