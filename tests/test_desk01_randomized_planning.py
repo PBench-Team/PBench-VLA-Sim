@@ -1521,28 +1521,66 @@ def test_joint_box_packing_keeps_alternative_orientations() -> None:
         env.close()
 
 
-def test_only_cuboid_to_small_box_uses_higher_release() -> None:
-    scene = get_scene("A")
-    env = make_env(scene)
-    try:
-        cuboid = next(block for block in env.blocks if block.shape == "cuboid")
-        cube = next(block for block in env.blocks if block.shape == "cube")
-        small = next(box for box in env.boxes if box.kind == "small")
-        large = next(box for box in env.boxes if box.kind == "large")
-        assert planning_module._release_object_center_z_m(
-            cuboid,
-            small,
-        ) == pytest.approx(0.070)
-        assert planning_module._release_object_center_z_m(
-            cuboid,
-            large,
-        ) == pytest.approx(0.060)
-        assert planning_module._release_object_center_z_m(
-            cube,
-            small,
-        ) == pytest.approx(0.060)
-    finally:
-        env.close()
+def test_cuboid_and_l_block_use_higher_small_box_release() -> None:
+    cuboid = SimpleNamespace(shape="cuboid")
+    l_block = SimpleNamespace(shape="l_block")
+    cube = SimpleNamespace(shape="cube")
+    small = SimpleNamespace(kind="small")
+    large = SimpleNamespace(kind="large")
+    assert planning_module._release_object_center_z_m(
+        cuboid,
+        small,
+    ) == pytest.approx(0.070)
+    assert planning_module._release_object_center_z_m(
+        cuboid,
+        large,
+    ) == pytest.approx(0.060)
+    assert planning_module._release_object_center_z_m(
+        l_block,
+        small,
+    ) == pytest.approx(0.070)
+    assert planning_module._release_object_center_z_m(
+        l_block,
+        large,
+    ) == pytest.approx(0.060)
+    assert planning_module._release_object_center_z_m(
+        cube,
+        small,
+    ) == pytest.approx(0.060)
+
+
+def test_l_block_small_box_uses_d1_candidate_priority() -> None:
+    box = SimpleNamespace(kind="small")
+
+    def candidate(candidate_id: str) -> GraspCandidate:
+        return GraspCandidate(
+            block_id="l_block_blue",
+            shape="l_block",
+            candidate_id=candidate_id,
+            local_point_m=(0.0, 0.0, 0.0),
+            local_pinch_axis=(1.0, 0.0, 0.0),
+            world_point_m=(0.0, 0.0, 0.0),
+            world_pinch_axis=(1.0, 0.0, 0.0),
+            required_opening_m=0.02,
+        )
+
+    ordered = (
+        "vertical_high_neg",
+        "vertical_mid_neg",
+        "horizontal_tip_neg",
+        "vertical_mid_pos",
+        "vertical_high_pos",
+        "vertical_low_pos",
+        "vertical_low_neg",
+    )
+    assert [
+        planning_module._target_grasp_priority(candidate(item), box)
+        for item in ordered
+    ] == list(range(len(ordered)))
+    assert planning_module._target_grasp_priority(
+        candidate("vertical_low_neg"),
+        SimpleNamespace(kind="large"),
+    ) == grasp_geometry_priority(candidate("vertical_low_neg"))
 
 
 def test_difficulty_quotas_are_balanced_and_exact() -> None:

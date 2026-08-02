@@ -43,6 +43,7 @@ CARRY_AXIS_STEP_RAD = math.radians(30.0)
 # stay outside small boxes; the block then settles the remaining 30 mm.
 RELEASE_OBJECT_CENTER_Z_M = 0.060
 CUBOID_SMALL_BOX_RELEASE_OBJECT_CENTER_Z_M = 0.070
+L_BLOCK_SMALL_BOX_RELEASE_OBJECT_CENTER_Z_M = 0.070
 OPEN_GRIPPER_PCT = 45.0
 CLOSED_GRIPPER_PCT = 5.0
 # The L block is exactly 80 mm across its long footprint and the small-box
@@ -258,6 +259,8 @@ def _box_by_name(env, box_id: str) -> BoxInstance:
 def _release_object_center_z_m(block, box: BoxInstance) -> float:
     if block.shape == "cuboid" and box.kind == "small":
         return CUBOID_SMALL_BOX_RELEASE_OBJECT_CENTER_Z_M
+    if block.shape == "l_block" and box.kind == "small":
+        return L_BLOCK_SMALL_BOX_RELEASE_OBJECT_CENTER_Z_M
     return RELEASE_OBJECT_CENTER_Z_M
 
 
@@ -499,6 +502,29 @@ def grasp_geometry_priority(grasp: GraspCandidate) -> int:
             len(order),
         )
     return 0
+
+
+def _target_grasp_priority(grasp: GraspCandidate, box: BoxInstance) -> int:
+    """Apply D1 small-box evidence without changing other task rankings."""
+    if grasp.shape != "l_block" or box.kind != "small":
+        return grasp_geometry_priority(grasp)
+    order = (
+        "vertical_high_neg",
+        "vertical_mid_neg",
+        "horizontal_tip_neg",
+        "vertical_mid_pos",
+        "vertical_high_pos",
+        "vertical_low_pos",
+        "vertical_low_neg",
+    )
+    return next(
+        (
+            index
+            for index, candidate_id in enumerate(order)
+            if grasp.candidate_id == candidate_id
+        ),
+        len(order) + grasp_geometry_priority(grasp),
+    )
 
 
 def _axis_grid(low: float, high: float, step: float = 0.010) -> tuple[float, ...]:
@@ -1512,7 +1538,7 @@ def _plan_one_object(
     ranked_candidates = sorted(
         candidates,
         key=lambda grasp: (
-            grasp_geometry_priority(grasp),
+            _target_grasp_priority(grasp, target_box),
             -reliability_by_candidate[grasp.candidate_id].probability,
             grasp.candidate_id,
         ),

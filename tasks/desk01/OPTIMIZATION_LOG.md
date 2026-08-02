@@ -105,3 +105,44 @@ D1 / D2 的规划均值分别为 41.76 / 18.85 秒，视频与 Parquet 写入审
 - `artifacts/datasets/desk01_D2_continuous_50_lerobot_v21/`
 
 原始分片与 worker 日志保留在同级 `_shards/` 目录，不经 Mutagen 同步回本地。
+
+## 2026-08-02：D1 小盒释放与候选排序第一轮优化
+
+### 归因与改动
+
+- 134 个正式采集 attempt 的物理初始化全部通过；43 次规划失败中 39 次涉及 L-block，
+  41 次动态失败中 35 次最终失败物体为 L-block，因此问题集中在
+  `l_block_blue -> small_blue`，不是初始化随机范围或通用连续转移。
+- 20 次意外机器人接触全部涉及 L-block 和小蓝盒，其中 17 次首次发生在 `release`。
+  L-block 的 80 mm 长边与小盒 80 mm 开口没有平面余量，原规划却只对 cuboid 使用
+  70 mm 小盒释放高度，L-block 仍使用通用 60 mm。
+- 将 L-block 放入小盒的物体中心释放高度从 60 mm 提高到 70 mm；大盒和其他形状保持
+  原值。根据本次 D1 实测 cycle 结果，只在 `L-block -> small box` 条件下优先
+  `vertical_high_neg`、`vertical_mid_neg`、`horizontal_tip_neg`，不改变 D2/大盒排序。
+- 3 N acquisition、retention、穿透、接触、放置、回位、最终语义和文件完整性门禁均未改动；
+  随机布局范围、装箱位置复用和最多两个动态候选也未改动。
+
+### 固定 seed 前后对比
+
+87 上对历史 `layout_seed=200000..200031` 做无渲染连续模式重放，4 个 8-attempt
+分片并行；分母按 `layout_seed` 精确对齐，避免合并后的 shard `attempt_index` 顺序干扰。
+
+| 版本 | 规划通过 | Top-1 | Success@2 | 端到端成功 | 规划均值 | 规划 P50 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 正式采集代码 | 21/32（65.6%） | 8/21（38.1%） | 9/21（42.9%） | 9/32（28.1%） | 44.96 s | 40.61 s |
+| 70 mm + D1 排序 | 30/32（93.8%） | 22/30（73.3%） | 23/30（76.7%） | 23/32（71.9%） | 25.54 s | 23.23 s |
+
+Success@2 提高 33.8 个百分点，端到端成功率提高 43.8 个百分点，规划均值下降
+43.2%。历史 6 个 `unexpected_robot_contact` seed 在新版本全部成功，11 个历史规划失败中
+7 个成功；9 个历史成功 seed 全部保持成功，没有通过筛除原成功样本换取指标。
+
+新版本剩余 9 个未成功 attempt：2 个初始规划无解、2 个动态碰盒、3 个双侧接触不足，
+以及 2 个 Top-1 接触失败后连续 fallback 无可行后缀。当前已超过最低 60%，接近 80% 目标；
+下一轮优先处理双侧接触和失败后缀规划，不扩大随机场景排除范围，也不放宽质量门禁。
+
+87 原始结果：
+
+- `artifacts/desk01_d1_optimization_20260802/release70_ranked_seed200000_n8.json`
+- `artifacts/desk01_d1_optimization_20260802/release70_ranked_seed200008_n8.json`
+- `artifacts/desk01_d1_optimization_20260802/release70_ranked_seed200016_n8.json`
+- `artifacts/desk01_d1_optimization_20260802/release70_ranked_seed200024_n8.json`
