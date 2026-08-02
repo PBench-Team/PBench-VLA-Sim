@@ -1,0 +1,41 @@
+{
+  "scenes": [
+    {
+      "id": "D1",
+      "boxes": [
+        "small_blue",
+        "small_red"
+      ],
+      "blocks": [
+        "l_block_blue",
+        "cuboid_red"
+      ],
+      "tasks": [
+        {
+          "targets": {
+            "l_block_blue": "small_blue",
+            "cuboid_red": "small_red"
+          }
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "boxes": [
+        "large_red"
+      ],
+      "blocks": [
+        "cuboid_yellow",
+        "l_block_yellow"
+      ],
+      "tasks": [
+        {
+          "targets": {
+            "cuboid_yellow": "large_red",
+            "l_block_yellow": "large_red"
+          }
+        }
+      ]
+    }
+  ]
+}

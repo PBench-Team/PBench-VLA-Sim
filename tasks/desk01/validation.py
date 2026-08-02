@@ -11,7 +11,8 @@ import numpy as np
 
 from tasks.common.placement import body_aabb
 from tasks.desk01.layout import SceneInstance, validate_instance_geometry
-from tasks.desk01.scene import get_scene, make_env
+from tasks.desk01.catalog import get_scene
+from tasks.desk01.environment import make_env
 
 INITIAL_PENETRATION_TOLERANCE_M = 1e-6
 SETTLE_PENETRATION_LIMIT_M = 0.002

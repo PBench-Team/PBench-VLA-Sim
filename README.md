@@ -7,10 +7,10 @@
 ## 目录
 
 ```text
-tasks/                    # v2 任务工作区，scene.py 是采集与 eval 的唯一场景源
+tasks/                    # v2 任务工作区；每个任务维护唯一 catalog 与环境判据
 real_world/               # 真机数据说明与评测代码；数据集不进 Git
 tests/                    # 项目级任务与兼容性探针
-archive/                  # 只读档案：picklift_v1（v1 管线）、desk_place_all（被 desk01 取代）
+archive/                  # 只读档案：旧数据管线、旧桌面任务与重构前 desk01_v1
 docs/                     # 项目说明
 ```
 
@@ -33,7 +33,8 @@ cd "$SO101_NEXUS_ROOT"
 uv sync --package so101-nexus-mujoco
 
 cd "$SO101_PROJECT_ROOT"
-"$SO101_NEXUS_ROOT/.venv/bin/python" tasks/desk01/feasibility/probe_scene.py
+"$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01 probe \
+  --scene D1 --task 0 --seed 200000 --attempts 1 --plan-only
 ```
 
 训练使用 `starVLA` 的 Python 3.10 conda 环境；配方保存在 StarVLA 的 `examples/`：

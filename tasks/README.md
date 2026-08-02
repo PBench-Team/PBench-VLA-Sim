@@ -2,7 +2,8 @@
 
 本目录是 SO101 VLA 的 v2 任务工作区。新任务只在这里开发；已失效的实现迁入 `archive/`，
 只作为 legacy 参考，不再新增实现（`archive/picklift_v1/` 是 v1 数据管线，
-`archive/desk_place_all/` 是被 desk01 取代的旧桌面任务，两者都已冻结、不可直接运行）。
+`archive/desk_place_all/` 是被 desk01 取代的旧桌面任务，`archive/desk01_v1/` 是
+2026-08-02 重构前的实验密集版本；归档均已冻结、不可直接运行）。
 
 ## 当前目录
 
@@ -12,15 +13,15 @@ tasks/
   assets/                    # 可复用任务资产
   common/                    # 跨任务公共层，只放与具体任务无关的东西
   tools/                     # 开发工具（相机调参页等），不是库
-  desk01/                    # S2：随机桌面夹取/分拣
+  desk01/                    # S3：D1/D2 连续桌面夹取/分拣
   microwave/                 # S0：开门、抽屉、按钮（待补充）
   stove/                     # S0：夹取、盖盖、旋钮（待补充）
 ```
 
 三个任务族的边界、随机布局定义和门禁见 [`ROADMAP.md`](ROADMAP.md)。
 
-任务在 S1 至少包含 `README.md` 和 `scene.py`；进入 S2 后新增 `feasibility/`，进入采集后
-增加 `expert/`，进入闭环评测后增加 `eval/`。
+任务在 S1 至少包含 `README.md` 和一个权威场景目录；进入采集后增加专家执行与数据写入层，
+历史可行性脚本完成使命后应归档，不能长期混在生产入口中。
 
 `common/` 的边界：只放任何任务都能复用的东西 —— 实验台与相机 rig（`scene_base.py`）、
 机械臂控制（`arm.py`）、EEF 位姿换算（`eef_pose.py`）、容器无关的放置度量
@@ -30,7 +31,8 @@ tasks/
 
 ## 必须遵守的规则
 
-- `scene.py` 是采集与闭环 eval 共用的唯一场景源，包含环境构建、英文 instruction 与成功判据。
+- 任务 catalog 是采集与闭环 eval 共用的唯一场景源；环境构建、英文 instruction 与成功判据
+  必须有单一权威实现。
 - 所有 episode 从 `common/scene_base.py::ROBOT_INITIAL_QPOS_RAD` 开始；任务动作完成后必须在
   不重置物体的前提下碰撞检查回到同一姿态。任务语义成功但机器人未回位仍算失败。
 - 生命周期为 S0 资产引入、S1 场景设计、S2 可行性验证、S3 专家采集、S4 训练、S5 闭环 eval、S6 归档。
@@ -47,6 +49,6 @@ tasks/
 
 | 任务 | 阶段 | 当前状态 |
 | --- | --- | --- |
-| `desk01` | S2 | 无干扰 A/B/C 已完成；top-1 约 74–75%、success@2 约 85–88%，未达到 90%/95% 准入。正式采集冻结，继续优化夹取；见 [`desk01/STATUS.md`](desk01/STATUS.md)。 |
+| `desk01` | S3 | D1/D2 连续轨迹各 50 条已完成；D2 Success@2 89.3%，D1 第一轮优化 76.7%，继续定向优化；见 [`desk01/STATUS.md`](desk01/STATUS.md)。 |
 | `microwave` | S0 | 已建立范围占位；资产与任务细节待补充。 |
 | `stove` | S0 | 已建立范围占位；资产与任务细节待补充。 |

@@ -17,12 +17,12 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, Literal
 
 import numpy as np
 
-from tasks.desk01.scene import (
+from tasks.desk01.catalog import (
     BLOCK_EXTENT_XY_M,
     BOX_OUTER_X_M,
     BOX_OUTER_Y_M,
@@ -40,6 +40,7 @@ BOX_YAW_LIMIT_RAD = math.radians(20.0)
 BOX_WALL_M = 0.010
 MAX_LAYOUT_ATTEMPTS = 2_000
 MAX_POSE_ATTEMPTS_PER_ASSET = 250
+
 
 @dataclass(frozen=True)
 class AssetPlacement:
@@ -87,7 +88,6 @@ class SceneInstance:
     boxes: tuple[AssetPlacement, ...]
     blocks: tuple[AssetPlacement, ...]
     task_index: int | None = None
-    difficulty: str = "unclassified"
     sampling_mode: str = "full_table"
     sampling_proposals: int = 0
     sampling_rejections: tuple[tuple[str, int], ...] = ()
@@ -107,7 +107,6 @@ class SceneInstance:
             "scene_id": self.scene_id,
             "layout_seed": self.layout_seed,
             "task_index": self.task_index,
-            "difficulty": self.difficulty,
             "sampling_mode": self.sampling_mode,
             "sampling_proposals": self.sampling_proposals,
             "sampling_rejections": dict(self.sampling_rejections),
@@ -123,7 +122,6 @@ class SceneInstance:
             task_index=(
                 None if raw.get("task_index") is None else int(raw["task_index"])
             ),
-            difficulty=str(raw.get("difficulty", "unclassified")),
             sampling_mode=str(raw.get("sampling_mode", "legacy")),
             sampling_proposals=int(raw.get("sampling_proposals", 0)),
             sampling_rejections=tuple(
@@ -499,11 +497,7 @@ def instantiate_scene(
     ]
     rng = np.random.default_rng(seed)
     if sampling_mode is None:
-        sampling_mode = (
-            "full_table"
-            if seed % 2 == 0
-            else "initial_clearance_guided"
-        )
+        sampling_mode = "initial_clearance_guided"
     if sampling_mode not in {"full_table", "initial_clearance_guided"}:
         raise ValueError(f"unsupported sampling mode {sampling_mode!r}")
     proposal_count = 0
@@ -524,9 +518,8 @@ def instantiate_scene(
                 if not _block_center_is_reachable(candidate):
                     rejections["block_reachability"] += 1
                     continue
-                if (
-                    role == "block"
-                    and placement_overlaps_initial_robot(candidate, attrs)
+                if role == "block" and placement_overlaps_initial_robot(
+                    candidate, attrs
                 ):
                     rejections["initial_robot_occupancy"] += 1
                     continue
@@ -635,11 +628,6 @@ def validate_instance_geometry(
     return errors
 
 
-def with_difficulty(instance: SceneInstance, difficulty: str) -> SceneInstance:
-    """Return an instance tagged by the later planning-based classifier."""
-    return replace(instance, difficulty=difficulty)
-
-
 __all__ = [
     "ASSET_CLEARANCE_M",
     "BLOCK_REACH_RADIUS_M",
@@ -654,5 +642,4 @@ __all__ = [
     "placement_parts",
     "placements_overlap",
     "validate_instance_geometry",
-    "with_difficulty",
 ]

@@ -1,0 +1,888 @@
+{
+  "schema": "desk01_grasp_reliability_v1",
+  "source": {
+    "seed": 0,
+    "planned_per_cell": 2,
+    "evaluate_all_candidates": true,
+    "close_squeeze_pct": 1.5,
+    "thresholds": {
+      "minimum_lift_m": 0.06,
+      "maximum_hold_drop_m": 0.002,
+      "maximum_gripper_penetration_m": 0.003,
+      "maximum_putback_error_m": 0.01,
+      "maximum_home_error_rad": 0.02
+    }
+  },
+  "by_shape": {
+    "cube": {
+      "candidate_reliability": {
+        "axis_x_neg": {
+          "attempts": 8,
+          "grasp_successes": 6
+        },
+        "axis_x_pos": {
+          "attempts": 8,
+          "grasp_successes": 5
+        },
+        "axis_y_neg": {
+          "attempts": 10,
+          "grasp_successes": 4
+        },
+        "axis_y_pos": {
+          "attempts": 14,
+          "grasp_successes": 7
+        }
+      },
+      "radial_alignment_reliability": {
+        "0.00_0.25": {
+          "attempts": 9,
+          "grasp_successes": 7
+        },
+        "0.25_0.50": {
+          "attempts": 7,
+          "grasp_successes": 6
+        },
+        "0.50_0.75": {
+          "attempts": 10,
+          "grasp_successes": 8
+        },
+        "0.75_1.00": {
+          "attempts": 14,
+          "grasp_successes": 1
+        }
+      },
+      "candidate_reliability_by_cell": {
+        "center_far": {
+          "axis_x_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "axis_x_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "axis_y_pos": {
+            "attempts": 2,
+            "grasp_successes": 0
+          }
+        },
+        "center_middle": {
+          "axis_x_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "axis_x_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "axis_y_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "axis_y_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          }
+        },
+        "center_near": {
+          "axis_x_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "axis_x_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "axis_y_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "axis_y_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          }
+        },
+        "left_far": {
+          "axis_x_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "axis_y_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "axis_y_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          }
+        },
+        "left_middle": {
+          "axis_x_neg": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "axis_y_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "axis_y_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          }
+        },
+        "left_near": {
+          "axis_x_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "axis_x_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "axis_y_neg": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "axis_y_pos": {
+            "attempts": 2,
+            "grasp_successes": 0
+          }
+        },
+        "right_far": {
+          "axis_x_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "axis_y_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          }
+        },
+        "right_middle": {
+          "axis_x_neg": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "axis_y_neg": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "axis_y_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          }
+        },
+        "right_near": {
+          "axis_x_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "axis_y_neg": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "axis_y_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          }
+        }
+      }
+    },
+    "cuboid": {
+      "candidate_reliability": {
+        "long_center_neg": {
+          "attempts": 11,
+          "grasp_successes": 7
+        },
+        "long_center_pos": {
+          "attempts": 10,
+          "grasp_successes": 5
+        },
+        "short_center_neg": {
+          "attempts": 11,
+          "grasp_successes": 5
+        },
+        "short_center_pos": {
+          "attempts": 11,
+          "grasp_successes": 9
+        },
+        "short_y_neg_neg": {
+          "attempts": 12,
+          "grasp_successes": 7
+        },
+        "short_y_neg_pos": {
+          "attempts": 10,
+          "grasp_successes": 8
+        },
+        "short_y_pos_neg": {
+          "attempts": 10,
+          "grasp_successes": 2
+        },
+        "short_y_pos_pos": {
+          "attempts": 10,
+          "grasp_successes": 7
+        }
+      },
+      "radial_alignment_reliability": {
+        "0.00_0.25": {
+          "attempts": 9,
+          "grasp_successes": 8
+        },
+        "0.25_0.50": {
+          "attempts": 21,
+          "grasp_successes": 16
+        },
+        "0.50_0.75": {
+          "attempts": 20,
+          "grasp_successes": 9
+        },
+        "0.75_1.00": {
+          "attempts": 35,
+          "grasp_successes": 17
+        }
+      },
+      "candidate_reliability_by_cell": {
+        "center_far": {
+          "long_center_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "long_center_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_center_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_center_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_neg_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_y_neg_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_pos_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_y_pos_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          }
+        },
+        "center_middle": {
+          "long_center_neg": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "long_center_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "short_center_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_neg_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_neg_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_pos_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_y_pos_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          }
+        },
+        "center_near": {
+          "long_center_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_center_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_center_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "short_y_neg_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_neg_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "short_y_pos_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_pos_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          }
+        },
+        "left_far": {
+          "long_center_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "long_center_pos": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "short_center_neg": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "short_y_neg_neg": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "short_y_pos_neg": {
+            "attempts": 2,
+            "grasp_successes": 0
+          }
+        },
+        "left_middle": {
+          "long_center_neg": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "long_center_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_center_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_center_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_neg_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_y_neg_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_pos_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_y_pos_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          }
+        },
+        "left_near": {
+          "long_center_neg": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "long_center_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_center_neg": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "short_center_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_neg_neg": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "short_y_neg_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_pos_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_y_pos_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          }
+        },
+        "right_far": {
+          "long_center_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_center_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_center_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "short_y_neg_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_neg_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_y_pos_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          }
+        },
+        "right_middle": {
+          "long_center_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "long_center_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_center_neg": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "short_center_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_y_neg_neg": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "short_y_neg_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_y_pos_neg": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "short_y_pos_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          }
+        },
+        "right_near": {
+          "long_center_neg": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "short_center_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_center_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "short_y_neg_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "short_y_neg_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "short_y_pos_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "short_y_pos_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          }
+        }
+      }
+    },
+    "l_block": {
+      "candidate_reliability": {
+        "horizontal_mid_neg": {
+          "attempts": 12,
+          "grasp_successes": 8
+        },
+        "horizontal_mid_pos": {
+          "attempts": 13,
+          "grasp_successes": 10
+        },
+        "horizontal_tip_neg": {
+          "attempts": 13,
+          "grasp_successes": 9
+        },
+        "horizontal_tip_pos": {
+          "attempts": 13,
+          "grasp_successes": 9
+        },
+        "vertical_high_neg": {
+          "attempts": 7,
+          "grasp_successes": 4
+        },
+        "vertical_high_pos": {
+          "attempts": 11,
+          "grasp_successes": 6
+        },
+        "vertical_low_neg": {
+          "attempts": 7,
+          "grasp_successes": 3
+        },
+        "vertical_low_pos": {
+          "attempts": 11,
+          "grasp_successes": 7
+        },
+        "vertical_mid_neg": {
+          "attempts": 7,
+          "grasp_successes": 4
+        },
+        "vertical_mid_pos": {
+          "attempts": 12,
+          "grasp_successes": 8
+        }
+      },
+      "radial_alignment_reliability": {
+        "0.00_0.25": {
+          "attempts": 23,
+          "grasp_successes": 20
+        },
+        "0.25_0.50": {
+          "attempts": 26,
+          "grasp_successes": 22
+        },
+        "0.50_0.75": {
+          "attempts": 16,
+          "grasp_successes": 9
+        },
+        "0.75_1.00": {
+          "attempts": 41,
+          "grasp_successes": 17
+        }
+      },
+      "candidate_reliability_by_cell": {
+        "center_far": {
+          "horizontal_mid_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "horizontal_mid_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "horizontal_tip_neg": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "horizontal_tip_pos": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "vertical_high_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "vertical_low_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "vertical_mid_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          }
+        },
+        "center_middle": {
+          "horizontal_mid_neg": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "horizontal_mid_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "horizontal_tip_neg": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "horizontal_tip_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "vertical_high_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "vertical_low_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_mid_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          }
+        },
+        "center_near": {
+          "horizontal_mid_neg": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "horizontal_mid_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "horizontal_tip_neg": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "horizontal_tip_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_high_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "vertical_high_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_low_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_low_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "vertical_mid_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_mid_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          }
+        },
+        "left_far": {
+          "horizontal_mid_neg": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "horizontal_mid_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "horizontal_tip_neg": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "horizontal_tip_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_high_neg": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "vertical_high_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_low_neg": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "vertical_low_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_mid_neg": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "vertical_mid_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          }
+        },
+        "left_middle": {
+          "horizontal_mid_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "horizontal_tip_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "vertical_high_neg": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "vertical_high_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "vertical_low_neg": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "vertical_low_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "vertical_mid_neg": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "vertical_mid_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          }
+        },
+        "left_near": {
+          "horizontal_mid_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "horizontal_mid_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "horizontal_tip_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "horizontal_tip_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_high_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_high_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_low_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_mid_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_mid_pos": {
+            "attempts": 1,
+            "grasp_successes": 1
+          }
+        },
+        "right_far": {
+          "horizontal_mid_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "horizontal_mid_pos": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "horizontal_tip_neg": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "horizontal_tip_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "vertical_high_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "vertical_low_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          },
+          "vertical_mid_pos": {
+            "attempts": 1,
+            "grasp_successes": 0
+          }
+        },
+        "right_middle": {
+          "horizontal_mid_neg": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "horizontal_tip_neg": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "vertical_high_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "vertical_low_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "vertical_low_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "vertical_mid_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          }
+        },
+        "right_near": {
+          "horizontal_mid_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "horizontal_mid_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "horizontal_tip_neg": {
+            "attempts": 1,
+            "grasp_successes": 1
+          },
+          "horizontal_tip_pos": {
+            "attempts": 2,
+            "grasp_successes": 2
+          },
+          "vertical_high_pos": {
+            "attempts": 2,
+            "grasp_successes": 0
+          },
+          "vertical_low_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          },
+          "vertical_mid_pos": {
+            "attempts": 2,
+            "grasp_successes": 1
+          }
+        }
+      }
+    }
+  }
+}

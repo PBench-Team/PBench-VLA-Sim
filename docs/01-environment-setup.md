@@ -42,7 +42,8 @@ cd "$SO101_PROJECT_ROOT"
 MUJOCO_GL=egl uv run \
   --project "$SO101_NEXUS_ROOT" \
   --package so101-nexus-mujoco \
-  python tasks/desk01/feasibility/probe_scene.py
+  python -m tasks.desk01 probe \
+  --scene D1 --task 0 --seed 200000 --attempts 1 --plan-only
 ```
 
 ## 训练环境

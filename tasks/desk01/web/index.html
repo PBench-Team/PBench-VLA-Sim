@@ -140,6 +140,7 @@
         <b>随机布局诊断</b>
         <label>任务 <select id="layoutTask"></select></label>
         <label>seed <input id="layoutSeed" type="number" value="0" step="1"></label>
+        <label>采样 <select id="samplingMode"><option value="initial_clearance_guided">生产 guided</option><option value="full_table">诊断 full table</option></select></label>
         <button id="sampleLayout">采样布局</button>
         <button id="prepareLayout" class="primary">物理校验 + 规划</button>
       </div>
@@ -748,8 +749,7 @@ function summarizePrepared(payload) {
       return `${item.block_id}: ${item.grasp.candidate_id} · 预计成功率 ${p}%`;
     })
     .join('\n');
-  const d = payload.difficulty;
-  return `通过 · 难度 ${d.label} · 盒内排布 #${payload.plan.placement_option_index + 1} · 最近间隙 ${(d.minimum_asset_gap_m * 1000).toFixed(1)} mm\n顺序：${order}\n${grasps}`;
+  return `通过 · 连续规划 · 盒内排布 #${payload.plan.placement_option_index + 1}\n顺序：${order}\n${grasps}`;
 }
 
 async function requestLayout(prepare) {
@@ -768,6 +768,7 @@ async function requestLayout(prepare) {
         scene: sc,
         task_index: taskIndex,
         layout_seed: layoutSeed,
+        sampling_mode: $('#samplingMode').value,
       }),
     });
     const payload = await response.json();
@@ -795,12 +796,13 @@ async function requestLayout(prepare) {
 // ----------------------------------------------------------------------------------
 let three = null;  // { renderer, scene, camera, controls, assetGroup, THREE }
 
-function boxCenters(sizes) {  // 与 scene.py::box_centers 一致
+function boxCenters(sizes) {  // 未采样草稿的轻量占位；不参与生产布局
   const L = meta.layout;
   const widths = sizes.map(s => L.BOX_OUTER_X_M[s]);
-  const gap = (2 * L.DESK_HALF_X_M - widths.reduce((a, b) => a + b, 0)) / (widths.length + 1);
+  const [xmin, xmax] = L.TABLE_X_BOUNDS_M;
+  const gap = (xmax - xmin - widths.reduce((a, b) => a + b, 0)) / (widths.length + 1);
   const centers = [];
-  let cursor = -L.DESK_HALF_X_M + gap;
+  let cursor = xmin + gap;
   for (const w of widths) { centers.push(cursor + w / 2); cursor += w + gap; }
   return centers;
 }
@@ -940,19 +942,18 @@ function rebuild3D() {
     const mesh = makeBoxMesh(a.size, COLOR_HEX[a.color]);
     const placement = exactById[bid];
     const x = placement ? placement.center_m[0] : centers[i];
-    const y = placement ? placement.center_m[1] : L.BOX_Y_M;
+    const y = placement ? placement.center_m[1] : 0.35;
     mesh.position.set(...toThree(x, y, 0));
     mesh.rotation.y = placement?.yaw_rad || 0;
     mesh.userData.assetId = bid;
     assetGroup.add(mesh);
   });
   sc.blocks.forEach((bid, i) => {
-    if (!exact && i >= L.BLOCK_SLOTS_M.length) return;
     const a = meta.block_attrs[bid];
     const mesh = makeBlockMesh(a.shape, COLOR_HEX[a.color]);
     const placement = exactById[bid];
-    const x = placement ? placement.center_m[0] : L.BLOCK_SLOTS_M[i][0];
-    const y = placement ? placement.center_m[1] : L.BLOCK_SLOTS_M[i][1];
+    const x = placement ? placement.center_m[0] : (i - (sc.blocks.length - 1) / 2) * 0.09;
+    const y = placement ? placement.center_m[1] : 0.18;
     mesh.position.set(...toThree(x, y, 0));
     mesh.rotation.y = placement?.yaw_rad || 0;
     mesh.userData.assetId = bid;

@@ -3,14 +3,13 @@
 用法：``python tasks/desk01/web/server.py [--port 8000]``，然后浏览器打开提示的地址。
 
 - 静态托管本目录（单文件前端 ``index.html``）。
-- 子任务判别、指令生成、结构校验全部复用 ``../scene.py``，前端不重复实现。
+- 子任务判别、指令生成、结构校验全部复用 ``../catalog.py``，前端不重复实现。
 - ``scenes/scenes.json`` 仍是唯一权威存储：GET 现读、POST 校验通过后原子写回。
 - 目录编辑路径只用标准库；随机几何按需导入 NumPy，完整准备接口按需导入 MuJoCo。
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,39 +17,47 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 WEB_DIR = HERE
-sys.path.insert(0, str(HERE.parents[2]))
 
-from tasks.desk01 import scene  # noqa: E402
+from tasks.desk01 import catalog  # noqa: E402
 
-CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}
+CATALOG_PATH = catalog.SCENES_PATH
+
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript",
+    ".css": "text/css",
+}
 
 
 def layout_meta() -> dict:
-    """前端渲染/校验所需的目录与布局常量（从 scene.py 现取，保证单一来源）。"""
+    """前端渲染/校验所需的目录与布局常量（从 catalog.py 现取，保证单一来源）。"""
+    from tasks.desk01.layout import TABLE_X_BOUNDS_M, TABLE_Y_BOUNDS_M
+
     return {
-        "subtasks": scene.SUBTASKS,
-        "box_ids": list(scene.ALL_BOX_IDS),
-        "block_ids": list(scene.ALL_BLOCK_IDS),
-        "box_attrs": {bid: scene.box_attrs(bid) for bid in scene.ALL_BOX_IDS},
-        "block_attrs": {bid: scene.block_attrs(bid) for bid in scene.ALL_BLOCK_IDS},
+        "subtasks": catalog.SUBTASKS,
+        "box_ids": list(catalog.ALL_BOX_IDS),
+        "block_ids": list(catalog.ALL_BLOCK_IDS),
+        "box_attrs": {bid: catalog.box_attrs(bid) for bid in catalog.ALL_BOX_IDS},
+        "block_attrs": {bid: catalog.block_attrs(bid) for bid in catalog.ALL_BLOCK_IDS},
         "layout": {
-            "BOX_Y_M": scene.BOX_Y_M,
-            "DESK_HALF_X_M": scene.DESK_HALF_X_M,
-            "BOX_OUTER_X_M": scene.BOX_OUTER_X_M,
-            "BOX_OUTER_Y_M": scene.BOX_OUTER_Y_M,
-            "BOX_CAPACITY": scene.BOX_CAPACITY,
-            "MAX_BLOCKS_PER_SCENE": scene.MAX_BLOCKS_PER_SCENE,
-            "BLOCK_EXTENT_XY_M": {k: list(v) for k, v in scene.BLOCK_EXTENT_XY_M.items()},
-            "BLOCK_SLOTS_M": [list(s) for s in scene.BLOCK_SLOTS_M],
-            "BOX_CONFIG_WHITELIST": [list(c) for c in scene.BOX_CONFIG_WHITELIST],
+            "TABLE_X_BOUNDS_M": list(TABLE_X_BOUNDS_M),
+            "TABLE_Y_BOUNDS_M": list(TABLE_Y_BOUNDS_M),
+            "BOX_OUTER_X_M": catalog.BOX_OUTER_X_M,
+            "BOX_OUTER_Y_M": catalog.BOX_OUTER_Y_M,
+            "BOX_CAPACITY": catalog.BOX_CAPACITY,
+            "MAX_BLOCKS_PER_SCENE": catalog.MAX_BLOCKS_PER_SCENE,
+            "BLOCK_EXTENT_XY_M": {
+                k: list(v) for k, v in catalog.BLOCK_EXTENT_XY_M.items()
+            },
+            "BOX_CONFIG_WHITELIST": [list(c) for c in catalog.BOX_CONFIG_WHITELIST],
         },
     }
 
 
 def scenes_payload() -> dict:
     """GET /api/scenes 的响应：展开场景（含派生 subtasks/instruction）+ 全局统计 + 元数据。"""
-    scenes = scene.load_scenes()
-    per_subtask = {sid: 0 for sid in scene.SUBTASKS}
+    scenes = catalog.load_scenes(CATALOG_PATH)
+    per_subtask = {sid: 0 for sid in catalog.SUBTASKS}
     unclassified = 0
     for sc in scenes:
         for task in sc["tasks"]:
@@ -72,7 +79,7 @@ def scenes_payload() -> dict:
 def classify(body: dict) -> tuple[int, dict]:
     """POST /api/classify：对一组资产 + targets 现算子任务与指令（任务编辑时实时反馈）。"""
     try:
-        sc = scene.expand_scene(
+        sc = catalog.expand_scene(
             {"id": "?", "boxes": body["boxes"], "blocks": body["blocks"], "tasks": []}
         )
     except (KeyError, ValueError, TypeError) as exc:
@@ -81,33 +88,33 @@ def classify(body: dict) -> tuple[int, dict]:
     if not isinstance(targets, dict):
         return 400, {"errors": ["targets 必须是对象"]}
     return 200, {
-        "subtasks": scene.classify_targets(sc, targets),
-        "instruction": scene.build_instruction(sc, targets),
+        "subtasks": catalog.classify_targets(sc, targets),
+        "instruction": catalog.build_instruction(sc, targets),
     }
 
 
 def enumerate(body: dict) -> tuple[int, dict]:
-    """POST /api/enumerate：枚举一组资产下所有合法任务组合（复用 scene.enumerate_tasks）。
+    """POST /api/enumerate：枚举一组资产下所有合法任务组合（复用 catalog.enumerate_tasks）。
 
     入参 ``{boxes, blocks, all}``；``all`` 为 true 时连未归类组合一并返回。
     """
     try:
-        sc = scene.expand_scene(
+        sc = catalog.expand_scene(
             {"id": "?", "boxes": body["boxes"], "blocks": body["blocks"], "tasks": []}
         )
     except (KeyError, ValueError, TypeError) as exc:
         return 400, {"errors": [f"资产非法: {exc}"]}
-    tasks = scene.enumerate_tasks(sc, only_classified=not body.get("all"))
+    tasks = catalog.enumerate_tasks(sc, only_classified=not body.get("all"))
     return 200, {"tasks": tasks}
 
 
 def _scene_task_seed(body: dict) -> tuple[dict, int, int]:
     selected = (
-        scene.expand_scene(body["scene"])
+        catalog.expand_scene(body["scene"])
         if isinstance(body.get("scene"), dict)
-        else scene.get_scene(str(body["scene_id"]))
+        else catalog.get_scene(str(body["scene_id"]), CATALOG_PATH)
     )
-    errors = scene.validate_scene(selected)
+    errors = catalog.validate_scene(selected)
     if errors:
         raise ValueError("; ".join(errors))
     task_index = int(body.get("task_index", 0))
@@ -128,6 +135,7 @@ def sample_layout(body: dict) -> tuple[int, dict]:
             selected,
             layout_seed,
             task_index=task_index,
+            sampling_mode=str(body.get("sampling_mode", "initial_clearance_guided")),
         )
         errors = validate_instance_geometry(selected, instance)
     except (KeyError, ValueError, TypeError, IndexError, RuntimeError) as exc:
@@ -138,7 +146,7 @@ def sample_layout(body: dict) -> tuple[int, dict]:
         "instance": instance.to_dict(),
         "geometry_errors": errors,
         "targets": task["targets"],
-        "instruction": scene.build_instruction(selected, task["targets"]),
+        "instruction": catalog.build_instruction(selected, task["targets"]),
     }
 
 
@@ -154,18 +162,17 @@ def prepare_layout(body: dict) -> tuple[int, dict]:
             task_index,
             layout_seed,
             settle_steps=settle_steps,
+            sampling_mode=str(body.get("sampling_mode", "initial_clearance_guided")),
         )
     except (KeyError, ValueError, TypeError, IndexError, RuntimeError) as exc:
         return 400, {"errors": [str(exc)]}
     except ImportError as exc:
         return 503, {
-            "errors": [
-                f"规划接口需要 so101-nexus MuJoCo 环境，当前导入失败: {exc}"
-            ]
+            "errors": [f"规划接口需要 so101-nexus MuJoCo 环境，当前导入失败: {exc}"]
         }
     payload = prepared.to_dict()
     targets = selected["tasks"][task_index]["targets"]
-    payload["instruction"] = scene.build_instruction(selected, targets)
+    payload["instruction"] = catalog.build_instruction(selected, targets)
     payload["targets"] = targets
     return 200, payload
 
@@ -173,7 +180,7 @@ def prepare_layout(body: dict) -> tuple[int, dict]:
 def _expand_all(body: dict) -> tuple[list[dict] | None, tuple[int, dict] | None]:
     """公共：把 collapse 形式的全量场景展开；失败返回 (None, (状态码, 错误体))。"""
     try:
-        return [scene.expand_scene(raw) for raw in body["scenes"]], None
+        return [catalog.expand_scene(raw) for raw in body["scenes"]], None
     except (KeyError, ValueError, TypeError) as exc:
         return None, (400, {"errors": [f"场景数据非法: {exc}"]})
 
@@ -187,8 +194,8 @@ def classify_all(body: dict) -> tuple[int, dict]:
     for sc in expanded:
         tasks = [
             {
-                "subtasks": scene.classify_targets(sc, t["targets"]),
-                "instruction": scene.build_instruction(sc, t["targets"]),
+                "subtasks": catalog.classify_targets(sc, t["targets"]),
+                "instruction": catalog.build_instruction(sc, t["targets"]),
             }
             for t in sc["tasks"]
         ]
@@ -227,20 +234,29 @@ def export(body: dict) -> tuple[int, dict]:
                 errors.append(f"{sc['scene_id']}: 任务下标 {ti} 越界")
                 continue
             targets = sc["tasks"][ti]["targets"]
-            subs = scene.classify_targets(sc, targets)
-            if subfilter and not (set(subs) & subfilter or ("__none__" in subfilter and not subs)):
+            subs = catalog.classify_targets(sc, targets)
+            if subfilter and not (
+                set(subs) & subfilter or ("__none__" in subfilter and not subs)
+            ):
                 continue
-            instr = scene.build_instruction(sc, targets)
-            task_lines.append(json.dumps({"task_index": idx, "task": instr}, ensure_ascii=False))
-            scene_lines.append(json.dumps({
-                "scene_id": sc["scene_id"],
-                "task_index": idx,
-                "subtasks": subs,
-                "boxes": [b["id"] for b in sc["boxes"]],
-                "blocks": [b["id"] for b in sc["blocks"]],
-                "targets": targets,
-                "instruction": instr,
-            }, ensure_ascii=False))
+            instr = catalog.build_instruction(sc, targets)
+            task_lines.append(
+                json.dumps({"task_index": idx, "task": instr}, ensure_ascii=False)
+            )
+            scene_lines.append(
+                json.dumps(
+                    {
+                        "scene_id": sc["scene_id"],
+                        "task_index": idx,
+                        "subtasks": subs,
+                        "boxes": [b["id"] for b in sc["boxes"]],
+                        "blocks": [b["id"] for b in sc["blocks"]],
+                        "targets": targets,
+                        "instruction": instr,
+                    },
+                    ensure_ascii=False,
+                )
+            )
             idx += 1
     if errors:
         return 400, {"errors": errors}
@@ -265,16 +281,14 @@ def save(body: dict) -> tuple[int, dict]:
     expanded: list[dict] = []
     for raw in raw_scenes:
         try:
-            expanded.append(scene.expand_scene(raw))
+            expanded.append(catalog.expand_scene(raw))
         except (KeyError, ValueError, TypeError) as exc:
             errors.append(f"{raw.get('id', '?')}: {exc}")
     if not errors:
         for sc in expanded:
-            errors.extend(scene.validate_scene(sc))
-        if len(expanded) > scene.MAX_SCENES:
-            errors.append(
-                f"场景数 {len(expanded)} 超过上限 {scene.MAX_SCENES}"
-            )
+            errors.extend(catalog.validate_scene(sc))
+        if len(expanded) > catalog.MAX_SCENES:
+            errors.append(f"场景数 {len(expanded)} 超过上限 {catalog.MAX_SCENES}")
     if errors:
         return 400, {"errors": errors}
 
@@ -291,7 +305,7 @@ def save(body: dict) -> tuple[int, dict]:
         if conflicts:
             return 409, {"conflicts": conflicts}
 
-    scene.save_scenes(expanded)
+    catalog.save_scenes(expanded, CATALOG_PATH)
     return 200, scenes_payload()
 
 
@@ -323,7 +337,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/scenes":
             self._send_json(200, scenes_payload())
             return
-        rel = "index.html" if self.path in ("/", "/index.html") else self.path.lstrip("/")
+        rel = (
+            "index.html" if self.path in ("/", "/index.html") else self.path.lstrip("/")
+        )
         target = (WEB_DIR / rel).resolve()
         if not target.is_relative_to(WEB_DIR.resolve()):  # 防目录穿越
             self.send_error(403)
@@ -385,17 +401,27 @@ class Handler(BaseHTTPRequestHandler):
         )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8000)
-    args = parser.parse_args()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"DESK01 场景编辑器: http://127.0.0.1:{args.port}/  (Ctrl+C 退出)")
+def serve(*, port: int = 8000, catalog_path: Path | None = None) -> None:
+    global CATALOG_PATH
+    if catalog_path is not None:
+        CATALOG_PATH = catalog_path
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"DESK01 场景编辑器: http://127.0.0.1:{port}/  (Ctrl+C 退出)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
 
 
-if __name__ == "__main__":
-    main()
+__all__ = [
+    "Handler",
+    "classify",
+    "classify_all",
+    "enumerate",
+    "export",
+    "prepare_layout",
+    "sample_layout",
+    "save",
+    "scenes_payload",
+    "serve",
+]

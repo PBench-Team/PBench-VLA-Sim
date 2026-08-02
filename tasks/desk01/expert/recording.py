@@ -9,7 +9,7 @@ import numpy as np
 
 from tasks.common.eef_pose import EefPoseHelper
 from tasks.common.recorder import StepRecord
-from tasks.desk01.grasp_quality import PreReleaseContactTracker
+from tasks.desk01.expert.quality import PreReleaseContactTracker
 
 DATASET_FPS = 25
 CONTROL_TICKS_PER_SAMPLE = 2
@@ -159,8 +159,7 @@ class DatasetSnapshotRecorder:
         return any(
             bool(
                 {int(contact.geom1), int(contact.geom2)} & target_geoms
-                and {int(contact.geom1), int(contact.geom2)}
-                & self.robot_geoms
+                and {int(contact.geom1), int(contact.geom2)} & self.robot_geoms
             )
             for contact in self.env.data.contact
         )
@@ -215,8 +214,7 @@ class DatasetSnapshotRecorder:
                     "lift_height_m": self._lift_height(),
                 },
                 render_state={
-                    name: getattr(data, name).copy()
-                    for name in RENDER_STATE_FIELDS
+                    name: getattr(data, name).copy() for name in RENDER_STATE_FIELDS
                 },
             )
         )

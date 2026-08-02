@@ -2,7 +2,7 @@
 
 通用内核只认「容器 bounds + 物体 body 名」，这里负责两件事：把 ``BoxInstance`` 换算成
 内腔 bounds，以及把通用 key 翻译回 desk 词汇（``in_box`` / ``supported_by_box`` /
-``table_contact``），使 ``scene.py::evaluate`` 与前端读到的字段保持稳定。
+``table_contact``），使 ``environment.py::evaluate`` 与诊断接口字段保持稳定。
 """
 
 from __future__ import annotations
@@ -48,7 +48,9 @@ def placement_metrics(
     )
     return {
         block_name: {
-            box_name: {_KEY_ALIASES.get(key, key): value for key, value in entry.items()}
+            box_name: {
+                _KEY_ALIASES.get(key, key): value for key, value in entry.items()
+            }
             for box_name, entry in per_box.items()
         }
         for block_name, per_box in metrics.items()
