@@ -12,6 +12,7 @@ class CollectionConfig:
     episodes: int = 3
     max_attempts: int = 100
     seed: int = 0
+    sampling_mode: str = "initial_clearance_guided"
     scene_ids: tuple[str, ...] = ()
     task_indices: tuple[int, ...] = ()
     settle_steps: int = 250
@@ -30,6 +31,12 @@ class CollectionConfig:
             raise ValueError("max_attempts must be at least episodes")
         if self.max_grasp_attempts <= 0:
             raise ValueError("max_grasp_attempts must be positive")
+        if self.sampling_mode not in {
+            "initial_clearance_guided",
+            "full_table",
+            "fixed_boxes",
+        }:
+            raise ValueError(f"unsupported sampling mode {self.sampling_mode!r}")
         if not 0.0 <= self.target_expert_success_rate <= 1.0:
             raise ValueError("target_expert_success_rate must be in [0, 1]")
         if self.minimum_reliability_samples <= 0:

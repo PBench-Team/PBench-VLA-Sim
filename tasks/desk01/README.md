@@ -15,6 +15,10 @@ DESK01 使用 SO101 在随机桌面布局中，根据显式英文指令把物块
 `initial_clearance_guided`，只排除初始机械臂占用等可预判无效布局。`full_table` 仅供 Web
 或 `probe` 显式诊断。每个 seed 唯一对应一个布局，失败不会在内部换 seed。
 
+用于低随机度数据对照的 `fixed_boxes` 模式把盒子以 yaw=0 固定在桌面远端：后沿留 80 mm，
+盒组按目录顺序以 80 mm 间隔横向居中；物块只在盒子前方、满足现有可达与碰撞门禁的区域
+连续随机。该模式必须通过 CLI 显式选择，不改变上述默认生产路径。
+
 ## 执行合同
 
 - 规划器直接搜索盒内排布、物体顺序、抓取候选和连续路径。上一物体安全 retreat 是下一物体
@@ -65,6 +69,12 @@ python -m tasks.desk01 catalog
   --scene D2 --task 0 --seed 300000 \
   --episodes 50 --max-attempts 200 --workers 4 --egl-devices 0,1,2,3 \
   --output-dir "$DATA_ROOT_DIR/desk01_D2_lerobot_v21"
+
+# 固定远端盒子、仅随机前方物块
+"$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01 collect \
+  --scene D1 --task 0 --seed 400000 --sampling-mode fixed_boxes \
+  --episodes 50 --max-attempts 200 --workers 4 --egl-devices 0,1,2,3 \
+  --output-dir "$DATA_ROOT_DIR/desk01_D1_fixed_boxes_continuous_50_lerobot_v21"
 
 # 场景编辑和规划诊断
 "$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01 web --port 8000

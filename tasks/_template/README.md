@@ -2,6 +2,9 @@
 
 > 复制 `_template/` 为 `tasks/<task_name>/` 后，按阶段推进并随手更新本卡。
 > 生命周期与门禁定义见 [tasks/README.md](../README.md) §2。
+> 生成产物保存到 `artifacts/tasks/<task_name>/YYYYMMDDHHmm_<description>/`。
+> 数据集产物保存到
+> artifacts/datasets/sim/<task_name>/YYYYMMDDHHmm_<description>/
 
 ## 概要
 

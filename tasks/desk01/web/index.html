@@ -140,11 +140,11 @@
         <b>随机布局诊断</b>
         <label>任务 <select id="layoutTask"></select></label>
         <label>seed <input id="layoutSeed" type="number" value="0" step="1"></label>
-        <label>采样 <select id="samplingMode"><option value="initial_clearance_guided">生产 guided</option><option value="full_table">诊断 full table</option></select></label>
+        <label>采样 <select id="samplingMode"><option value="initial_clearance_guided">生产 guided</option><option value="fixed_boxes">简单 fixed boxes</option><option value="full_table">诊断 full table</option></select></label>
         <button id="sampleLayout">采样布局</button>
         <button id="prepareLayout" class="primary">物理校验 + 规划</button>
       </div>
-      <pre id="layoutStatus">盒子与物块使用同一个桌面域；盒子 yaw 连续限制为 ±20°。点击预览中的资产可查看精确位姿。</pre>
+      <pre id="layoutStatus">fixed boxes 将盒子固定在远端、仅随机前方物块；其他模式在完整桌面域采样。点击资产可查看精确位姿。</pre>
     </div>
   </section>
   <aside id="taskPanel"></aside>

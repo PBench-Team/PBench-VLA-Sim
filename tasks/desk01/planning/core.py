@@ -1328,24 +1328,26 @@ def _plan_return_home(
     start_q: np.ndarray,
 ) -> tuple[JointWaypoint, ...] | None:
     """Return the robot to the shared task initial state without resetting objects."""
-    home_open_q = ROBOT_INITIAL_QPOS_RAD.copy()
-    home_open_q[5] = arm.grip_rad(OPEN_GRIPPER_PCT)
     home_q = ROBOT_INITIAL_QPOS_RAD.copy()
+    retreat_closed_q = np.asarray(start_q, dtype=float).copy()
+    retreat_closed_q[5] = home_q[5]
+    route_close = _route_between(checker, start_q, retreat_closed_q)
+    if route_close is None:
+        return None
     route_home = _route_with_safe_nodes(
         checker,
         arm,
-        start_q,
-        home_open_q,
-        grip_pct=OPEN_GRIPPER_PCT,
+        retreat_closed_q,
+        home_q,
+        grip_pct=0.0,
         pinch_axis=np.array([1.0, 0.0, 0.0]),
     )
-    route_close = _route_between(checker, home_open_q, home_q)
-    if route_home is None or route_close is None:
+    if route_home is None:
         return None
     return _waypoints_with_labels(
         [
+            ("post_release_close", route_close),
             ("return_home", route_home),
-            ("home_close", route_close),
         ]
     )
 
@@ -1640,7 +1642,6 @@ def _plan_episode_with_placements(
     saved = (env.data.qpos.copy(), env.data.qvel.copy(), env.data.ctrl.copy())
     arm = Arm(env.model, env.data)
     initial_q = arm.qpos()
-    initial_q[5] = arm.grip_rad(OPEN_GRIPPER_PCT)
     start_block_qpos = env.data.qpos.copy()
     queue: list[tuple[float, float, int, tuple[str, ...], tuple[ObjectPlan, ...]]] = [
         (0.0, 0.0, 0, (), ())
@@ -1927,7 +1928,6 @@ def _replan_continuous_suffix(
     saved = (env.data.qpos.copy(), env.data.qvel.copy(), env.data.ctrl.copy())
     arm = Arm(env.model, env.data)
     initial_q = arm.qpos()
-    initial_q[5] = arm.grip_rad(OPEN_GRIPPER_PCT)
     start_block_qpos = env.data.qpos.copy()
     object_plans = list(reference_plan.object_plans[:start_index])
     action_start = (

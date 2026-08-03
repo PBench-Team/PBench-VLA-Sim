@@ -31,7 +31,8 @@ class ExecutionConfig:
     """Conservative 50 Hz interpolation and settling parameters."""
 
     max_joint_delta_per_frame_rad: float = 0.020
-    carry_max_joint_delta_per_frame_rad: float = 0.010
+    grasp_max_joint_delta_per_frame_rad: float = 0.010
+    carry_max_joint_delta_per_frame_rad: float = 0.020
     minimum_segment_frames: int = 12
     gripper_segment_frames: int = 40
     object_settle_frames: int = 35
@@ -40,6 +41,17 @@ class ExecutionConfig:
     close_max_frames: int = 60
     close_squeeze_pct: float = 2.5
     l_block_close_squeeze_pct: float = 2.5
+
+
+def _stage_max_joint_delta_per_frame(
+    stage: str,
+    config: ExecutionConfig,
+) -> float:
+    if stage.startswith(("approach", "descend", "lift")):
+        return config.grasp_max_joint_delta_per_frame_rad
+    if stage.startswith("carry"):
+        return config.carry_max_joint_delta_per_frame_rad
+    return config.max_joint_delta_per_frame_rad
 
 
 @dataclass(frozen=True)
@@ -295,6 +307,8 @@ def execute_episode_plan(
     config = ExecutionConfig() if config is None else config
     if config.max_joint_delta_per_frame_rad <= 0.0:
         raise ValueError("max_joint_delta_per_frame_rad must be positive")
+    if config.grasp_max_joint_delta_per_frame_rad <= 0.0:
+        raise ValueError("grasp_max_joint_delta_per_frame_rad must be positive")
     if config.carry_max_joint_delta_per_frame_rad <= 0.0:
         raise ValueError("carry_max_joint_delta_per_frame_rad must be positive")
     monitor = _ExecutionMonitor(env, recorder)
@@ -344,10 +358,9 @@ def execute_episode_plan(
             if holding_gripper is not None and not waypoint.stage.startswith("release"):
                 target_q[5] = holding_gripper
             max_delta = float(np.max(np.abs(env.data.ctrl[arm.aids] - target_q)))
-            max_delta_per_frame = (
-                config.carry_max_joint_delta_per_frame_rad
-                if waypoint.stage.startswith("carry")
-                else config.max_joint_delta_per_frame_rad
+            max_delta_per_frame = _stage_max_joint_delta_per_frame(
+                waypoint.stage,
+                config,
             )
             frames = max(
                 config.minimum_segment_frames,

@@ -45,3 +45,18 @@ def test_web_save_uses_injected_catalog_and_sample_is_guided(
     )
     assert status == 200
     assert sampled["instance"]["sampling_mode"] == "initial_clearance_guided"
+
+    status, sampled = server.sample_layout(
+        {
+            "scene_id": "D1",
+            "task_index": 0,
+            "layout_seed": 400000,
+            "sampling_mode": "fixed_boxes",
+        }
+    )
+    assert status == 200
+    assert sampled["instance"]["sampling_mode"] == "fixed_boxes"
+    assert [box["center_m"] for box in sampled["instance"]["boxes"]] == [
+        [-0.06, 0.38, 0.0],
+        [0.06, 0.38, 0.0],
+    ]

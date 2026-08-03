@@ -31,6 +31,7 @@ def _config_payload(args: argparse.Namespace, **overrides: Any) -> dict[str, Any
         "episodes": args.episodes,
         "max_attempts": args.max_attempts,
         "seed": args.seed,
+        "sampling_mode": args.sampling_mode,
         "scene_ids": args.scene_ids or (),
         "task_indices": args.task_indices or (),
         "settle_steps": args.settle_steps,
@@ -139,7 +140,7 @@ def _build_parser() -> argparse.ArgumentParser:
     probe.add_argument("--settle-steps", type=int, default=250)
     probe.add_argument(
         "--sampling-mode",
-        choices=("initial_clearance_guided", "full_table"),
+        choices=("initial_clearance_guided", "full_table", "fixed_boxes"),
         default="initial_clearance_guided",
     )
     probe.add_argument("--plan-only", action="store_true")
@@ -155,6 +156,11 @@ def _build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--episodes", type=int, required=True)
     collect.add_argument("--max-attempts", type=int, required=True)
     collect.add_argument("--seed", type=int, default=0)
+    collect.add_argument(
+        "--sampling-mode",
+        choices=("initial_clearance_guided", "full_table", "fixed_boxes"),
+        default="initial_clearance_guided",
+    )
     collect.add_argument("--scene", action="append", dest="scene_ids")
     collect.add_argument("--task", action="append", dest="task_indices", type=int)
     collect.add_argument("--settle-steps", type=int, default=250)

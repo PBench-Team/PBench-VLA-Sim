@@ -1,9 +1,8 @@
 # 任务工作区（tasks/）
 
-本目录是 SO101 VLA 的 v2 任务工作区。新任务只在这里开发；已失效的实现迁入 `archive/`，
-只作为 legacy 参考，不再新增实现（`archive/picklift_v1/` 是 v1 数据管线，
-`archive/desk_place_all/` 是被 desk01 取代的旧桌面任务，`archive/desk01_v1/` 是
-2026-08-02 重构前的实验密集版本；归档均已冻结、不可直接运行）。
+本目录是 SO101 VLA 的 v2 任务工作区。新任务只在这里开发；已失效的实现迁入 `../archive/`，
+只作为 legacy 参考，不再新增实现（`../archive/picklift_v1/` 是 v1 数据管线，
+`../archive/desk01_v1/` 是2026-08-02 重构前的实验密集版本；归档均已冻结、不可直接运行）。
 
 ## 当前目录
 
@@ -42,6 +41,12 @@ tasks/
   `observation.eef_state` / `eef_action`，并由 `modality.json` 声明。
 - 每个采集 attempt 都写入 `meta/trials.jsonl`；闭环 eval 必须落盘
   `results.jsonl` 和 `summary.json`，无论成功或失败。
+- 每次任务迭代的临时产物单独保存到
+  `artifacts/tasks/<task>/YYYYMMDDHHmm_<description>/`；`<task>` 必须与本目录下的任务名一致，
+  `<description>` 使用小写 ASCII 英文、数字和下划线。不得将新迭代目录直接放在
+  `artifacts/` 顶层。
+- 数据集产物保存到 `artifacts/datasets/sim/<task_name>/YYYYMMDDHHmm_<description>/`
+
 - 数据集、权重、MP4 与其他生成产物不进 Git；任务 README、NOTES、结论性 JSON 与代码进 Git。
 - 任务文档正文使用中文；文件与目录使用 ASCII 命名。
 

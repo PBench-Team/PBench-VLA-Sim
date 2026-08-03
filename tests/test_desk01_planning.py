@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 pytest.importorskip("so101_nexus_core")
@@ -9,6 +10,53 @@ pytest.importorskip("so101_nexus_core")
 import tasks.desk01.expert.fallback as fallback_module
 import tasks.desk01.planning.core as planning_core
 from tasks.desk01.planning import EpisodePlan
+
+
+def test_return_home_closes_at_retreat_before_moving_home(monkeypatch) -> None:
+    checker = object()
+    arm = object()
+    start_q = np.array([0.3, -0.4, 0.5, 0.6, 0.7, 0.689407])
+    home_q = planning_core.ROBOT_INITIAL_QPOS_RAD.copy()
+    retreat_closed_q = start_q.copy()
+    retreat_closed_q[5] = home_q[5]
+    calls = []
+
+    def route_between(received_checker, start, goal, **kwargs):
+        calls.append(("close", start.copy(), goal.copy(), kwargs))
+        return (start.copy(), goal.copy())
+
+    def route_with_safe_nodes(
+        received_checker,
+        received_arm,
+        start,
+        goal,
+        **kwargs,
+    ):
+        calls.append(("home", start.copy(), goal.copy(), kwargs))
+        return (start.copy(), goal.copy())
+
+    monkeypatch.setattr(planning_core, "_route_between", route_between)
+    monkeypatch.setattr(
+        planning_core,
+        "_route_with_safe_nodes",
+        route_with_safe_nodes,
+    )
+
+    waypoints = planning_core._plan_return_home(checker, arm, start_q)
+
+    assert waypoints is not None
+    assert [waypoint.stage for waypoint in waypoints] == [
+        "post_release_close",
+        "post_release_close",
+        "return_home",
+    ]
+    assert calls[0][0] == "close"
+    assert np.allclose(calls[0][1], start_q)
+    assert np.allclose(calls[0][2], retreat_closed_q)
+    assert calls[1][0] == "home"
+    assert np.allclose(calls[1][1], retreat_closed_q)
+    assert np.allclose(calls[1][2], home_q)
+    assert calls[1][3]["grip_pct"] == pytest.approx(0.0)
 
 
 def test_fallback_rebuilds_the_same_instance_and_replans_failed_block(

@@ -1,8 +1,9 @@
-"""Reproducible full-table pose sampling for desk01 scene templates.
+"""Reproducible pose sampling for desk01 scene templates.
 
 The catalog still defines a scene only by its assets and task targets.  This
 module materializes one episode instance by sampling every box and block over
-the same table domain.  Asset role never selects a front/back region:
+the same table domain.  The optional ``fixed_boxes`` mode instead places boxes
+in a centered far row and samples only blocks in the remaining foreground:
 
 * boxes use continuous yaw in ``[-20°, +20°]``;
 * blocks use continuous yaw in ``[-180°, +180°)``;
@@ -40,6 +41,7 @@ BOX_YAW_LIMIT_RAD = math.radians(20.0)
 BOX_WALL_M = 0.010
 MAX_LAYOUT_ATTEMPTS = 2_000
 MAX_POSE_ATTEMPTS_PER_ASSET = 250
+SAMPLING_MODES = ("initial_clearance_guided", "full_table", "fixed_boxes")
 
 
 @dataclass(frozen=True)
@@ -485,28 +487,42 @@ def instantiate_scene(
     task_index: int | None = None,
     sampling_mode: str | None = None,
 ) -> SceneInstance:
-    """Sample one deterministic, non-overlapping full-table scene instance."""
+    """Sample one deterministic, non-overlapping scene instance."""
     if task_index is not None and not 0 <= task_index < len(scene["tasks"]):
         raise IndexError(
             f"task index {task_index} is outside scene {scene['scene_id']}"
         )
     attrs_by_id = _attrs_by_id(scene)
-    assets: list[tuple[AssetRole, dict[str, str]]] = [
-        *(("box", box) for box in scene["boxes"]),
-        *(("block", block) for block in scene["blocks"]),
-    ]
     rng = np.random.default_rng(seed)
     if sampling_mode is None:
         sampling_mode = "initial_clearance_guided"
-    if sampling_mode not in {"full_table", "initial_clearance_guided"}:
+    if sampling_mode not in SAMPLING_MODES:
         raise ValueError(f"unsupported sampling mode {sampling_mode!r}")
+    fixed_boxes: tuple[AssetPlacement, ...] = ()
+    simple_block_y_max: float | None = None
+    if sampling_mode == "fixed_boxes":
+        from tasks.desk01.simple_layout import (
+            block_region_y_max,
+            fixed_box_placements,
+        )
+
+        fixed_boxes = fixed_box_placements(scene)
+        simple_block_y_max = block_region_y_max(scene)
+        assets: list[tuple[AssetRole, dict[str, str]]] = [
+            ("block", block) for block in scene["blocks"]
+        ]
+    else:
+        assets = [
+            *(("box", box) for box in scene["boxes"]),
+            *(("block", block) for block in scene["blocks"]),
+        ]
     proposal_count = 0
     rejections: Counter[str] = Counter()
 
     for _ in range(MAX_LAYOUT_ATTEMPTS):
         order = list(assets)
         rng.shuffle(order)
-        placed: list[AssetPlacement] = []
+        placed: list[AssetPlacement] = list(fixed_boxes)
         for role, attrs in order:
             accepted = None
             for _ in range(MAX_POSE_ATTEMPTS_PER_ASSET):
@@ -518,6 +534,16 @@ def instantiate_scene(
                 if not _block_center_is_reachable(candidate):
                     rejections["block_reachability"] += 1
                     continue
+                if simple_block_y_max is not None:
+                    from tasks.desk01.simple_layout import block_fits_foreground
+
+                    if not block_fits_foreground(
+                        candidate,
+                        attrs,
+                        simple_block_y_max,
+                    ):
+                        rejections["outside_fixed_boxes_foreground"] += 1
+                        continue
                 if role == "block" and placement_overlaps_initial_robot(
                     candidate, attrs
                 ):
@@ -625,6 +651,12 @@ def validate_instance_geometry(
                     f"{first.asset_id}/{second.asset_id}: footprints violate "
                     f"{ASSET_CLEARANCE_M * 1000:.0f} mm clearance"
                 )
+    if instance.sampling_mode == "fixed_boxes":
+        from tasks.desk01.simple_layout import validate_simple_layout
+
+        errors.extend(
+            validate_simple_layout(scene, instance.boxes, instance.blocks)
+        )
     return errors
 
 
@@ -632,6 +664,7 @@ __all__ = [
     "ASSET_CLEARANCE_M",
     "BLOCK_REACH_RADIUS_M",
     "BOX_YAW_LIMIT_RAD",
+    "SAMPLING_MODES",
     "TABLE_EDGE_CLEARANCE_M",
     "AssetPlacement",
     "SceneInstance",

@@ -173,7 +173,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
             task_index,
             layout_seed,
             settle_steps=args.settle_steps,
-            sampling_mode="initial_clearance_guided",
+            sampling_mode=args.sampling_mode,
         )
         if prepared.plan is not None:
             _update_planning_work(planning_work_totals, prepared.plan)
@@ -417,7 +417,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         "minimum_reliability_samples": args.minimum_reliability_samples,
         "reliability_target_met": reliability_target_met,
         "reliability_warning": reliability_warning,
-        "sampling_mode": "initial_clearance_guided",
+        "sampling_mode": args.sampling_mode,
         "inter_object_transition": "continuous",
         "shard_index": args.shard_index,
         "num_shards": args.num_shards,
