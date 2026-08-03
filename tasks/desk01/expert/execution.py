@@ -41,6 +41,7 @@ class ExecutionConfig:
     close_max_frames: int = 60
     close_squeeze_pct: float = 2.5
     l_block_close_squeeze_pct: float = 2.5
+    joint_convergence_tolerance_rad: float = 0.005
 
 
 def _stage_max_joint_delta_per_frame(
@@ -52,6 +53,30 @@ def _stage_max_joint_delta_per_frame(
     if stage.startswith("carry"):
         return config.carry_max_joint_delta_per_frame_rad
     return config.max_joint_delta_per_frame_rad
+
+
+def _move_ctrl_or_wait_for_convergence(
+    arm: Arm,
+    target_q: np.ndarray,
+    *,
+    move_frames: int,
+    max_hold_frames: int,
+    tolerance_rad: float,
+) -> int:
+    """Move to a new control target, or only wait while the joints still lag it."""
+    target_q = np.asarray(target_q, dtype=float)
+    ctrl_error = float(np.max(np.abs(arm.d.ctrl[arm.aids] - target_q)))
+    if ctrl_error > 1e-9:
+        arm.move_ctrl(target_q, move_frames)
+        return move_frames
+    waited = 0
+    while (
+        waited < max_hold_frames
+        and float(np.max(np.abs(arm.qpos() - target_q))) > tolerance_rad
+    ):
+        arm.step_frames(1)
+        waited += 1
+    return waited
 
 
 @dataclass(frozen=True)
@@ -116,6 +141,7 @@ class _ExecutionMonitor:
         self.robot_bodies = self._robot_body_ids()
         self.retention_tracker: PreReleaseContactTracker | None = None
         self.retention_body: str | None = None
+        self.recording_enabled = True
 
     def _robot_body_ids(self) -> set[int]:
         base = mujoco.mj_name2id(
@@ -241,7 +267,7 @@ class _ExecutionMonitor:
                 stage=self.stage,
             )
         capture = getattr(self.recorder, "capture", None)
-        if capture is not None:
+        if self.recording_enabled and capture is not None:
             capture(data)
 
 
@@ -311,6 +337,8 @@ def execute_episode_plan(
         raise ValueError("grasp_max_joint_delta_per_frame_rad must be positive")
     if config.carry_max_joint_delta_per_frame_rad <= 0.0:
         raise ValueError("carry_max_joint_delta_per_frame_rad must be positive")
+    if config.joint_convergence_tolerance_rad <= 0.0:
+        raise ValueError("joint_convergence_tolerance_rad must be positive")
     monitor = _ExecutionMonitor(env, recorder)
     arm = Arm(env.model, env.data, monitor)
     monitor.bind_arm(arm)
@@ -375,7 +403,13 @@ def execute_episode_plan(
             )
             if waypoint.stage.startswith("close"):
                 target_q[5] = env.data.ctrl[arm.aids][5]
-                arm.move_ctrl(target_q, config.minimum_segment_frames)
+                _move_ctrl_or_wait_for_convergence(
+                    arm,
+                    target_q,
+                    move_frames=config.minimum_segment_frames,
+                    max_hold_frames=config.minimum_segment_frames,
+                    tolerance_rad=config.joint_convergence_tolerance_rad,
+                )
                 grasp_contacted = arm.close_until_contact(
                     [object_plan.block_id],
                     min_pct=1.0,
@@ -406,7 +440,13 @@ def execute_episode_plan(
                 if acquisition_failure_reason(acquisition_observation) is None:
                     retention_tracker = monitor.begin_retention(object_plan.block_id)
             else:
-                arm.move_ctrl(target_q, frames)
+                _move_ctrl_or_wait_for_convergence(
+                    arm,
+                    target_q,
+                    move_frames=frames,
+                    max_hold_frames=config.minimum_segment_frames,
+                    tolerance_rad=config.joint_convergence_tolerance_rad,
+                )
                 if waypoint.stage == "lift":
                     pads_after_lift = _pad_contacts(
                         arm,
@@ -422,8 +462,15 @@ def execute_episode_plan(
             target=np.asarray(object_plan.placement.center_m),
             body_name=object_plan.block_id,
         )
-        arm.step_frames(config.object_settle_frames)
         evaluation = env.evaluate(targets)
+        settle_frames = 0
+        while (
+            not evaluation["per_block"][object_plan.block_id]
+            and settle_frames < config.object_settle_frames
+        ):
+            arm.step_frames(1)
+            settle_frames += 1
+            evaluation = env.evaluate(targets)
         lift_m = lifted_center_z - initial_block_z[object_plan.block_id]
         max_penetration_m = monitor.gripper_penetration_m.get(
             object_plan.block_id,
@@ -543,9 +590,16 @@ def execute_episode_plan(
             waypoint.stage,
             target=np.zeros(3),
         )
-        arm.move_ctrl(target_q, frames)
+        _move_ctrl_or_wait_for_convergence(
+            arm,
+            target_q,
+            move_frames=frames,
+            max_hold_frames=config.minimum_segment_frames,
+            tolerance_rad=config.joint_convergence_tolerance_rad,
+        )
 
     monitor.set_stage("final_settle")
+    monitor.recording_enabled = False
     arm.step_frames(_final_settle_frame_count(targets, config))
     final_evaluation = env.evaluate(targets)
     all_cycles = bool(

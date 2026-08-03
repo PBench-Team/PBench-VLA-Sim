@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 pytest.importorskip("so101_nexus_core")
@@ -9,6 +10,7 @@ from tasks.desk01.catalog import get_scene
 from tasks.desk01.environment import make_env
 from tasks.desk01.expert.execution import (
     ExecutionConfig,
+    _move_ctrl_or_wait_for_convergence,
     _stage_max_joint_delta_per_frame,
 )
 from tasks.desk01.expert.quality import (
@@ -33,6 +35,66 @@ def test_grasp_motion_is_slower_than_carry_motion() -> None:
         assert _stage_max_joint_delta_per_frame(stage, config) == pytest.approx(0.010)
     for stage in ("carry", "carry_detour", "lower", "release", "retreat"):
         assert _stage_max_joint_delta_per_frame(stage, config) == pytest.approx(0.020)
+
+
+def test_repeated_control_target_only_waits_for_joint_convergence() -> None:
+    class FakeData:
+        ctrl = np.zeros(6)
+
+    class FakeArm:
+        aids = np.arange(6)
+        d = FakeData()
+
+        def __init__(self) -> None:
+            self.actual = np.zeros(6)
+            self.move_calls = []
+            self.step_calls = 0
+
+        def qpos(self):
+            return self.actual.copy()
+
+        def move_ctrl(self, target, frames) -> None:
+            self.move_calls.append((np.asarray(target).copy(), frames))
+
+        def step_frames(self, frames) -> None:
+            self.step_calls += frames
+
+    arm = FakeArm()
+    waited = _move_ctrl_or_wait_for_convergence(
+        arm,
+        np.zeros(6),
+        move_frames=12,
+        max_hold_frames=12,
+        tolerance_rad=0.005,
+    )
+    assert waited == 0
+    assert arm.move_calls == []
+    assert arm.step_calls == 0
+
+    arm.actual[0] = 0.1
+    waited = _move_ctrl_or_wait_for_convergence(
+        arm,
+        np.zeros(6),
+        move_frames=12,
+        max_hold_frames=3,
+        tolerance_rad=0.005,
+    )
+    assert waited == 3
+    assert arm.move_calls == []
+    assert arm.step_calls == 3
+
+    target = np.full(6, 0.2)
+    moved = _move_ctrl_or_wait_for_convergence(
+        arm,
+        target,
+        move_frames=12,
+        max_hold_frames=3,
+        tolerance_rad=0.005,
+    )
+    assert moved == 12
+    assert len(arm.move_calls) == 1
+    assert np.allclose(arm.move_calls[0][0], target)
+    assert arm.move_calls[0][1] == 12
 
 
 def test_desk_model_compiles_at_fifty_hz() -> None:
