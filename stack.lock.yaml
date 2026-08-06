@@ -1,10 +1,27 @@
-schema: so101_stack_lock_v2
+schema: so101_stack_lock_v4
 so101_nexus:
   repository: git@github.com:VLA-Bench/so101-nexus-mujoco.git
-  commit: 0da2260acb0eeba93358995355921aa64b7e18ca
+  commit: 6a7c242cc56825c3e32dd7db827c092fa9da4b6c
 starvla:
   repository: git@github.com:VLA-Bench/starVLA.git
-  commit: e5275bd16554253611a7941e993f7286abf01542
+  commit: ad222d673039d5ef52536a55b587fb7ab4d33e4d
+openpi:
+  repository: git@github.com:VLA-Bench/openpi.git
+  commit: 2948e378f6da946ad2f38d7344a9690c78d73b8d
+  required_source_sha256:
+    src/openpi/training/config.py: da41728a438e99136d1155a64eb0372180fd12e74cb6d7733075e662da279fb4
+    src/openpi/policies/so101_policy.py: 629265f5c8d306ab829afe31450f697210acc8075f8120e7add2bedec666355b
 contracts:
   dataset: lerobot-v2.1-so101-radian-v1
-  policy_api: starvla-websocket-msgpack-v1
+  legacy_policy_api: starvla-websocket-msgpack-v1
+  sim_policy: so101-sim-policy-v1
+  worker_ipc: so101-sim-worker-v2
+  broker_ipc: so101-sim-broker-v1
+  auto_plan: so101-sim-auto-plan-v1
+  sweep_run: so101-sim-sweep-run-v1
+  sim_action: so101-absolute-joint-mujoco-radians-v1
+benchmarks:
+  desk01_fixed_boxes_smoke_v1: c7aba09d3b4aa99a1f462b59b0a572bf7da8839d4eb908181ae696f0d0d96c73
+  desk01_fixed_boxes_v1: b0ab28254f9b42babeaf0c4313b648c78e1d49ac1d75eff3d877b6be2c5fc2bb
+  desk01_guided_smoke_v1: 8c7de6f9f1973e18675bc2c57c1e44de9daad69150aabf96ce19aa356809d5b4
+  desk01_guided_v1: dc0e0ba78176a491ea6e8541674156aa8d4129af86913740e52c744e1d9bae2a

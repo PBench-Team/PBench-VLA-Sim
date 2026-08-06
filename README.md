@@ -1,15 +1,18 @@
 # SO101 VLA 项目仓
 
-本仓库管理 SO101 多任务 VLA 项目的任务定义、专家采集和闭环评测。通用仿真框架由
-`so101-nexus-mujoco` 维护；模型框架与训练配方由 `starVLA` 维护。本仓库不再复制它们的源码。
-三仓协作与版本升级规则见 `docs/00-repository-maintenance.md`。
+本仓库统一管理 SO101 多任务仿真项目的任务定义、随机布局、成功判据、专家采集、固定 benchmark
+和多 Provider 闭环评测。通用仿真框架由 `so101-nexus-mujoco` 维护；模型框架与训练配方由
+`starVLA`、OpenPI 等模型仓维护。评测 Runner 与模型 Worker 虽然同仓编排，仍使用独立 Python 环境运行。
+工作区跨仓协作与版本升级规则见 `docs/00-repository-maintenance.md`。
 
 ## 目录
 
 ```text
 tasks/                    # v2 任务工作区；每个任务维护唯一 catalog 与环境判据
+src/so101_sim_robot/      # 自动 train/heldout sweep、固定 benchmark、Provider 与 IPC
 real_world/               # 真机数据说明与评测代码；数据集不进 Git
-tests/                    # 项目级任务与兼容性探针
+tests/                    # 任务测试与多 Provider Runner 测试
+configs/                  # 服务器部署配置示例
 archive/                  # 只读档案：旧数据管线、旧桌面任务与重构前 desk01_v1
 docs/                     # 项目说明
 ```
@@ -26,7 +29,7 @@ export DATA_ROOT_DIR=/path/to/artifacts/datasets
 export RUN_ROOT_DIR=/path/to/artifacts/checkpoints
 ```
 
-仿真任务使用 `so101-nexus-mujoco` 的 Python 3.12 uv 环境：
+仿真任务使用 `so101-nexus-mujoco` 的 Python ≥3.12 uv 环境：
 
 ```bash
 cd "$SO101_NEXUS_ROOT"
@@ -36,6 +39,16 @@ cd "$SO101_PROJECT_ROOT"
 "$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01 probe \
   --scene D1 --task 0 --seed 200000 --attempts 1 --plan-only
 ```
+
+同一 Nexus 环境安装闭环 Runner 后，可用 `so101-sim-robot run` 自动评测 checkpoint 的训练数据集，
+或用 `so101-sim-robot benchmark` 运行固定计划：
+
+```bash
+/home/pengkun/.local/bin/uv pip install \
+  --python "$SO101_NEXUS_ROOT/.venv/bin/python" --no-deps --editable .
+```
+
+协议、部署配置与运行示例见 [`docs/03-sim-evaluation.md`](docs/03-sim-evaluation.md)。
 
 训练使用 `starVLA` 的 Python 3.10 conda 环境；配方保存在 StarVLA 的 `examples/`：
 
@@ -47,6 +60,10 @@ CUDA_VISIBLE_DEVICES=0,1 \
 
 训练脚本要求显式提供 `STARVLA_ROOT`、`DATA_ROOT_DIR` 和 `RUN_ROOT_DIR`，不依赖三个仓库
 必须放在同一父目录。
+
+OpenPI 仿真 Worker 使用 `/work/pengkun/openpi/.venv` 的 Python 3.11，通过允许列表中的
+TrainConfig 校验 MuJoCo 弧度制输入输出。OpenPI checkpoint 必须指定到精确数字 step 目录，不能
+传入 config 或 run 目录让评测自动选择最新权重。
 
 ## 生命周期与数据约定
 
@@ -60,5 +77,6 @@ CUDA_VISIBLE_DEVICES=0,1 \
 
 ## 版本对应
 
-`migration-manifest.yaml` 记录本次迁移来源；`stack.lock.yaml` 锁定经过联调的 Nexus 与
-StarVLA commit。项目版本由当前项目仓 HEAD 表示；每次正式训练和评测都保存三仓 SHA。
+`migration-manifest.yaml` 记录本次迁移来源；`stack.lock.yaml` 锁定经过联调的 Nexus、StarVLA、
+仿真协议和 benchmark 文件 SHA-256。项目版本由当前项目仓 HEAD 表示；每次正式训练和评测都保存
+Provider 握手、锁定版本和实际运行配置。

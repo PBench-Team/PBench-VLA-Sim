@@ -53,6 +53,66 @@ JOINT_NAMES = (
 EEF_POSE_NAMES = ("x", "y", "z", "roll", "pitch", "yaw", "gripper")
 
 
+def build_dataset_units() -> dict[str, Any]:
+    """Describe physical units and coordinate conventions for every data column."""
+    eef_layout = [
+        {"name": name, "unit": unit}
+        for name, unit in zip(
+            EEF_POSE_NAMES,
+            ("meter", "meter", "meter", "radian", "radian", "radian", "radian"),
+            strict=True,
+        )
+    ]
+    eef_common = {
+        "coordinate_frame": "robot_base",
+        "component_layout": eef_layout,
+        "rotation_representation": "euler_rpy",
+        "rotation_convention": "extrinsic_xyz_Rz_yaw_Ry_pitch_Rx_roll",
+        "rotation_unit": "radian",
+        "rotation_continuity": "episode_unwrapped_nearest_2pi_branch",
+        "position_unit": "meter",
+        "gripper_quantity": "gripper_joint_position",
+        "gripper_unit": "radian",
+    }
+    image_common = {
+        "quantity": "rgb_image",
+        "value_type": "uint8",
+        "value_range": [0, 255],
+        "channel_order": "RGB",
+        "spatial_unit": "pixel",
+    }
+    return {
+        STATE_KEY: {
+            "quantity": "joint_position",
+            "unit": "radian",
+            "component_order": list(JOINT_NAMES),
+        },
+        ACTION_KEY: {
+            "quantity": "absolute_joint_position_target",
+            "unit": "radian",
+            "component_order": list(JOINT_NAMES),
+        },
+        EEF_STATE_KEY: {
+            "quantity": "tcp_pose_from_observed_joint_position",
+            **eef_common,
+        },
+        EEF_ACTION_KEY: {
+            "quantity": "tcp_pose_from_absolute_joint_position_target",
+            **eef_common,
+        },
+        "timestamp": {
+            "quantity": "episode_time",
+            "unit": "second",
+            "source": "synthetic_frame_index_divided_by_fps",
+        },
+        "frame_index": {"quantity": "episode_frame_index", "unit": "count"},
+        "episode_index": {"quantity": "episode_index", "unit": "count"},
+        "index": {"quantity": "global_frame_index", "unit": "count"},
+        "task_index": {"quantity": "categorical_task_index", "unit": "none"},
+        **{key: dict(image_common) for key in VIDEO_KEYS},
+    }
+
+
 def validate_episode_files(
     root: Path,
     episode_index: int,
@@ -314,6 +374,7 @@ class LeRobotV21Writer:
                 "episode_{episode_index:06d}.mp4"
             ),
             "features": self._features(),
+            "units": build_dataset_units(),
         }
         (self.meta_dir / "info.json").write_text(json.dumps(info, indent=2) + "\n")
         with (self.meta_dir / "tasks.jsonl").open("w", encoding="utf-8") as handle:
@@ -526,6 +587,7 @@ __all__ = [
     "WRIST_KEY",
     "LeRobotV21Writer",
     "StepRecord",
+    "build_dataset_units",
     "build_modality_json",
     "mat_to_euler",
     "validate_episode_files",

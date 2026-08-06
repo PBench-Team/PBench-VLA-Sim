@@ -22,7 +22,9 @@ class RecorderProtocol(Protocol):
     """Arm 每个控制步回调的录制器契约。
 
     仓内有多个鸭子类型实现（视频录制、数据集写入、接触诊断等），此前只靠约定维系；
-    这里把契约写明。``set_stage`` 可选，Arm 只在存在时调用。
+    这里把契约写明。``before_step`` / ``set_stage`` 可选，Arm 只在
+    存在时调用。``before_step`` 用于把当前 observation 与即将执行的
+    control 配对；``capture`` 仍然在物理推进后调用。
     """
 
     def capture(self, data: mujoco.MjData) -> None: ...
@@ -277,6 +279,10 @@ class Arm:
     # ---------------- motion
     def step_frames(self, n):
         for _ in range(n):
+            if self.rec:
+                before_step = getattr(self.rec, "before_step", None)
+                if before_step is not None:
+                    before_step(self.d)
             for _ in range(SUBSTEPS):
                 mujoco.mj_step(self.m, self.d)
             if self.rec:

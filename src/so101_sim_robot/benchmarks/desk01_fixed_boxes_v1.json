@@ -1,0 +1,326 @@
+{
+  "schema": "so101-sim-benchmark-v1",
+  "suite_id": "desk01_fixed_boxes_v1",
+  "task": "desk01",
+  "sampling_mode": "fixed_boxes",
+  "generation": {
+    "settle_physics_steps": 250,
+    "reserved_seed_bases": {
+      "D1": 1400000,
+      "D2": 1500000
+    },
+    "candidates_checked": {
+      "D1": 25,
+      "D2": 25
+    }
+  },
+  "control_profile": {
+    "execute_horizon": 8,
+    "action_ema_alpha": 1.0,
+    "max_policy_steps": 1000,
+    "final_settle_steps": 100,
+    "inference_seed": 42
+  },
+  "episodes": [
+    {
+      "episode_id": "D1_seed_1400000",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400000
+    },
+    {
+      "episode_id": "D1_seed_1400001",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400001
+    },
+    {
+      "episode_id": "D1_seed_1400002",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400002
+    },
+    {
+      "episode_id": "D1_seed_1400003",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400003
+    },
+    {
+      "episode_id": "D1_seed_1400004",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400004
+    },
+    {
+      "episode_id": "D1_seed_1400005",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400005
+    },
+    {
+      "episode_id": "D1_seed_1400006",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400006
+    },
+    {
+      "episode_id": "D1_seed_1400007",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400007
+    },
+    {
+      "episode_id": "D1_seed_1400008",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400008
+    },
+    {
+      "episode_id": "D1_seed_1400009",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400009
+    },
+    {
+      "episode_id": "D1_seed_1400010",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400010
+    },
+    {
+      "episode_id": "D1_seed_1400011",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400011
+    },
+    {
+      "episode_id": "D1_seed_1400012",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400012
+    },
+    {
+      "episode_id": "D1_seed_1400013",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400013
+    },
+    {
+      "episode_id": "D1_seed_1400014",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400014
+    },
+    {
+      "episode_id": "D1_seed_1400015",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400015
+    },
+    {
+      "episode_id": "D1_seed_1400016",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400016
+    },
+    {
+      "episode_id": "D1_seed_1400017",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400017
+    },
+    {
+      "episode_id": "D1_seed_1400018",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400018
+    },
+    {
+      "episode_id": "D1_seed_1400019",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400019
+    },
+    {
+      "episode_id": "D1_seed_1400020",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400020
+    },
+    {
+      "episode_id": "D1_seed_1400021",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400021
+    },
+    {
+      "episode_id": "D1_seed_1400022",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400022
+    },
+    {
+      "episode_id": "D1_seed_1400023",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400023
+    },
+    {
+      "episode_id": "D1_seed_1400024",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400024
+    },
+    {
+      "episode_id": "D2_seed_1500000",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500000
+    },
+    {
+      "episode_id": "D2_seed_1500001",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500001
+    },
+    {
+      "episode_id": "D2_seed_1500002",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500002
+    },
+    {
+      "episode_id": "D2_seed_1500003",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500003
+    },
+    {
+      "episode_id": "D2_seed_1500004",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500004
+    },
+    {
+      "episode_id": "D2_seed_1500005",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500005
+    },
+    {
+      "episode_id": "D2_seed_1500006",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500006
+    },
+    {
+      "episode_id": "D2_seed_1500007",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500007
+    },
+    {
+      "episode_id": "D2_seed_1500008",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500008
+    },
+    {
+      "episode_id": "D2_seed_1500009",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500009
+    },
+    {
+      "episode_id": "D2_seed_1500010",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500010
+    },
+    {
+      "episode_id": "D2_seed_1500011",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500011
+    },
+    {
+      "episode_id": "D2_seed_1500012",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500012
+    },
+    {
+      "episode_id": "D2_seed_1500013",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500013
+    },
+    {
+      "episode_id": "D2_seed_1500014",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500014
+    },
+    {
+      "episode_id": "D2_seed_1500015",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500015
+    },
+    {
+      "episode_id": "D2_seed_1500016",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500016
+    },
+    {
+      "episode_id": "D2_seed_1500017",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500017
+    },
+    {
+      "episode_id": "D2_seed_1500018",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500018
+    },
+    {
+      "episode_id": "D2_seed_1500019",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500019
+    },
+    {
+      "episode_id": "D2_seed_1500020",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500020
+    },
+    {
+      "episode_id": "D2_seed_1500021",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500021
+    },
+    {
+      "episode_id": "D2_seed_1500022",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500022
+    },
+    {
+      "episode_id": "D2_seed_1500023",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500023
+    },
+    {
+      "episode_id": "D2_seed_1500024",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500024
+    }
+  ]
+}

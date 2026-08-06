@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "so101-sim-robot"
+version = "0.3.0"
+description = "Provider-independent SO101 simulation evaluation runner"
+readme = "docs/03-sim-evaluation.md"
+requires-python = ">=3.12"
+license = {text = "MIT"}
+dependencies = [
+    "imageio[ffmpeg]>=2.34.0",
+    "numpy>=1.26",
+    "Pillow>=10.0.0",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.9"]
+
+[project.scripts]
+so101-sim-robot = "so101_sim_robot.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+license-files = ["licenses/so101-sim-robot-MIT.txt"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+so101_sim_robot = ["benchmarks/*.json"]

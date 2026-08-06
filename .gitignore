@@ -3,6 +3,7 @@ datasets/
 real_world/datasets/
 artifacts/
 checkpoints/
+outputs/
 /Real-data/
 /exports/
 *.zip
@@ -22,6 +23,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+*.egg-info/
 .DS_Store
 MUJOCO_LOG.TXT
 

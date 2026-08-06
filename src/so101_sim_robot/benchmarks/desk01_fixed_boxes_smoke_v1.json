@@ -1,0 +1,38 @@
+{
+  "schema": "so101-sim-benchmark-v1",
+  "suite_id": "desk01_fixed_boxes_smoke_v1",
+  "task": "desk01",
+  "sampling_mode": "fixed_boxes",
+  "generation": {
+    "settle_physics_steps": 250,
+    "reserved_seed_bases": {
+      "D1": 1400000,
+      "D2": 1500000
+    },
+    "candidates_checked": {
+      "D1": 25,
+      "D2": 25
+    }
+  },
+  "control_profile": {
+    "execute_horizon": 8,
+    "action_ema_alpha": 1.0,
+    "max_policy_steps": 1000,
+    "final_settle_steps": 100,
+    "inference_seed": 42
+  },
+  "episodes": [
+    {
+      "episode_id": "D1_seed_1400000",
+      "scene_id": "D1",
+      "task_index": 0,
+      "layout_seed": 1400000
+    },
+    {
+      "episode_id": "D2_seed_1500000",
+      "scene_id": "D2",
+      "task_index": 0,
+      "layout_seed": 1500000
+    }
+  ]
+}

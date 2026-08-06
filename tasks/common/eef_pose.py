@@ -33,6 +33,19 @@ def euler_to_mat(rpy: np.ndarray) -> np.ndarray:
     return rz @ ry @ rx
 
 
+def unwrap_rpy(rpy: np.ndarray, reference: np.ndarray) -> np.ndarray:
+    """Select the equivalent RPY branch nearest to a previous sample.
+
+    This preserves the recorder's Euler convention while preventing an ``atan2``
+    branch crossing from appearing as an approximately 2*pi motion.
+    """
+    values = np.asarray(rpy, dtype=np.float64)
+    previous = np.asarray(reference, dtype=np.float64)
+    if values.shape != (3,) or previous.shape != (3,):
+        raise ValueError("rpy and reference must both have shape (3,)")
+    return previous + (values - previous + np.pi) % (2.0 * np.pi) - np.pi
+
+
 class EefPoseHelper:
     """Compute base-frame TCP poses with the exact recorder convention."""
 
@@ -79,4 +92,4 @@ class EefPoseHelper:
         return base_rotation @ np.asarray(rotation_base, dtype=np.float64).reshape(3, 3)
 
 
-__all__ = ["EefPoseHelper", "euler_to_mat", "mat_to_euler"]
+__all__ = ["EefPoseHelper", "euler_to_mat", "mat_to_euler", "unwrap_rpy"]

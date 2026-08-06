@@ -1,0 +1,27 @@
+schema_version: 3
+output_root: /work/pengkun/so101-vla-migration/so101-vla-project/outputs
+dataset_root: /work/pengkun/so101-vla-migration/artifacts/datasets/sim/desk01
+
+providers:
+  starvla:
+    label: StarVLA
+    project_root: /work/pengkun/so101-vla-migration/starVLA
+    python: /home/pengkun/.conda/envs/starVLA/bin/python
+    checkpoint_roots:
+      - playground/Checkpoints
+    startup_timeout: 600
+    options:
+      use_bf16: true
+      unnorm_key: new_embodiment
+
+  openpi:
+    label: OpenPI π0 / π0.5
+    project_root: /work/pengkun/openpi
+    python: /work/pengkun/openpi/.venv/bin/python
+    checkpoint_roots:
+      - checkpoints
+    startup_timeout: 1200
+    options:
+      config_names:
+        - pi0_sim_so101_desk01_expert
+      data_home: /home/pengkun/.cache/openpi

@@ -126,7 +126,7 @@ def _validate_shards(
         infos.append(info)
     for key in ("schema", "video_keys", "requested_scene_tasks"):
         _same_value(manifests, key)
-    for key in ("codebase_version", "robot_type", "fps", "features"):
+    for key in ("codebase_version", "robot_type", "fps", "features", "units"):
         values = [info[key] for info in infos]
         if any(value != values[0] for value in values[1:]):
             raise ValueError(f"shards disagree on info field {key!r}")
@@ -228,6 +228,14 @@ def _aggregate_manifest(
             "first_success_rank_counts",
         ),
         "recording_mode": _same_value(manifests, "recording_mode"),
+        "observation_action_alignment": _same_value(
+            manifests,
+            "observation_action_alignment",
+        ),
+        "eef_rotation_continuity": _same_value(
+            manifests,
+            "eef_rotation_continuity",
+        ),
         "recording_materializations": _sum(
             manifests,
             "recording_materializations",

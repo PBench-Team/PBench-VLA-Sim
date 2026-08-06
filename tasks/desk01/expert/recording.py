@@ -7,12 +7,15 @@ from dataclasses import dataclass, field
 import mujoco
 import numpy as np
 
-from tasks.common.eef_pose import EefPoseHelper
+from tasks.common.eef_pose import EefPoseHelper, unwrap_rpy
 from tasks.common.recorder import StepRecord
 from tasks.desk01.expert.quality import PreReleaseContactTracker
 
 DATASET_FPS = 25
 CONTROL_TICKS_PER_SAMPLE = 2
+RECORDING_MODE = "causal_pre_step_state_snapshot_offline_render"
+OBSERVATION_ACTION_ALIGNMENT = "pre_step_observation_with_pending_control"
+EEF_ROTATION_CONTINUITY = "episode_unwrapped_euler_rpy"
 RENDER_STATE_FIELDS = (
     "geom_xpos",
     "geom_xmat",
@@ -47,7 +50,7 @@ class StepSnapshot:
 
 
 class DatasetSnapshotRecorder:
-    """Capture state and diagnostics without rendering camera images."""
+    """Capture causal state/action pairs without rendering camera images."""
 
     def __init__(
         self,
@@ -66,6 +69,8 @@ class DatasetSnapshotRecorder:
         self.body_name: str | None = None
         self.arm = None
         self.eef_pose: EefPoseHelper | None = None
+        self.previous_eef_state_rpy: np.ndarray | None = None
+        self.previous_eef_action_rpy: np.ndarray | None = None
         self.robot_geoms: set[int] = set()
         self.retention_body: str | None = None
         self.retention_tracker: PreReleaseContactTracker | None = None
@@ -164,7 +169,8 @@ class DatasetSnapshotRecorder:
             for contact in self.env.data.contact
         )
 
-    def capture(self, data: mujoco.MjData) -> None:
+    def before_step(self, data: mujoco.MjData) -> None:
+        """Pair the current observation with the control about to be executed."""
         has_robot_contact = self._has_robot_contact()
         if self.retention_body is not None:
             assert self.retention_tracker is not None
@@ -180,6 +186,20 @@ class DatasetSnapshotRecorder:
         assert self.eef_pose is not None
         observation = data.qpos[self.arm.qadr].astype(np.float32).copy()
         action = data.ctrl[self.arm.aids].astype(np.float32).copy()
+        eef_state = self.eef_pose.pose_from_joints(data, observation)
+        eef_action = self.eef_pose.pose_from_joints(data, action)
+        if self.previous_eef_state_rpy is not None:
+            eef_state[3:6] = unwrap_rpy(
+                eef_state[3:6],
+                self.previous_eef_state_rpy,
+            )
+        if self.previous_eef_action_rpy is not None:
+            eef_action[3:6] = unwrap_rpy(
+                eef_action[3:6],
+                self.previous_eef_action_rpy,
+            )
+        self.previous_eef_state_rpy = eef_state[3:6].copy()
+        self.previous_eef_action_rpy = eef_action[3:6].copy()
         evaluation = self.env.evaluate(self.targets)
         reward = float(evaluation["num_correct"] / evaluation["num_blocks"])
         self.records.append(
@@ -190,8 +210,8 @@ class DatasetSnapshotRecorder:
                 time=float(data.time),
                 observation_state=observation,
                 action=action,
-                eef_state=self.eef_pose.pose_from_joints(data, observation),
-                eef_action=self.eef_pose.pose_from_joints(data, action),
+                eef_state=eef_state,
+                eef_action=eef_action,
                 stage=self.stage,
                 tcp_pos=[float(value) for value in data.site_xpos[self.arm.tcp]],
                 target_pos=[float(value) for value in self.target],
@@ -218,6 +238,9 @@ class DatasetSnapshotRecorder:
                 },
             )
         )
+
+    def capture(self, data: mujoco.MjData) -> None:
+        """Keep the post-step recorder contract; dataset samples are pre-step."""
 
 
 def materialize_step_records(
@@ -270,6 +293,9 @@ __all__ = [
     "CONTROL_TICKS_PER_SAMPLE",
     "DATASET_FPS",
     "DatasetSnapshotRecorder",
+    "EEF_ROTATION_CONTINUITY",
+    "OBSERVATION_ACTION_ALIGNMENT",
+    "RECORDING_MODE",
     "RENDER_STATE_FIELDS",
     "StepSnapshot",
     "materialize_step_records",

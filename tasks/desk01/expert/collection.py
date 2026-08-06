@@ -10,11 +10,18 @@ from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any
 
-from tasks.common.recorder import LeRobotV21Writer, StepRecord, VIDEO_KEYS
+from tasks.common.recorder import (
+    LeRobotV21Writer,
+    StepRecord,
+    VIDEO_KEYS,
+)
 from tasks.desk01.expert.config import CollectionConfig, attempt_schedule
 from tasks.desk01.expert.fallback import execute_with_grasp_fallback
 from tasks.desk01.expert.recording import (
     DATASET_FPS,
+    EEF_ROTATION_CONTINUITY,
+    OBSERVATION_ACTION_ALIGNMENT,
+    RECORDING_MODE,
     DatasetSnapshotRecorder,
     materialize_step_records,
 )
@@ -208,7 +215,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
                     ),
                 )
                 execution_dict = execution.to_dict()
-                execution_dict["recording_mode"] = "state_snapshot_offline_render"
+                execution_dict["recording_mode"] = RECORDING_MODE
                 trial.execution = execution_dict
                 trial.timings_s.update(execution.timings_s)
                 prepared_executions += 1
@@ -409,7 +416,9 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
             str(rank): count
             for rank, count in sorted(first_success_rank_counts.items())
         },
-        "recording_mode": "state_snapshot_offline_render",
+        "recording_mode": RECORDING_MODE,
+        "observation_action_alignment": OBSERVATION_ACTION_ALIGNMENT,
+        "eef_rotation_continuity": EEF_ROTATION_CONTINUITY,
         "recording_materializations": recording_materializations,
         "recording_materialization_failures": (recording_materialization_failures),
         "max_grasp_attempts": args.max_grasp_attempts,

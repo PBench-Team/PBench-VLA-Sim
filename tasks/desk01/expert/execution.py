@@ -270,6 +270,12 @@ class _ExecutionMonitor:
         if self.recording_enabled and capture is not None:
             capture(data)
 
+    def before_step(self, data: mujoco.MjData) -> None:
+        """Forward causal dataset snapshots before the pending control is applied."""
+        before_step = getattr(self.recorder, "before_step", None)
+        if self.recording_enabled and before_step is not None:
+            before_step(data)
+
 
 def _stage_target(object_plan, stage: str) -> np.ndarray:
     if stage.startswith(("carry", "lower", "release", "retreat", "transit")):

@@ -57,6 +57,6 @@ def test_web_save_uses_injected_catalog_and_sample_is_guided(
     assert status == 200
     assert sampled["instance"]["sampling_mode"] == "fixed_boxes"
     assert [box["center_m"] for box in sampled["instance"]["boxes"]] == [
-        [-0.06, 0.38, 0.0],
-        [0.06, 0.38, 0.0],
+        [-0.09, 0.32, 0.0],
+        [0.09, 0.32, 0.0],
     ]

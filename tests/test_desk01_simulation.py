@@ -5,6 +5,9 @@ import pytest
 
 pytest.importorskip("so101_nexus_core")
 
+import tasks.common.arm as arm_module
+from tasks.common.arm import Arm
+from tasks.common.eef_pose import euler_to_mat, unwrap_rpy
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.desk01.catalog import get_scene
 from tasks.desk01.environment import make_env
@@ -13,6 +16,7 @@ from tasks.desk01.expert.execution import (
     _move_ctrl_or_wait_for_convergence,
     _stage_max_joint_delta_per_frame,
 )
+from tasks.desk01.expert.recording import DatasetSnapshotRecorder
 from tasks.desk01.expert.quality import (
     MINIMUM_ACQUISITION_FORCE_N,
     MAXIMUM_GRIPPER_PENETRATION_M,
@@ -95,6 +99,81 @@ def test_repeated_control_target_only_waits_for_joint_convergence() -> None:
     assert len(arm.move_calls) == 1
     assert np.allclose(arm.move_calls[0][0], target)
     assert arm.move_calls[0][1] == 12
+
+
+def test_arm_emits_pending_control_before_physics_step(monkeypatch) -> None:
+    class FakeData:
+        def __init__(self) -> None:
+            self.ctrl = np.zeros(6)
+            self.state = np.zeros(6)
+
+    class FakeRecorder:
+        def __init__(self) -> None:
+            self.before = []
+            self.after = []
+
+        def before_step(self, data) -> None:
+            self.before.append((data.state.copy(), data.ctrl.copy()))
+
+        def capture(self, data) -> None:
+            self.after.append((data.state.copy(), data.ctrl.copy()))
+
+    data = FakeData()
+    recorder = FakeRecorder()
+    arm = object.__new__(Arm)
+    arm.m = object()
+    arm.d = data
+    arm.rec = recorder
+    arm.aids = np.arange(6)
+    arm.lo = np.full(6, -2.0)
+    arm.hi = np.full(6, 2.0)
+
+    def fake_step(_model, step_data) -> None:
+        step_data.state[:] = step_data.ctrl
+
+    monkeypatch.setattr(arm_module.mujoco, "mj_step", fake_step)
+    arm.move_ctrl(np.ones(6), frames=2)
+
+    assert np.allclose(recorder.before[0][0], 0.0)
+    assert np.allclose(recorder.before[0][1], 0.5)
+    assert np.allclose(recorder.after[0][0], 0.5)
+    assert np.allclose(recorder.before[1][0], 0.5)
+    assert np.allclose(recorder.before[1][1], 1.0)
+
+
+def test_dataset_snapshot_pairs_pre_step_state_with_pending_action() -> None:
+    scene = get_scene("D2")
+    instance = instantiate_scene(scene, 300000, task_index=0)
+    env = make_env(scene, instance=instance)
+    try:
+        recorder = DatasetSnapshotRecorder(
+            env,
+            scene["tasks"][0]["targets"],
+            every=1,
+        )
+        arm = Arm(env.model, env.data, recorder)
+        recorder.bind_arm(arm)
+        observation = arm.qpos()
+        action = env.data.ctrl[arm.aids].copy()
+        action[0] += 0.05
+
+        arm.move_ctrl(action, frames=1)
+
+        assert len(recorder.records) == 1
+        assert np.allclose(recorder.records[0].observation_state, observation)
+        assert np.allclose(recorder.records[0].action, action)
+    finally:
+        env.close()
+
+
+def test_unwrap_rpy_keeps_equivalent_pose_continuous() -> None:
+    reference = np.array([np.pi - 0.01, 0.2, -np.pi + 0.01])
+    wrapped = np.array([-np.pi + 0.01, 0.2, np.pi - 0.02])
+
+    continuous = unwrap_rpy(wrapped, reference)
+
+    assert np.all(np.abs(continuous - reference) < 0.04)
+    assert np.allclose(euler_to_mat(continuous), euler_to_mat(wrapped), atol=1e-12)
 
 
 def test_desk_model_compiles_at_fifty_hz() -> None:

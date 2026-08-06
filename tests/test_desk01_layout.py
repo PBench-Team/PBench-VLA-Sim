@@ -56,8 +56,8 @@ def test_full_table_is_explicit_and_deterministic() -> None:
 
 def test_fixed_boxes_layout_has_exact_d1_and_d2_poses() -> None:
     expected = {
-        "D1": [(-0.06, 0.38, 0.0), (0.06, 0.38, 0.0)],
-        "D2": [(0.0, 0.33, 0.0)],
+        "D1": [(-0.09, 0.32, 0.0), (0.09, 0.32, 0.0)],
+        "D2": [(0.0, 0.27, 0.0)],
     }
     for scene_id, centers in expected.items():
         scene = get_scene(scene_id)
@@ -75,8 +75,8 @@ def test_fixed_boxes_layout_has_exact_d1_and_d2_poses() -> None:
         assert all(box.yaw_rad == 0.0 for box in instance.boxes)
         assert validate_instance_geometry(scene, instance) == []
 
-    assert FAR_EDGE_CLEARANCE_M == 0.020
-    assert BOX_GAP_M == 0.020
+    assert FAR_EDGE_CLEARANCE_M == 0.080
+    assert BOX_GAP_M == 0.080
     d1 = instantiate_scene(
         get_scene("D1"),
         400000,
@@ -117,8 +117,8 @@ def test_fixed_boxes_seed_changes_only_foreground_blocks() -> None:
             for corners in placement_corners(block, attrs[block.asset_id])
         )
 
-    assert math.isclose(y_max, 0.32, abs_tol=1e-12)
-    assert math.isclose(block_region_y_max(get_scene("D2")), 0.22, abs_tol=1e-12)
+    assert math.isclose(y_max, 0.26, abs_tol=1e-12)
+    assert math.isclose(block_region_y_max(get_scene("D2")), 0.16, abs_tol=1e-12)
 
 
 def test_fixed_boxes_rejects_a_row_that_cannot_keep_the_requested_gap() -> None:

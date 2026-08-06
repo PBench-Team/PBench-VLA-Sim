@@ -1,7 +1,7 @@
 # 分仓后的环境配置
 
-项目使用两个独立 Python 环境：`so101-nexus-mujoco` 的 uv 环境负责仿真、采集和 eval
-client；`starVLA` 的 conda 环境负责训练和 policy server。三个仓库可以放在任意位置。
+项目使用多个独立 Python 环境：`so101-nexus-mujoco` 的 uv 环境负责仿真、采集和闭环 Runner；
+`starVLA` 的 conda 环境负责训练和 StarVLA Worker。代码仓合并不改变这条进程与依赖边界。
 
 ## 路径变量
 
@@ -33,6 +33,10 @@ uv sync --package so101-nexus-mujoco
 uv pip install \
   --python "$SO101_NEXUS_ROOT/.venv/bin/python" \
   -r "$SO101_PROJECT_ROOT/requirements-eval.txt"
+
+uv pip install \
+  --python "$SO101_NEXUS_ROOT/.venv/bin/python" \
+  --no-deps --editable "$SO101_PROJECT_ROOT"
 ```
 
 从项目仓执行任务时，用 `--project` 指向 Nexus 环境：
@@ -71,8 +75,9 @@ StarVLA 的对应 `examples/` 目录。
 
 ## 闭环评测
 
-先在 StarVLA conda 环境启动 policy server，再在 Nexus uv 环境运行项目仓中的 eval client。
-两边只通过 websocket 通信；client 通过 `STARVLA_ROOT` 加载当前兼容客户端实现。
+默认入口由 Nexus 环境中的 `so101-sim-robot` Runner 启动模型 Worker。StarVLA Worker 使用
+StarVLA conda Python，通过私有 Unix socket 与 Runner 通信；无需单独启动端口或 Gateway。
+部署配置与完整命令见 [`03-sim-evaluation.md`](03-sim-evaluation.md)。
 
-GitHub 分仓完成后，应进一步将 websocket client 固化为独立的小包或稳定协议实现，从而移除
-最后一处源码路径依赖。
+历史 StarVLA websocket policy server/client 仍作为 legacy 入口保留，所需依赖继续由
+`requirements-eval.txt` 管理；新多 Provider 评测不依赖该入口。
