@@ -23,6 +23,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .DS_Store
+MUJOCO_LOG.TXT
 
 # 编辑器与本地工具
 .vscode/
