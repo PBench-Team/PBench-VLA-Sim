@@ -58,6 +58,15 @@ def _same_value(
     return values[0]
 
 
+def _required_same_value(
+    manifests: list[dict[str, Any]],
+    key: str,
+) -> Any:
+    if any(key not in manifest for manifest in manifests):
+        raise ValueError(f"missing required manifest field {key!r}")
+    return _same_value(manifests, key)
+
+
 def _replace_integer_column(
     table: pa.Table,
     name: str,
@@ -126,6 +135,7 @@ def _validate_shards(
         infos.append(info)
     for key in ("schema", "video_keys", "requested_scene_tasks"):
         _same_value(manifests, key)
+    _required_same_value(manifests, "action_hold_control_ticks")
     for key in ("codebase_version", "robot_type", "fps", "features", "units"):
         values = [info[key] for info in infos]
         if any(value != values[0] for value in values[1:]):
@@ -231,6 +241,10 @@ def _aggregate_manifest(
         "observation_action_alignment": _same_value(
             manifests,
             "observation_action_alignment",
+        ),
+        "action_hold_control_ticks": _required_same_value(
+            manifests,
+            "action_hold_control_ticks",
         ),
         "eef_rotation_continuity": _same_value(
             manifests,

@@ -20,22 +20,29 @@ from tasks.desk01.expert.quality import (
     intended_pad_geoms,
     observe_acquisition,
 )
+from tasks.desk01.expert.recording import ACTION_HOLD_CONTROL_TICKS
 from tasks.desk01.planning import EpisodePlan
 
 MAX_PRE_RELEASE_XY_ERROR_M = 0.020
 UNEXPECTED_CONTACT_DEPTH_TOLERANCE_M = 2e-5
 
 
+def _align_action_frames(frames: int) -> int:
+    """Round a physics-frame budget up to the 25 Hz action cadence."""
+    hold = ACTION_HOLD_CONTROL_TICKS
+    return ((frames + hold - 1) // hold) * hold
+
+
 @dataclass(frozen=True)
 class ExecutionConfig:
-    """Conservative 50 Hz interpolation and settling parameters."""
+    """Conservative 50 Hz physics with 25 Hz held action targets."""
 
     max_joint_delta_per_frame_rad: float = 0.020
     grasp_max_joint_delta_per_frame_rad: float = 0.010
     carry_max_joint_delta_per_frame_rad: float = 0.020
     minimum_segment_frames: int = 12
     gripper_segment_frames: int = 40
-    object_settle_frames: int = 35
+    object_settle_frames: int = 36
     final_settle_frames: int = 80
     multi_object_final_settle_frames: int = 200
     close_max_frames: int = 60
@@ -70,12 +77,16 @@ def _move_ctrl_or_wait_for_convergence(
         arm.move_ctrl(target_q, move_frames)
         return move_frames
     waited = 0
+    hold = getattr(arm, "action_hold_frames", 1)
     while (
         waited < max_hold_frames
         and float(np.max(np.abs(arm.qpos() - target_q))) > tolerance_rad
     ):
-        arm.step_frames(1)
-        waited += 1
+        if waited + hold > max_hold_frames:
+            break
+        step = hold
+        arm.step_frames(step)
+        waited += step
     return waited
 
 
@@ -345,8 +356,27 @@ def execute_episode_plan(
         raise ValueError("carry_max_joint_delta_per_frame_rad must be positive")
     if config.joint_convergence_tolerance_rad <= 0.0:
         raise ValueError("joint_convergence_tolerance_rad must be positive")
+    for field in (
+        "minimum_segment_frames",
+        "gripper_segment_frames",
+        "object_settle_frames",
+        "final_settle_frames",
+        "multi_object_final_settle_frames",
+        "close_max_frames",
+    ):
+        value = getattr(config, field)
+        if value < 1 or value % ACTION_HOLD_CONTROL_TICKS:
+            raise ValueError(
+                f"{field} must be a positive multiple of "
+                "ACTION_HOLD_CONTROL_TICKS"
+            )
     monitor = _ExecutionMonitor(env, recorder)
-    arm = Arm(env.model, env.data, monitor)
+    arm = Arm(
+        env.model,
+        env.data,
+        monitor,
+        action_hold_frames=ACTION_HOLD_CONTROL_TICKS,
+    )
     monitor.bind_arm(arm)
     object_results: list[dict[str, Any]] = []
     initial_block_z = {
@@ -402,6 +432,7 @@ def execute_episode_plan(
             )
             if waypoint.stage.startswith(("close", "release")):
                 frames = max(frames, config.gripper_segment_frames)
+            frames = _align_action_frames(frames)
             monitor.set_stage(
                 f"{object_plan.block_id}/{waypoint.stage}",
                 target=_stage_target(object_plan, waypoint.stage),
@@ -474,8 +505,8 @@ def execute_episode_plan(
             not evaluation["per_block"][object_plan.block_id]
             and settle_frames < config.object_settle_frames
         ):
-            arm.step_frames(1)
-            settle_frames += 1
+            arm.step_frames(arm.action_hold_frames)
+            settle_frames += arm.action_hold_frames
             evaluation = env.evaluate(targets)
         lift_m = lifted_center_z - initial_block_z[object_plan.block_id]
         max_penetration_m = monitor.gripper_penetration_m.get(
@@ -592,6 +623,7 @@ def execute_episode_plan(
         )
         if waypoint.stage.startswith("home_close"):
             frames = max(frames, config.gripper_segment_frames)
+        frames = _align_action_frames(frames)
         monitor.set_stage(
             waypoint.stage,
             target=np.zeros(3),

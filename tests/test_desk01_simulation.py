@@ -13,6 +13,7 @@ from tasks.desk01.catalog import get_scene
 from tasks.desk01.environment import make_env
 from tasks.desk01.expert.execution import (
     ExecutionConfig,
+    _align_action_frames,
     _move_ctrl_or_wait_for_convergence,
     _stage_max_joint_delta_per_frame,
 )
@@ -39,6 +40,20 @@ def test_grasp_motion_is_slower_than_carry_motion() -> None:
         assert _stage_max_joint_delta_per_frame(stage, config) == pytest.approx(0.010)
     for stage in ("carry", "carry_detour", "lower", "release", "retreat"):
         assert _stage_max_joint_delta_per_frame(stage, config) == pytest.approx(0.020)
+
+
+def test_execution_frame_budgets_match_action_cadence() -> None:
+    config = ExecutionConfig()
+    assert _align_action_frames(13) == 14
+    for field in (
+        "minimum_segment_frames",
+        "gripper_segment_frames",
+        "object_settle_frames",
+        "final_settle_frames",
+        "multi_object_final_settle_frames",
+        "close_max_frames",
+    ):
+        assert getattr(config, field) % 2 == 0
 
 
 def test_repeated_control_target_only_waits_for_joint_convergence() -> None:
@@ -162,6 +177,41 @@ def test_dataset_snapshot_pairs_pre_step_state_with_pending_action() -> None:
         assert len(recorder.records) == 1
         assert np.allclose(recorder.records[0].observation_state, observation)
         assert np.allclose(recorder.records[0].action, action)
+    finally:
+        env.close()
+
+
+def test_expert_action_hold_matches_dataset_cadence() -> None:
+    scene = get_scene("D2")
+    instance = instantiate_scene(scene, 300000, task_index=0)
+    env = make_env(scene, instance=instance)
+    try:
+        recorder = DatasetSnapshotRecorder(
+            env,
+            scene["tasks"][0]["targets"],
+            every=1,
+        )
+        arm = Arm(env.model, env.data, recorder, action_hold_frames=2)
+        recorder.bind_arm(arm)
+        start = env.data.ctrl[arm.aids].copy()
+        target = start.copy()
+        target[0] += 0.08
+
+        with pytest.raises(ValueError, match="action_hold_frames"):
+            arm.move_ctrl(target, frames=3)
+        assert recorder.records == []
+
+        arm.move_ctrl(target, frames=4)
+
+        assert len(recorder.records) == 4
+        assert [record.time for record in recorder.records] == pytest.approx(
+            [0.0, 0.02, 0.04, 0.06],
+        )
+        actions = np.array([record.action for record in recorder.records])
+        assert actions[:, 0] == pytest.approx(
+            [start[0] + 0.04, start[0] + 0.04,
+             start[0] + 0.08, start[0] + 0.08],
+        )
     finally:
         env.close()
 

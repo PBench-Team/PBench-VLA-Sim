@@ -41,20 +41,21 @@ so101-sim-robot run \
   --task desk01 \
   --provider starvla \
   --checkpoint /work/pengkun/so101-vla-migration/starVLA/playground/Checkpoints/desk01_sim_qwenpi_v3/qwen3vl_2b_d1_d2_fixed_boxes_grasp001_carry002_joint_zero2/checkpoints/steps_20000_pytorch_model.pt \
-  --model-gpu 2 \
-  --egl-device 3 \
+  --model-gpu 6 \
+  --egl-device 6 \
   --control 32:1.0 \
   --control 32:0.5 \
   --control 16:1.0 \
   --control 16:0.5 \
   --parallel-runs 4 
 
+source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
 so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
   --task desk01 \
   --provider openpi \
-  --checkpoint /work/pengkun/openpi/checkpoints/pi0_sim_so101_desk01_expert/desk01_v21_expert_01/1000 \
-  --model-gpu 6 \
+  --checkpoint /work/pengkun/openpi/checkpoints/pi0_sim_so101_desk01_expert/desk01_v21_expert_01/15000 \
+  --model-gpu 5 \
   --egl-device 5 \
   --control 32:1.0 \
   --control 32:0.5 \

@@ -18,6 +18,7 @@ from tasks.common.recorder import (
 from tasks.desk01.expert.config import CollectionConfig, attempt_schedule
 from tasks.desk01.expert.fallback import execute_with_grasp_fallback
 from tasks.desk01.expert.recording import (
+    ACTION_HOLD_CONTROL_TICKS,
     DATASET_FPS,
     EEF_ROTATION_CONTINUITY,
     OBSERVATION_ACTION_ALIGNMENT,
@@ -418,6 +419,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         },
         "recording_mode": RECORDING_MODE,
         "observation_action_alignment": OBSERVATION_ACTION_ALIGNMENT,
+        "action_hold_control_ticks": ACTION_HOLD_CONTROL_TICKS,
         "eef_rotation_continuity": EEF_ROTATION_CONTINUITY,
         "recording_materializations": recording_materializations,
         "recording_materialization_failures": (recording_materialization_failures),

@@ -31,8 +31,18 @@ class RecorderProtocol(Protocol):
 
 
 class Arm:
-    def __init__(self, model, data, recorder: RecorderProtocol | None = None):
+    def __init__(
+        self,
+        model,
+        data,
+        recorder: RecorderProtocol | None = None,
+        *,
+        action_hold_frames: int = 1,
+    ):
+        if action_hold_frames < 1:
+            raise ValueError("action_hold_frames must be positive")
         self.m, self.d, self.rec = model, data, recorder
+        self.action_hold_frames = int(action_hold_frames)
         self.jids = np.array([mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, n)
                               for n in JOINTS])
         self.aids = np.array([mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, n)
@@ -289,12 +299,17 @@ class Arm:
                 self.rec.capture(self.d)
 
     def move_ctrl(self, target_ctrl, frames):
+        if frames < 1:
+            raise ValueError("frames must be positive")
         start = self.d.ctrl[self.aids].copy()
         target = np.clip(target_ctrl, self.lo, self.hi)
-        for i in range(frames):
-            a = (i + 1) / frames
+        hold = getattr(self, "action_hold_frames", 1)
+        if frames % hold:
+            raise ValueError("frames must be divisible by action_hold_frames")
+        for elapsed in range(hold, frames + 1, hold):
+            a = elapsed / frames
             self.d.ctrl[self.aids] = (1 - a) * start + a * target
-            self.step_frames(1)
+            self.step_frames(hold)
 
     def _approach_err(self, q_arm, approach):
         saved = (self.d.qpos.copy(), self.d.qvel.copy())
@@ -386,7 +401,12 @@ class Arm:
             start_pct = cur_pct
         pct = start_pct
         fbuf = np.zeros(6)
-        for _ in range(max_frames):
+        hold = getattr(self, "action_hold_frames", 1)
+        if max_frames < 1 or max_frames % hold:
+            raise ValueError(
+                "max_frames must be a positive multiple of action_hold_frames"
+            )
+        for _ in range(0, max_frames, hold):
             hit_s = hit_m = False
             for i in range(self.d.ncon):
                 c = self.d.contact[i]
@@ -411,9 +431,9 @@ class Arm:
                 self.d.ctrl[self.aids[5]] = self.grip_rad(pct)
                 self.step_frames(6)
                 return True
-            pct = max(pct - 1.2, min_pct)
+            pct = max(pct - 1.2 * hold, min_pct)
             self.d.ctrl[self.aids[5]] = self.grip_rad(pct)
-            self.step_frames(1)
+            self.step_frames(hold)
             if pct <= min_pct:
                 break
         return False
