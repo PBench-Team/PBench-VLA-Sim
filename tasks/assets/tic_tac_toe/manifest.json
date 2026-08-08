@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "name": "tic_tac_toe_board",
+  "source": {
+    "original_filename": "井字棋九宫格_薄壁定外形_200x200x40mm - Part 1 (1).stl",
+    "format": "binary_stl",
+    "stored_unit": "meter",
+    "mesh_scale_to_meters": [1.0, 1.0, 1.0]
+  },
+  "board": {
+    "raw": "raw/tic_tac_toe_board.stl",
+    "sha256": "305f80eb120aa51986f695b4eff1d8379e615e197ffe0c6d24400044513a2c60",
+    "triangles": 14970,
+    "bounds_m": {
+      "min": [-0.1, -0.1, 0.015],
+      "max": [0.1, 0.1, 0.033]
+    },
+    "extent_m": [0.2, 0.2, 0.018],
+    "collision": "pending_scene_design",
+    "visual_material": "gray"
+  },
+  "piece_mesh": {
+    "reuse_asset": "../desk/raw/cube.stl",
+    "materials": ["black", "white"]
+  }
+}

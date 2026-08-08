@@ -54,9 +54,9 @@ so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
   --task desk01 \
   --provider openpi \
-  --checkpoint /work/pengkun/openpi/checkpoints/pi0_sim_so101_desk01_expert/desk01_v21_expert_01/15000 \
-  --model-gpu 5 \
-  --egl-device 5 \
+  --checkpoint /work/pengkun/openpi/checkpoints/pi0_sim_so101_desk01_expert/desk01_v21_expert_01/19999 \
+  --model-gpu 2 \
+  --egl-device 3 \
   --control 32:1.0 \
   --control 32:0.5 \
   --control 16:1.0 \
