@@ -11,9 +11,9 @@ SO101 在标准 3×3 井字棋的合法未终局状态中，作为当前轮到�
 | 执棋方 | 黑方或白方；黑方先手，偶数枚轮到黑方、奇数枚轮到白方 |
 | 语言指令 | 由 `catalog.py::INSTRUCTIONS` 按当前执棋方生成，不泄漏棋子数量或目标格 |
 | 最优定义 | 只比较胜 / 和 / 负；多个相同结果走法均算最优，目录仅保留最优格唯一的状态 |
-| 成功语义 | 活动棋子最终位于 `optimal_cell`；物理稳定、撤臂与碰撞条件留待 MuJoCo 场景实现 |
+| 成功语义 | `placement_success` 要求完整旋转 footprint 位于初始空格内；`task_success` 再要求等于 `optimal_cell`，`success` 映射到后者 |
 | 所用资产 | 灰色棋盘复用 [`../assets/tic_tac_toe`](../assets/tic_tac_toe/)，棋子复用 `desk/raw/cube.stl` |
-| 当前阶段 | S1：规则、状态 catalog 与只读网页完成；物理场景待实现 |
+| 当前阶段 | S4：v1 300 条正式数据已完成，OpenPI 训练与闭环测试配置已就绪 |
 
 ## 状态目录
 
@@ -34,6 +34,21 @@ SO101 在标准 3×3 井字棋的合法未终局状态中，作为当前轮到�
 ```bash
 python -m tasks.tic_tac_toe catalog
 python -m tasks.tic_tac_toe web --port 8000
+python -m tasks.tic_tac_toe s2 --output-dir /path/to/artifacts/tasks/tic_tac_toe/<run>
+python -m tasks.tic_tac_toe split \
+  --output tasks/tic_tac_toe/data/v1_split_seed42.json
+python -m tasks.tic_tac_toe collect \
+  --selection pilot \
+  --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
+  --output-dir /path/to/artifacts/datasets/sim/tic_tac_toe/<run>
+python -m tasks.tic_tac_toe collect \
+  --selection production --num-shards 4 --shard-index 0 \
+  --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
+  --output-dir /path/to/shard_00
+python -m tasks.tic_tac_toe merge \
+  --shard /path/to/shard_00 --shard /path/to/shard_01 \
+  --shard /path/to/shard_02 --shard /path/to/shard_03 \
+  --output-dir /path/to/artifacts/datasets/sim/tic_tac_toe/<run>_v1_fixed
 ```
 
 网页为只读状态浏览器：左侧按执棋方、棋子数与战术过滤，中央显示橙色桌面、灰色棋盘、活动棋子
@@ -45,14 +60,25 @@ python -m tasks.tic_tac_toe web --port 8000
 ### S0 资产引入
 
 - [x] 棋盘 STL 单位、包围盒、哈希与灰色材质约定已记录；
-- [ ] MuJoCo primitive 碰撞与静置验证待物理场景阶段完成。
+- [x] 视觉 STL 与约 62 mm 单格内腔 primitive 碰撞已分离，静置检查进入 S2 自动报告。
 
 ### S1 场景设计
 
 - [x] 合法状态、结果型 minimax、唯一最优 catalog 和语言提示词；
 - [x] 只读任务网页与精确分桶统计；
-- [ ] MuJoCo `make_env`、棋盘位姿、活动棋子与成功判据。
+- [x] 可复现 `make_env`、v1 固定标定、格内棋子扰动与完整 footprint 双层成功判据。
 
-### S2–S6
+### S2
 
-尚未开始；S2 必须先逐格验证可达性并完成人工多视角视频验收，才能进入专家采集。
+- [x] 两类任务内侧向夹取候选、越墙搬运、垂直入格、释放、撤臂与回初态；
+- [x] 一键生成九格抓放、18 个分层初态、四类负例、三相机视频、校验和和结构化报告；
+- [x] 已在 87 运行完整自动检查并完成人工视频验收。
+
+### S3–S6
+
+- [x] seed 42 的 D4 轨道隔离 split 已冻结：262 个训练轨道、66 个 heldout
+  轨道、300 个训练状态、25 个 train-seen 和 25 个 orbit-heldout；
+- [x] 20 条 pilot 达到 Success@2 门禁，且无接触、穿透或文件完整性硬失败；
+- [x] 固定 300 条 v1 数据完成并通过全量文件、视频与 manifest 校验；
+- [x] `pi0_sim_so101_tic_tac_toe_full` 和 train-seen/orbit-heldout 闭环测试配置完成；
+- [ ] 等待数值 checkpoint 后执行 5k/10k/15k/20k train-seen 与正式 heldout 门禁。

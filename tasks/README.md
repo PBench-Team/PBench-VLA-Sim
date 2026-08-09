@@ -13,7 +13,7 @@ tasks/
   common/                    # 跨任务公共层，只放与具体任务无关的东西
   tools/                     # 开发工具（相机调参页等），不是库
   desk01/                    # S3：D1/D2 连续桌面夹取/分拣
-  tic_tac_toe/               # S1：唯一最优落子规则、catalog 与任务网页
+  tic_tac_toe/               # S2：v1 固定场景、双层判定、专家与验收证据
   microwave/                 # S0：开门、抽屉、按钮（待补充）
   stove/                     # S0：夹取、盖盖、旋钮（待补充）
 ```
@@ -56,6 +56,6 @@ tasks/
 | 任务 | 阶段 | 当前状态 |
 | --- | --- | --- |
 | `desk01` | S3 | D1/D2 连续轨迹各 50 条已完成；D2 Success@2 89.3%，D1 第一轮优化 76.7%，继续定向优化；见 [`desk01/STATUS.md`](desk01/STATUS.md)。 |
-| `tic_tac_toe` | S1 | 黑/白方唯一最优状态 catalog 与只读三维网页完成；MuJoCo 场景、成功判据和可行性验证待实现。 |
+| `tic_tac_toe` | S4 | v1 300 条数据、OpenPI 全量微调配方和 train-seen/orbit-heldout 闭环配置完成；等待 checkpoint。 |
 | `microwave` | S0 | 已建立范围占位；资产与任务细节待补充。 |
 | `stove` | S0 | 已建立范围占位；资产与任务细节待补充。 |
