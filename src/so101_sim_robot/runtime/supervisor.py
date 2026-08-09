@@ -25,6 +25,7 @@ class WorkerSupervisor:
         checkpoint: Path,
         log_path: Path,
         response_timeout: float,
+        inference_batch_size: int = 1,
     ) -> None:
         self.launch = launch
         self.source_root = source_root.resolve()
@@ -32,6 +33,7 @@ class WorkerSupervisor:
         self.checkpoint = checkpoint.resolve()
         self.log_path = log_path
         self.response_timeout = response_timeout
+        self.inference_batch_size = int(inference_batch_size)
         self.listener: WorkerListener | None = None
         self.process: subprocess.Popen | None = None
         self.worker: WorkerConnection | None = None
@@ -51,6 +53,9 @@ class WorkerSupervisor:
         )
         env["SO101_SIM_WORKER_SOCKET"] = str(self.listener.path)
         env["SO101_SIM_WORKER_TOKEN"] = self.listener.token
+        env.pop("SO101_SIM_INFERENCE_BATCH_SIZE", None)
+        if self.inference_batch_size != 1:
+            env["SO101_SIM_INFERENCE_BATCH_SIZE"] = str(self.inference_batch_size)
         self.process = subprocess.Popen(
             list(self.launch.argv),
             cwd=self.launch.cwd,
@@ -97,6 +102,13 @@ class WorkerSupervisor:
         if message_type in {"reset", "infer"}:
             value.setdefault("session_id", "benchmark")
         return self.worker.request(message_type, value)
+
+    def request_batch(self, payloads: list[dict]) -> list[dict]:
+        if self.worker is None:
+            raise RuntimeError("Worker is not running")
+        if self.process is None or self.process.poll() is not None:
+            raise RuntimeError("Worker process has exited")
+        return self.worker.request_batch(payloads)
 
     def close(self) -> None:
         if self.worker is not None:

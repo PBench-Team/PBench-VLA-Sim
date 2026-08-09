@@ -1,7 +1,8 @@
-"""Private multi-client inference broker for one serial Provider Worker."""
+"""Private multi-client inference broker for one Provider Worker."""
 
 from __future__ import annotations
 
+import math
 import os
 import secrets
 import socket
@@ -9,6 +10,8 @@ import tempfile
 import threading
 import time
 import uuid
+from collections import deque
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -22,9 +25,33 @@ def _compact_error(error: Exception, limit: int = 1000) -> str:
     return value if len(value) <= limit else value[: limit - 3] + "..."
 
 
+@dataclass
+class _PendingInference:
+    payload: dict
+    enqueued: float = field(default_factory=time.perf_counter)
+    completed: threading.Event = field(default_factory=threading.Event)
+    result: dict | None = None
+    error: Exception | None = None
+
+
 class InferenceBroker:
-    def __init__(self, supervisor: Any) -> None:
+    def __init__(
+        self,
+        supervisor: Any,
+        *,
+        inference_batch_size: int = 1,
+        inference_batch_wait_ms: float = 2.0,
+    ) -> None:
+        if inference_batch_size not in {1, 2, 4}:
+            raise ValueError("broker inference batch size must be 1, 2, or 4")
+        if (
+            not math.isfinite(inference_batch_wait_ms)
+            or inference_batch_wait_ms < 0
+        ):
+            raise ValueError("broker batch wait must be finite and non-negative")
         self.supervisor = supervisor
+        self.inference_batch_size = int(inference_batch_size)
+        self.inference_batch_wait_s = float(inference_batch_wait_ms) / 1000.0
         self.directory = Path(tempfile.mkdtemp(prefix="s101sim-broker-", dir="/tmp"))
         os.chmod(self.directory, 0o700)
         self.path = self.directory / "broker.sock"
@@ -36,9 +63,12 @@ class InferenceBroker:
         self.socket.settimeout(0.2)
         self._stop = threading.Event()
         self._accept_thread: threading.Thread | None = None
+        self._batch_thread: threading.Thread | None = None
         self._client_threads: list[threading.Thread] = []
         self._threads_lock = threading.Lock()
         self._forward_lock = threading.Lock()
+        self._batch_condition = threading.Condition()
+        self._pending: deque[_PendingInference] = deque()
         self.errors: list[str] = []
 
     def start(self) -> None:
@@ -50,6 +80,101 @@ class InferenceBroker:
             daemon=True,
         )
         self._accept_thread.start()
+        if self.inference_batch_size > 1:
+            self._batch_thread = threading.Thread(
+                target=self._batch_loop,
+                name="so101-inference-batcher",
+                daemon=True,
+            )
+            self._batch_thread.start()
+
+    def _batch_loop(self) -> None:
+        while not self._stop.is_set():
+            scheduler_ready = time.perf_counter()
+            with self._batch_condition:
+                while not self._pending and not self._stop.is_set():
+                    self._batch_condition.wait()
+                    scheduler_ready = time.perf_counter()
+                if self._stop.is_set():
+                    break
+                first = self._pending[0]
+                deadline = first.enqueued + self.inference_batch_wait_s
+                while (
+                    len(self._pending) < self.inference_batch_size
+                    and not self._stop.is_set()
+                ):
+                    remaining = deadline - time.perf_counter()
+                    if remaining <= 0:
+                        break
+                    self._batch_condition.wait(timeout=remaining)
+                if self._stop.is_set():
+                    break
+                batch = [
+                    self._pending.popleft()
+                    for _ in range(
+                        min(self.inference_batch_size, len(self._pending))
+                    )
+                ]
+            dispatched = time.perf_counter()
+            batch_wait_ms = (
+                dispatched - max(scheduler_ready, batch[0].enqueued)
+            ) * 1000.0
+            arrival_span_ms = (batch[-1].enqueued - batch[0].enqueued) * 1000.0
+            try:
+                with self._forward_lock:
+                    forwarded = time.perf_counter()
+                    results = self.supervisor.request_batch(
+                        [pending.payload for pending in batch]
+                    )
+                    worker_ms = (time.perf_counter() - forwarded) * 1000.0
+                if len(results) != len(batch):
+                    raise RuntimeError("Provider batch result count does not match request")
+                for pending, value in zip(batch, results, strict=True):
+                    result = dict(value)
+                    timing = dict(result.get("timing") or {})
+                    timing.update(
+                        {
+                            "broker_queue_ms": (
+                                dispatched - pending.enqueued
+                            )
+                            * 1000.0,
+                            "broker_worker_round_trip_ms": worker_ms,
+                            "broker_batch_wait_ms": batch_wait_ms,
+                            "broker_batch_arrival_span_ms": arrival_span_ms,
+                            "inference_batch_size_actual": len(batch),
+                            "inference_batch_size_fixed": self.inference_batch_size,
+                        }
+                    )
+                    result["timing"] = timing
+                    pending.result = result
+            except Exception as error:
+                for pending in batch:
+                    pending.error = error
+            finally:
+                for pending in batch:
+                    pending.completed.set()
+
+        error = RuntimeError("inference broker is closing")
+        with self._batch_condition:
+            pending = list(self._pending)
+            self._pending.clear()
+        for item in pending:
+            item.error = error
+            item.completed.set()
+
+    def _infer_batched(self, payload: dict) -> dict:
+        pending = _PendingInference(payload)
+        with self._batch_condition:
+            if self._stop.is_set():
+                raise RuntimeError("inference broker is closing")
+            self._pending.append(pending)
+            self._batch_condition.notify()
+        pending.completed.wait()
+        if pending.error is not None:
+            raise pending.error
+        if pending.result is None:
+            raise RuntimeError("inference broker returned no batch result")
+        return pending.result
 
     def _accept_loop(self) -> None:
         while not self._stop.is_set():
@@ -129,17 +254,20 @@ class InferenceBroker:
                     elif blobs:
                         raise ValueError("broker received unexpected image blobs")
                     payload["session_id"] = session_id
-                    queued = time.perf_counter()
-                    with self._forward_lock:
-                        queue_ms = (time.perf_counter() - queued) * 1000.0
-                        forwarded = time.perf_counter()
-                        result = self.supervisor.request(message_type, payload)
-                        worker_ms = (time.perf_counter() - forwarded) * 1000.0
-                    result = dict(result)
-                    timing = dict(result.get("timing") or {})
-                    timing["broker_queue_ms"] = queue_ms
-                    timing["broker_worker_round_trip_ms"] = worker_ms
-                    result["timing"] = timing
+                    if message_type == "infer" and self.inference_batch_size > 1:
+                        result = self._infer_batched(payload)
+                    else:
+                        queued = time.perf_counter()
+                        with self._forward_lock:
+                            queue_ms = (time.perf_counter() - queued) * 1000.0
+                            forwarded = time.perf_counter()
+                            result = self.supervisor.request(message_type, payload)
+                            worker_ms = (time.perf_counter() - forwarded) * 1000.0
+                        result = dict(result)
+                        timing = dict(result.get("timing") or {})
+                        timing["broker_queue_ms"] = queue_ms
+                        timing["broker_worker_round_trip_ms"] = worker_ms
+                        result["timing"] = timing
                     send_message(
                         connection,
                         {
@@ -176,6 +304,8 @@ class InferenceBroker:
 
     def close(self) -> None:
         self._stop.set()
+        with self._batch_condition:
+            self._batch_condition.notify_all()
         try:
             self.socket.close()
         except OSError:
@@ -183,6 +313,9 @@ class InferenceBroker:
         if self._accept_thread is not None:
             self._accept_thread.join(timeout=2)
             self._accept_thread = None
+        if self._batch_thread is not None:
+            self._batch_thread.join(timeout=2)
+            self._batch_thread = None
         with self._threads_lock:
             threads = list(self._client_threads)
         for thread in threads:

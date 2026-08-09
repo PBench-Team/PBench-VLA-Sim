@@ -38,7 +38,12 @@ def _validate_checkpoint_assets(path: Path) -> None:
 
 
 class OpenPIPlugin:
-    descriptor = ProviderDescriptor(id="openpi", label="OpenPI π0 / π0.5", gpu_counts=(1,))
+    descriptor = ProviderDescriptor(
+        id="openpi",
+        label="OpenPI π0 / π0.5",
+        gpu_counts=(1,),
+        inference_batch_sizes=(1, 2, 4),
+    )
 
     def validate_config(self, raw: dict) -> dict:
         config = validate_base_config(raw, self.descriptor.id, {"config_names", "data_home"})

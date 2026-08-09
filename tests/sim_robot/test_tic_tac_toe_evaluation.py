@@ -1,0 +1,275 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from so101_sim_robot.results import (
+    build_sweep_control_summary,
+    completed_sweep_result_is_reusable,
+)
+from so101_sim_robot.tasks.tic_tac_toe import (
+    StablePlacementTracker,
+    _placement_signature,
+    build_episode_plan,
+)
+from tasks.tic_tac_toe.split import load_v1_split_manifest
+
+
+def _dataset(tmp_path: Path) -> tuple[Path, dict]:
+    split = load_v1_split_manifest(
+        Path("tasks/tic_tac_toe/data/v1_split_seed42.json")
+    )
+    root = tmp_path / "202608091036_v1_fixed"
+    meta = root / "meta"
+    meta.mkdir(parents=True)
+    selected = [
+        {"episode_index": index, **row}
+        for index, row in enumerate(split["collection"]["production_300"])
+    ]
+    manifest = {
+        "task": "tic_tac_toe",
+        "version": "v1_fixed",
+        "selection": "production",
+        "automatic_checks_passed": True,
+        "split_manifest_sha256": split["manifest_sha256"],
+        "selected_episodes": selected,
+    }
+    (meta / "collection_manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+    return root, split
+
+
+def _training_data() -> dict:
+    return {
+        "task": "tic_tac_toe",
+        "data_mix": "202608091036_v1_fixed",
+        "datasets": [
+            {
+                "name": "202608091036_v1_fixed",
+                "weight": 1.0,
+                "robot_type": "sim_so101",
+            }
+        ],
+    }
+
+
+def test_frozen_plan_uses_train_and_heldout_orbits_without_leakage(tmp_path: Path) -> None:
+    root, split = _dataset(tmp_path)
+    plan = build_episode_plan(
+        root,
+        _training_data(),
+        episodes_per_dataset=25,
+        splits=("train_seen", "heldout"),
+    )
+    assert plan["task"] == "tic_tac_toe"
+    assert len(plan["episodes"]) == 50
+    train = [row for row in plan["episodes"] if row["split"] == "train_seen"]
+    heldout = [row for row in plan["episodes"] if row["split"] == "heldout"]
+    assert {row["symmetry_orbit_id"] for row in train} <= set(
+        split["orbit_split"]["train"]
+    )
+    assert {row["symmetry_orbit_id"] for row in heldout} <= set(
+        split["orbit_split"]["heldout"]
+    )
+    assert {row["symmetry_orbit_id"] for row in train}.isdisjoint(
+        {row["symmetry_orbit_id"] for row in heldout}
+    )
+    assert all(row["source_episode_index"] is not None for row in train)
+    assert all(row["source_episode_index"] is None for row in heldout)
+
+
+def test_plan_rejects_collection_split_hash_mismatch(tmp_path: Path) -> None:
+    root, _ = _dataset(tmp_path)
+    path = root / "meta/collection_manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["split_manifest_sha256"] = "0" * 64
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="hashes"):
+        build_episode_plan(
+            root,
+            _training_data(),
+            episodes_per_dataset=25,
+            splits=("train_seen",),
+        )
+
+
+def _result(
+    episode_id: str,
+    *,
+    split: str,
+    placement: bool,
+    task: bool,
+    optimal: int,
+    placed: int | None,
+    reason: str | None,
+) -> dict:
+    return {
+        "episode_id": episode_id,
+        "dataset": "202608091036_v1_fixed",
+        "split": split,
+        "side_to_move": "black",
+        "bucket_id": "black_n4",
+        "tactic": "block",
+        "occupied_count": 4,
+        "status": "completed",
+        "success": task,
+        "placement_success": placement,
+        "task_success": task,
+        "optimal_cell": optimal,
+        "placed_cell": placed,
+        "failure_reason": reason,
+        "video_path": None,
+        "round_trip_samples_ms": [],
+        "model_inference_samples_ms": [],
+        "broker_queue_samples_ms": [],
+        "broker_worker_round_trip_samples_ms": [],
+        "clipped_action_steps": 0,
+    }
+
+
+def test_summary_reports_both_layers_and_confusion_matrix() -> None:
+    plan = {
+        "task": "tic_tac_toe",
+        "datasets": [{"name": "202608091036_v1_fixed"}],
+        "episodes": [
+            {"episode_id": "correct", "split": "train_seen"},
+            {"episode_id": "wrong", "split": "train_seen"},
+            {"episode_id": "edge", "split": "heldout"},
+        ],
+    }
+    results = {
+        "correct": _result(
+            "correct", split="train_seen", placement=True, task=True,
+            optimal=4, placed=4, reason=None,
+        ),
+        "wrong": _result(
+            "wrong", split="train_seen", placement=True, task=False,
+            optimal=4, placed=2, reason="wrong_empty_cell",
+        ),
+        "edge": _result(
+            "edge", split="heldout", placement=False, task=False,
+            optimal=7, placed=None, reason="cell_boundary_or_off_board",
+        ),
+    }
+    summary = build_sweep_control_summary(
+        plan,
+        results,
+        {"control_id": "h16_ema1", "control_profile": {}},
+    )
+    assert summary["placement_success"]["success_rate"] == 2 / 3
+    assert summary["task_success"]["success_rate"] == 1 / 3
+    assert summary["overall"] == summary["task_success"]
+    assert summary["by_split"]["train_seen"]["placement_success"]["success_rate"] == 1.0
+    confusion = summary["target_actual_confusion"]
+    assert confusion["matrix"][4][4] == 1
+    assert confusion["matrix"][4][2] == 1
+    assert confusion["invalid_actual_by_failure"] == {
+        "cell_boundary_or_off_board": 1
+    }
+
+
+def _placement_evaluation(
+    *,
+    reason: str | None,
+    placed_cell: int | None,
+    placement_success: bool,
+    task_success: bool,
+    released: bool = True,
+    stable: bool = True,
+    board_state_preserved: bool = True,
+) -> dict:
+    return {
+        "placement_success": placement_success,
+        "task_success": task_success,
+        "placed_cell": placed_cell,
+        "board_state_preserved": board_state_preserved,
+        "failure_reason": reason,
+        "active_piece": {"released": released, "stable": stable},
+    }
+
+
+def test_placement_tracker_requires_board_contact_and_three_matching_frames() -> None:
+    wrong = _placement_evaluation(
+        reason="wrong_empty_cell",
+        placed_cell=2,
+        placement_success=True,
+        task_success=False,
+    )
+    assert _placement_signature(wrong, False) is None
+    tracker = StablePlacementTracker()
+    for _ in range(4):
+        assert tracker.update(wrong, ever_active_board_contact=False) is None
+    assert tracker.frames == 0
+
+    held = _placement_evaluation(
+        reason="robot_contact",
+        placed_cell=2,
+        placement_success=False,
+        task_success=False,
+        released=False,
+    )
+    assert tracker.update(held, ever_active_board_contact=True) is None
+    assert tracker.frames == 0
+
+    assert tracker.update(wrong, ever_active_board_contact=True) is None
+    assert tracker.update(wrong, ever_active_board_contact=True) is None
+    assert (
+        tracker.update(wrong, ever_active_board_contact=True) == "wrong_empty_cell"
+    )
+
+
+def test_placement_tracker_resets_when_outcome_changes_and_gates_success() -> None:
+    wrong = _placement_evaluation(
+        reason="wrong_empty_cell",
+        placed_cell=2,
+        placement_success=True,
+        task_success=False,
+    )
+    boundary = _placement_evaluation(
+        reason="cell_boundary_or_off_board",
+        placed_cell=None,
+        placement_success=False,
+        task_success=False,
+    )
+    success = _placement_evaluation(
+        reason=None,
+        placed_cell=4,
+        placement_success=True,
+        task_success=True,
+    )
+    tracker = StablePlacementTracker()
+    assert tracker.update(wrong, ever_active_board_contact=True) is None
+    assert tracker.update(wrong, ever_active_board_contact=True) is None
+    assert tracker.frames == 2
+    assert tracker.update(boundary, ever_active_board_contact=True) is None
+    assert tracker.frames == 1
+    assert tracker.update(success, ever_active_board_contact=True) is None
+    assert tracker.update(success, ever_active_board_contact=True) is None
+    assert tracker.update(success, ever_active_board_contact=True) == "success"
+
+
+def test_three_camera_video_reuse_requires_every_view(tmp_path: Path) -> None:
+    moving = {
+        "failure_reason": "wrong_empty_cell",
+        "active_piece": {"released": True, "stable": False},
+    }
+    assert _placement_signature(moving, True) is None
+
+    result = {
+        "status": "completed",
+        "success": False,
+        "video_paths": {
+            role: f"videos/{role}.mp4"
+            for role in ("wrist", "left_rear", "right_rear")
+        },
+    }
+    for value in result["video_paths"].values():
+        path = tmp_path / value
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"video")
+    assert completed_sweep_result_is_reusable(result, tmp_path, "all")
+    (tmp_path / result["video_paths"]["wrist"]).unlink()
+    assert not completed_sweep_result_is_reusable(result, tmp_path, "all")

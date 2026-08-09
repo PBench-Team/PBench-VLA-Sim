@@ -18,8 +18,11 @@ ACTION_DIM = 6
 
 
 def _validate_training_data(value: Any) -> dict:
-    if not isinstance(value, dict) or set(value) != {"data_mix", "datasets"}:
-        raise ValueError("training_data must contain data_mix and datasets")
+    if not isinstance(value, dict) or set(value) != {"task", "data_mix", "datasets"}:
+        raise ValueError("training_data must contain task, data_mix, and datasets")
+    task = value.get("task")
+    if task not in {"desk01", "tic_tac_toe"}:
+        raise ValueError("training_data.task must be desk01 or tic_tac_toe")
     data_mix = value.get("data_mix")
     datasets = value.get("datasets")
     if not isinstance(data_mix, str) or not data_mix:
@@ -49,7 +52,7 @@ def _validate_training_data(value: Any) -> dict:
             raise ValueError(f"invalid training dataset: {item}")
         names.add(name)
         normalized.append({"name": name, "weight": weight, "robot_type": robot_type})
-    return {"data_mix": data_mix, "datasets": normalized}
+    return {"task": task, "data_mix": data_mix, "datasets": normalized}
 
 
 def _validate_image_spec(value: Any) -> dict:
@@ -113,6 +116,7 @@ def validate_handshake(value: Any) -> dict:
         "capabilities",
         "model_metadata",
         "training_data",
+        "batching",
     }
     unknown = sorted(set(value) - allowed)
     if unknown:
@@ -172,6 +176,20 @@ def validate_handshake(value: Any) -> dict:
     normalized["observation_spec"]["images"] = normalized_images
     if "training_data" in value:
         normalized["training_data"] = _validate_training_data(value["training_data"])
+    if "batching" in value:
+        batching = value["batching"]
+        expected_keys = {"mode", "batch_size", "padding"}
+        if not isinstance(batching, dict) or set(batching) != expected_keys:
+            raise ValueError(
+                "policy batching must contain mode, batch_size, and padding"
+            )
+        if batching.get("mode") != "fixed_padded":
+            raise ValueError("policy batching mode must be fixed_padded")
+        if batching.get("batch_size") not in {2, 4}:
+            raise ValueError("policy batching batch_size must be 2 or 4")
+        if batching.get("padding") != "repeat_last":
+            raise ValueError("policy batching padding must be repeat_last")
+        normalized["batching"] = dict(batching)
     return normalized
 
 

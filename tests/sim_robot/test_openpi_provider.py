@@ -40,16 +40,67 @@ class SimSO101Outputs:
 class FakePolicy:
     def __init__(self) -> None:
         self.calls: list[tuple[dict, np.ndarray]] = []
+        self.batch_calls: list[tuple[int, dict, np.ndarray]] = []
         self.override: np.ndarray | None = None
+        self._is_pytorch_model = False
+        self._rng = 0
+        self._sample_kwargs = {}
 
     def infer(self, observation, *, noise):
         self.calls.append((observation, np.asarray(noise).copy()))
         actions = self.override if self.override is not None else np.asarray(noise)[:, :6]
         return {"actions": actions, "policy_timing": {"infer_ms": 1.5}}
 
+    def _input_transform(self, observation):
+        prompt = observation["prompt"]
+        return {
+            "state": observation["observation.pos_state"],
+            "image": {
+                role: observation[f"observation.images.{role}"]
+                for role in ("wrist", "left_rear", "right_rear")
+            },
+            "image_mask": {
+                role: np.asarray(True)
+                for role in ("wrist", "left_rear", "right_rear")
+            },
+            "tokenized_prompt": np.asarray(
+                [sum(prompt.encode("utf-8"))], dtype=np.int32
+            ),
+            "tokenized_prompt_mask": np.asarray([True]),
+        }
 
-def _checkpoint(root: Path) -> Path:
-    checkpoint = root / "checkpoints/pi0_sim_so101_desk01_expert/run/1000"
+    def _sample_actions(self, rng, observation, *, noise):
+        noise = np.asarray(noise)
+        self.batch_calls.append((rng, observation, noise.copy()))
+        return noise
+
+    def _output_transform(self, output):
+        return {"actions": np.asarray(output["actions"])[:, :6]}
+
+
+class FakeObservation:
+    @classmethod
+    def from_dict(cls, value):
+        return value
+
+
+class FakeTree:
+    @classmethod
+    def map(cls, function, *values):
+        first = values[0]
+        if isinstance(first, dict):
+            return {
+                key: cls.map(function, *(value[key] for value in values))
+                for key in first
+            }
+        return function(*values)
+
+
+def _checkpoint(
+    root: Path,
+    config_name: str = "pi0_sim_so101_desk01_expert",
+) -> Path:
+    checkpoint = root / f"checkpoints/{config_name}/run/1000"
     checkpoint.mkdir(parents=True)
     (checkpoint / "_CHECKPOINT_METADATA").write_text("{}", encoding="utf-8")
     (checkpoint / "params").mkdir()
@@ -97,6 +148,8 @@ def _fake_modules(
     model_type: FakeModelType = FakeModelType.PI0,
     sim_units: bool = True,
     repo_ids: tuple[str, ...] = ("dataset_d1", "dataset_d2"),
+    config_name: str = "pi0_sim_so101_desk01_expert",
+    repo_id: str = "desk01_fixed_v21",
     valid_transforms: bool = True,
 ) -> dict[str, types.ModuleType]:
     config_source = root / "config.py"
@@ -106,6 +159,7 @@ def _fake_modules(
 
     model_module = types.ModuleType("openpi.models.model")
     model_module.ModelType = FakeModelType
+    model_module.Observation = FakeObservation
     models_module = types.ModuleType("openpi.models")
     models_module.__path__ = []
     models_module.model = model_module
@@ -121,7 +175,7 @@ def _fake_modules(
         )
     )
     train_config = types.SimpleNamespace(
-        name="pi0_sim_so101_desk01_expert",
+        name=config_name,
         model=types.SimpleNamespace(
             model_type=model_type,
             action_horizon=50,
@@ -129,7 +183,7 @@ def _fake_modules(
         ),
         data=types.SimpleNamespace(
             sim_units=sim_units,
-            repo_id="desk01_fixed_v21",
+            repo_id=repo_id,
             repo_ids=repo_ids,
             create=lambda assets, model: data_config,
         ),
@@ -153,11 +207,14 @@ def _fake_modules(
 
     jax_numpy = types.ModuleType("jax.numpy")
     jax_numpy.float32 = np.float32
+    jax_numpy.asarray = np.asarray
     jax_module = types.ModuleType("jax")
     jax_module.__path__ = []
     jax_module.numpy = jax_numpy
+    jax_module.tree = FakeTree
     jax_module.random = types.SimpleNamespace(
         key=lambda seed: int(seed),
+        split=lambda key: (int(key) + 1, int(key) + 2),
         normal=lambda key, shape, dtype: np.random.default_rng(key)
         .standard_normal(shape)
         .astype(dtype),
@@ -241,11 +298,17 @@ def test_openpi_worker_maps_radians_training_data_and_request_seed(tmp_path: Pat
         third = adapter.infer("control-a", observation)
 
     assert adapter.metadata["action_spec"]["units"] == "mujoco_radians"
+    assert adapter.metadata["adapter_version"] == "openpi-sim-so101-radian-v2"
+    assert "batching" not in adapter.metadata
     assert adapter.metadata["control_hz"] == 25
     assert adapter.metadata["chunk_size"] == 50
     assert [
         item["name"] for item in adapter.metadata["training_data"]["datasets"]
     ] == ["dataset_d1", "dataset_d2"]
+    assert adapter.metadata["training_data"]["task"] == "desk01"
+    assert {
+        item["robot_type"] for item in adapter.metadata["training_data"]["datasets"]
+    } == {"sim_so101"}
     assert len(adapter.metadata["model_metadata"]["training_config_sha256"]) == 64
     assert first["actions"].shape == (50, 6)
     assert np.array_equal(first["actions"], second["actions"])
@@ -253,6 +316,116 @@ def test_openpi_worker_maps_radians_training_data_and_request_seed(tmp_path: Pat
     assert policy.calls[0][0]["observation.pos_state"].shape == (6,)
     assert policy.calls[0][0]["observation.images.left_rear"][0, 0, 0] == 40
     assert policy.calls[0][0]["observation.images.wrist"][0, 0, 0] == 0
+    assert "inference_batch_size_actual" not in first["timing"]
+
+
+def test_openpi_worker_fixed_batch_pads_and_preserves_request_determinism(
+    tmp_path: Path,
+) -> None:
+    checkpoint = _checkpoint(tmp_path)
+    data_home = _data_home(tmp_path)
+    policy = FakePolicy()
+    modules = _fake_modules(tmp_path, policy)
+
+    def observation(seed: int, value: int) -> dict:
+        return {
+            "images": {
+                role: _png(value + index)
+                for index, role in enumerate(("wrist", "left_rear", "right_rear"))
+            },
+            "states": {"joint_position": [value / 100] * 6},
+            "prompt": f"place object {value}",
+            "inference_seed": seed,
+        }
+
+    first_observation = observation(42, 10)
+    second_observation = observation(43, 20)
+    with (
+        mock.patch.dict(sys.modules, modules),
+        mock.patch.dict(
+            "os.environ",
+            {
+                "OPENPI_DATA_HOME": str(data_home),
+                "SO101_SIM_INFERENCE_BATCH_SIZE": "4",
+            },
+        ),
+    ):
+        adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01_expert")
+        adapter.load()
+        first_batch = adapter.infer_batch(
+            [("control-a", first_observation), ("control-b", second_observation)]
+        )
+        swapped_batch = adapter.infer_batch(
+            [("control-b", second_observation), ("control-a", first_observation)]
+        )
+
+    assert adapter.metadata["adapter_version"] == "openpi-sim-so101-radian-batch4-v2"
+    assert adapter.metadata["batching"] == {
+        "mode": "fixed_padded",
+        "batch_size": 4,
+        "padding": "repeat_last",
+    }
+    assert policy.batch_calls[0][2].shape == (4, 50, 32)
+    assert np.array_equal(policy.batch_calls[0][2][1], policy.batch_calls[0][2][2])
+    assert np.array_equal(policy.batch_calls[0][2][2], policy.batch_calls[0][2][3])
+    assert np.array_equal(first_batch[0]["actions"], swapped_batch[1]["actions"])
+    assert np.array_equal(first_batch[1]["actions"], swapped_batch[0]["actions"])
+    assert not np.array_equal(first_batch[0]["actions"], first_batch[1]["actions"])
+    assert first_batch[0]["diagnostics"]["session_id"] == "control-a"
+    assert first_batch[0]["timing"]["inference_batch_size_actual"] == 2
+    assert first_batch[0]["timing"]["inference_batch_size_fixed"] == 4
+
+
+def test_openpi_worker_declares_tic_tac_toe_single_dataset(tmp_path: Path) -> None:
+    config_name = "pi0_sim_so101_tic_tac_toe_full"
+    checkpoint = _checkpoint(tmp_path, config_name)
+    data_home = _data_home(tmp_path)
+    policy = FakePolicy()
+    modules = _fake_modules(
+        tmp_path,
+        policy,
+        config_name=config_name,
+        repo_id="202608091036_v1_fixed",
+        repo_ids=(),
+    )
+    with (
+        mock.patch.dict(sys.modules, modules),
+        mock.patch.dict("os.environ", {"OPENPI_DATA_HOME": str(data_home)}),
+    ):
+        adapter = OpenPIWorkerAdapter(checkpoint, config_name)
+        adapter.load()
+    assert adapter.metadata["training_data"] == {
+        "task": "tic_tac_toe",
+        "data_mix": "202608091036_v1_fixed",
+        "datasets": [
+            {
+                "name": "202608091036_v1_fixed",
+                "weight": 1.0,
+                "robot_type": "sim_so101",
+            }
+        ],
+    }
+
+
+def test_openpi_worker_rejects_incompatible_policy_batch_api(tmp_path: Path) -> None:
+    checkpoint = _checkpoint(tmp_path)
+    data_home = _data_home(tmp_path)
+    policy = FakePolicy()
+    del policy._rng
+    with (
+        mock.patch.dict(sys.modules, _fake_modules(tmp_path, policy)),
+        mock.patch.dict(
+            "os.environ",
+            {
+                "OPENPI_DATA_HOME": str(data_home),
+                "SO101_SIM_INFERENCE_BATCH_SIZE": "2",
+            },
+        ),
+        pytest.raises(RuntimeError, match="missing internal attributes"),
+    ):
+        OpenPIWorkerAdapter(
+            checkpoint, "pi0_sim_so101_desk01_expert"
+        ).load()
 
 
 @pytest.mark.parametrize(

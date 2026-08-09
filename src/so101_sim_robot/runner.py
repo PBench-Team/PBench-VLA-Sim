@@ -24,6 +24,7 @@ from .results import (
     write_json_atomic,
 )
 from .runtime.supervisor import WorkerSupervisor
+from .tasks.registry import load_task
 
 RUN_SCHEMA = "so101-sim-run-v2"
 
@@ -35,6 +36,7 @@ def _slug(value: str) -> str:
 
 def _new_output_dir(
     root: Path,
+    task_id: str,
     suite_id: str,
     provider_id: str,
     checkpoint: Path,
@@ -42,7 +44,7 @@ def _new_output_dir(
 ) -> Path:
     timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
     run_id = f"{timestamp}_{_slug(checkpoint.stem)}_h{execute_horizon}"
-    return root / "desk01" / suite_id / provider_id / run_id
+    return root / task_id / suite_id / provider_id / run_id
 
 
 def _control_profile(plan: dict, overrides: dict) -> dict:
@@ -84,6 +86,11 @@ def run_evaluation(args, deployment: dict) -> Path:
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))
     plan, plan_path = load_benchmark(args.suite)
+    if plan["task"] != args.task:
+        raise ValueError(
+            f"CLI task {args.task!r} does not match benchmark task {plan['task']!r}"
+        )
+    task_driver = load_task(args.task)
     plugin = load_provider(args.provider)
     raw_provider = deployment["providers"].get(args.provider)
     if raw_provider is None:
@@ -106,6 +113,9 @@ def run_evaluation(args, deployment: dict) -> Path:
             "inference_seed": args.inference_seed,
         },
     )
+    validate_control = getattr(task_driver, "validate_control", None)
+    if validate_control is not None:
+        validate_control(control)
     output_root = Path(deployment["output_root"])
     output_dir = (
         args.resume.expanduser().resolve()
@@ -115,6 +125,7 @@ def run_evaluation(args, deployment: dict) -> Path:
             if args.output_dir is not None
             else _new_output_dir(
                 output_root,
+                args.task,
                 plan["suite_id"],
                 args.provider,
                 checkpoint,
@@ -148,13 +159,21 @@ def run_evaluation(args, deployment: dict) -> Path:
     )
     try:
         supervisor.start()
+        training_data = supervisor.metadata.get("training_data")
+        if isinstance(training_data, dict) and training_data.get("task") != args.task:
+            raise ValueError(
+                f"CLI task {args.task!r} does not match checkpoint training task "
+                f"{training_data.get('task')!r}"
+            )
+        if args.task == "tic_tac_toe" and not isinstance(training_data, dict):
+            raise ValueError("tic-tac-toe benchmark requires checkpoint training_data")
         if control["execute_horizon"] > int(supervisor.metadata["chunk_size"]):
             raise ValueError(
                 f"execute_horizon={control['execute_horizon']} exceeds Provider chunk_size="
                 f"{supervisor.metadata['chunk_size']}"
             )
         immutable = {
-            "task": "desk01",
+            "task": args.task,
             "suite_id": plan["suite_id"],
             "suite_sha256": canonical_sha256(plan),
             "provider_id": args.provider,
@@ -196,15 +215,13 @@ def run_evaluation(args, deployment: dict) -> Path:
             f"output_dir={output_dir}\nplanned={total} reusable={reusable} control={control}",
             flush=True,
         )
-        from .tasks.desk01 import run_episode
-
         for index, spec in enumerate(plan["episodes"], start=1):
             old = existing.get(spec["episode_id"])
             if old is not None and completed_result_is_reusable(old, output_dir):
                 print(f"[{index}/{total}] skip {spec['episode_id']} (complete)", flush=True)
                 continue
             print(f"[{index}/{total}] run {spec['episode_id']}", flush=True)
-            result, error = run_episode(
+            result, error = task_driver.run_episode(
                 spec,
                 sampling_mode=plan["sampling_mode"],
                 worker=supervisor,
@@ -212,6 +229,8 @@ def run_evaluation(args, deployment: dict) -> Path:
                 output_dir=output_dir,
                 control=control,
             )
+            if args.task == "tic_tac_toe":
+                result.setdefault("split", str(plan["generation"].get("split", "benchmark")))
             append_jsonl(results_path, result)
             existing[spec["episode_id"]] = result
             print(

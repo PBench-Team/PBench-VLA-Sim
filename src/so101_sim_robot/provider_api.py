@@ -12,6 +12,7 @@ class ProviderDescriptor:
     id: str
     label: str
     gpu_counts: tuple[int, ...]
+    inference_batch_sizes: tuple[int, ...] = (1,)
 
 
 @dataclass(frozen=True)

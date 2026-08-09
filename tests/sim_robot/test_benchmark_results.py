@@ -8,6 +8,7 @@ import yaml
 
 from so101_sim_robot.benchmark import (
     CONTROL_DEFAULTS,
+    TIC_TAC_TOE_CONTROL_DEFAULTS,
     canonical_sha256,
     load_benchmark,
     validate_benchmark,
@@ -35,6 +36,38 @@ def test_plan_hash_and_duplicate_validation() -> None:
     assert canonical_sha256(value) == canonical_sha256(plan())
     value["episodes"][1]["episode_id"] = value["episodes"][0]["episode_id"]
     with pytest.raises(ValueError, match="duplicate"):
+        validate_benchmark(value)
+
+
+def test_tic_tac_toe_benchmark_episode_schema() -> None:
+    value = {
+        "schema": "so101-sim-benchmark-v1",
+        "suite_id": "tic_tac_toe_test_v1",
+        "task": "tic_tac_toe",
+        "sampling_mode": "v1_fixed",
+        "generation": {"split": "train_seen"},
+        "control_profile": dict(TIC_TAC_TOE_CONTROL_DEFAULTS),
+        "episodes": [
+            {
+                "episode_id": "tic_0",
+                "state_id": "black_n4_ebeeebeww",
+                "layout_seed": 200000,
+                "symmetry_orbit_id": "black_ebebeewwe",
+                "side_to_move": "black",
+                "bucket_id": "black_n4",
+                "occupied_count": 4,
+                "tactic": "block",
+                "optimal_cell": 6,
+            }
+        ],
+    }
+    assert validate_benchmark(value)["task"] == "tic_tac_toe"
+    value["control_profile"] = dict(CONTROL_DEFAULTS)
+    with pytest.raises(ValueError, match="official control_profile"):
+        validate_benchmark(value)
+    value["control_profile"] = dict(TIC_TAC_TOE_CONTROL_DEFAULTS)
+    value["episodes"][0]["optimal_cell"] = 9
+    with pytest.raises(ValueError, match="optimal_cell"):
         validate_benchmark(value)
 
 

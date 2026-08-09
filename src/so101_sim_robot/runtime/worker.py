@@ -6,7 +6,7 @@ import traceback
 
 from .framing import recv_message, send_message
 
-WORKER_PROTOCOL_VERSION = "so101-sim-worker-v2"
+WORKER_PROTOCOL_VERSION = "so101-sim-worker-v3"
 
 
 def _jsonable(value):
@@ -91,6 +91,28 @@ def run_worker(adapter, socket_path=None, token=None):
                         role: blobs["image:%s" % role] for role in roles
                     }
                     result = adapter.infer(session_id, observation)
+                elif message_type == "infer_batch":
+                    items = payload.get("items")
+                    if not isinstance(items, list) or not items:
+                        raise ValueError("worker infer_batch items must be non-empty")
+                    requests = []
+                    for index, item in enumerate(items):
+                        if not isinstance(item, dict):
+                            raise ValueError("worker infer_batch item must be an object")
+                        item = dict(item)
+                        session_id = str(item.pop("session_id", ""))
+                        if not session_id:
+                            raise ValueError("worker infer_batch session_id is required")
+                        roles = item.pop("image_roles", [])
+                        item["images"] = {
+                            role: blobs["item:%d:image:%s" % (index, role)]
+                            for role in roles
+                        }
+                        requests.append((session_id, item))
+                    infer_batch = getattr(adapter, "infer_batch", None)
+                    if not callable(infer_batch):
+                        raise ValueError("Provider does not support infer_batch")
+                    result = {"results": infer_batch(requests)}
                 elif message_type == "shutdown":
                     send_message(connection, _response(request_id, {"shutdown": True}))
                     break

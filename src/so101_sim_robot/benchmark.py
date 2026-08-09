@@ -18,6 +18,11 @@ CONTROL_DEFAULTS = {
     "final_settle_steps": 100,
     "inference_seed": 42,
 }
+TIC_TAC_TOE_CONTROL_DEFAULTS = {
+    **CONTROL_DEFAULTS,
+    "max_policy_steps": 250,
+    "final_settle_steps": 25,
+}
 
 
 def canonical_sha256(value: Any) -> str:
@@ -51,16 +56,25 @@ def validate_benchmark(value: Any) -> dict:
     suite_id = value.get("suite_id")
     if not isinstance(suite_id, str) or not SUITE_ID.fullmatch(suite_id):
         raise ValueError("benchmark suite_id is invalid")
-    if value.get("task") != "desk01":
-        raise ValueError("benchmark task must be desk01")
+    task = value.get("task")
+    if task not in {"desk01", "tic_tac_toe"}:
+        raise ValueError("benchmark task must be desk01 or tic_tac_toe")
+    control_defaults = (
+        TIC_TAC_TOE_CONTROL_DEFAULTS if task == "tic_tac_toe" else CONTROL_DEFAULTS
+    )
     sampling_mode = value.get("sampling_mode")
-    if sampling_mode not in {"initial_clearance_guided", "fixed_boxes"}:
+    allowed_sampling = (
+        {"initial_clearance_guided", "fixed_boxes"}
+        if task == "desk01"
+        else {"v1_fixed"}
+    )
+    if sampling_mode not in allowed_sampling:
         raise ValueError(f"unsupported benchmark sampling_mode: {sampling_mode!r}")
     control = value.get("control_profile")
-    if not isinstance(control, dict) or set(control) != set(CONTROL_DEFAULTS):
-        raise ValueError(f"control_profile must contain {sorted(CONTROL_DEFAULTS)}")
-    if any(control[name] != expected for name, expected in CONTROL_DEFAULTS.items()):
-        raise ValueError(f"official control_profile must be {CONTROL_DEFAULTS}")
+    if not isinstance(control, dict) or set(control) != set(control_defaults):
+        raise ValueError(f"control_profile must contain {sorted(control_defaults)}")
+    if any(control[name] != expected for name, expected in control_defaults.items()):
+        raise ValueError(f"official control_profile must be {control_defaults}")
     generation = value.get("generation")
     if not isinstance(generation, dict):
         raise ValueError("benchmark generation metadata must be an object")
@@ -71,29 +85,51 @@ def validate_benchmark(value: Any) -> dict:
     seen_ids: set[str] = set()
     seen_layouts: set[tuple[str, int]] = set()
     for item in episodes:
-        if not isinstance(item, dict) or set(item) != {
-            "episode_id",
-            "scene_id",
-            "task_index",
-            "layout_seed",
-        }:
+        expected_keys = (
+            {"episode_id", "scene_id", "task_index", "layout_seed"}
+            if task == "desk01"
+            else {
+                "episode_id",
+                "state_id",
+                "layout_seed",
+                "symmetry_orbit_id",
+                "side_to_move",
+                "bucket_id",
+                "occupied_count",
+                "tactic",
+                "optimal_cell",
+            }
+        )
+        if not isinstance(item, dict) or set(item) != expected_keys:
             raise ValueError(f"invalid benchmark episode: {item}")
         episode_id = item["episode_id"]
-        scene_id = item["scene_id"]
-        task_index = item["task_index"]
         layout_seed = item["layout_seed"]
         if not isinstance(episode_id, str) or not episode_id:
             raise ValueError("episode_id must be non-empty")
-        if scene_id not in {"D1", "D2"}:
-            raise ValueError(f"invalid scene_id: {scene_id}")
-        if not isinstance(task_index, int) or task_index < 0:
-            raise ValueError(f"invalid task_index: {task_index}")
         if not isinstance(layout_seed, int) or layout_seed < 0:
             raise ValueError(f"invalid layout_seed: {layout_seed}")
-        if episode_id in seen_ids or (scene_id, layout_seed) in seen_layouts:
+        if task == "desk01":
+            scene_id = item["scene_id"]
+            task_index = item["task_index"]
+            if scene_id not in {"D1", "D2"}:
+                raise ValueError(f"invalid scene_id: {scene_id}")
+            if not isinstance(task_index, int) or task_index < 0:
+                raise ValueError(f"invalid task_index: {task_index}")
+            layout_key = (scene_id, layout_seed)
+        else:
+            state_id = item["state_id"]
+            if not isinstance(state_id, str) or not state_id:
+                raise ValueError("state_id must be non-empty")
+            if item["side_to_move"] not in {"black", "white"}:
+                raise ValueError("tic-tac-toe side_to_move is invalid")
+            optimal = item["optimal_cell"]
+            if not isinstance(optimal, int) or isinstance(optimal, bool) or not 0 <= optimal < 9:
+                raise ValueError("tic-tac-toe optimal_cell is invalid")
+            layout_key = (state_id, layout_seed)
+        if episode_id in seen_ids or layout_key in seen_layouts:
             raise ValueError(f"duplicate benchmark episode: {item}")
         seen_ids.add(episode_id)
-        seen_layouts.add((scene_id, layout_seed))
+        seen_layouts.add(layout_key)
         normalized.append(dict(item))
     result = dict(value)
     result["episodes"] = normalized

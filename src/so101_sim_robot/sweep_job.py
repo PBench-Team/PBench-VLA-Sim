@@ -18,7 +18,7 @@ from .results import (
     write_json_atomic,
 )
 from .runtime.broker import InferenceBrokerClient
-from .tasks.desk01 import run_episode
+from .tasks.registry import load_task
 
 JOB_SCHEMA = "so101-sim-sweep-control-v1"
 
@@ -44,6 +44,7 @@ def run_job(config_path: Path) -> None:
     broker_token = os.environ["SO101_SIM_BROKER_TOKEN"]
     session_id = config["control_id"]
     total = len(plan["episodes"])
+    task_driver = load_task(plan.get("task"))
     with InferenceBrokerClient(
         broker_path,
         broker_token,
@@ -60,7 +61,7 @@ def run_job(config_path: Path) -> None:
                 print(f"[{index}/{total}] skip {spec['episode_id']} (complete)", flush=True)
                 continue
             print(f"[{index}/{total}] run {spec['episode_id']}", flush=True)
-            result, error = run_episode(
+            result, error = task_driver.run_episode(
                 spec,
                 sampling_mode=spec["sampling_mode"],
                 worker=worker,

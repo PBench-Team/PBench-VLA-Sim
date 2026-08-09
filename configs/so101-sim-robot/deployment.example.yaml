@@ -1,6 +1,8 @@
-schema_version: 3
+schema_version: 4
 output_root: /work/pengkun/so101-vla-migration/so101-vla-project/outputs
-dataset_root: /work/pengkun/so101-vla-migration/artifacts/datasets/sim/desk01
+dataset_roots:
+  desk01: /datacache/VLA/datasets_so101/sim/desk01
+  tic_tac_toe: /datacache/VLA/datasets_so101/sim/tic_tac_toe/202608091036_v1_fixed
 
 providers:
   starvla:
@@ -19,9 +21,11 @@ providers:
     project_root: /work/pengkun/openpi
     python: /work/pengkun/openpi/.venv/bin/python
     checkpoint_roots:
-      - checkpoints
+      - /datacache/VLA/checkpoints/openpi
     startup_timeout: 1200
     options:
       config_names:
         - pi0_sim_so101_desk01_expert
-      data_home: /home/pengkun/.cache/openpi
+        - pi0_sim_so101_desk01_full
+        - pi0_sim_so101_tic_tac_toe_full
+      data_home: /datacache/VLA/pretrained/openpi

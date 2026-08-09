@@ -56,6 +56,17 @@ def latest_results(path: Path) -> dict[str, dict]:
 def completed_result_is_reusable(result: dict, output_dir: Path) -> bool:
     if result.get("status") != "completed" or not isinstance(result.get("success"), bool):
         return False
+    video_paths = result.get("video_paths")
+    if isinstance(video_paths, dict) and video_paths:
+        if set(video_paths) != {"wrist", "left_rear", "right_rear"}:
+            return False
+        return all(
+            isinstance(value, str)
+            and bool(value)
+            and (output_dir / value).is_file()
+            and (output_dir / value).stat().st_size > 0
+            for value in video_paths.values()
+        )
     video_path = result.get("video_path")
     if not isinstance(video_path, str) or not video_path:
         return False
@@ -75,6 +86,17 @@ def completed_sweep_result_is_reusable(
     )
     if not require_video:
         return True
+    video_paths = result.get("video_paths")
+    if isinstance(video_paths, dict) and video_paths:
+        if set(video_paths) != {"wrist", "left_rear", "right_rear"}:
+            return False
+        return all(
+            isinstance(value, str)
+            and bool(value)
+            and (output_dir / value).is_file()
+            and (output_dir / value).stat().st_size > 0
+            for value in video_paths.values()
+        )
     video_path = result.get("video_path")
     if not isinstance(video_path, str) or not video_path:
         return False
@@ -132,6 +154,59 @@ def _aggregate(rows: Sequence[dict]) -> dict:
     }
 
 
+def _aggregate_metric(rows: Sequence[dict], key: str) -> dict:
+    trials = len(rows)
+    successes = sum(bool(row[key]) for row in rows)
+    if not trials:
+        return {"successes": 0, "trials": 0, "success_rate": None, "wilson_95": None}
+    return {
+        "successes": successes,
+        "trials": trials,
+        "success_rate": successes / trials,
+        "wilson_95": wilson_interval(successes, trials),
+    }
+
+
+def _dual_success(rows: Sequence[dict]) -> dict:
+    return {
+        "placement_success": _aggregate_metric(rows, "placement_success"),
+        "task_success": _aggregate_metric(rows, "task_success"),
+    }
+
+
+def _tic_tac_toe_breakdown(rows: Sequence[dict], key: str) -> dict:
+    values = sorted({row[key] for row in rows}, key=lambda value: str(value))
+    return {str(value): _dual_success([row for row in rows if row[key] == value]) for value in values}
+
+
+def _tic_tac_toe_metrics(rows: Sequence[dict]) -> dict:
+    matrix = [[0 for _ in range(9)] for _ in range(9)]
+    invalid_actual: dict[str, int] = {}
+    for row in rows:
+        optimal = int(row["optimal_cell"])
+        placed = row.get("placed_cell")
+        if isinstance(placed, int) and not isinstance(placed, bool) and 0 <= placed < 9:
+            matrix[optimal][placed] += 1
+        else:
+            reason = str(row.get("failure_reason") or "unknown")
+            invalid_actual[reason] = invalid_actual.get(reason, 0) + 1
+    return {
+        **_dual_success(rows),
+        "by_split": _tic_tac_toe_breakdown(rows, "split"),
+        "by_side": _tic_tac_toe_breakdown(rows, "side_to_move"),
+        "by_bucket": _tic_tac_toe_breakdown(rows, "bucket_id"),
+        "by_tactic": _tic_tac_toe_breakdown(rows, "tactic"),
+        "by_occupied_count": _tic_tac_toe_breakdown(rows, "occupied_count"),
+        "target_actual_confusion": {
+            "row_axis": "optimal_cell",
+            "column_axis": "placed_cell",
+            "cell_order": list(range(9)),
+            "matrix": matrix,
+            "invalid_actual_by_failure": dict(sorted(invalid_actual.items())),
+        },
+    }
+
+
 def build_summary(plan: dict, results: dict[str, dict], run_config: dict) -> dict:
     episodes = plan["episodes"]
     missing = [item["episode_id"] for item in episodes if item["episode_id"] not in results]
@@ -147,17 +222,14 @@ def build_summary(plan: dict, results: dict[str, dict], run_config: dict) -> dic
     if missing or errors:
         raise RuntimeError(f"evaluation is incomplete: missing={missing}, errors={errors}")
     rows = [results[item["episode_id"]] for item in episodes]
-    return {
+    common = {
         "schema": "so101-sim-summary-v1",
         "suite_id": plan["suite_id"],
+        "task": plan.get("task", "desk01"),
         "provider_id": run_config["immutable"]["provider_id"],
         "checkpoint": run_config["immutable"]["checkpoint"],
         "generated_at": utc_now(),
         "overall": _aggregate(rows),
-        "by_scene": {
-            scene_id: _aggregate([row for row in rows if row["scene_id"] == scene_id])
-            for scene_id in ("D1", "D2")
-        },
         "timing": {
             "round_trip": timing_summary(
                 [
@@ -178,10 +250,61 @@ def build_summary(plan: dict, results: dict[str, dict], run_config: dict) -> dic
         "control_profile": run_config["immutable"]["control_profile"],
         "provenance": run_config["provenance"],
     }
+    if plan.get("task") == "tic_tac_toe":
+        metrics = _tic_tac_toe_metrics(rows)
+        common.update(metrics)
+        common["overall"] = metrics["task_success"]
+    else:
+        common["by_scene"] = {
+            scene_id: _aggregate([row for row in rows if row["scene_id"] == scene_id])
+            for scene_id in ("D1", "D2")
+        }
+    return common
 
 
 def _timing_values(rows: Sequence[dict], key: str) -> list[float]:
     return [float(value) for row in rows for value in row.get(key, [])]
+
+
+def _batching_summary(rows: Sequence[dict]) -> dict | None:
+    actual = [
+        int(value)
+        for row in rows
+        for value in row.get("inference_batch_size_actual_samples", [])
+    ]
+    fixed = [
+        int(value)
+        for row in rows
+        for value in row.get("inference_batch_size_fixed_samples", [])
+    ]
+    if not actual:
+        return None
+    if len(actual) != len(fixed) or any(
+        actual_size <= 0 or actual_size > fixed_size
+        for actual_size, fixed_size in zip(actual, fixed, strict=True)
+    ):
+        raise ValueError("invalid inference batch occupancy samples")
+    distribution = {
+        str(size): actual.count(size) for size in sorted(set(actual))
+    }
+    return {
+        "request_count": len(actual),
+        "request_weighted_actual_size": {
+            "mean": float(np.mean(actual)),
+            "min": min(actual),
+            "max": max(actual),
+            "distribution": distribution,
+        },
+        "request_weighted_occupancy_ratio_mean": float(
+            np.mean(
+                [
+                    actual_size / fixed_size
+                    for actual_size, fixed_size in zip(actual, fixed, strict=True)
+                ]
+            )
+        ),
+        "fixed_sizes": sorted(set(fixed)),
+    }
 
 
 def build_sweep_control_summary(
@@ -204,9 +327,10 @@ def build_sweep_control_summary(
         raise RuntimeError(f"evaluation is incomplete: missing={missing}, errors={errors}")
     rows = [results[item["episode_id"]] for item in episodes]
     dataset_names = [item["name"] for item in plan["datasets"]]
-    splits = ("train_seen", "heldout")
-    return {
+    splits = tuple(dict.fromkeys(item["split"] for item in episodes))
+    summary = {
         "schema": "so101-sim-sweep-control-summary-v1",
+        "task": plan.get("task", "desk01"),
         "control_id": control_config["control_id"],
         "control_profile": control_config["control_profile"],
         "generated_at": utc_now(),
@@ -243,9 +367,23 @@ def build_sweep_control_summary(
             "broker_worker_round_trip": timing_summary(
                 _timing_values(rows, "broker_worker_round_trip_samples_ms")
             ),
+            "broker_batch_wait": timing_summary(
+                _timing_values(rows, "broker_batch_wait_samples_ms")
+            ),
+            "broker_batch_arrival_span": timing_summary(
+                _timing_values(rows, "broker_batch_arrival_span_samples_ms")
+            ),
         },
         "clipped_action_steps": sum(int(row["clipped_action_steps"]) for row in rows),
     }
+    batching = _batching_summary(rows)
+    if batching is not None:
+        summary["batching"] = batching
+    if plan.get("task") == "tic_tac_toe":
+        tic_metrics = _tic_tac_toe_metrics(rows)
+        summary.update(tic_metrics)
+        summary["overall"] = tic_metrics["task_success"]
+    return summary
 
 
 def git_metadata(path: Path) -> dict:

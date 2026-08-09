@@ -168,6 +168,10 @@ def run_episode(
     model_inference_ms: list[float] = []
     broker_queue_ms: list[float] = []
     broker_worker_round_trip_ms: list[float] = []
+    broker_batch_wait_ms: list[float] = []
+    broker_batch_arrival_span_ms: list[float] = []
+    inference_batch_size_actual: list[int] = []
+    inference_batch_size_fixed: list[int] = []
     preprocess_ms: list[float] = []
     final_evaluation = None
     started = time.perf_counter()
@@ -222,6 +226,26 @@ def run_episode(
             )
             if worker_value is not None:
                 broker_worker_round_trip_ms.append(float(worker_value))
+            batch_wait_value = (response.get("timing") or {}).get(
+                "broker_batch_wait_ms"
+            )
+            if batch_wait_value is not None:
+                broker_batch_wait_ms.append(float(batch_wait_value))
+            arrival_span_value = (response.get("timing") or {}).get(
+                "broker_batch_arrival_span_ms"
+            )
+            if arrival_span_value is not None:
+                broker_batch_arrival_span_ms.append(float(arrival_span_value))
+            actual_size = (response.get("timing") or {}).get(
+                "inference_batch_size_actual"
+            )
+            fixed_size = (response.get("timing") or {}).get(
+                "inference_batch_size_fixed"
+            )
+            if actual_size is not None:
+                inference_batch_size_actual.append(int(actual_size))
+            if fixed_size is not None:
+                inference_batch_size_fixed.append(int(fixed_size))
             actions = validate_actions(response.get("actions"), metadata["chunk_size"])
             steps_this_chunk = min(
                 control["execute_horizon"],
@@ -320,4 +344,74 @@ def run_episode(
         "error": None if caught is None else f"{type(caught).__name__}: {caught}",
         "completed_at": utc_now(),
     }
+    if inference_batch_size_actual:
+        result.update(
+            {
+                "broker_batch_wait_samples_ms": broker_batch_wait_ms,
+                "broker_batch_arrival_span_samples_ms": broker_batch_arrival_span_ms,
+                "inference_batch_size_actual_samples": inference_batch_size_actual,
+                "inference_batch_size_fixed_samples": inference_batch_size_fixed,
+            }
+        )
     return result, caught
+
+
+def _initialization_validator():
+    from tasks.desk01.catalog import get_scene
+    from tasks.desk01.layout import instantiate_scene
+    from tasks.desk01.validation import validate_instance_physics
+
+    def validate(scene_id: str, seed: int, task_index: int, sampling_mode: str) -> bool:
+        try:
+            scene = get_scene(scene_id)
+            instance = instantiate_scene(
+                scene,
+                seed,
+                task_index=task_index,
+                sampling_mode=sampling_mode,
+            )
+            report = validate_instance_physics(instance, scene=scene, settle_steps=250)
+        except (RuntimeError, ValueError, FloatingPointError):
+            return False
+        return bool(report.passed)
+
+    return validate
+
+
+def build_episode_plan(
+    dataset_root: Path,
+    training_data: dict[str, Any],
+    *,
+    episodes_per_dataset: int,
+    selection_seed: int,
+    test_seed_offset: int,
+    splits: tuple[str, ...],
+    **_: Any,
+) -> dict[str, Any]:
+    from so101_sim_robot.auto_plan import build_auto_plan
+
+    if training_data.get("task") != "desk01":
+        raise ValueError("checkpoint training_data.task does not match desk01")
+    plan = build_auto_plan(
+        dataset_root,
+        training_data,
+        episodes_per_dataset=episodes_per_dataset,
+        selection_seed=selection_seed,
+        test_seed_offset=test_seed_offset,
+        is_valid_initialization=_initialization_validator(),
+    )
+    selected = set(splits)
+    plan["episodes"] = [row for row in plan["episodes"] if row["split"] in selected]
+    plan["generation"]["selected_splits"] = list(splits)
+    return plan
+
+
+def manifest_hashes(plan: dict[str, Any]) -> dict[str, str]:
+    return {item["name"]: item["manifest_sha256"] for item in plan["datasets"]}
+
+
+def control_semantics() -> dict[str, Any]:
+    return {
+        "initial_settle_physics_steps": INITIAL_SETTLE_PHYSICS_STEPS,
+        "physics_steps_per_action": PHYSICS_STEPS_PER_ACTION,
+    }

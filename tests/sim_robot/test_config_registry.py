@@ -76,6 +76,37 @@ def test_config_requires_dataset_root(tmp_path: Path) -> None:
         load_config(config_path)
 
 
+def test_schema_v4_normalizes_task_dataset_roots(tmp_path: Path) -> None:
+    config_path = tmp_path / "deployment.yaml"
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": 4,
+                "output_root": str(tmp_path / "outputs"),
+                "dataset_roots": {
+                    "desk01": str(tmp_path / "desk"),
+                    "tic_tac_toe": str(tmp_path / "tic"),
+                },
+                "providers": {"test_provider": {}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    value = load_config(config_path)
+    assert value["schema_version"] == 4
+    assert value["dataset_roots"] == {
+        "desk01": str((tmp_path / "desk").resolve()),
+        "tic_tac_toe": str((tmp_path / "tic").resolve()),
+    }
+    assert "dataset_root" not in value
+
+    raw = yaml.safe_load(config_path.read_text())
+    raw["dataset_root"] = str(tmp_path / "legacy")
+    config_path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ValueError, match="schema v4"):
+        load_config(config_path)
+
+
 def test_provider_config_preserves_python_symlink(tmp_path: Path) -> None:
     project = tmp_path / "project"
     checkpoints = project / "checkpoints"

@@ -43,9 +43,10 @@ def handshake() -> dict:
             "multiplex_sessions": True,
         },
         "training_data": {
+            "task": "desk01",
             "data_mix": "test_mix",
             "datasets": [
-                {"name": "dataset", "weight": 1.0, "robot_type": "desk01_joint"}
+                {"name": "dataset", "weight": 1.0, "robot_type": "sim_so101"}
             ],
         },
     }
@@ -55,6 +56,7 @@ def test_valid_handshake_and_actions() -> None:
     value = validate_handshake(handshake())
     assert value["chunk_size"] == 8
     assert value["training_data"]["datasets"][0]["name"] == "dataset"
+    assert value["training_data"]["task"] == "desk01"
     actions = validate_actions(np.zeros((8, 6)), 8)
     assert actions.shape == (8, 6)
 
@@ -81,6 +83,19 @@ def test_handshake_can_declare_no_multiplex_support() -> None:
     data = handshake()
     data["capabilities"]["multiplex_sessions"] = False
     assert validate_handshake(data)["capabilities"]["multiplex_sessions"] is False
+
+
+def test_handshake_validates_fixed_batching_contract() -> None:
+    data = handshake()
+    data["batching"] = {
+        "mode": "fixed_padded",
+        "batch_size": 4,
+        "padding": "repeat_last",
+    }
+    assert validate_handshake(data)["batching"]["batch_size"] == 4
+    data["batching"]["padding"] = "zeros"
+    with pytest.raises(ValueError, match="repeat_last"):
+        validate_handshake(data)
 
 
 def test_rejects_bad_actions() -> None:

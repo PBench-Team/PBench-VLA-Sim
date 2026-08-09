@@ -84,7 +84,15 @@ class StarVLAWorkerAdapter:
             "model_metadata": legacy,
         }
         if isinstance(legacy.get("training_data"), dict):
-            self.metadata["training_data"] = legacy["training_data"]
+            training_data = dict(legacy["training_data"])
+            training_data.setdefault("task", "desk01")
+            datasets = []
+            for item in training_data.get("datasets", []):
+                normalized = dict(item)
+                normalized["robot_type"] = "sim_so101"
+                datasets.append(normalized)
+            training_data["datasets"] = datasets
+            self.metadata["training_data"] = training_data
 
     def warmup(self):
         image = Image.fromarray(np.zeros((224, 224, 3), dtype=np.uint8))

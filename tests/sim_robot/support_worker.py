@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,9 @@ class TestWorkerAdapter:
     def __init__(self, model_path: str, chunk_size: int) -> None:
         self.model_path = str(Path(model_path).resolve())
         self.chunk_size = int(chunk_size)
+        self.inference_batch_size = int(
+            os.environ.get("SO101_SIM_INFERENCE_BATCH_SIZE", "1")
+        )
         self.metadata: dict = {}
 
     def load(self) -> None:
@@ -54,6 +58,12 @@ class TestWorkerAdapter:
             },
             "model_metadata": {"test_worker": True},
         }
+        if self.inference_batch_size > 1:
+            self.metadata["batching"] = {
+                "mode": "fixed_padded",
+                "batch_size": self.inference_batch_size,
+                "padding": "repeat_last",
+            }
 
     def warmup(self) -> dict:
         return {"model_inference_ms": [0.0]}
@@ -71,7 +81,20 @@ class TestWorkerAdapter:
         return {
             "actions": np.repeat(state[None, :], self.chunk_size, axis=0),
             "timing": {"model_inference_ms": 0.0},
+            "diagnostics": {
+                "session_id": session_id,
+                "inference_seed": observation.get("inference_seed"),
+                "images": {
+                    role: value.decode("ascii")
+                    for role, value in (observation.get("images") or {}).items()
+                },
+            },
         }
+
+    def infer_batch(self, requests: list[tuple[str, dict]]) -> list[dict]:
+        if len(requests) > self.inference_batch_size:
+            raise ValueError("test batch exceeds configured size")
+        return [self.infer(session_id, observation) for session_id, observation in requests]
 
     def close(self) -> None:
         pass

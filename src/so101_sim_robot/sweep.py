@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
 
-from .auto_plan import AUTO_PLAN_SCHEMA, build_auto_plan
+from .auto_plan import AUTO_PLAN_SCHEMA
 from .benchmark import canonical_sha256
 from .contracts import ACTION_DIM, ACTION_REPRESENTATION, ACTION_UNITS, CONTROL_HZ
 from .registry import load_provider
@@ -27,7 +27,7 @@ from .runner import _build_provenance
 from .runtime.broker import InferenceBroker
 from .runtime.supervisor import WorkerSupervisor
 from .sweep_job import JOB_SCHEMA
-from .tasks.desk01 import INITIAL_SETTLE_PHYSICS_STEPS, PHYSICS_STEPS_PER_ACTION
+from .tasks.registry import load_task
 
 SWEEP_RUN_SCHEMA = "so101-sim-sweep-run-v1"
 SWEEP_SUMMARY_SCHEMA = "so101-sim-sweep-summary-v1"
@@ -38,8 +38,6 @@ CONTROL_SEMANTICS = {
     "action_dim": ACTION_DIM,
     "action_units": ACTION_UNITS,
     "control_hz": CONTROL_HZ,
-    "initial_settle_physics_steps": INITIAL_SETTLE_PHYSICS_STEPS,
-    "physics_steps_per_action": PHYSICS_STEPS_PER_ACTION,
     "action_ema_joint_indices": [0, 1, 2, 3, 4],
     "action_ema_applies_to_gripper": False,
 }
@@ -79,42 +77,29 @@ def control_id(control: tuple[int, float]) -> str:
     return f"h{horizon}_ema{_alpha_slug(alpha)}"
 
 
-def _new_output_dir(root: Path, provider_id: str, checkpoint: Path) -> Path:
+def _new_output_dir(
+    root: Path,
+    task_id: str,
+    provider_id: str,
+    checkpoint: Path,
+) -> Path:
     run_id = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{_slug(checkpoint.stem)}"
-    return root / "desk01" / "auto" / provider_id / run_id
-
-
-def _initialization_validator():
-    from tasks.desk01.catalog import get_scene
-    from tasks.desk01.layout import instantiate_scene
-    from tasks.desk01.validation import validate_instance_physics
-
-    def validate(scene_id: str, seed: int, task_index: int, sampling_mode: str) -> bool:
-        try:
-            scene = get_scene(scene_id)
-            instance = instantiate_scene(
-                scene,
-                seed,
-                task_index=task_index,
-                sampling_mode=sampling_mode,
-            )
-            report = validate_instance_physics(instance, scene=scene, settle_steps=250)
-        except (RuntimeError, ValueError, FloatingPointError):
-            return False
-        return bool(report.passed)
-
-    return validate
+    return root / task_id / "auto" / provider_id / run_id
 
 
 def _control_profile(args: Any, value: tuple[int, float]) -> dict[str, Any]:
     horizon, alpha = value
-    return {
+    control = {
         "execute_horizon": horizon,
         "action_ema_alpha": alpha,
         "max_policy_steps": int(args.max_policy_steps),
         "final_settle_steps": int(args.final_settle_steps),
         "inference_seed": int(args.inference_seed),
     }
+    validate_control = getattr(load_task(args.task), "validate_control", None)
+    if validate_control is not None:
+        validate_control(control)
+    return control
 
 
 def _job_config(
@@ -186,6 +171,7 @@ def _write_top_summary(
         output_dir / "summary.json",
         {
             "schema": SWEEP_SUMMARY_SCHEMA,
+            "task": run_config["immutable"]["task"],
             "provider_id": run_config["immutable"]["provider_id"],
             "checkpoint": run_config["immutable"]["checkpoint"],
             "episode_plan_sha256": run_config["immutable"]["episode_plan_sha256"],
@@ -314,6 +300,13 @@ def run_sweep(args: Any, deployment: dict) -> Path:
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))
     plugin = load_provider(args.provider)
+    if args.inference_batch_size not in plugin.descriptor.inference_batch_sizes:
+        raise ValueError(
+            f"Provider {args.provider} supports inference batch sizes "
+            f"{plugin.descriptor.inference_batch_sizes}, got "
+            f"{args.inference_batch_size}"
+        )
+    task_driver = load_task(args.task)
     raw_provider = deployment["providers"].get(args.provider)
     if raw_provider is None:
         raise ValueError(f"deployment does not configure Provider {args.provider}")
@@ -332,7 +325,7 @@ def run_sweep(args: Any, deployment: dict) -> Path:
         else (
             args.output_dir.expanduser().resolve()
             if args.output_dir is not None
-            else _new_output_dir(output_root, args.provider, checkpoint)
+            else _new_output_dir(output_root, args.task, args.provider, checkpoint)
         )
     )
     if args.resume is None:
@@ -351,6 +344,7 @@ def run_sweep(args: Any, deployment: dict) -> Path:
         checkpoint,
         output_dir / "worker.log",
         args.response_timeout,
+        inference_batch_size=args.inference_batch_size,
     )
     broker: InferenceBroker | None = None
     run_config: dict | None = None
@@ -364,6 +358,17 @@ def run_sweep(args: Any, deployment: dict) -> Path:
         )
         supervisor.start()
         metadata = supervisor.metadata
+        if args.inference_batch_size > 1:
+            expected_batching = {
+                "mode": "fixed_padded",
+                "batch_size": args.inference_batch_size,
+                "padding": "repeat_last",
+            }
+            if metadata.get("batching") != expected_batching:
+                raise ValueError(
+                    "Provider batching handshake does not match the requested "
+                    f"configuration: {metadata.get('batching')!r}"
+                )
         _progress(
             f"worker ready in {time.monotonic() - worker_started:.1f}s; "
             f"chunk_size={metadata['chunk_size']}"
@@ -376,6 +381,14 @@ def run_sweep(args: Any, deployment: dict) -> Path:
         training_data = metadata.get("training_data")
         if not isinstance(training_data, dict):
             raise ValueError("automatic run requires checkpoint training_data")
+        if training_data.get("task") != args.task:
+            raise ValueError(
+                f"CLI task {args.task!r} does not match checkpoint training task "
+                f"{training_data.get('task')!r}"
+            )
+        dataset_root_value = deployment["dataset_roots"].get(args.task)
+        if dataset_root_value is None:
+            raise ValueError(f"deployment does not configure dataset_roots.{args.task}")
         dataset_names = [item["name"] for item in training_data["datasets"]]
         _progress(f"checkpoint training datasets: {', '.join(dataset_names)}")
         for horizon, _ in args.controls:
@@ -388,14 +401,16 @@ def run_sweep(args: Any, deployment: dict) -> Path:
             f"building train-seen/heldout plan: "
             f"{args.episodes_per_dataset}+{args.episodes_per_dataset} per dataset"
         )
-        generated_plan = build_auto_plan(
-            Path(deployment["dataset_root"]),
+        generated_plan = task_driver.build_episode_plan(
+            Path(dataset_root_value),
             training_data,
             episodes_per_dataset=args.episodes_per_dataset,
             selection_seed=args.selection_seed,
             test_seed_offset=args.test_seed_offset,
-            is_valid_initialization=_initialization_validator(),
+            splits=args.splits,
         )
+        if generated_plan.get("task") != args.task:
+            raise ValueError("task planner returned a plan for a different task")
         _progress(
             f"episode plan ready: {len(generated_plan['episodes'])} episodes, "
             f"{len(generated_plan['datasets'])} datasets"
@@ -414,15 +429,16 @@ def run_sweep(args: Any, deployment: dict) -> Path:
             write_json_atomic(plan_path, plan)
         plan_sha256 = canonical_sha256(plan)
         immutable = {
-            "task": "desk01",
+            "task": args.task,
             "provider_id": args.provider,
             "checkpoint": str(checkpoint),
             "training_data": training_data,
-            "manifest_hashes": {
-                item["name"]: item["manifest_sha256"] for item in plan["datasets"]
-            },
+            "manifest_hashes": task_driver.manifest_hashes(plan),
             "episode_plan_sha256": plan_sha256,
-            "control_semantics": CONTROL_SEMANTICS,
+            "control_semantics": {
+                **CONTROL_SEMANTICS,
+                **task_driver.control_semantics(),
+            },
             "controls": [
                 {
                     "control_id": control_id(value),
@@ -435,7 +451,15 @@ def run_sweep(args: Any, deployment: dict) -> Path:
             "test_seed_offset": args.test_seed_offset,
             "inference_seed": args.inference_seed,
             "video_policy": args.video_policy,
+            "splits": list(args.splits),
         }
+        if args.inference_batch_size > 1:
+            immutable["inference_batching"] = {
+                "mode": "fixed_padded",
+                "batch_size": args.inference_batch_size,
+                "wait_ms": args.inference_batch_wait_ms,
+                "padding": "repeat_last",
+            }
         scheduling = {
             "model_gpus": list(gpus),
             "egl_devices": list(args.egl_device),
@@ -494,7 +518,11 @@ def run_sweep(args: Any, deployment: dict) -> Path:
                     )
             write_json_atomic(job_path, config)
         _write_top_summary(output_dir, plan, run_config, control_configs)
-        broker = InferenceBroker(supervisor)
+        broker = InferenceBroker(
+            supervisor,
+            inference_batch_size=args.inference_batch_size,
+            inference_batch_wait_ms=args.inference_batch_wait_ms,
+        )
         broker.start()
         _progress(
             f"starting {len(control_configs)} controls with "
