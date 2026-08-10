@@ -6,7 +6,8 @@ from pathlib import Path
 
 import yaml
 
-TASK_IDS = ("desk01", "tic_tac_toe")
+from .tasks.registry import task_ids
+
 TOP_LEVEL_KEYS = {
     "schema_version",
     "output_root",
@@ -45,7 +46,7 @@ def load_config(path: Path) -> dict:
         roots = raw.get("dataset_roots")
         if not isinstance(roots, dict) or not roots:
             raise ValueError("dataset_roots must be a non-empty task-to-path object")
-        unknown_tasks = sorted(set(roots) - set(TASK_IDS))
+        unknown_tasks = sorted(set(roots) - set(task_ids()))
         if unknown_tasks:
             raise ValueError(
                 f"dataset_roots contains unsupported tasks: {', '.join(unknown_tasks)}"

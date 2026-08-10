@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from so101_sim_robot.provider_api import ProviderDescriptor, WorkerLaunch
+from so101_sim_robot.providers.api import ProviderDescriptor, WorkerLaunch
 from so101_sim_robot.providers.common import offline_env, validate_base_config
 
 

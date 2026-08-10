@@ -8,8 +8,8 @@ import os
 from pathlib import Path
 from typing import Sequence
 
-from .benchmark import CONTROL_DEFAULTS, TIC_TAC_TOE_CONTROL_DEFAULTS
 from .config import load_config
+from .tasks.registry import load_task, task_ids
 
 
 def _common(parser: argparse.ArgumentParser) -> None:
@@ -18,7 +18,7 @@ def _common(parser: argparse.ArgumentParser) -> None:
         type=Path,
         default=Path("~/.config/so101-sim-robot/deployment.yaml"),
     )
-    parser.add_argument("--task", choices=("desk01", "tic_tac_toe"), default="desk01")
+    parser.add_argument("--task", choices=task_ids(), default="desk01")
     parser.add_argument("--provider", required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--model-gpu", type=int, action="append", default=[])
@@ -97,37 +97,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     if not math.isfinite(args.response_timeout) or args.response_timeout <= 0:
         parser.error("--response-timeout must be finite and positive")
     if args.command == "run":
-        if args.task == "tic_tac_toe":
-            args.max_policy_steps = (
-                TIC_TAC_TOE_CONTROL_DEFAULTS["max_policy_steps"]
-                if args.max_policy_steps is None
-                else args.max_policy_steps
-            )
-            args.final_settle_steps = (
-                TIC_TAC_TOE_CONTROL_DEFAULTS["final_settle_steps"]
-                if args.final_settle_steps is None
-                else args.final_settle_steps
-            )
-            if (
-                args.max_policy_steps
-                > TIC_TAC_TOE_CONTROL_DEFAULTS["max_policy_steps"]
-                or args.final_settle_steps
-                > TIC_TAC_TOE_CONTROL_DEFAULTS["final_settle_steps"]
-            ):
-                parser.error(
-                    "tic-tac-toe allows at most 250 policy steps and 25 settle steps"
-                )
-        else:
-            args.max_policy_steps = (
-                CONTROL_DEFAULTS["max_policy_steps"]
-                if args.max_policy_steps is None
-                else args.max_policy_steps
-            )
-            args.final_settle_steps = (
-                CONTROL_DEFAULTS["final_settle_steps"]
-                if args.final_settle_steps is None
-                else args.final_settle_steps
-            )
+        task = load_task(args.task)
+        defaults = task.descriptor.control_defaults
+        args.max_policy_steps = (
+            int(defaults["max_policy_steps"])
+            if args.max_policy_steps is None
+            else args.max_policy_steps
+        )
+        args.final_settle_steps = (
+            int(defaults["final_settle_steps"])
+            if args.final_settle_steps is None
+            else args.final_settle_steps
+        )
         try:
             controls = tuple(_control(value) for value in args.control_specs)
         except argparse.ArgumentTypeError as error:
@@ -135,6 +116,20 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         if len(controls) != len(set(controls)):
             parser.error("--control values must be unique")
         args.controls = controls
+        try:
+            for horizon, alpha in controls:
+                task.validate_control(
+                    {
+                        **defaults,
+                        "execute_horizon": horizon,
+                        "action_ema_alpha": alpha,
+                        "max_policy_steps": args.max_policy_steps,
+                        "final_settle_steps": args.final_settle_steps,
+                        "inference_seed": args.inference_seed,
+                    }
+                )
+        except ValueError as error:
+            parser.error(str(error))
         splits = tuple(args.split_specs or ("train_seen", "heldout"))
         if len(splits) != len(set(splits)):
             parser.error("--split values must be unique")
@@ -176,11 +171,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     os.environ["MUJOCO_EGL_DEVICE_ID"] = str(egl_device)
     deployment = load_config(args.config)
     if args.command == "benchmark":
-        from .runner import run_evaluation
+        from .evaluation.benchmark import run_evaluation
 
         run_evaluation(args, deployment)
     else:
-        from .sweep import run_sweep
+        from .evaluation.sweep import run_sweep
 
         run_sweep(args, deployment)
 

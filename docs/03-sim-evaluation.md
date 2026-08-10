@@ -19,6 +19,25 @@ Runner 不导入模型框架。`so101-sim-policy-v1` 固定为三路相机、25 
 joint、MuJoCo radians；`so101-sim-worker-v2` 为并行控制作业提供 session id。真机
 `[-100, 100]` checkpoint 不能直接用于本合同。
 
+## 代码分层
+
+`so101_sim_robot` 0.4 使用单向依赖的薄公共内核：
+
+```text
+evaluation  ──> tasks/api + providers/api + runtime
+tasks/<task> ──> simulation + 根 tasks.<task>
+simulation/runtime/providers ──> protocol
+```
+
+- `evaluation/` 维护统一计划、固定 suite 编译、自动 sweep、结果统计和可恢复存储；
+- `simulation/` 只包含控制节拍、EMA、推理 seed、物理步进、三相机和关节观测原语；
+- `tasks/registry.py` 显式登记任务插件，每个任务以 `PLUGIN` 提供计划、控制限制、episode 和指标；
+- `providers/<provider>/worker.py` 是模型框架依赖的唯一入口，`runtime/` 只负责进程与 IPC；
+- 根目录 `tasks/<task>` 继续是环境、布局和成功判据的唯一权威实现。
+
+公共层不提供通用 episode 状态机，也不抽象通用分层抽样框架。DESK01 的 heldout 合法性搜索和
+Tic-Tac-Toe 的冻结分层/D4 orbit 防泄漏都保留在各自任务插件中。
+
 ## 服务器安装
 
 ```bash
@@ -33,8 +52,11 @@ deployment schema v4 使用 `dataset_roots.desk01` 和 `dataset_roots.tic_tac_to
 旧 schema v3 的 `dataset_root` 继续作为 DESK01-only 配置兼容。模型 GPU、EGL GPU 与并行上限
 始终由命令显式指定。
 
-## 自动 Train/Heldout Sweep
+## desk01 自动 Train/Heldout Sweep
 
+starVLA 在 desk01 任务上微调 50 + 50 条数据后的测评命令：
+
+前台运行：
 ```bash
 source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
 so101-sim-robot run \
@@ -42,14 +64,17 @@ so101-sim-robot run \
   --task desk01 \
   --provider starvla \
   --checkpoint /work/pengkun/so101-vla-migration/starVLA/playground/Checkpoints/desk01_sim_qwenpi_v3/qwen3vl_2b_d1_d2_fixed_boxes_grasp001_carry002_joint_zero2/checkpoints/steps_20000_pytorch_model.pt \
-  --model-gpu 6 \
-  --egl-device 6 \
+  --model-gpu 1 \
+  --egl-device 2 \
   --control 32:1.0 \
   --control 32:0.5 \
   --control 16:1.0 \
   --control 16:0.5 \
   --parallel-runs 4 
+```
 
+后台运行：
+```bash
 nohup bash -c '
 source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
 so101-sim-robot run \
@@ -84,6 +109,10 @@ multi-session 支持。每个训练数据集必须只包含一个 scene/task/sam
 - 使用相同 scene/task/sampling mode、不同 seed 搜索 25 条通过 250-step 物理校验的 heldout；
 - 所有控制参数复用同一份 `episode_plan.json` 和推理 root seed。
 
+同质数据抽样器先按唯一键稳定排序，再由 root seed、dataset namespace 和 manifest fingerprint
+派生独立 RNG；候选顺序和 checkpoint 中数据集排列不会改变选中样例，重复键和样本不足会显式
+失败。DESK01 调用该公共抽样器；Tic-Tac-Toe 使用任务专属冻结分层，不经过公共随机选择器。
+
 `--episodes-per-dataset` 可在 smoke 中降为 1。`--selection-seed`、`--test-seed-offset`、
 `--inference-seed`、策略步数和最终静置参数都会写入不可变配置。视频策略为
 `--video-policy {all,failures,none}`，默认 `all`。
@@ -115,8 +144,7 @@ so101-sim-robot run \
   --control 16:1.0 \
   --parallel-runs 1 \
   --episodes-per-dataset 25 \
-  --inference-batch-size 1 \
-  --video-policy all
+  --inference-batch-size 1
 ```
 
 ```bash
@@ -134,8 +162,7 @@ so101-sim-robot run \
   --parallel-runs 4 \
   --split train_seen \
   --episodes-per-dataset 25 \
-  --inference-batch-size 1 \
-  --video-policy all
+  --inference-batch-size 1
 ```
 
 
@@ -160,9 +187,10 @@ outputs/<task>/auto/<provider>/<timestamp_checkpoint>/
 ```
 
 每个控制参数摘要包含 overall、by-dataset、by-split、dataset×split、Wilson 95% 区间、模型/
-Broker/往返耗时和动作裁剪次数。Tic-Tac-Toe 额外汇总 placement/task 两层成功率、side、bucket、
-tactic、棋子数和 9×9 目标/实际格混淆矩阵；每条 episode 保存 wrist、left_rear、right_rear
-三路视频。顶层摘要标记所有控制参数的完整状态。
+Broker/往返耗时和动作裁剪次数，schema 为 `so101-sim-summary-v2`。任务专属统计统一放在
+`task_metrics`：DESK01 提供 scene 分组；Tic-Tac-Toe 提供 placement/task 两层成功率、side、
+bucket、tactic、棋子数和 9×9 目标/实际格混淆矩阵。每条 Tic-Tac-Toe episode 保存 wrist、
+left_rear、right_rear 三路视频。多控制参数索引使用 `so101-sim-sweep-summary-v2`。
 
 ## 固定 Benchmark
 
@@ -188,7 +216,13 @@ so101-sim-robot benchmark \
   --egl-device 6
 ```
 
-固定 benchmark 的计划、输出格式和 `--execute-horizon`/`--action-ema-alpha` 单次覆盖语义不变。
+固定源文件继续使用锁定的 `so101-sim-benchmark-v1`，加载后由任务插件编译为统一的
+`so101-sim-episode-plan-v2`。自动 sweep 也写入同一计划 schema，其中 `sampling_mode` 位于每条
+episode。固定 benchmark 的 `--execute-horizon`/`--action-ema-alpha` 单次覆盖语义不变。
+
+0.4 的 run config 使用 `so101-sim-evaluation-run-v1`。新版本可以恢复由 0.4 创建且不可变配置、
+Provider 握手和计划 hash 完全一致的作业；旧 plan/run schema 仍可作为普通 JSON 查看，但不能用
+0.4 `--resume`。请使用旧 checkout 完成旧作业，或为 0.4 创建新的输出目录。
 
 ## 新增 Provider
 

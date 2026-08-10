@@ -10,8 +10,8 @@ import time
 from pathlib import Path
 from typing import IO
 
-from so101_sim_robot.contracts import validate_handshake
-from so101_sim_robot.provider_api import WorkerLaunch
+from so101_sim_robot.protocol.contracts import validate_handshake
+from so101_sim_robot.providers.api import WorkerLaunch
 
 from .ipc import WorkerConnection, WorkerListener
 

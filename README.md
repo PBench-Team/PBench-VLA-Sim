@@ -8,14 +8,24 @@
 ## 目录
 
 ```text
-tasks/                    # v2 任务工作区；每个任务维护唯一 catalog 与环境判据
-src/so101_sim_robot/      # 自动 train/heldout sweep、固定 benchmark、Provider 与 IPC
+tasks/                    # 权威任务工作区；每个任务维护唯一环境、布局与成功判据
+src/so101_sim_robot/
+├── evaluation/           # plan、选择、benchmark/sweep 编排、摘要与持久化
+├── simulation/           # 控制节拍、物理步进、相机与关节观测原语
+├── tasks/                # 显式注册的 DESK01 / Tic-Tac-Toe 评测插件
+├── protocol/             # so101-sim-policy-v1 合同
+├── providers/            # Provider API、registry 与模型专属 Worker
+└── runtime/              # Broker、IPC、framing、supervisor 与 Worker 基建
 real_world/               # 真机数据说明与评测代码；数据集不进 Git
-tests/                    # 任务测试与多 Provider Runner 测试
+tests/sim_robot/          # 与上述生产包镜像组织的评测框架测试
 configs/                  # 服务器部署配置示例
 archive/                  # 只读档案：旧数据管线、旧桌面任务与重构前 desk01_v1
 docs/                     # 项目说明
 ```
+
+`src/so101_sim_robot/tasks/<task>` 只实现评测插件与任务专属计划/指标，根目录
+`tasks/<task>` 始终是任务环境、初始化和成功判据的唯一权威实现。评测编排不导入具体任务，模型库
+依赖只允许出现在 `providers/<provider>/worker.py`。
 
 ## 外部依赖
 
