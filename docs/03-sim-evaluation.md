@@ -56,8 +56,9 @@ deployment schema v4 使用 `dataset_roots.desk01` 和 `dataset_roots.tic_tac_to
 
 starVLA 在 desk01 任务上微调 50 + 50 条数据后的测评命令：
 
-前台运行：
+前台运行 starVLA：
 ```bash
+cd /work/pengkun/so101-vla-migration/so101-vla-project
 source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
 so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
@@ -73,16 +74,17 @@ so101-sim-robot run \
   --parallel-runs 4 
 ```
 
-后台运行：
+后台运行 openpi：
 ```bash
 nohup bash -c '
+cd /work/pengkun/so101-vla-migration/so101-vla-project
 source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
 so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
   --task desk01 \
   --provider openpi \
-  --checkpoint /datacache/VLA/checkpoints/openpi/pi0_sim_so101_desk01_full/desk01_v21_full_01/15000 \
-  --model-gpu 3 \
+  --checkpoint /datacache/VLA/checkpoints/openpi/pi0_sim_so101_desk01_full/desk01_v21_full_01/19999 \
+  --model-gpu 7 \
   --egl-device 6 \
   --control 32:1.0 \
   --control 32:0.5 \
@@ -132,37 +134,21 @@ orbit-heldout。checkpoint、CLI task、训练数据 manifest 与 split hash 不
 5k/10k/15k/20k checkpoint 分别只跑完整 train-seen；将 `STEP` 替换为对应步数：
 
 ```bash
-STEP=15000
+cd /work/pengkun/so101-vla-migration/so101-vla-project
+STEP=19999
 source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
 so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
   --task tic_tac_toe \
   --provider openpi \
   --checkpoint /datacache/VLA/checkpoints/openpi/pi0_sim_so101_tic_tac_toe_full/tic_tac_toe_202608091036_v1_fixed_full_01/${STEP} \
-  --model-gpu 7 \
-  --egl-device 6 \
-  --control 16:1.0 \
-  --parallel-runs 1 \
-  --episodes-per-dataset 25 \
-  --inference-batch-size 1
-```
-
-```bash
-so101-sim-robot run \
-  --config ~/.config/so101-sim-robot/deployment.yaml \
-  --task tic_tac_toe \
-  --provider openpi \
-  --checkpoint /absolute/path/to/frozen/checkpoint \
-  --model-gpu 3 \
-  --egl-device 6 \
+  --model-gpu 1 \
+  --egl-device 0 \
   --control 16:1.0 \
   --control 16:0.5 \
-  --control 32:1.0 \
-  --control 32:0.5 \
-  --parallel-runs 4 \
-  --split train_seen \
+  --parallel-runs 2 \
   --episodes-per-dataset 25 \
-  --inference-batch-size 1
+  --inference-batch-size 2
 ```
 
 
@@ -172,7 +158,7 @@ Runner 会重新校验 checkpoint 握手和训练 manifest hashes。已完整参
 ## 自动评测输出
 
 ```text
-outputs/<task>/auto/<provider>/<timestamp_checkpoint>/
+outputs/<task>/auto/<provider>/<model_config>/<model_run>/<timestamp_checkpoint>/
 ├── config.json
 ├── episode_plan.json
 ├── worker.log
@@ -182,15 +168,21 @@ outputs/<task>/auto/<provider>/<timestamp_checkpoint>/
 │       ├── runner.log
 │       ├── results.jsonl
 │       ├── summary.json
-│       └── videos/<dataset>/<train_seen|heldout>/<success|failure|error>/
+│       └── videos/<dataset>/<train_seen|heldout>/<success|failure|error>/*.mp4
 └── summary.json
 ```
+
+`model_run` 取 checkpoint 的训练运行目录，`model_config` 再取其上一层配置目录：例如 OpenPI
+`.../pi0_sim_so101_desk01_full/desk01_v21_full_01/19999` 会保留前两个目录。StarVLA checkpoint
+若位于通用 `checkpoints/` 目录，则先跳过该容器目录，再提取训练运行与模型配置。固定 benchmark
+同样使用 `outputs/<task>/<suite>/<provider>/<model_config>/<model_run>/<timestamp_checkpoint_horizon>/`。
 
 每个控制参数摘要包含 overall、by-dataset、by-split、dataset×split、Wilson 95% 区间、模型/
 Broker/往返耗时和动作裁剪次数，schema 为 `so101-sim-summary-v2`。任务专属统计统一放在
 `task_metrics`：DESK01 提供 scene 分组；Tic-Tac-Toe 提供 placement/task 两层成功率、side、
-bucket、tactic、棋子数和 9×9 目标/实际格混淆矩阵。每条 Tic-Tac-Toe episode 保存 wrist、
-left_rear、right_rear 三路视频。多控制参数索引使用 `so101-sim-sweep-summary-v2`。
+bucket、tactic、棋子数和 9×9 目标/实际格混淆矩阵。所有任务统一将 wrist、left_rear、right_rear
+按此顺序横向拼接成一个带视角标签的 MP4；布局写入结果的 `video_layout`，不再生成三份独立视频。
+多控制参数索引使用 `so101-sim-sweep-summary-v2`。
 
 ## 固定 Benchmark
 
@@ -220,9 +212,10 @@ so101-sim-robot benchmark \
 `so101-sim-episode-plan-v2`。自动 sweep 也写入同一计划 schema，其中 `sampling_mode` 位于每条
 episode。固定 benchmark 的 `--execute-horizon`/`--action-ema-alpha` 单次覆盖语义不变。
 
-0.4 的 run config 使用 `so101-sim-evaluation-run-v1`。新版本可以恢复由 0.4 创建且不可变配置、
+0.4.1 的 run config 使用 `so101-sim-evaluation-run-v1`。新版本可以恢复由 0.4.1 创建且不可变配置、
 Provider 握手和计划 hash 完全一致的作业；旧 plan/run schema 仍可作为普通 JSON 查看，但不能用
-0.4 `--resume`。请使用旧 checkout 完成旧作业，或为 0.4 创建新的输出目录。
+0.4.1 `--resume`。0.4.0 的三文件视频作业也会因视频合同不同而拒绝混合恢复；请使用旧 checkout
+完成旧作业，或为 0.4.1 创建新的输出目录。
 
 ## 新增 Provider
 

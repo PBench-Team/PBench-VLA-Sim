@@ -59,6 +59,7 @@ def _result(episode_id: str, split: str, success: bool) -> dict:
         "status": "completed",
         "success": success,
         "video_path": None,
+        "video_layout": "wrist_left_rear_right_rear_horizontal_v1",
         "round_trip_samples_ms": [3.0],
         "model_inference_samples_ms": [1.0],
         "broker_queue_samples_ms": [0.5],

@@ -307,7 +307,7 @@ def test_placement_tracker_resets_when_outcome_changes_and_gates_success() -> No
     assert tracker.update(success, ever_active_board_contact=True) == "success"
 
 
-def test_three_camera_video_reuse_requires_every_view(tmp_path: Path) -> None:
+def test_composite_video_reuse_requires_one_current_layout_file(tmp_path: Path) -> None:
     moving = {
         "failure_reason": "wrong_empty_cell",
         "active_piece": {"released": True, "stable": False},
@@ -317,15 +317,17 @@ def test_three_camera_video_reuse_requires_every_view(tmp_path: Path) -> None:
     result = {
         "status": "completed",
         "success": False,
-        "video_paths": {
-            role: f"videos/{role}.mp4"
-            for role in ("wrist", "left_rear", "right_rear")
-        },
+        "video_path": "videos/composite.mp4",
+        "video_layout": "wrist_left_rear_right_rear_horizontal_v1",
     }
-    for value in result["video_paths"].values():
-        path = tmp_path / value
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"video")
+    path = tmp_path / result["video_path"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"video")
     assert completed_sweep_result_is_reusable(result, tmp_path, "all")
-    (tmp_path / result["video_paths"]["wrist"]).unlink()
+    path.unlink()
+    assert not completed_sweep_result_is_reusable(result, tmp_path, "all")
+
+    result["video_paths"] = {"wrist": "videos/wrist.mp4"}
+    result["video_layout"] = None
+    (tmp_path / "videos/wrist.mp4").write_bytes(b"legacy")
     assert not completed_sweep_result_is_reusable(result, tmp_path, "all")

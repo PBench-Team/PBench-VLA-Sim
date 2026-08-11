@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 import os
-import shutil
 import time
 from typing import Any
 
@@ -20,10 +19,14 @@ from so101_sim_robot.simulation.control import (
     validate_actions,
 )
 from so101_sim_robot.simulation.observation import build_observation
+from so101_sim_robot.simulation.video import (
+    VIDEO_LAYOUT,
+    CompositeVideoWriter,
+    video_destination,
+)
 from so101_sim_robot.tasks.api import EpisodeOutcome, EpisodeRequest
 
 from .outcome import StablePlacementTracker
-from .video import VIDEO_ROLES, ThreeCameraVideoWriter, video_destination
 
 
 def _advance(
@@ -74,7 +77,9 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
         if state[field] != spec[field]:
             raise ValueError(f"episode {field} does not match catalog state")
     instance = instantiate_state(state, spec["layout_seed"], sampling_mode="v1_fixed")
-    temporary_dir = output_dir / "videos" / video_prefix / "_tmp" / spec["episode_id"]
+    temporary_video = (
+        output_dir / "videos" / video_prefix / "_tmp" / f"{spec['episode_id']}.mp4"
+    )
     env = None
     video = None
     caught: Exception | None = None
@@ -117,8 +122,9 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
         prompt = state["instruction"]
         worker.request("reset", {"episode_id": spec["episode_id"], "prompt": prompt})
         if video_policy != "none":
-            shutil.rmtree(temporary_dir, ignore_errors=True)
-            video = ThreeCameraVideoWriter(temporary_dir)
+            temporary_video.parent.mkdir(parents=True, exist_ok=True)
+            temporary_video.unlink(missing_ok=True)
+            video = CompositeVideoWriter(temporary_video)
             video.capture(env)
         final_evaluation = env.evaluate()
         termination = "running"
@@ -228,32 +234,26 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
             except Exception as error:
                 caught = caught or error
 
-    video_paths: dict[str, str] = {}
-    if video_policy != "none" and caught is None:
-        for role in VIDEO_ROLES:
-            path = temporary_dir / f"{role}.mp4"
-            if not path.is_file() or path.stat().st_size <= 0:
-                caught = RuntimeError(f"video encoder produced no non-empty {role} MP4")
-                break
+    if video_policy != "none" and caught is None and (
+        not temporary_video.is_file() or temporary_video.stat().st_size <= 0
+    ):
+        caught = RuntimeError("video encoder produced no non-empty composite MP4")
     category = "error" if caught is not None else ("success" if success else "failure")
+    video_path = None
     keep_video = video_policy == "all" or (
         video_policy == "failures" and category in {"failure", "error"}
     )
-    if temporary_dir.is_dir() and keep_video:
+    if temporary_video.is_file() and keep_video:
         destination = video_destination(output_dir, video_prefix, spec, category)
         try:
             destination.parent.mkdir(parents=True, exist_ok=True)
-            if destination.exists():
-                shutil.rmtree(destination)
-            os.replace(temporary_dir, destination)
-            video_paths = {
-                role: str((destination / f"{role}.mp4").relative_to(output_dir))
-                for role in VIDEO_ROLES
-            }
+            os.replace(temporary_video, destination)
+            video_path = str(destination.relative_to(output_dir))
         except Exception as error:
             caught = caught or error
-    elif temporary_dir.is_dir():
-        shutil.rmtree(temporary_dir)
+            video_path = str(temporary_video.relative_to(output_dir))
+    elif temporary_video.is_file():
+        temporary_video.unlink()
     if caught is not None:
         category = "error"
     final_evaluation = final_evaluation or {}
@@ -286,8 +286,8 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
         "policy_steps": policy_steps,
         "settle_steps": settle_steps,
         "video_frames": 0 if video is None else video.frames,
-        "video_path": video_paths.get("right_rear"),
-        "video_paths": video_paths,
+        "video_path": video_path,
+        "video_layout": VIDEO_LAYOUT,
         "inference_calls": inference_calls,
         "round_trip": timing_summary(round_trip_ms),
         "model_inference": timing_summary(model_inference_ms),

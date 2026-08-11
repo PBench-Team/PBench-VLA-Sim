@@ -19,9 +19,12 @@ from so101_sim_robot.simulation.control import (
     validate_actions,
 )
 from so101_sim_robot.simulation.observation import build_observation
+from so101_sim_robot.simulation.video import (
+    VIDEO_LAYOUT,
+    CompositeVideoWriter,
+    video_destination,
+)
 from so101_sim_robot.tasks.api import EpisodeOutcome, EpisodeRequest
-
-from .video import RightRearVideoWriter, video_destination
 
 
 def _task(scene_id: str, task_index: int) -> tuple[dict, str, dict]:
@@ -91,8 +94,8 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
         if video_policy != "none":
             temporary_video.parent.mkdir(parents=True, exist_ok=True)
             temporary_video.unlink(missing_ok=True)
-            video = RightRearVideoWriter(env.model, temporary_video)
-            video.capture(env.data)
+            video = CompositeVideoWriter(temporary_video)
+            video.capture(env)
         final_evaluation = env.evaluate(targets)
         success = bool(final_evaluation["success"])
         termination = "success" if success else "running"
@@ -160,7 +163,7 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
                 advance_physics(env.model, env.data, PHYSICS_STEPS_PER_ACTION)
                 policy_steps += 1
                 if video is not None:
-                    video.capture(env.data)
+                    video.capture(env)
                 final_evaluation = env.evaluate(targets)
                 if final_evaluation["success"]:
                     success = True
@@ -171,7 +174,7 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
             for _ in range(control["final_settle_steps"]):
                 advance_physics(env.model, env.data, PHYSICS_STEPS_PER_ACTION)
                 if video is not None:
-                    video.capture(env.data)
+                    video.capture(env)
                 settle_steps += 1
             final_evaluation = env.evaluate(targets)
             success = bool(final_evaluation["success"])
@@ -225,6 +228,7 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
         "settle_steps": settle_steps,
         "video_frames": 0 if video is None else video.frames,
         "video_path": video_path,
+        "video_layout": VIDEO_LAYOUT,
         "inference_calls": inference_calls,
         "round_trip": timing_summary(round_trip_ms),
         "model_inference": timing_summary(model_inference_ms),

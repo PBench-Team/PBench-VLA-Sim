@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "so101-sim-robot"
-version = "0.4.0"
+version = "0.4.1"
 description = "Provider-independent SO101 simulation evaluation runner"
 readme = "docs/03-sim-evaluation.md"
 requires-python = ">=3.12"

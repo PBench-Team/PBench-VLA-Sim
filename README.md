@@ -11,7 +11,7 @@
 tasks/                    # 权威任务工作区；每个任务维护唯一环境、布局与成功判据
 src/so101_sim_robot/
 ├── evaluation/           # plan、选择、benchmark/sweep 编排、摘要与持久化
-├── simulation/           # 控制节拍、物理步进、相机与关节观测原语
+├── simulation/           # 控制、观测与三相机单文件拼接视频原语
 ├── tasks/                # 显式注册的 DESK01 / Tic-Tac-Toe 评测插件
 ├── protocol/             # so101-sim-policy-v1 合同
 ├── providers/            # Provider API、registry 与模型专属 Worker
@@ -26,6 +26,10 @@ docs/                     # 项目说明
 `src/so101_sim_robot/tasks/<task>` 只实现评测插件与任务专属计划/指标，根目录
 `tasks/<task>` 始终是任务环境、初始化和成功判据的唯一权威实现。评测编排不导入具体任务，模型库
 依赖只允许出现在 `providers/<provider>/worker.py`。
+
+默认评测输出按 `<provider>/<model_config>/<model_run>/<timestamp_checkpoint>/` 分层，同时保留模型
+配置、训练运行和 checkpoint step。所有任务统一将 `wrist | left_rear | right_rear` 横向拼接为一个
+MP4。
 
 ## 外部依赖
 
