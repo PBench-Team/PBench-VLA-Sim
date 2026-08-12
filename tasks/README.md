@@ -13,12 +13,12 @@ tasks/
   common/                    # 跨任务公共层，只放与具体任务无关的东西
   tools/                     # 开发工具（相机调参页等），不是库
   desk01/                    # S3：D1/D2 连续桌面夹取/分拣
-  tic_tac_toe/               # S2：v1 固定场景、双层判定、专家与验收证据
+  tic_tac_toe/               # S3：唯一随机活动棋子场景、双层判定与专家采集
   microwave/                 # S0：开门、抽屉、按钮（待补充）
-  stove/                     # S0：夹取、盖盖、旋钮（待补充）
+  toaster/                   # S1：面包机、双格面包盒与两套机械联动装配
 ```
 
-三个任务族的边界、随机布局定义和门禁见 [`ROADMAP.md`](ROADMAP.md)。
+四个任务族的边界、随机布局定义和门禁见 [`ROADMAP.md`](ROADMAP.md)。
 
 任务在 S1 至少包含 `README.md` 和一个权威场景目录；进入采集后增加专家执行与数据写入层，
 历史可行性脚本完成使命后应归档，不能长期混在生产入口中。
@@ -36,7 +36,8 @@ tasks/
 - 所有 episode 从 `common/scene_base.py::ROBOT_INITIAL_QPOS_RAD` 开始；任务动作完成后必须在
   不重置物体的前提下碰撞检查回到同一姿态。任务语义成功但机器人未回位仍算失败。
 - 生命周期为 S0 资产引入、S1 场景设计、S2 可行性验证、S3 专家采集、S4 训练、S5 闭环 eval、S6 归档。
-  **S2 的多视角视频人工验收是 S3 的前置门禁。**
+  S2 默认以多视角视频人工验收作为 S3 前置门禁；任务合同明确声明自动门禁时，必须保留同等
+  视频、结构化日志和校验和，并仅在自动检查全部通过后继续。
 - 新任务全链路使用弧度。数据集使用 LeRobot v2.1；关节列为
   `observation.pos_state` / `pos_action`，EEF 列为
   `observation.eef_state` / `eef_action`，并由 `modality.json` 声明。
@@ -56,6 +57,6 @@ tasks/
 | 任务 | 阶段 | 当前状态 |
 | --- | --- | --- |
 | `desk01` | S3 | D1/D2 连续轨迹各 50 条已完成；D2 Success@2 89.3%，D1 第一轮优化 76.7%，继续定向优化；见 [`desk01/STATUS.md`](desk01/STATUS.md)。 |
-| `tic_tac_toe` | S4 | v1 300 条数据、OpenPI 全量微调配方和 train-seen/orbit-heldout 闭环配置完成；等待 checkpoint。 |
+| `tic_tac_toe` | S3 | 唯一 `randomized_active` 场景与自动门禁已实现；保留原 orbit split，正在重采 300 条数据。 |
 | `microwave` | S0 | 已建立范围占位；资产与任务细节待补充。 |
-| `stove` | S0 | 已建立范围占位；资产与任务细节待补充。 |
+| `toaster` | S1 | 15 件 Onshape STL 已组装；滑杆和黑白按钮摇臂联动可操作，任务动作与成功判据待冻结。 |

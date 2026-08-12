@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import imageio
 import mujoco
 import numpy as np
 
+from tasks.assets.tic_tac_toe.model import CUBE_HALF_M
 from tasks.common.arm import SUBSTEPS, Arm
-from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD, TaskCameraRenderer
+from tasks.common.scene_base import TaskCameraRenderer
 from tasks.tic_tac_toe.environment import TicTacToeEnv
 from tasks.tic_tac_toe.expert.quality import (
     MINIMUM_CONTACT_NORMAL_ALIGNMENT,
@@ -22,31 +24,125 @@ from tasks.tic_tac_toe.expert.quality import (
 )
 from tasks.tic_tac_toe.layout import board_to_world_xy, cell_local_center
 
-GraspAxis = Literal["x", "y"]
-
 CARRY_OBJECT_CENTER_Z_M = 0.120
-RELEASE_OBJECT_CENTER_Z_M = 0.034
+RELEASE_OBJECT_CENTER_Z_M = 0.028
 RETURN_CLEARANCE_FIXED_PAD_Z_M = 0.145
-RETURN_TRANSIT_FIXED_PAD_M = (0.0, 0.110, 0.150)
-# Direct return grazes the board's near wall only from the middle-left/right cells.
-CENTERED_RETURN_CELLS = frozenset({3, 5})
-# A pre-existing cube in the near-middle cell lies under the direct home sweep,
-# even when the newly placed target itself is elsewhere.
-CENTERED_RETURN_BLOCKING_CELLS = frozenset({7})
 RETURN_MAX_JOINT_DELTA_PER_FRAME_RAD = 0.020
 RETURN_CLEARANCE_MINIMUM_FRAMES = 16
-RETURN_TRANSIT_MINIMUM_FRAMES = 28
 RETURN_HOME_MINIMUM_FRAMES = 45
+PLACE_PINCH_AXIS_DEGREES = tuple(float(value) for value in range(0, 180, 10))
+MAX_PAIR_CHECKS = 36
+MAX_CUBE_FACE_ANGLE_ERROR_DEG = 10.0
+MINIMUM_PLACE_AXIS_SCORE = 0.90
+NEAR_ROW_LOW_ANGLE_EXTRA_M = 0.001
+NEAR_ROW_HIGH_ANGLE_ADJUSTMENT_M = -0.002
+TRANSPORT_MAXIMUM_RESIDUAL_M = 0.013
+NOMINAL_PLACE_CENTER_OFFSET_M = 0.016
+GRASP_SQUEEZE_PCT = 4.0
 OPEN_GRIPPER_PCT = 45.0
-RELEASE_GRIPPER_PCT = 30.0
-PLACE_PINCH_AXIS_DEG = 30.0
-CELL_PLACE_PINCH_AXIS_DEG = {3: 75.0, 7: 0.0}
+RELEASE_GRIPPER_PCT = 28.0
 CELL_TARGET_OFFSET_LOCAL_M = {
-    0: (0.0, -0.012),
-    1: (0.0, -0.012),
-    2: (0.0, -0.012),
-    7: (0.0, 0.014),
+    0: (0.0, -0.008),
+    1: (0.0, -0.008),
+    2: (0.0, -0.008),
+    6: (0.0, 0.005),
+    7: (0.0, 0.005),
+    8: (0.0, 0.005),
 }
+
+
+@dataclass(frozen=True)
+class ExpertCandidate:
+    name: str
+    grasp_angle_deg: float
+    place_angle_deg: float
+    pick_pad_offset_m: float
+    planning_score: float = 0.0
+    planning_metrics: tuple[tuple[str, float], ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "grasp_angle_deg": self.grasp_angle_deg,
+            "place_angle_deg": self.place_angle_deg,
+            "pick_pad_offset_m": self.pick_pad_offset_m,
+            "planning_score": self.planning_score,
+            "planning_metrics": dict(self.planning_metrics),
+        }
+
+
+def _undirected_axis_distance_deg(first: float, second: float) -> float:
+    return abs((first - second + 90.0) % 180.0 - 90.0)
+
+
+def _select_grasp_diverse_candidates(
+    ranked: list[ExpertCandidate],
+    max_candidates: int,
+) -> list[ExpertCandidate]:
+    if not ranked or max_candidates == 0:
+        return []
+    primary = ranked[0]
+    if max_candidates == 1:
+        return [primary]
+    different_grasp = [
+        candidate
+        for candidate in ranked[1:]
+        if candidate.grasp_angle_deg != primary.grasp_angle_deg
+    ]
+    if different_grasp:
+        alternate = min(
+            different_grasp,
+            key=lambda candidate: (
+                abs(candidate.place_angle_deg - primary.place_angle_deg),
+                candidate.planning_score,
+                candidate.grasp_angle_deg,
+                candidate.place_angle_deg,
+            ),
+        )
+        return [primary, alternate]
+    fallback = min(
+        ranked[1:],
+        key=lambda candidate: (
+            _undirected_axis_distance_deg(
+                candidate.place_angle_deg,
+                candidate.grasp_angle_deg,
+            ),
+            candidate.planning_score,
+            candidate.grasp_angle_deg,
+            candidate.place_angle_deg,
+        ),
+        default=None,
+    )
+    return [primary] if fallback is None else [primary, fallback]
+
+
+def pick_pad_offset_m(angle_deg: float) -> float:
+    axis = TicTacToePickPlaceProbe._axis_from_degrees(angle_deg)
+    return float(
+        CUBE_HALF_M * (abs(axis[0]) + abs(axis[1]))
+        + (0.003 if abs(axis[1]) >= abs(axis[0]) else 0.001)
+    )
+
+
+def grasp_axis_degrees(active_yaw_rad: float) -> tuple[float, ...]:
+    """Return a 10-degree undirected grid anchored to the cube's local axes."""
+    yaw_deg = math.degrees(active_yaw_rad) % 180.0
+    return tuple((yaw_deg + offset) % 180.0 for offset in range(0, 180, 10))
+
+
+def grasp_face_error_deg(angle_deg: float, active_yaw_rad: float) -> float:
+    yaw_deg = math.degrees(active_yaw_rad) % 180.0
+    delta = (angle_deg - yaw_deg) % 90.0
+    return min(delta, 90.0 - delta)
+
+
+def grasp_precheck_axis_degrees(active_yaw_rad: float) -> tuple[float, ...]:
+    return tuple(
+        angle
+        for angle in grasp_axis_degrees(active_yaw_rad)
+        if grasp_face_error_deg(angle, active_yaw_rad)
+        <= MAX_CUBE_FACE_ANGLE_ERROR_DEG + 1e-12
+    )
 
 
 def _robot_body_ids(model: mujoco.MjModel) -> set[int]:
@@ -65,7 +161,14 @@ def _robot_body_ids(model: mujoco.MjModel) -> set[int]:
 class S2Recorder:
     """Capture the three policy cameras and transport/contact diagnostics."""
 
-    def __init__(self, env: TicTacToeEnv, output_path: Path | None, every: int = 2):
+    def __init__(
+        self,
+        env: TicTacToeEnv,
+        output_path: Path | None,
+        every: int = 2,
+        *,
+        save_individual_views: bool = False,
+    ):
         self.env = env
         self.model = env.model
         self.output_path = output_path
@@ -87,6 +190,8 @@ class S2Recorder:
         self._unexpected_contact_keys: set[tuple[str, str, str]] = set()
         self.renderer = None
         self.writer = None
+        self.view_writers: dict[str, Any] = {}
+        self.video_paths: dict[str, str] = {}
         if output_path is not None:
             output_path.parent.mkdir(parents=True, exist_ok=True)
             self.renderer = TaskCameraRenderer(self.model)
@@ -96,6 +201,17 @@ class S2Recorder:
                 codec="libx264",
                 quality=7,
             )
+            self.video_paths["preview"] = str(output_path)
+            if save_individual_views:
+                for role in ("wrist", "left_rear", "right_rear"):
+                    path = output_path.with_name(f"{output_path.stem}_{role}.mp4")
+                    self.view_writers[role] = imageio.get_writer(
+                        path,
+                        fps=25,
+                        codec="libx264",
+                        quality=7,
+                    )
+                    self.video_paths[role] = str(path)
 
     def set_stage(self, stage: str, **_: Any) -> None:
         self.stage = stage
@@ -125,7 +241,9 @@ class S2Recorder:
                     self.maximum_penetration_m,
                     max(0.0, -float(contact.dist)),
                 )
-            elif has_robot and (body1 in self.robot_bodies) != (body2 in self.robot_bodies):
+            elif has_robot and (body1 in self.robot_bodies) != (
+                body2 in self.robot_bodies
+            ):
                 geom1_name = mujoco.mj_id2name(
                     self.model, mujoco.mjtObj.mjOBJ_GEOM, geom1
                 )
@@ -173,16 +291,28 @@ class S2Recorder:
                     ]
                 )
             )
+            for role, image_key in (
+                ("wrist", "wrist_camera"),
+                ("left_rear", "overhead_left_camera"),
+                ("right_rear", "overhead_right_camera"),
+            ):
+                if role in self.view_writers:
+                    self.view_writers[role].append_data(images[image_key])
             self.frame_count += 1
         self.index += 1
 
     def close(self) -> dict[str, Any]:
         if self.writer is not None:
             self.writer.close()
+        for writer in self.view_writers.values():
+            writer.close()
         if self.renderer is not None:
             self.renderer.close()
         return {
-            "dataset_views": None if self.output_path is None else str(self.output_path),
+            "dataset_views": None
+            if self.output_path is None
+            else str(self.output_path),
+            "video_paths": dict(self.video_paths),
             "video_frames": self.frame_count,
             "maximum_penetration_m": self.maximum_penetration_m,
             "unexpected_contacts": self.unexpected_contacts,
@@ -204,7 +334,7 @@ class TicTacToePickPlaceProbe:
         )
 
     def initialize(self) -> None:
-        self.arm.init_rest(settle=25, pose=ROBOT_INITIAL_QPOS_RAD)
+        self.arm.init_rest(settle=25, pose=self.env.initial_qpos())
 
     def grasp_center(self) -> np.ndarray:
         return np.mean([self.data.geom_xpos[geom] for geom in self.grasp_refs], axis=0)
@@ -224,6 +354,8 @@ class TicTacToePickPlaceProbe:
         grip_pct: float,
         start_q: np.ndarray,
         fixed_pad: bool = True,
+        minimum_axis_score: float = 0.85,
+        maximum_residual_m: float = 0.006,
     ) -> tuple[np.ndarray, float, float, float]:
         """Solve a near-vertical pose for the physical pad reference."""
         target = np.asarray(target, dtype=float)
@@ -278,11 +410,13 @@ class TicTacToePickPlaceProbe:
                 @ self.arm.approach_axis_local()
             )
             approach_error = float(
-                math.acos(
-                    np.clip(np.dot(approach_world, [0.0, 0.0, -1.0]), -1.0, 1.0)
-                )
+                math.acos(np.clip(np.dot(approach_world, [0.0, 0.0, -1.0]), -1.0, 1.0))
             )
-            if residual > 0.006 or axis_score < 0.85 or approach_error > math.radians(55.0):
+            if (
+                residual > maximum_residual_m
+                or axis_score < minimum_axis_score
+                or approach_error > math.radians(55.0)
+            ):
                 raise RuntimeError(
                     "reference pose violates constraints: "
                     f"residual={residual:.4f} axis={axis_score:.3f} "
@@ -298,28 +432,531 @@ class TicTacToePickPlaceProbe:
             self.data.qpos[:], self.data.qvel[:], self.data.ctrl[:] = saved
             mujoco.mj_forward(self.model, self.data)
 
-    def _placement_target(self) -> np.ndarray:
+    def _placement_target(self, place_angle_deg: float | None = None) -> np.ndarray:
         cell = self.env.state["optimal_cell"]
-        local = cell_local_center(cell) + np.asarray(
-            CELL_TARGET_OFFSET_LOCAL_M.get(cell, (0.0, 0.0)), dtype=float
+        offset = np.asarray(
+            CELL_TARGET_OFFSET_LOCAL_M.get(cell, (0.0, 0.0)),
+            dtype=float,
         )
+        if (
+            cell >= 6
+            and place_angle_deg is not None
+            and min(place_angle_deg, 180.0 - place_angle_deg) <= 30.0
+        ):
+            offset[1] += NEAR_ROW_LOW_ANGLE_EXTRA_M
+        elif (
+            cell >= 6
+            and place_angle_deg is not None
+            and 100.0 <= place_angle_deg <= 140.0
+        ):
+            offset[1] += NEAR_ROW_HIGH_ANGLE_ADJUSTMENT_M
+        local = cell_local_center(cell) + np.asarray(offset, dtype=float)
         target = self.env.target_center(cell)
         target[:2] = board_to_world_xy(self.env.instance.board, local)
         return target
 
+    @staticmethod
+    def _axis_from_degrees(angle_deg: float) -> np.ndarray:
+        angle = math.radians(angle_deg)
+        return np.array([math.cos(angle), math.sin(angle), 0.0])
+
+    def _pose_has_unexpected_contact(
+        self,
+        q: np.ndarray,
+        *,
+        allow_active_piece: bool,
+    ) -> bool:
+        saved = (self.data.qpos.copy(), self.data.qvel.copy(), self.data.ctrl.copy())
+        robot_bodies = _robot_body_ids(self.model)
+        active_body = mujoco.mj_name2id(
+            self.model,
+            mujoco.mjtObj.mjOBJ_BODY,
+            self.env.instance.active_piece.name,
+        )
+        try:
+            self.data.qpos[self.arm.qadr] = np.asarray(q, dtype=float)
+            self.data.qvel[:] = 0.0
+            mujoco.mj_forward(self.model, self.data)
+            for contact in self.data.contact:
+                body1 = int(self.model.geom_bodyid[int(contact.geom1)])
+                body2 = int(self.model.geom_bodyid[int(contact.geom2)])
+                if (body1 in robot_bodies) == (body2 in robot_bodies):
+                    continue
+                if allow_active_piece and active_body in {body1, body2}:
+                    continue
+                return True
+            return False
+        finally:
+            self.data.qpos[:], self.data.qvel[:], self.data.ctrl[:] = saved
+            mujoco.mj_forward(self.model, self.data)
+
+    def has_initial_robot_contact(self) -> bool:
+        return self._pose_has_unexpected_contact(
+            self.arm.qpos(),
+            allow_active_piece=False,
+        )
+
+    def plan_candidates(
+        self,
+        *,
+        max_candidates: int = 2,
+        allowed_grasp_angles: set[float] | None = None,
+        grasp_closed_pct_by_angle: dict[float, float] | None = None,
+    ) -> tuple[list[ExpertCandidate], dict[str, Any]]:
+        if not 1 <= max_candidates <= 2:
+            raise ValueError("tic-tac-toe supports one or two dynamic candidates")
+        body = mujoco.mj_name2id(
+            self.model,
+            mujoco.mjtObj.mjOBJ_BODY,
+            self.env.instance.active_piece.name,
+        )
+        current_q = self.arm.qpos()
+        grasp_point = self.data.xpos[body].copy() + np.array([0.0, 0.0, 0.004])
+        pick_options = []
+        pick_rejections: dict[str, str] = {}
+        active_yaw_rad = self.env.instance.active_yaw_rad
+        pick_angle_grid = grasp_axis_degrees(active_yaw_rad)
+        for angle_deg in pick_angle_grid:
+            if (
+                allowed_grasp_angles is not None
+                and angle_deg not in allowed_grasp_angles
+            ):
+                pick_rejections[str(int(angle_deg))] = "dynamic grasp precheck rejected"
+                continue
+            face_error = grasp_face_error_deg(angle_deg, active_yaw_rad)
+            if face_error > MAX_CUBE_FACE_ANGLE_ERROR_DEG:
+                pick_rejections[f"{angle_deg:.3f}"] = (
+                    "cube face-normal alignment exceeds 10 degrees"
+                )
+                continue
+            axis = self._axis_from_degrees(angle_deg)
+            candidate_pick_pad_offset_m = pick_pad_offset_m(angle_deg)
+            carry_grip_pct = (
+                20.0
+                if grasp_closed_pct_by_angle is None
+                else grasp_closed_pct_by_angle[angle_deg]
+            )
+            fixed_pad = grasp_point - candidate_pick_pad_offset_m * axis
+            try:
+                pregrasp_q, above_residual, axis_score, approach_error = (
+                    self._solve_reference_pose(
+                        fixed_pad + np.array([0.0, 0.0, 0.080]),
+                        axis,
+                        grip_pct=40.0,
+                        start_q=current_q,
+                    )
+                )
+                grasp_q, grasp_residual, _, _ = self._solve_reference_pose(
+                    fixed_pad,
+                    axis,
+                    grip_pct=40.0,
+                    start_q=pregrasp_q,
+                )
+                lift_pad = fixed_pad.copy()
+                lift_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
+                lift_q, lift_residual, _, _ = self._solve_reference_pose(
+                    lift_pad,
+                    axis,
+                    grip_pct=carry_grip_pct,
+                    start_q=grasp_q,
+                )
+                if (
+                    self._pose_has_unexpected_contact(
+                        pregrasp_q, allow_active_piece=False
+                    )
+                    or self._pose_has_unexpected_contact(
+                        grasp_q, allow_active_piece=True
+                    )
+                    or self._pose_has_unexpected_contact(
+                        lift_q, allow_active_piece=False
+                    )
+                ):
+                    raise RuntimeError("scratch pose has unexpected contact")
+            except Exception as error:
+                pick_rejections[str(int(angle_deg))] = (
+                    f"{type(error).__name__}: {error}"
+                )
+                continue
+            joint_travel = float(
+                np.linalg.norm(pregrasp_q - current_q)
+                + np.linalg.norm(grasp_q - pregrasp_q)
+                + np.linalg.norm(lift_q - grasp_q)
+            )
+            pick_options.append(
+                {
+                    "angle_deg": angle_deg,
+                    "joint_travel": joint_travel,
+                    "above_residual": above_residual,
+                    "grasp_residual": grasp_residual,
+                    "lift_residual": lift_residual,
+                    "axis_score": axis_score,
+                    "approach_error": approach_error,
+                    "lift_q": lift_q,
+                    "pick_pad_offset_m": candidate_pick_pad_offset_m,
+                    "carry_grip_pct": carry_grip_pct,
+                }
+            )
+
+        place_options = []
+        place_rejections: dict[str, str] = {}
+        for angle_deg in PLACE_PINCH_AXIS_DEGREES:
+            target_center = self._placement_target(angle_deg)
+            axis = self._axis_from_degrees(angle_deg)
+            fixed_pad = (
+                target_center
+                + np.array([0.0, 0.0, 0.004])
+                - NOMINAL_PLACE_CENTER_OFFSET_M * axis
+            )
+            hover_pad = fixed_pad.copy()
+            hover_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
+            drop_pad = fixed_pad.copy()
+            drop_pad[2] = RELEASE_OBJECT_CENTER_Z_M + 0.004
+            try:
+                hover_q, hover_residual, axis_score, approach_error = (
+                    self._solve_reference_pose(
+                        hover_pad,
+                        axis,
+                        grip_pct=20.0,
+                        start_q=current_q,
+                    )
+                )
+                drop_q, drop_residual, _, _ = self._solve_reference_pose(
+                    drop_pad,
+                    axis,
+                    grip_pct=20.0,
+                    start_q=hover_q,
+                )
+                if axis_score < MINIMUM_PLACE_AXIS_SCORE:
+                    raise RuntimeError(
+                        f"place axis score {axis_score:.3f} is below "
+                        f"{MINIMUM_PLACE_AXIS_SCORE:.2f}"
+                    )
+                if self._pose_has_unexpected_contact(
+                    hover_q, allow_active_piece=False
+                ) or self._pose_has_unexpected_contact(
+                    drop_q, allow_active_piece=False
+                ):
+                    raise RuntimeError("scratch pose has unexpected contact")
+            except Exception as error:
+                place_rejections[str(int(angle_deg))] = (
+                    f"{type(error).__name__}: {error}"
+                )
+                continue
+            joint_travel = float(
+                np.linalg.norm(hover_q - current_q) + np.linalg.norm(drop_q - hover_q)
+            )
+            place_options.append(
+                {
+                    "angle_deg": angle_deg,
+                    "joint_travel": joint_travel,
+                    "hover_residual": hover_residual,
+                    "drop_residual": drop_residual,
+                    "axis_score": axis_score,
+                    "approach_error": approach_error,
+                    "target_center": target_center,
+                }
+            )
+
+        preliminary_pairs = sorted(
+            (
+                (
+                    (
+                        float(pick["joint_travel"] + place["joint_travel"]),
+                        float(pick["angle_deg"]),
+                        float(place["angle_deg"]),
+                    ),
+                    pick,
+                    place,
+                )
+                for pick in pick_options
+                for place in place_options
+            ),
+            key=lambda row: row[0],
+        )
+        ranked: list[tuple[tuple[float, ...], ExpertCandidate]] = []
+        pair_rejections: dict[str, str] = {}
+        pair_rejection_count = 0
+        pair_checks = 0
+        primary_candidate: ExpertCandidate | None = None
+        for _, pick, place in preliminary_pairs[:MAX_PAIR_CHECKS]:
+            pair_checks += 1
+            target_center = np.asarray(place["target_center"], dtype=float)
+            place_axis = self._axis_from_degrees(float(place["angle_deg"]))
+            rotate_pad = grasp_point.copy()
+            rotate_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
+            rotate_pad -= NOMINAL_PLACE_CENTER_OFFSET_M * place_axis
+            place_pad = (
+                target_center
+                + np.array([0.0, 0.0, 0.004])
+                - NOMINAL_PLACE_CENTER_OFFSET_M * place_axis
+            )
+            hover_pad = place_pad.copy()
+            hover_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
+            drop_pad = place_pad.copy()
+            drop_pad[2] = RELEASE_OBJECT_CENTER_Z_M + 0.004
+            pair_name = f"g{int(pick['angle_deg']):03d}_p{int(place['angle_deg']):03d}"
+            try:
+                carry_grip_pct = float(pick["carry_grip_pct"])
+                rotate_q, rotate_residual, _, _ = self._solve_reference_pose(
+                    rotate_pad,
+                    place_axis,
+                    grip_pct=carry_grip_pct,
+                    start_q=pick["lift_q"],
+                )
+                if self._pose_has_unexpected_contact(
+                    rotate_q, allow_active_piece=False
+                ):
+                    raise RuntimeError("rotate pose has unexpected contact")
+                previous_q = rotate_q
+                start_xy = rotate_pad[:2].copy()
+                carry_travel = 0.0
+                carry_residual = 0.0
+                for alpha in np.linspace(0.2, 1.0, 5):
+                    waypoint = hover_pad.copy()
+                    waypoint[:2] = (1.0 - alpha) * start_xy + alpha * hover_pad[:2]
+                    waypoint_q, waypoint_residual, _, _ = self._solve_reference_pose(
+                        waypoint,
+                        place_axis,
+                        grip_pct=carry_grip_pct,
+                        start_q=previous_q,
+                    )
+                    if self._pose_has_unexpected_contact(
+                        waypoint_q, allow_active_piece=False
+                    ):
+                        raise RuntimeError("carry pose has unexpected contact")
+                    carry_travel += float(np.linalg.norm(waypoint_q - previous_q))
+                    carry_residual += waypoint_residual
+                    previous_q = waypoint_q
+                drop_q, drop_residual, _, _ = self._solve_reference_pose(
+                    drop_pad,
+                    place_axis,
+                    grip_pct=carry_grip_pct,
+                    start_q=previous_q,
+                )
+                if self._pose_has_unexpected_contact(drop_q, allow_active_piece=False):
+                    raise RuntimeError("drop pose has unexpected contact")
+                release_q = drop_q.copy()
+                release_q[5] = self.arm.grip_rad(RELEASE_GRIPPER_PCT)
+                if self._pose_has_unexpected_contact(
+                    release_q, allow_active_piece=False
+                ):
+                    raise RuntimeError("release pose has unexpected contact")
+                if not self._joint_path_is_clear(drop_q, release_q):
+                    raise RuntimeError("release path has unexpected contact")
+                retreat_q, retreat_residual, _, _ = self._solve_reference_pose(
+                    hover_pad,
+                    place_axis,
+                    grip_pct=RELEASE_GRIPPER_PCT,
+                    start_q=release_q,
+                    minimum_axis_score=0.0,
+                )
+                if self._pose_has_unexpected_contact(
+                    retreat_q, allow_active_piece=False
+                ):
+                    raise RuntimeError("retreat pose has unexpected contact")
+                if not self._joint_path_is_clear(drop_q, retreat_q):
+                    raise RuntimeError("retreat path has unexpected contact")
+            except Exception as error:
+                pair_rejection_count += 1
+                if len(pair_rejections) < 40:
+                    pair_rejections[pair_name] = f"{type(error).__name__}: {error}"
+                continue
+            residual = float(
+                pick["above_residual"]
+                + pick["grasp_residual"]
+                + pick["lift_residual"]
+                + rotate_residual
+                + carry_residual
+                + drop_residual
+                + retreat_residual
+            )
+            joint_travel = float(
+                pick["joint_travel"]
+                + np.linalg.norm(rotate_q - pick["lift_q"])
+                + carry_travel
+                + np.linalg.norm(drop_q - previous_q)
+                + np.linalg.norm(release_q - drop_q)
+                + np.linalg.norm(retreat_q - release_q)
+            )
+            score = joint_travel + 10.0 * residual
+            candidate = ExpertCandidate(
+                name=(f"g{pick['angle_deg']:06.2f}_p{place['angle_deg']:06.2f}"),
+                grasp_angle_deg=float(pick["angle_deg"]),
+                place_angle_deg=float(place["angle_deg"]),
+                pick_pad_offset_m=float(pick["pick_pad_offset_m"]),
+                planning_score=score,
+                planning_metrics=(
+                    ("joint_travel_rad", joint_travel),
+                    ("pose_residual_sum_m", residual),
+                    ("pick_axis_score", float(pick["axis_score"])),
+                    ("place_axis_score", float(place["axis_score"])),
+                    ("planned_closed_gripper_pct", carry_grip_pct),
+                ),
+            )
+            ranked.append(
+                (
+                    (
+                        score,
+                        residual,
+                        float(pick["angle_deg"]),
+                        float(place["angle_deg"]),
+                    ),
+                    candidate,
+                )
+            )
+            if primary_candidate is None and len(ranked) >= max_candidates:
+                primary_candidate = min(ranked, key=lambda row: row[0])[1]
+            if max_candidates == 1:
+                break
+            if primary_candidate is not None:
+                same_place_alternate = any(
+                    alternate.grasp_angle_deg != primary_candidate.grasp_angle_deg
+                    and alternate.place_angle_deg == primary_candidate.place_angle_deg
+                    for _, alternate in ranked
+                )
+                low_rotation_same_grasp = any(
+                    alternate.name != primary_candidate.name
+                    and alternate.grasp_angle_deg
+                    == primary_candidate.grasp_angle_deg
+                    and _undirected_axis_distance_deg(
+                        alternate.place_angle_deg,
+                        alternate.grasp_angle_deg,
+                    )
+                    <= 10.0
+                    for _, alternate in ranked
+                )
+                if same_place_alternate or (
+                    len(pick_options) == 1 and low_rotation_same_grasp
+                ):
+                    break
+        ranked.sort(key=lambda row: row[0])
+        if primary_candidate is None and ranked:
+            primary_candidate = ranked[0][1]
+        ordered_candidates = (
+            []
+            if primary_candidate is None
+            else [primary_candidate]
+            + [
+                candidate
+                for _, candidate in ranked
+                if candidate.name != primary_candidate.name
+            ]
+        )
+        candidates = _select_grasp_diverse_candidates(
+            ordered_candidates,
+            max_candidates,
+        )
+        return candidates, {
+            "grasp_angle_grid_deg": list(pick_angle_grid),
+            "place_angle_grid_deg": list(PLACE_PINCH_AXIS_DEGREES),
+            "pick_feasible": len(pick_options),
+            "place_feasible": len(place_options),
+            "pick_rejections": pick_rejections,
+            "place_rejections": place_rejections,
+            "pair_rejection_count": pair_rejection_count,
+            "pair_checks": pair_checks,
+            "pair_search_truncated": pair_checks < len(preliminary_pairs),
+            "pair_rejection_examples": pair_rejections,
+            "selected_candidates": [candidate.to_dict() for candidate in candidates],
+        }
+
+    def validate_grasp_candidate(self, candidate: ExpertCandidate) -> dict[str, Any]:
+        body_name = self.env.instance.active_piece.name
+        body = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, body_name)
+        grasp_point = self.data.xpos[body].copy() + np.array([0.0, 0.0, 0.004])
+        pick_axis = self._axis_from_degrees(candidate.grasp_angle_deg)
+        pick_fixed_pad = grasp_point - candidate.pick_pad_offset_m * pick_axis
+        pregrasp_q, above_residual, axis_score, _ = self._solve_reference_pose(
+            pick_fixed_pad + np.array([0.0, 0.0, 0.080]),
+            pick_axis,
+            grip_pct=40.0,
+            start_q=self.arm.qpos(),
+        )
+        grasp_q, grasp_residual, _, _ = self._solve_reference_pose(
+            pick_fixed_pad,
+            pick_axis,
+            grip_pct=40.0,
+            start_q=pregrasp_q,
+        )
+        self.recorder.set_stage("grasp_validation_approach")
+        self.arm.move_ctrl(pregrasp_q, frames=40)
+        self.arm.step_frames(10)
+        self.recorder.set_stage("grasp_validation_descend")
+        self.arm.move_ctrl(grasp_q, frames=40)
+        self.arm.step_frames(10)
+        axis = self.grasp_axis()
+        self.recorder.set_stage("grasp_validation_close")
+        contacted = self.arm.close_until_contact(
+            [body_name],
+            min_pct=2.0,
+            start_pct=40.0,
+            squeeze_pct=GRASP_SQUEEZE_PCT,
+            max_frames=60,
+            pinch_axis=axis,
+            minimum_contact_force_n=MINIMUM_INITIAL_CONTACT_FORCE_N,
+            minimum_normal_alignment=MINIMUM_CONTACT_NORMAL_ALIGNMENT,
+        )
+        acquisition = observe_acquisition(
+            self.arm,
+            body_name,
+            axis,
+            contact_close_succeeded=contacted,
+            maximum_penetration_m=self.recorder.maximum_penetration_m,
+        )
+        failure = acquisition_failure_reason(acquisition)
+        closed_pct = float(
+            (self.data.ctrl[self.arm.aids][5] - self.arm.lo[5])
+            / (self.arm.hi[5] - self.arm.lo[5])
+            * 100.0
+        )
+        if failure is None:
+            self.recorder.begin_retention()
+            lift_pad = pick_fixed_pad.copy()
+            lift_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
+            lift_q, _, _, _ = self._solve_reference_pose(
+                lift_pad,
+                pick_axis,
+                grip_pct=closed_pct,
+                start_q=self.arm.qpos(),
+            )
+            self.recorder.set_stage("grasp_validation_lift")
+            self.arm.move_ctrl(lift_q, frames=40)
+            self.arm.step_frames(10)
+            if self.recorder.pre_release_loss:
+                failure = "pre_release_loss"
+        return {
+            "success": failure is None and not self.recorder.unexpected_contacts,
+            "failure_reason": failure,
+            "above_residual_m": above_residual,
+            "grasp_residual_m": grasp_residual,
+            "axis_score": axis_score,
+            "closed_gripper_pct": closed_pct,
+            "acquisition": acquisition.__dict__,
+            "pre_release_loss": self.recorder.pre_release_loss,
+            "unexpected_contacts": list(self.recorder.unexpected_contacts),
+        }
+
     def _home_open_q(self) -> np.ndarray:
-        home = ROBOT_INITIAL_QPOS_RAD.copy()
+        home = self.env.initial_qpos()
         home[5] = self.arm.grip_rad(OPEN_GRIPPER_PCT)
         return home
 
-    def _requires_centered_return(self) -> bool:
-        target_cell = self.env.state["optimal_cell"]
-        occupied_cells = {
-            cell for cell, side in enumerate(self.env.state["board"]) if side is not None
-        }
-        return bool(
-            target_cell in CENTERED_RETURN_CELLS
-            or occupied_cells & CENTERED_RETURN_BLOCKING_CELLS
+    def _joint_path_is_clear(self, start_q: np.ndarray, target_q: np.ndarray) -> bool:
+        start = np.asarray(start_q, dtype=float)
+        target = np.asarray(target_q, dtype=float)
+        steps = max(
+            2,
+            math.ceil(
+                float(np.max(np.abs(target - start)))
+                / RETURN_MAX_JOINT_DELTA_PER_FRAME_RAD
+            ),
+        )
+        return all(
+            not self._pose_has_unexpected_contact(
+                (1.0 - alpha) * start + alpha * target,
+                allow_active_piece=False,
+            )
+            for alpha in np.linspace(0.0, 1.0, steps + 1)
         )
 
     def _move_return_target(
@@ -331,8 +968,7 @@ class TicTacToePickPlaceProbe:
         max_delta = float(
             np.max(
                 np.abs(
-                    self.data.ctrl[self.arm.aids]
-                    - np.asarray(target_q, dtype=float)
+                    self.data.ctrl[self.arm.aids] - np.asarray(target_q, dtype=float)
                 )
             )
         )
@@ -348,17 +984,16 @@ class TicTacToePickPlaceProbe:
         *,
         close_before_home: bool = False,
     ) -> tuple[float, float, dict[str, int]]:
+        home_q = self.env.initial_qpos()
         current = self.data.ctrl[self.arm.aids].copy()
         current[5] = (
-            ROBOT_INITIAL_QPOS_RAD[5]
-            if close_before_home
-            else self.arm.grip_rad(OPEN_GRIPPER_PCT)
+            home_q[5] if close_before_home else self.arm.grip_rad(OPEN_GRIPPER_PCT)
         )
         self.recorder.set_stage(
             "return_close_before_home" if close_before_home else "return_open_hold"
         )
         self.arm.move_ctrl(current, frames=12)
-        home_target = ROBOT_INITIAL_QPOS_RAD if close_before_home else self._home_open_q()
+        home_target = home_q if close_before_home else self._home_open_q()
         self.recorder.set_stage("return_home_move")
         home_frames = self._move_return_target(
             home_target,
@@ -367,19 +1002,13 @@ class TicTacToePickPlaceProbe:
         close_frames = 0
         if not close_before_home:
             self.recorder.set_stage("return_close_at_home")
-            self.arm.move_ctrl(ROBOT_INITIAL_QPOS_RAD, frames=12)
+            self.arm.move_ctrl(home_q, frames=12)
             close_frames = 12
         self.recorder.set_stage("return_settle")
         self.arm.step_frames(20)
         return (
-            float(np.max(np.abs(self.arm.qpos() - ROBOT_INITIAL_QPOS_RAD))),
-            float(
-                np.max(
-                    np.abs(
-                        self.data.ctrl[self.arm.aids] - ROBOT_INITIAL_QPOS_RAD
-                    )
-                )
-            ),
+            float(np.max(np.abs(self.arm.qpos() - home_q))),
+            float(np.max(np.abs(self.data.ctrl[self.arm.aids] - home_q))),
             {
                 "prehome_gripper": 12,
                 "home": home_frames,
@@ -388,22 +1017,15 @@ class TicTacToePickPlaceProbe:
             },
         )
 
-    def execute(self, grasp_axis: GraspAxis) -> dict[str, Any]:
+    def execute(self, candidate: ExpertCandidate) -> dict[str, Any]:
         body_name = self.env.instance.active_piece.name
         body = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, body_name)
         initial_center = self.data.xpos[body].copy()
         grasp_point = initial_center + np.array([0.0, 0.0, 0.004])
-        pick_axis = (
-            np.array([1.0, 0.0, 0.0])
-            if grasp_axis == "x"
-            else np.array([0.0, 1.0, 0.0])
-        )
-        place_axis_deg = CELL_PLACE_PINCH_AXIS_DEG.get(
-            self.env.state["optimal_cell"], PLACE_PINCH_AXIS_DEG
-        )
-        place_angle = math.radians(place_axis_deg)
-        place_axis = np.array([math.cos(place_angle), math.sin(place_angle), 0.0])
-        pick_pad_offset_m = 0.016 if grasp_axis == "x" else 0.018
+        pick_axis = self._axis_from_degrees(candidate.grasp_angle_deg)
+        place_axis_deg = candidate.place_angle_deg
+        place_axis = self._axis_from_degrees(place_axis_deg)
+        pick_pad_offset_m = candidate.pick_pad_offset_m
         pick_fixed_pad = grasp_point - pick_pad_offset_m * pick_axis
         pregrasp_q, above_residual, axis_score, _ = self._solve_reference_pose(
             pick_fixed_pad + np.array([0.0, 0.0, 0.080]),
@@ -429,7 +1051,7 @@ class TicTacToePickPlaceProbe:
             [body_name],
             min_pct=2.0,
             start_pct=40.0,
-            squeeze_pct=2.0,
+            squeeze_pct=GRASP_SQUEEZE_PCT,
             max_frames=60,
             pinch_axis=axis,
             minimum_contact_force_n=MINIMUM_INITIAL_CONTACT_FORCE_N,
@@ -451,7 +1073,8 @@ class TicTacToePickPlaceProbe:
             home_qpos_error, home_ctrl_error, return_frames = self._return_home()
             return {
                 "success": False,
-                "grasp_axis": grasp_axis,
+                "grasp_axis": candidate.name,
+                "expert_candidate": candidate.to_dict(),
                 "axis_score": axis_score,
                 "above_residual_m": above_residual,
                 "grasp_residual_m": grasp_residual,
@@ -477,24 +1100,42 @@ class TicTacToePickPlaceProbe:
             pick_axis,
             grip_pct=closed_pct,
             start_q=self.arm.qpos(),
+            maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
         )
         self.recorder.set_stage("lift")
         self.arm.move_ctrl(lift_q, frames=40)
         self.arm.step_frames(10)
-        rotate_fixed_pad = self.data.xpos[body].copy()
+        # Keep execution on the same nominal rotation target that candidate
+        # planning validated.  Closing the gripper can shift the cube by a few
+        # millimetres; using that shifted body centre here creates a new IK
+        # target that was never checked.  The measured hold offset is applied
+        # below, after rotation, to compensate the final placement instead.
+        rotate_fixed_pad = initial_center.copy()
         rotate_fixed_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
-        rotate_fixed_pad -= 0.016 * place_axis
+        rotate_fixed_pad -= NOMINAL_PLACE_CENTER_OFFSET_M * place_axis
         rotate_q, _, _, _ = self._solve_reference_pose(
             rotate_fixed_pad,
             place_axis,
             grip_pct=closed_pct,
             start_q=lift_q,
+            maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
         )
         self.recorder.set_stage("rotate_at_clearance")
         self.arm.move_ctrl(rotate_q, frames=25)
         self.arm.step_frames(5)
-        target_center = self._placement_target()
-        place_fixed_pad = target_center + np.array([0.0, 0.0, 0.004]) - 0.016 * place_axis
+        held_center_offset = (
+            self.data.xpos[body].copy()
+            - self.data.geom_xpos[self.grasp_refs[0]].copy()
+        )
+        target_center = self._placement_target(place_axis_deg)
+        place_fixed_pad = (
+            target_center
+            + np.array([0.0, 0.0, 0.004])
+            - NOMINAL_PLACE_CENTER_OFFSET_M * place_axis
+        )
+        nominal_place_fixed_pad = place_fixed_pad.copy()
+        place_fixed_pad[:2] = target_center[:2] - held_center_offset[:2]
+        placement_compensation = place_fixed_pad - nominal_place_fixed_pad
         hover_fixed_pad = place_fixed_pad.copy()
         hover_fixed_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
         start_fixed_xy = rotate_fixed_pad[:2].copy()
@@ -502,14 +1143,13 @@ class TicTacToePickPlaceProbe:
         self.recorder.set_stage("carry")
         for alpha in np.linspace(0.2, 1.0, 5):
             waypoint = hover_fixed_pad.copy()
-            waypoint[:2] = (
-                (1.0 - alpha) * start_fixed_xy + alpha * hover_fixed_pad[:2]
-            )
+            waypoint[:2] = (1.0 - alpha) * start_fixed_xy + alpha * hover_fixed_pad[:2]
             waypoint_q, _, _, _ = self._solve_reference_pose(
                 waypoint,
                 place_axis,
                 grip_pct=closed_pct,
                 start_q=previous_q,
+                maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
             )
             self.arm.move_ctrl(waypoint_q, frames=16)
             previous_q = waypoint_q
@@ -525,8 +1165,9 @@ class TicTacToePickPlaceProbe:
         self.arm.move_ctrl(drop_q, frames=40)
         self.arm.step_frames(10)
 
+        release_gripper_pct = RELEASE_GRIPPER_PCT
         control = drop_q.copy()
-        control[5] = self.arm.grip_rad(RELEASE_GRIPPER_PCT)
+        control[5] = self.arm.grip_rad(release_gripper_pct)
         self.recorder.end_retention()
         self.recorder.set_stage("release")
         self.arm.move_ctrl(control, frames=14)
@@ -534,14 +1175,21 @@ class TicTacToePickPlaceProbe:
         retreat_q, _, _, _ = self._solve_reference_pose(
             hover_fixed_pad,
             place_axis,
-            grip_pct=RELEASE_GRIPPER_PCT,
+            grip_pct=release_gripper_pct,
             start_q=control,
+            minimum_axis_score=0.0,
         )
         self.recorder.set_stage("retreat")
         self.arm.move_ctrl(retreat_q, frames=35)
         return_path = "direct"
         return_frames: dict[str, int] = {}
-        if self._requires_centered_return():
+        home_q = self.env.initial_qpos()
+        closed_retreat_q = retreat_q.copy()
+        closed_retreat_q[5] = home_q[5]
+        direct_return_is_clear = self._joint_path_is_clear(
+            retreat_q, closed_retreat_q
+        ) and self._joint_path_is_clear(closed_retreat_q, home_q)
+        if not direct_return_is_clear:
             return_clearance_pad = hover_fixed_pad.copy()
             return_clearance_pad[2] = RETURN_CLEARANCE_FIXED_PAD_Z_M
             return_clearance_q, _, _, _ = self._solve_reference_pose(
@@ -549,27 +1197,24 @@ class TicTacToePickPlaceProbe:
                 place_axis,
                 grip_pct=OPEN_GRIPPER_PCT,
                 start_q=retreat_q,
+                minimum_axis_score=0.0,
             )
-            return_axis = np.array([1.0, 0.0, 0.0])
-            return_transit_q, _, _, _ = self._solve_reference_pose(
-                np.asarray(RETURN_TRANSIT_FIXED_PAD_M, dtype=float),
-                return_axis,
-                grip_pct=OPEN_GRIPPER_PCT,
-                start_q=return_clearance_q,
-            )
-            self.recorder.set_stage("return_clearance")
+            closed_clearance_q = return_clearance_q.copy()
+            closed_clearance_q[5] = home_q[5]
+            if not self._joint_path_is_clear(
+                retreat_q, return_clearance_q
+            ) or not self._joint_path_is_clear(closed_clearance_q, home_q):
+                raise RuntimeError(
+                    "neither direct nor vertical-clearance return is collision-free"
+                )
+            self.recorder.set_stage("return_vertical_clearance")
             return_frames["clearance"] = self._move_return_target(
                 return_clearance_q,
                 minimum_frames=RETURN_CLEARANCE_MINIMUM_FRAMES,
             )
-            self.recorder.set_stage("return_transit")
-            return_frames["transit"] = self._move_return_target(
-                return_transit_q,
-                minimum_frames=RETURN_TRANSIT_MINIMUM_FRAMES,
-            )
-            return_path = "centered_clearance"
+            return_path = "vertical_clearance"
         home_qpos_error, home_ctrl_error, home_frames = self._return_home(
-            close_before_home=return_path == "centered_clearance"
+            close_before_home=True
         )
         return_frames.update(home_frames)
         return_duration_s = (
@@ -586,9 +1231,13 @@ class TicTacToePickPlaceProbe:
         )
         return {
             "success": success,
-            "grasp_axis": grasp_axis,
+            "grasp_axis": candidate.name,
+            "expert_candidate": candidate.to_dict(),
+            "grasp_angle_deg": candidate.grasp_angle_deg,
             "place_pinch_axis_deg": place_axis_deg,
             "placement_target_m": target_center.tolist(),
+            "held_center_offset_from_fixed_pad_m": held_center_offset.tolist(),
+            "placement_compensation_m": placement_compensation.tolist(),
             "return_path": return_path,
             "return_segment_frames": return_frames,
             "return_duration_s": return_duration_s,
@@ -609,21 +1258,27 @@ class TicTacToePickPlaceProbe:
 def execute_pick_place(
     env: TicTacToeEnv,
     *,
-    grasp_axis: GraspAxis,
+    candidate: ExpertCandidate,
     output_path: Path | None = None,
+    save_individual_views: bool = False,
 ) -> dict[str, Any]:
-    recorder = S2Recorder(env, output_path)
+    recorder = S2Recorder(
+        env,
+        output_path,
+        save_individual_views=save_individual_views,
+    )
     probe = TicTacToePickPlaceProbe(env, recorder)
     caught: Exception | None = None
     result: dict[str, Any]
     try:
         probe.initialize()
-        result = probe.execute(grasp_axis)
+        result = probe.execute(candidate)
     except Exception as error:
         caught = error
         result = {
             "success": False,
-            "grasp_axis": grasp_axis,
+            "grasp_axis": candidate.name,
+            "error_stage": recorder.stage,
             "error": f"{type(error).__name__}: {error}",
         }
     video = recorder.close()
@@ -633,4 +1288,12 @@ def execute_pick_place(
     return result
 
 
-__all__ = ["GraspAxis", "S2Recorder", "TicTacToePickPlaceProbe", "execute_pick_place"]
+__all__ = [
+    "ExpertCandidate",
+    "S2Recorder",
+    "TicTacToePickPlaceProbe",
+    "execute_pick_place",
+    "grasp_axis_degrees",
+    "grasp_precheck_axis_degrees",
+    "pick_pad_offset_m",
+]

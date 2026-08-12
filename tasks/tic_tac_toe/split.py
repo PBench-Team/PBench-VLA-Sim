@@ -1,12 +1,13 @@
-"""Versioned D4-orbit split and fixed v1 collection selections."""
+"""Frozen D4-orbit split and collection selections."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from tasks.tic_tac_toe.catalog import load_states
 
@@ -146,7 +147,9 @@ def _select_stratified(
 
 
 def manifest_sha256(manifest: dict[str, Any]) -> str:
-    payload = {key: value for key, value in manifest.items() if key != "manifest_sha256"}
+    payload = {
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    }
     encoded = json.dumps(
         payload,
         sort_keys=True,
@@ -156,7 +159,7 @@ def manifest_sha256(manifest: dict[str, Any]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def build_v1_split_manifest() -> dict[str, Any]:
+def build_split_manifest() -> dict[str, Any]:
     states = list(load_states())
     states_by_id = {state["state_id"]: state for state in states}
     orbit_strata: dict[str, Stratum] = {}
@@ -245,7 +248,9 @@ def build_v1_split_manifest() -> dict[str, Any]:
                 "train_orbits": len(orbits_by_stratum[key] - heldout_orbits),
                 "heldout_orbits": len(orbits_by_stratum[key] & heldout_orbits),
                 "production_states": sum(
-                    1 for state_id in production_ids if _stratum(states_by_id[state_id]) == key
+                    1
+                    for state_id in production_ids
+                    if _stratum(states_by_id[state_id]) == key
                 ),
             }
         )
@@ -292,11 +297,11 @@ def build_v1_split_manifest() -> dict[str, Any]:
         },
     }
     manifest["manifest_sha256"] = manifest_sha256(manifest)
-    validate_v1_split_manifest(manifest)
+    validate_split_manifest(manifest)
     return manifest
 
 
-def validate_v1_split_manifest(manifest: dict[str, Any]) -> None:
+def validate_split_manifest(manifest: dict[str, Any]) -> None:
     errors: list[str] = []
     if manifest.get("schema") != SPLIT_SCHEMA:
         errors.append("split schema mismatch")
@@ -306,7 +311,9 @@ def validate_v1_split_manifest(manifest: dict[str, Any]) -> None:
     train_orbits = set(orbit_split.get("train", []))
     heldout_orbits = set(orbit_split.get("heldout", []))
     if len(train_orbits) != TRAIN_ORBIT_COUNT:
-        errors.append(f"train orbit count is {len(train_orbits)}, expected {TRAIN_ORBIT_COUNT}")
+        errors.append(
+            f"train orbit count is {len(train_orbits)}, expected {TRAIN_ORBIT_COUNT}"
+        )
     if len(heldout_orbits) != HELDOUT_ORBIT_COUNT:
         errors.append(
             f"heldout orbit count is {len(heldout_orbits)}, expected {HELDOUT_ORBIT_COUNT}"
@@ -349,22 +356,24 @@ def validate_v1_split_manifest(manifest: dict[str, Any]) -> None:
         {row["layout_seed"] for row in train_seen},
         {row["layout_seed"] for row in orbit_heldout},
     ]
-    if any(seed_sets[left] & seed_sets[right] for left in range(3) for right in range(left)):
+    if any(
+        seed_sets[left] & seed_sets[right] for left in range(3) for right in range(left)
+    ):
         errors.append("layout seed ranges overlap")
     if errors:
         raise ValueError("; ".join(errors))
 
 
-def write_v1_split_manifest(path: Path) -> dict[str, Any]:
-    manifest = build_v1_split_manifest()
+def write_split_manifest(path: Path) -> dict[str, Any]:
+    manifest = build_split_manifest()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
     return manifest
 
 
-def load_v1_split_manifest(path: Path) -> dict[str, Any]:
+def load_split_manifest(path: Path) -> dict[str, Any]:
     manifest = json.loads(path.read_text())
-    validate_v1_split_manifest(manifest)
+    validate_split_manifest(manifest)
     return manifest
 
 
@@ -377,9 +386,9 @@ __all__ = [
     "SPLIT_SEED",
     "SPLIT_VERSION",
     "TRAIN_ORBIT_COUNT",
-    "build_v1_split_manifest",
-    "load_v1_split_manifest",
+    "build_split_manifest",
+    "load_split_manifest",
     "manifest_sha256",
-    "validate_v1_split_manifest",
-    "write_v1_split_manifest",
+    "validate_split_manifest",
+    "write_split_manifest",
 ]

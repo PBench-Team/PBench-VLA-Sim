@@ -1,6 +1,6 @@
 # DESK01 当前状态
 
-更新日期：2026-08-02
+更新日期：2026-08-12
 
 ## 结论
 
@@ -20,6 +20,25 @@ D1/D2 合计 100 个 Parquet、100 个 trace、300 个三相机视频。帧数�
 artifacts/datasets/desk01_D1_continuous_50_lerobot_v21/
 artifacts/datasets/desk01_D2_continuous_50_lerobot_v21/
 ```
+
+## SO101 形态变体验证
+
+2026-08-12 完成 9 个 `kinematic_proxy_v1` 同拓扑变体的独立全链路验证。build、drive、IK、
+scene、plan-only 和三视角人工检查均为 9/9；正式 D2 动态门禁为 8/9。唯一失败的
+`link_short` 为 Success@2 19/24（79.17%），低于 80% 门槛，因此没有为它采集 pilot 数据。
+其余 8 个变体各完成 3 条数据 proof，共 24 episodes、14,446 帧，后验完整性审核全部通过；
+`combo_extra` 虽为非门禁外推压力点，也完成了全链路。
+
+权威产物已迁移到 87 的独立目录，不再与现有 task/dataset 产物混放：
+
+```text
+/work/pengkun/so101-vla-migration/artifacts/morphology/202608120111_so101_morphology_feasibility
+```
+
+机器可读 live path 和 8 个内置数据集已从新位置复验通过；`relocation.json` / `RUN_RECORD.md`
+保留迁移映射，两份原样保留的 console log 则保留运行时旧路径。完整实验事实、限制和复现合同见
+[MORPHOLOGY_FEASIBILITY.md](MORPHOLOGY_FEASIBILITY.md)。本次实验只验证同拓扑 morphology proxy
+的工程可行性，不包含冻结 VLA checkpoint 或真实异构机械臂评测。
 
 ## 重构回归
 

@@ -16,6 +16,7 @@ MINIMUM_ACQUISITION_FORCE_N = 3.0
 MINIMUM_CONTACT_NORMAL_ALIGNMENT = 0.8
 MAXIMUM_GRIPPER_PENETRATION_M = 0.005
 PRE_RELEASE_LOSS_GAP_FRAMES = 3
+RECOVERABLE_PRODUCTION_CANDIDATE_FAILURES = frozenset({"pre_release_loss"})
 
 INTENDED_STATIC_PAD_GEOMS = (
     "fixed_jaw_box4",
@@ -110,6 +111,18 @@ def acquisition_failure_reason(observation: AcquisitionObservation) -> str | Non
     return None
 
 
+def is_recoverable_candidate_failure(
+    failures: list[str],
+    *,
+    state_success: bool,
+) -> bool:
+    return bool(
+        state_success
+        and failures
+        and set(failures) <= RECOVERABLE_PRODUCTION_CANDIDATE_FAILURES
+    )
+
+
 __all__ = [
     "AcquisitionObservation",
     "MAXIMUM_GRIPPER_PENETRATION_M",
@@ -117,6 +130,8 @@ __all__ = [
     "MINIMUM_CONTACT_NORMAL_ALIGNMENT",
     "MINIMUM_INITIAL_CONTACT_FORCE_N",
     "PRE_RELEASE_LOSS_GAP_FRAMES",
+    "RECOVERABLE_PRODUCTION_CANDIDATE_FAILURES",
     "acquisition_failure_reason",
+    "is_recoverable_candidate_failure",
     "observe_acquisition",
 ]

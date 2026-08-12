@@ -125,8 +125,7 @@ def validate_episode_files(
     parquet_frames = int(pq.read_metadata(parquet_path).num_rows)
     if parquet_frames != expected_frames:
         raise ValueError(
-            f"{episode_name} parquet frames {parquet_frames} != "
-            f"{expected_frames}"
+            f"{episode_name} parquet frames {parquet_frames} != {expected_frames}"
         )
     trace_path = root / "meta" / "expert_traces" / f"{episode_name}.json"
     trace_frames = len(json.loads(trace_path.read_text()))
@@ -141,8 +140,7 @@ def validate_episode_files(
         video_frames[key] = int(frame_count)
         if video_frames[key] != expected_frames:
             raise ValueError(
-                f"{episode_name} {key} frames {video_frames[key]} != "
-                f"{expected_frames}"
+                f"{episode_name} {key} frames {video_frames[key]} != {expected_frames}"
             )
         actual_hash = hashlib.sha256(video_path.read_bytes()).hexdigest()
         if actual_hash != expected_hashes[key]:
@@ -298,7 +296,9 @@ class LeRobotV21Writer:
         if overwrite and root.exists():
             shutil.rmtree(root)
         if root.exists() and any(root.iterdir()) and not overwrite:
-            raise FileExistsError(f"{root} is not empty; pass --overwrite or choose another dir")
+            raise FileExistsError(
+                f"{root} is not empty; pass --overwrite or choose another dir"
+            )
         self.data_dir = root / "data" / "chunk-000"
         self.video_root = root / "videos" / "chunk-000"
         self.meta_dir = root / "meta"
@@ -379,8 +379,12 @@ class LeRobotV21Writer:
         (self.meta_dir / "info.json").write_text(json.dumps(info, indent=2) + "\n")
         with (self.meta_dir / "tasks.jsonl").open("w", encoding="utf-8") as handle:
             for task_index, task in enumerate(tasks):
-                handle.write(json.dumps({"task_index": task_index, "task": task}) + "\n")
-        with (self.meta_dir / "episodes_stats.jsonl").open("w", encoding="utf-8") as handle:
+                handle.write(
+                    json.dumps({"task_index": task_index, "task": task}) + "\n"
+                )
+        with (self.meta_dir / "episodes_stats.jsonl").open(
+            "w", encoding="utf-8"
+        ) as handle:
             for entry in self._episodes_stats:
                 handle.write(json.dumps(entry) + "\n")
         (self.meta_dir / "modality.json").write_text(
@@ -408,8 +412,12 @@ class LeRobotV21Writer:
                 {
                     STATE_KEY: record.observation_state.tolist(),
                     ACTION_KEY: record.action.tolist(),
-                    EEF_STATE_KEY: np.asarray(record.eef_state, dtype=np.float64).tolist(),
-                    EEF_ACTION_KEY: np.asarray(record.eef_action, dtype=np.float64).tolist(),
+                    EEF_STATE_KEY: np.asarray(
+                        record.eef_state, dtype=np.float64
+                    ).tolist(),
+                    EEF_ACTION_KEY: np.asarray(
+                        record.eef_action, dtype=np.float64
+                    ).tolist(),
                     "timestamp": frame_index / self.fps,
                     "frame_index": frame_index,
                     "episode_index": episode_index,
@@ -463,7 +471,8 @@ class LeRobotV21Writer:
             columns[name] = pa.array([row[name] for row in rows], type=pa.int64())
         pq.write_table(pa.table(columns), self.data_dir / f"{episode_name}.parquet")
         video_jobs = [
-            (frames[key], self.video_root / key / f"{episode_name}.mp4") for key in VIDEO_KEYS
+            (frames[key], self.video_root / key / f"{episode_name}.mp4")
+            for key in VIDEO_KEYS
         ]
         if save_preview:
             video_jobs.append(
@@ -483,20 +492,30 @@ class LeRobotV21Writer:
             ).hexdigest()
             for key in VIDEO_KEYS
         }
+        if save_preview:
+            checksums["preview"] = hashlib.sha256(
+                (self.video_root / "preview" / f"{episode_name}.mp4").read_bytes()
+            ).hexdigest()
         validate_episode_files(
             self.root,
             episode_index,
             len(records),
             checksums,
         )
-        with (self.meta_dir / "video_checksums.jsonl").open("a", encoding="utf-8") as handle:
+        with (self.meta_dir / "video_checksums.jsonl").open(
+            "a", encoding="utf-8"
+        ) as handle:
             handle.write(
                 json.dumps({"episode_index": episode_index, "sha256": checksums}) + "\n"
             )
         with (self.meta_dir / "episodes.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(
                 json.dumps(
-                    {"episode_index": episode_index, "tasks": [task], "length": len(records)}
+                    {
+                        "episode_index": episode_index,
+                        "tasks": [task],
+                        "length": len(records),
+                    }
                 )
                 + "\n"
             )
@@ -519,7 +538,9 @@ class LeRobotV21Writer:
             stats[key] = accumulator.result()
         for key in INDEX_FEATURE_NAMES:
             accumulator = _VectorStatsAccumulator(1)
-            accumulator.update(np.asarray([[row[key]] for row in rows], dtype=np.float64))
+            accumulator.update(
+                np.asarray([[row[key]] for row in rows], dtype=np.float64)
+            )
             stats[key] = accumulator.result()
         for key in VIDEO_KEYS:
             image_accumulator = _ImageStatsAccumulator(self.image_shape[2])
@@ -564,7 +585,9 @@ class LeRobotV21Writer:
             "reject_reason": reject_reason,
             "trial": trial.to_dict(),
             "final_metrics": {
-                "env_success": None if final_record is None else final_record.env_success,
+                "env_success": None
+                if final_record is None
+                else final_record.env_success,
                 "effective_success": (
                     None if final_record is None else final_record.effective_success
                 ),

@@ -11,23 +11,28 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m tasks.tic_tac_toe")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("catalog", help="validate and print unique-best state counts")
-    split = commands.add_parser("split", help="write the fixed v1 D4-orbit split")
+    split = commands.add_parser("split", help="write the frozen D4-orbit split")
     split.add_argument("--output", type=Path, required=True)
     web = commands.add_parser("web", help="serve the read-only state browser")
     web.add_argument("--port", type=int, default=8000)
-    s2 = commands.add_parser("s2", help="run v1 S2 validation and write review evidence")
+    s2 = commands.add_parser("s2", help="run canonical scene validation")
     s2.add_argument("--output-dir", type=Path, required=True)
     s2.add_argument("--settle-steps", type=int, default=250)
-    collect = commands.add_parser("collect", help="collect the fixed v1 expert dataset")
+    s2.add_argument("--workers", type=int, default=4)
+    s2.add_argument(
+        "--split-manifest",
+        type=Path,
+        default=Path("tasks/tic_tac_toe/data/v1_split_seed42.json"),
+    )
+    collect = commands.add_parser("collect", help="collect the expert dataset")
     collect.add_argument("--output-dir", type=Path, required=True)
     collect.add_argument("--split-manifest", type=Path, required=True)
     collect.add_argument("--selection", choices=("pilot", "production"), required=True)
     collect.add_argument("--max-grasp-attempts", type=int, default=2)
-    collect.add_argument("--preview-every", type=int, default=25)
     collect.add_argument("--shard-index", type=int, default=0)
     collect.add_argument("--num-shards", type=int, default=1)
     collect.add_argument("--overwrite", action="store_true")
-    merge = commands.add_parser("merge", help="merge completed v1 production shards")
+    merge = commands.add_parser("merge", help="merge completed production shards")
     merge.add_argument("--shard", type=Path, action="append", required=True)
     merge.add_argument("--output-dir", type=Path, required=True)
     merge.add_argument("--expected-episodes", type=int, default=300)
@@ -51,9 +56,9 @@ def main() -> None:
             raise SystemExit("\n".join(errors))
         print(json.dumps(build_stats(), ensure_ascii=False, indent=2))
     elif args.command == "split":
-        from tasks.tic_tac_toe.split import write_v1_split_manifest
+        from tasks.tic_tac_toe.split import write_split_manifest
 
-        manifest = write_v1_split_manifest(args.output)
+        manifest = write_split_manifest(args.output)
         print(
             json.dumps(
                 {
@@ -61,9 +66,7 @@ def main() -> None:
                     "manifest_sha256": manifest["manifest_sha256"],
                     "train_orbits": manifest["orbit_split"]["train_count"],
                     "heldout_orbits": manifest["orbit_split"]["heldout_count"],
-                    "production_states": len(
-                        manifest["collection"]["production_300"]
-                    ),
+                    "production_states": len(manifest["collection"]["production_300"]),
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -78,7 +81,9 @@ def main() -> None:
 
         report = run_s2_validation(
             args.output_dir,
+            split_manifest_path=args.split_manifest,
             settle_steps=args.settle_steps,
+            workers=args.workers,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if not report["automatic_checks_passed"]:
@@ -93,7 +98,7 @@ def main() -> None:
                 split_manifest=args.split_manifest,
                 selection=args.selection,
                 max_grasp_attempts=args.max_grasp_attempts,
-                preview_every=args.preview_every,
+                preview_every=1,
                 shard_index=args.shard_index,
                 num_shards=args.num_shards,
                 overwrite=args.overwrite,

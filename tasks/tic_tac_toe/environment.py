@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
+
 from tasks.assets.tic_tac_toe.model import compile_model
 from tasks.tic_tac_toe.catalog import StateSpec
 from tasks.tic_tac_toe.layout import (
@@ -30,6 +32,11 @@ class TicTacToeEnv:
         from tasks.common.scene_base import reset_task_data
 
         reset_task_data(self.model, self.data)
+
+    def initial_qpos(self) -> np.ndarray:
+        from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
+
+        return ROBOT_INITIAL_QPOS_RAD.copy()
 
     def evaluate(self) -> dict[str, Any]:
         from tasks.tic_tac_toe.success import evaluate
@@ -74,10 +81,9 @@ def make_env(
         raise ValueError("instance and catalog state do not match")
     model = compile_model("tic_tac_toe", instance.board, instance.pieces)
     data = mujoco.MjData(model)
-    from tasks.common.scene_base import reset_task_data
-
-    reset_task_data(model, data)
-    return TicTacToeEnv(model=model, data=data, state=spec, instance=instance)
+    env = TicTacToeEnv(model=model, data=data, state=spec, instance=instance)
+    env.reset()
+    return env
 
 
 __all__ = ["TicTacToeEnv", "make_env"]

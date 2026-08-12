@@ -1,4 +1,4 @@
-"""Collection configuration for fixed v1 tic-tac-toe selections."""
+"""Collection configuration for tic-tac-toe expert datasets."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ class CollectionConfig:
     split_manifest: Path
     selection: CollectionSelection
     max_grasp_attempts: int = 2
-    preview_every: int = 25
+    preview_every: int = 1
     shard_index: int = 0
     num_shards: int = 1
     overwrite: bool = False
@@ -30,11 +30,17 @@ class CollectionConfig:
         if self.selection not in {"pilot", "production"}:
             raise ValueError(f"unsupported collection selection {self.selection!r}")
         if not 1 <= self.max_grasp_attempts <= 2:
-            raise ValueError("tic-tac-toe supports one or two declared grasp candidates")
-        if self.preview_every <= 0:
-            raise ValueError("preview_every must be positive")
+            raise ValueError(
+                "tic-tac-toe supports one or two declared grasp candidates"
+            )
+        if self.preview_every != 1:
+            raise ValueError("tic-tac-toe requires a preview for every episode")
         if self.num_shards <= 0 or not 0 <= self.shard_index < self.num_shards:
             raise ValueError("invalid shard configuration")
 
 
-__all__ = ["CollectionConfig", "CollectionSelection", "shard_schedule"]
+__all__ = [
+    "CollectionConfig",
+    "CollectionSelection",
+    "shard_schedule",
+]

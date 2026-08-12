@@ -1,4 +1,4 @@
-"""Merge completed v1 production shards into one LeRobot v2.1 dataset."""
+"""Merge completed production shards into one LeRobot v2.1 dataset."""
 
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ import pyarrow.parquet as pq
 from tasks.common.recorder import VIDEO_KEYS, validate_episode_files
 from tasks.tic_tac_toe.catalog import BLACK, INSTRUCTIONS, WHITE
 from tasks.tic_tac_toe.expert.collection import validate_collection_dataset
-from tasks.tic_tac_toe.split import load_v1_split_manifest
+from tasks.tic_tac_toe.layout import SAMPLING_MODE, scene_config, scene_config_sha256
+from tasks.tic_tac_toe.split import load_split_manifest
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -65,7 +66,9 @@ def _update_stats(
     return row
 
 
-def _episode_paths(root: Path, episode_index: int) -> tuple[Path, dict[str, Path], Path]:
+def _episode_paths(
+    root: Path, episode_index: int
+) -> tuple[Path, dict[str, Path], Path]:
     name = f"episode_{episode_index:06d}"
     return (
         root / "data" / "chunk-000" / f"{name}.parquet",
@@ -85,6 +88,7 @@ def _validate_shards(
     expected_num_shards = len(shards)
     split_hash = None
     source_hash = None
+    expected_scene_hash = scene_config_sha256()
     seen_shard_indices = set()
     expected_production = None
     for expected_shard_index, shard in enumerate(shards):
@@ -92,6 +96,14 @@ def _validate_shards(
         info = _read_json(shard / "meta" / "info.json")
         if manifest.get("selection") != "production":
             raise ValueError(f"non-production shard: {shard}")
+        if "version" in manifest:
+            raise ValueError(f"legacy versioned shard is not supported: {shard}")
+        if manifest.get("sampling_mode") != SAMPLING_MODE:
+            raise ValueError(f"shard sampling mode mismatch: {shard}")
+        if manifest.get("scene_config_sha256") != expected_scene_hash:
+            raise ValueError(f"shard scene configuration mismatch: {shard}")
+        if manifest.get("scene_config") != scene_config():
+            raise ValueError(f"shard scene configuration payload mismatch: {shard}")
         if not manifest.get("automatic_checks_passed"):
             raise ValueError(f"shard gate did not pass: {shard}")
         if manifest.get("saved_episodes") != manifest.get("scheduled_instances"):
@@ -117,7 +129,7 @@ def _validate_shards(
             source_hash = shard_source_hash
         elif shard_source_hash != source_hash:
             raise ValueError("shards use different source snapshots")
-        split_manifest = load_v1_split_manifest(shard / "meta" / "split_manifest.json")
+        split_manifest = load_split_manifest(shard / "meta" / "split_manifest.json")
         if expected_production is None:
             expected_production = split_manifest["collection"]["production_300"]
         for selected in manifest["selected_episodes"]:
@@ -184,7 +196,9 @@ def merge_shards(
         shard_stats = []
         shard_checksums = []
         for shard in shards:
-            shard_episode_metadata.append(_read_jsonl(shard / "meta" / "episodes.jsonl"))
+            shard_episode_metadata.append(
+                _read_jsonl(shard / "meta" / "episodes.jsonl")
+            )
             shard_stats.append(_read_jsonl(shard / "meta" / "episodes_stats.jsonl"))
             shard_checksums.append(
                 _read_jsonl(shard / "meta" / "video_checksums.jsonl")
@@ -233,7 +247,17 @@ def merge_shards(
                 / f"episode_{local_episode:06d}.mp4"
             )
             if source_preview.exists():
-                shutil.copy2(source_preview, video_root / "preview" / f"{target_name}.mp4")
+                target_preview = video_root / "preview" / f"{target_name}.mp4"
+                shutil.copy2(source_preview, target_preview)
+                preview_hash = hashlib.sha256(target_preview.read_bytes()).hexdigest()
+                expected_preview_hash = expected_hashes.get("preview")
+                if expected_preview_hash is None:
+                    raise ValueError(f"shard preview has no checksum: {source_preview}")
+                if preview_hash != expected_preview_hash:
+                    raise ValueError(f"preview checksum mismatch: {source_preview}")
+                hashes["preview"] = preview_hash
+            else:
+                raise ValueError(f"shard episode has no preview: {source_preview}")
             shutil.copy2(source_trace, trace_dir / f"{target_name}.json")
             validate_episode_files(
                 temporary,
@@ -257,9 +281,7 @@ def merge_shards(
                     global_frame_offset=global_frame,
                 )
             )
-            checksum_rows.append(
-                {"episode_index": global_episode, "sha256": hashes}
-            )
+            checksum_rows.append({"episode_index": global_episode, "sha256": hashes})
             selected_rows.append(
                 {**selected, "episode_index": global_episode, "shard_index": shard_slot}
             )
@@ -327,16 +349,45 @@ def merge_shards(
         hard_failures = [
             row for manifest in manifests for row in manifest.get("hard_failures", [])
         ]
+        recovered_candidate_failures = [
+            row
+            for manifest in manifests
+            for row in manifest.get("recovered_candidate_failures", [])
+        ]
         dataset_validation = validate_collection_dataset(
-            temporary, expected_episodes=expected_episodes
+            temporary,
+            expected_episodes=expected_episodes,
+            require_all_previews=True,
         )
+        yaw_mode_counts = Counter(row["yaw_mode"] for row in selected_rows)
+        zone_counts = Counter(row["active_zone"] for row in selected_rows)
+        distribution_errors = []
+        if expected_episodes == 300 and yaw_mode_counts != {
+            "fixed_zero": 150,
+            "randomized": 150,
+        }:
+            distribution_errors.append(
+                f"yaw mode counts are {dict(yaw_mode_counts)}, expected 150/150"
+            )
+        if expected_episodes == 300 and set(zone_counts) != {
+            "front",
+            "left",
+            "right",
+        }:
+            distribution_errors.append(
+                f"active zones are {sorted(zone_counts)}, expected front/left/right"
+            )
         automatic_checks_passed = bool(
-            not hard_failures and dataset_validation["passed"]
+            not hard_failures
+            and dataset_validation["passed"]
+            and not distribution_errors
         )
         collection_manifest = {
-            "schema": "tic_tac_toe_lerobot_v2.1_tricam_collection_v1",
+            "schema": "tic_tac_toe_lerobot_v2.1_tricam_collection_v2",
             "task": "tic_tac_toe",
-            "version": "v1_fixed",
+            "sampling_mode": SAMPLING_MODE,
+            "scene_config": scene_config(),
+            "scene_config_sha256": scene_config_sha256(),
             "selection": "production",
             "split_manifest_sha256": manifests[0]["split_manifest_sha256"],
             "split_version": manifests[0]["split_version"],
@@ -350,6 +401,7 @@ def merge_shards(
             "success_at_2": expected_episodes,
             "success_at_2_rate": 1.0,
             "hard_failures": hard_failures,
+            "recovered_candidate_failures": recovered_candidate_failures,
             "outcome_counts": dict(sorted(outcome_counts.items())),
             "recording_mode": manifests[0]["recording_mode"],
             "observation_action_alignment": manifests[0][
@@ -371,7 +423,20 @@ def merge_shards(
                     "tactic",
                     "occupied_count",
                     "optimal_cell",
+                    "active_zone",
+                    "yaw_mode",
                 )
+            },
+            "active_pose_distribution": {
+                "zone_counts": dict(sorted(zone_counts.items())),
+                "yaw_mode_counts": dict(sorted(yaw_mode_counts.items())),
+                "active_yaw_range_rad": [
+                    min(float(row["active_yaw_rad"]) for row in selected_rows),
+                    max(float(row["active_yaw_rad"]) for row in selected_rows),
+                ],
+                "maximum_sampling_attempt": max(
+                    int(row["sampling_attempt"]) for row in selected_rows
+                ),
             },
             "source_shards": [str(shard) for shard in shards],
             "dataset_validation": dataset_validation,
@@ -382,7 +447,9 @@ def merge_shards(
         )
         collection_config = {
             "task": "tic_tac_toe",
-            "version": "v1_fixed",
+            "sampling_mode": SAMPLING_MODE,
+            "scene_config": scene_config(),
+            "scene_config_sha256": scene_config_sha256(),
             "selection": "production",
             "merged_shards": len(shards),
             "source_shards": [str(shard) for shard in shards],
@@ -391,19 +458,25 @@ def merge_shards(
             json.dumps(collection_config, indent=2, ensure_ascii=False) + "\n"
         )
         validation_report = {
-            "gate": "v1_production_collection",
+            "gate": f"{SAMPLING_MODE}_production_collection",
             "task": "tic_tac_toe",
+            "sampling_mode": SAMPLING_MODE,
+            "scene_config_sha256": scene_config_sha256(),
             "automatic_checks_passed": automatic_checks_passed,
             "next_stage_allowed": automatic_checks_passed,
-            "manual_review_status": "pending",
+            "manual_review_status": "not_required",
             "summary": {
                 "scheduled_instances": expected_episodes,
                 "saved_episodes": expected_episodes,
                 "success_at_2_rate": 1.0,
                 "hard_failure_count": len(hard_failures),
+                "recovered_candidate_failure_count": len(recovered_candidate_failures),
                 "dataset_validation_passed": dataset_validation["passed"],
+                "zone_counts": dict(sorted(zone_counts.items())),
+                "yaw_mode_counts": dict(sorted(yaw_mode_counts.items())),
             },
-            "failed_samples": hard_failures,
+            "failed_samples": [*hard_failures, *distribution_errors],
+            "recovered_candidate_failures": recovered_candidate_failures,
             "video_index": [
                 {
                     "episode_index": row["episode_index"],

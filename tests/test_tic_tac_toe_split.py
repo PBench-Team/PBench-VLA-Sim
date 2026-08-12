@@ -1,15 +1,15 @@
 from __future__ import annotations
 
 from tasks.tic_tac_toe.split import (
-    build_v1_split_manifest,
+    build_split_manifest,
     manifest_sha256,
-    validate_v1_split_manifest,
+    validate_split_manifest,
 )
 
 
-def test_v1_split_has_exact_counts_and_zero_orbit_leakage() -> None:
-    manifest = build_v1_split_manifest()
-    validate_v1_split_manifest(manifest)
+def test_split_has_exact_counts_and_zero_orbit_leakage() -> None:
+    manifest = build_split_manifest()
+    validate_split_manifest(manifest)
     train = set(manifest["orbit_split"]["train"])
     heldout = set(manifest["orbit_split"]["heldout"])
     assert len(train) == 262
@@ -21,9 +21,9 @@ def test_v1_split_has_exact_counts_and_zero_orbit_leakage() -> None:
     assert len(manifest["benchmarks"]["orbit_heldout_25"]) == 25
 
 
-def test_v1_split_is_reproducible_and_keeps_rare_strata_in_train() -> None:
-    first = build_v1_split_manifest()
-    second = build_v1_split_manifest()
+def test_split_is_reproducible_and_keeps_rare_strata_in_train() -> None:
+    first = build_split_manifest()
+    second = build_split_manifest()
     assert first == second
     assert first["manifest_sha256"] == manifest_sha256(first)
     strata = {row["stratum"]: row for row in first["strata"]}
@@ -34,8 +34,8 @@ def test_v1_split_is_reproducible_and_keeps_rare_strata_in_train() -> None:
         assert strata[name]["production_states"] >= 1
 
 
-def test_v1_benchmark_layout_seeds_are_unseen() -> None:
-    manifest = build_v1_split_manifest()
+def test_benchmark_layout_seeds_are_unseen() -> None:
+    manifest = build_split_manifest()
     production = manifest["collection"]["production_300"]
     train_seen = manifest["benchmarks"]["train_seen_25"]
     heldout = manifest["benchmarks"]["orbit_heldout_25"]

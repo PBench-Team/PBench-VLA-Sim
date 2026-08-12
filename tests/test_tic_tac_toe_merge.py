@@ -5,12 +5,14 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow.parquet as pq
+import pytest
 
 from tasks.common.recorder import LeRobotV21Writer, StepRecord
 from tasks.tic_tac_toe.catalog import INSTRUCTIONS
 from tasks.tic_tac_toe.expert.merge import merge_shards
 from tasks.tic_tac_toe.game import BLACK, WHITE
-from tasks.tic_tac_toe.split import build_v1_split_manifest
+from tasks.tic_tac_toe.layout import SAMPLING_MODE, scene_config, scene_config_sha256
+from tasks.tic_tac_toe.split import build_split_manifest
 
 
 def _record(value: float) -> StepRecord:
@@ -33,16 +35,21 @@ def _record(value: float) -> StepRecord:
     )
 
 
-def _make_shard(root: Path, *, shard_index: int, side: str) -> None:
+def _make_shard(
+    root: Path,
+    *,
+    shard_index: int,
+    side: str,
+) -> None:
     writer = LeRobotV21Writer(root, fps=25)
     writer.write_episode(
         episode_index=0,
         records=[_record(float(shard_index)), _record(float(shard_index + 1))],
-        save_preview=False,
+        save_preview=True,
         task=INSTRUCTIONS[side],
     )
     writer.write_metadata(total_episodes=1)
-    split_manifest = build_v1_split_manifest()
+    split_manifest = build_split_manifest()
     (writer.meta_dir / "split_manifest.json").write_text(
         json.dumps(split_manifest) + "\n"
     )
@@ -62,6 +69,9 @@ def _make_shard(root: Path, *, shard_index: int, side: str) -> None:
     )
     manifest = {
         "selection": "production",
+        "sampling_mode": SAMPLING_MODE,
+        "scene_config": scene_config(),
+        "scene_config_sha256": scene_config_sha256(),
         "automatic_checks_passed": True,
         "saved_episodes": 1,
         "scheduled_instances": 1,
@@ -84,6 +94,15 @@ def _make_shard(root: Path, *, shard_index: int, side: str) -> None:
                 "episode_index": 0,
                 "selection_index": shard_index,
                 "attempt_index": 1,
+                "sampling_attempt": 0,
+                "active_zone": "front" if shard_index == 0 else "left",
+                "yaw_mode": "fixed_zero" if shard_index == 0 else "randomized",
+                "active_yaw_rad": 0.0 if shard_index == 0 else 0.25,
+                "initial_state": {
+                    "active_piece": {
+                        "center_m": [0.0, 0.1, 0.015],
+                    }
+                },
                 **split_manifest["collection"]["production_300"][shard_index],
             }
         ],
@@ -101,6 +120,11 @@ def test_merge_reindexes_episodes_frames_tasks_and_trials(tmp_path: Path) -> Non
     manifest = merge_shards(shards, output, expected_episodes=2)
 
     assert manifest["automatic_checks_passed"] is True
+    validation_report = json.loads(
+        (output / "meta" / "validation_report.json").read_text()
+    )
+    assert validation_report["manual_review_status"] == "not_required"
+    assert validation_report["next_stage_allowed"] is True
     assert [row["selection_index"] for row in manifest["selected_episodes"]] == [0, 1]
     first = pq.read_table(output / "data/chunk-000/episode_000000.parquet")
     second = pq.read_table(output / "data/chunk-000/episode_000001.parquet")
@@ -110,3 +134,45 @@ def test_merge_reindexes_episodes_frames_tasks_and_trials(tmp_path: Path) -> Non
     assert second["index"].to_pylist() == [2, 3]
     assert first["task_index"].to_pylist() == [0, 0]
     assert second["task_index"].to_pylist() == [1, 1]
+
+
+def test_merge_rejects_scene_configuration_mismatch(tmp_path: Path) -> None:
+    shards = [tmp_path / "shard-0", tmp_path / "shard-1"]
+    _make_shard(shards[0], shard_index=0, side=BLACK)
+    _make_shard(shards[1], shard_index=1, side=WHITE)
+    manifest_path = shards[1] / "meta" / "collection_manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["scene_config_sha256"] = "0" * 64
+    manifest_path.write_text(json.dumps(manifest) + "\n")
+
+    with pytest.raises(ValueError, match="scene configuration mismatch"):
+        merge_shards(shards, tmp_path / "merged", expected_episodes=2)
+
+
+def test_merge_preserves_and_validates_preview_checksums(tmp_path: Path) -> None:
+    shards = [tmp_path / "shard-0", tmp_path / "shard-1"]
+    _make_shard(shards[0], shard_index=0, side=BLACK)
+    _make_shard(shards[1], shard_index=1, side=WHITE)
+
+    output = tmp_path / "merged"
+    manifest = merge_shards(shards, output, expected_episodes=2)
+    checksum_rows = [
+        json.loads(line)
+        for line in (output / "meta/video_checksums.jsonl").read_text().splitlines()
+    ]
+
+    assert manifest["automatic_checks_passed"] is True
+    assert all("preview" in row["sha256"] for row in checksum_rows)
+
+
+def test_merge_rejects_legacy_versioned_manifest(tmp_path: Path) -> None:
+    shards = [tmp_path / "shard-0", tmp_path / "shard-1"]
+    _make_shard(shards[0], shard_index=0, side=BLACK)
+    _make_shard(shards[1], shard_index=1, side=WHITE)
+    path = shards[0] / "meta" / "collection_manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["version"] = "v1_fixed"
+    path.write_text(json.dumps(manifest) + "\n")
+
+    with pytest.raises(ValueError, match="legacy versioned shard"):
+        merge_shards(shards, tmp_path / "merged", expected_episodes=2)
