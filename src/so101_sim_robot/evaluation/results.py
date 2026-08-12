@@ -90,6 +90,20 @@ def _batching_summary(rows: Sequence[dict]) -> dict | None:
     }
 
 
+def _value_summary(values: Sequence[float], unit: str) -> dict:
+    if not values:
+        return {"count": 0, "mean": None, "p50": None, "p95": None, "max": None, "unit": unit}
+    array = np.asarray(values, dtype=float)
+    return {
+        "count": int(array.size),
+        "mean": float(array.mean()),
+        "p50": float(np.percentile(array, 50)),
+        "p95": float(np.percentile(array, 95)),
+        "max": float(array.max()),
+        "unit": unit,
+    }
+
+
 def _complete_rows(plan: dict, results: dict[str, dict]) -> list[dict]:
     episodes = plan["episodes"]
     missing = [item["episode_id"] for item in episodes if item["episode_id"] not in results]
@@ -107,6 +121,45 @@ def _complete_rows(plan: dict, results: dict[str, dict]) -> list[dict]:
     return [results[item["episode_id"]] for item in episodes]
 
 
+def _success_metric_summary(
+    rows: Sequence[dict],
+    key: str,
+    label: str,
+    dataset_names: Sequence[str],
+    splits: Sequence[str],
+) -> dict[str, Any]:
+    return {
+        "label": label,
+        "overall": aggregate_metric(rows, key),
+        "by_dataset": {
+            name: aggregate_metric(
+                [row for row in rows if row.get("dataset") == name], key
+            )
+            for name in dataset_names
+        },
+        "by_split": {
+            split: aggregate_metric(
+                [row for row in rows if row.get("split") == split], key
+            )
+            for split in splits
+        },
+        "by_dataset_split": {
+            name: {
+                split: aggregate_metric(
+                    [
+                        row
+                        for row in rows
+                        if row.get("dataset") == name and row.get("split") == split
+                    ],
+                    key,
+                )
+                for split in splits
+            }
+            for name in dataset_names
+        },
+    }
+
+
 def build_summary(
     plan: dict[str, Any],
     results: dict[str, dict],
@@ -116,6 +169,12 @@ def build_summary(
     rows = _complete_rows(plan, results)
     task = load_task(plan["task"])
     primary_key = task.descriptor.primary_success_key
+    success_metric_labels = task.descriptor.success_metric_labels
+    if primary_key not in success_metric_labels:
+        raise ValueError(
+            f"task {plan['task']!r} primary success key {primary_key!r} must be "
+            "declared in success_metric_labels"
+        )
     immutable = run_config["immutable"]
     dataset_names = [item["name"] for item in plan["datasets"]]
     splits = tuple(dict.fromkeys(row["split"] for row in rows if "split" in row))
@@ -159,6 +218,10 @@ def build_summary(
             }
             for name in dataset_names
         },
+        "success_metrics": {
+            key: _success_metric_summary(rows, key, label, dataset_names, splits)
+            for key, label in success_metric_labels.items()
+        },
         "timing": {
             "round_trip": timing_summary(_timing_values(rows, "round_trip_samples_ms")),
             "model_inference": timing_summary(
@@ -184,6 +247,22 @@ def build_summary(
     batching = _batching_summary(rows)
     if batching is not None:
         summary["batching"] = batching
+    if any("ik_nonconverged_steps" in row for row in rows):
+        summary["ik_diagnostics"] = {
+            "solve": timing_summary(_timing_values(rows, "ik_solve_samples_ms")),
+            "position_residual": _value_summary(
+                _timing_values(rows, "ik_position_residual_samples_m"),
+                "meter",
+            ),
+            "rotation_residual": _value_summary(
+                _timing_values(rows, "ik_rotation_residual_samples_rad"),
+                "radian",
+            ),
+            "nonconverged_steps": sum(
+                int(row.get("ik_nonconverged_steps", 0)) for row in rows
+            ),
+            "held_steps": sum(int(row.get("ik_held_steps", 0)) for row in rows),
+        }
     return summary
 
 

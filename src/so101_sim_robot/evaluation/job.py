@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from so101_sim_robot.evaluation.plans import canonical_sha256, validate_episode_plan
+from so101_sim_robot.evaluation.report import write_summary_markdown
 from so101_sim_robot.evaluation.results import (
     build_summary,
     completed_sweep_result_is_reusable,
@@ -106,6 +107,7 @@ def run_job(config_path: Path) -> None:
         config,
     )
     write_json_atomic(output_dir / "summary.json", summary)
+    write_summary_markdown(output_dir / "summary.md", summary)
     print(json.dumps(summary["overall"], indent=2), flush=True)
 
 

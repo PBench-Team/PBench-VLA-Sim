@@ -23,6 +23,7 @@ from so101_sim_robot.evaluation.plans import (
     manifest_hashes,
     validate_episode_plan,
 )
+from so101_sim_robot.evaluation.report import write_summary_markdown
 from so101_sim_robot.evaluation.results import completed_sweep_result_is_reusable
 from so101_sim_robot.evaluation.selection import deterministic_sample
 from so101_sim_robot.evaluation.session import (
@@ -155,6 +156,9 @@ def _write_top_summary(
         complete = _control_is_complete(plan, config)
         summary_path = control_dir / "summary.json"
         results = latest_results(control_dir / "results.jsonl")
+        control_summary = load_json(summary_path) if complete else None
+        if control_summary is not None:
+            write_summary_markdown(control_dir / "summary.md", control_summary)
         controls.append(
             {
                 "control_id": config["control_id"],
@@ -169,24 +173,23 @@ def _write_top_summary(
                     for item in plan["episodes"]
                 ),
                 "planned_episodes": len(plan["episodes"]),
-                "summary": load_json(summary_path) if complete else None,
+                "summary": control_summary,
             }
         )
-    write_json_atomic(
-        output_dir / "summary.json",
-        {
-            "schema": SWEEP_SUMMARY_SCHEMA,
-            "mode": "automatic",
-            "task": run_config["immutable"]["task"],
-            "source_id": plan["source"]["id"],
-            "provider_id": run_config["immutable"]["provider_id"],
-            "checkpoint": run_config["immutable"]["checkpoint"],
-            "episode_plan_sha256": run_config["immutable"]["episode_plan_sha256"],
-            "generated_at": utc_now(),
-            "complete": all(item["status"] == "complete" for item in controls),
-            "controls": controls,
-        },
-    )
+    summary = {
+        "schema": SWEEP_SUMMARY_SCHEMA,
+        "mode": "automatic",
+        "task": run_config["immutable"]["task"],
+        "source_id": plan["source"]["id"],
+        "provider_id": run_config["immutable"]["provider_id"],
+        "checkpoint": run_config["immutable"]["checkpoint"],
+        "episode_plan_sha256": run_config["immutable"]["episode_plan_sha256"],
+        "generated_at": utc_now(),
+        "complete": all(item["status"] == "complete" for item in controls),
+        "controls": controls,
+    }
+    write_json_atomic(output_dir / "summary.json", summary)
+    write_summary_markdown(output_dir / "summary.md", summary)
 
 
 def _terminate_jobs(active: dict[subprocess.Popen, tuple[IO[str], dict, int]]) -> None:

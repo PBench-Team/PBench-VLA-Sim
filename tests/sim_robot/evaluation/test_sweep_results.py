@@ -96,6 +96,12 @@ def test_control_summary_groups_dataset_and_split() -> None:
     assert summary["by_dataset"]["dataset"]["trials"] == 2
     assert summary["by_split"]["train_seen"]["success_rate"] == 1.0
     assert summary["by_dataset_split"]["dataset"]["heldout"]["success_rate"] == 0.0
+    assert summary["success_metrics"]["success"]["label"] == "任务成功"
+    assert (
+        summary["success_metrics"]["success"]["by_dataset_split"]["dataset"]
+        ["heldout"]["success_rate"]
+        == 0.0
+    )
     assert summary["timing"]["broker_queue"]["mean_ms"] == 0.5
     assert "batching" not in summary
 
@@ -138,3 +144,44 @@ def test_control_summary_reports_request_weighted_batch_occupancy() -> None:
     }
     assert summary["batching"]["request_weighted_occupancy_ratio_mean"] == 2 / 3
     assert summary["timing"]["broker_batch_wait"]["mean_ms"] == 4 / 3
+
+
+def test_control_summary_aggregates_eef_ik_diagnostics() -> None:
+    rows = {
+        "train": _result("train", "train_seen", True),
+        "test": _result("test", "heldout", False),
+    }
+    rows["train"].update(
+        {
+            "ik_nonconverged_steps": 2,
+            "ik_held_steps": 0,
+            "ik_solve_samples_ms": [1.0, 3.0],
+            "ik_position_residual_samples_m": [0.001, 0.002],
+            "ik_rotation_residual_samples_rad": [0.02, 0.04],
+        }
+    )
+    rows["test"].update(
+        {
+            "ik_nonconverged_steps": 1,
+            "ik_held_steps": 1,
+            "ik_solve_samples_ms": [2.0],
+            "ik_position_residual_samples_m": [0.003],
+            "ik_rotation_residual_samples_rad": [0.06],
+        }
+    )
+    plan = _plan()
+    summary = build_summary(
+        plan,
+        rows,
+        _run_config(plan),
+        {
+            "control_id": "h8_ema1",
+            "control_profile": {"execute_horizon": 8, "action_ema_alpha": 1.0},
+        },
+    )
+    diagnostics = summary["ik_diagnostics"]
+    assert diagnostics["nonconverged_steps"] == 3
+    assert diagnostics["held_steps"] == 1
+    assert diagnostics["solve"]["mean_ms"] == 2.0
+    assert diagnostics["position_residual"]["max"] == 0.003
+    assert diagnostics["rotation_residual"]["p95"] > 0.05

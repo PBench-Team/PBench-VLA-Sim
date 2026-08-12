@@ -17,6 +17,7 @@ from so101_sim_robot.evaluation.plans import (
     manifest_hashes,
     validate_episode_plan,
 )
+from so101_sim_robot.evaluation.report import write_summary_markdown
 from so101_sim_robot.evaluation.results import (
     build_summary,
     completed_result_is_reusable,
@@ -245,6 +246,7 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
             control_config,
         )
         write_json_atomic(output_dir / "summary.json", summary)
+        write_summary_markdown(output_dir / "summary.md", summary)
         print(json.dumps(summary["overall"], indent=2, ensure_ascii=False), flush=True)
         return output_dir
     finally:

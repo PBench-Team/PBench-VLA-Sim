@@ -13,6 +13,9 @@ class TaskDescriptor:
     label: str
     control_defaults: Mapping[str, int | float]
     primary_success_key: str = "success"
+    success_metric_labels: Mapping[str, str] = field(
+        default_factory=lambda: {"success": "任务成功"}
+    )
     benchmark_requires_training_data: bool = False
     control_semantics: Mapping[str, Any] = field(default_factory=dict)
 

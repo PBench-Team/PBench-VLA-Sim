@@ -10,6 +10,14 @@ from typing import Any
 
 from so101_sim_robot.protocol.telemetry import utc_now
 
+
+def write_text_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(text, encoding="utf-8")
+    os.replace(temporary, path)
+
+
 def write_json_atomic(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
@@ -74,4 +82,5 @@ __all__ = [
     "load_jsonl",
     "utc_now",
     "write_json_atomic",
+    "write_text_atomic",
 ]
