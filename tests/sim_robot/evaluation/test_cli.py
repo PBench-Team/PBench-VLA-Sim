@@ -47,7 +47,7 @@ def test_run_parses_tic_tac_toe_train_only_split() -> None:
     args = parse_args([*BASE, "--task", "tic_tac_toe", "--split", "train_seen"])
     assert args.task == "tic_tac_toe"
     assert args.splits == ("train_seen",)
-    assert args.max_policy_steps == 250
+    assert args.max_policy_steps == 500
     assert args.final_settle_steps == 25
     with pytest.raises(SystemExit):
         parse_args([*BASE, "--split", "heldout", "--split", "heldout"])
@@ -58,7 +58,7 @@ def test_run_applies_task_specific_control_limits() -> None:
     assert desk.max_policy_steps == 1000
     assert desk.final_settle_steps == 100
     with pytest.raises(SystemExit):
-        parse_args([*BASE, "--task", "tic_tac_toe", "--max-policy-steps", "251"])
+        parse_args([*BASE, "--task", "tic_tac_toe", "--max-policy-steps", "501"])
     with pytest.raises(SystemExit):
         parse_args([*BASE, "--task", "tic_tac_toe", "--final-settle-steps", "26"])
 

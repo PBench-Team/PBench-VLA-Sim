@@ -56,7 +56,7 @@ def build_plan(
         raise ValueError("checkpoint training_data.task does not match tic_tac_toe")
     datasets = request.training_data.get("datasets")
     if not isinstance(datasets, list) or len(datasets) != 1:
-        raise ValueError("tic-tac-toe v1 requires exactly one training dataset")
+        raise ValueError("tic-tac-toe requires exactly one training dataset")
     entry = datasets[0]
     if entry.get("robot_type") != "sim_so101":
         raise ValueError("tic-tac-toe training dataset robot_type must be sim_so101")
@@ -75,18 +75,26 @@ def build_plan(
     collection = _read_json(collection_path)
     if collection.get("task") != "tic_tac_toe":
         raise ValueError("collection manifest task does not match tic_tac_toe")
-    if collection.get("version") != "v1_fixed" or collection.get("selection") != "production":
-        raise ValueError("tic-tac-toe evaluation requires the v1_fixed production dataset")
+    from tasks.tic_tac_toe.layout import SAMPLING_MODE, scene_config_sha256
+
+    if "version" in collection:
+        raise ValueError("legacy versioned tic-tac-toe datasets are not supported")
+    if collection.get("selection") != "production":
+        raise ValueError("tic-tac-toe evaluation requires a production dataset")
+    if collection.get("sampling_mode") != SAMPLING_MODE:
+        raise ValueError("tic-tac-toe collection sampling mode mismatch")
+    if collection.get("scene_config_sha256") != scene_config_sha256():
+        raise ValueError("tic-tac-toe collection scene configuration mismatch")
     if collection.get("automatic_checks_passed") is not True:
         raise ValueError("tic-tac-toe collection automatic gate did not pass")
     rows = collection.get("selected_episodes")
     if not isinstance(rows, list) or len(rows) != 300:
         raise ValueError("tic-tac-toe production collection must contain 300 episodes")
 
-    from tasks.tic_tac_toe.split import load_v1_split_manifest
+    from tasks.tic_tac_toe.split import load_split_manifest
 
     split_path = split_manifest_path()
-    split_manifest = load_v1_split_manifest(split_path)
+    split_manifest = load_split_manifest(split_path)
     split_hash = split_manifest["manifest_sha256"]
     if collection.get("split_manifest_sha256") != split_hash:
         raise ValueError("collection and frozen split manifest hashes do not match")
@@ -105,9 +113,13 @@ def build_plan(
             orbit = row["symmetry_orbit_id"]
             expected_orbits = train_orbits if split == "train_seen" else heldout_orbits
             if orbit not in expected_orbits:
-                raise ValueError(f"{split} state {row['state_id']} is in the wrong orbit set")
+                raise ValueError(
+                    f"{split} state {row['state_id']} is in the wrong orbit set"
+                )
             if split == "train_seen" and row["state_id"] not in source_by_state:
-                raise ValueError(f"train-seen state is absent from production: {row['state_id']}")
+                raise ValueError(
+                    f"train-seen state is absent from production: {row['state_id']}"
+                )
             episodes.append(
                 {
                     "episode_id": f"{output_key}_{split}_{index:02d}_{row['state_id']}",
@@ -117,7 +129,7 @@ def build_plan(
                     "split_kind": (
                         "training_orbit" if split == "train_seen" else "d4_orbit"
                     ),
-                    "sampling_mode": "v1_fixed",
+                    "sampling_mode": SAMPLING_MODE,
                     **dict(row),
                     "source_episode_index": source_by_state.get(row["state_id"]),
                 }
@@ -132,9 +144,10 @@ def build_plan(
             "sha256": canonical_sha256(request.training_data),
         },
         selection={
-            "strategy": "tic_tac_toe_frozen_orbit_v1",
+            "strategy": "tic_tac_toe_frozen_orbit",
             "parameters": {
-                "version": "v1_fixed",
+                "sampling_mode": SAMPLING_MODE,
+                "scene_config_sha256": scene_config_sha256(),
                 "episodes_per_dataset": request.episodes_per_dataset,
                 "selected_splits": list(request.splits),
                 "split_manifest": str(split_path),

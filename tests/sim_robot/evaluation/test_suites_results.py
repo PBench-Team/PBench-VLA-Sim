@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tasks.tic_tac_toe.layout import SAMPLING_MODE
 from so101_sim_robot.evaluation.plans import canonical_sha256, finalize_plan
 from so101_sim_robot.evaluation.results import build_summary, completed_result_is_reusable
 from so101_sim_robot.evaluation.suites import (
@@ -75,7 +76,7 @@ def test_tic_tac_toe_benchmark_episode_schema(tmp_path: Path) -> None:
         "schema": "so101-sim-benchmark-v1",
         "suite_id": "tic_tac_toe_test_v1",
         "task": "tic_tac_toe",
-        "sampling_mode": "v1_fixed",
+        "sampling_mode": SAMPLING_MODE,
         "generation": {"split": "train_seen"},
         "control_profile": dict(TIC_TAC_TOE_CONTROL_DEFAULTS),
         "episodes": [

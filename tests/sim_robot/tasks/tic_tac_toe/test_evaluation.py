@@ -23,14 +23,13 @@ from so101_sim_robot.tasks.tic_tac_toe.outcome import (
 )
 from so101_sim_robot.tasks.tic_tac_toe.plan import build_plan
 from so101_sim_robot.tasks.tic_tac_toe.plugin import CONTROL_DEFAULTS
-from tasks.tic_tac_toe.split import load_v1_split_manifest
+from tasks.tic_tac_toe.layout import SAMPLING_MODE, scene_config, scene_config_sha256
+from tasks.tic_tac_toe.split import load_split_manifest
 
 
 def _dataset(tmp_path: Path) -> tuple[Path, dict]:
-    split = load_v1_split_manifest(
-        Path("tasks/tic_tac_toe/data/v1_split_seed42.json")
-    )
-    root = tmp_path / "202608091036_v1_fixed"
+    split = load_split_manifest(Path("tasks/tic_tac_toe/data/v1_split_seed42.json"))
+    root = tmp_path / "randomized_active_dataset"
     meta = root / "meta"
     meta.mkdir(parents=True)
     selected = [
@@ -39,7 +38,9 @@ def _dataset(tmp_path: Path) -> tuple[Path, dict]:
     ]
     manifest = {
         "task": "tic_tac_toe",
-        "version": "v1_fixed",
+        "sampling_mode": SAMPLING_MODE,
+        "scene_config": scene_config(),
+        "scene_config_sha256": scene_config_sha256(),
         "selection": "production",
         "automatic_checks_passed": True,
         "split_manifest_sha256": split["manifest_sha256"],
@@ -54,10 +55,10 @@ def _dataset(tmp_path: Path) -> tuple[Path, dict]:
 def _training_data() -> dict:
     return {
         "task": "tic_tac_toe",
-        "data_mix": "202608091036_v1_fixed",
+        "data_mix": "randomized_active_dataset",
         "datasets": [
             {
-                "name": "202608091036_v1_fixed",
+                "name": "randomized_active_dataset",
                 "weight": 1.0,
                 "robot_type": "sim_so101",
             }
@@ -75,12 +76,12 @@ def _build_plan(root: Path, *, splits: tuple[str, ...]) -> dict:
         splits=splits,
         deterministic_sample=deterministic_sample,
     )
-    return finalize_plan(
-        build_plan(request, control_defaults=dict(CONTROL_DEFAULTS))
-    )
+    return finalize_plan(build_plan(request, control_defaults=dict(CONTROL_DEFAULTS)))
 
 
-def test_frozen_plan_uses_train_and_heldout_orbits_without_leakage(tmp_path: Path) -> None:
+def test_frozen_plan_uses_train_and_heldout_orbits_without_leakage(
+    tmp_path: Path,
+) -> None:
     root, split = _dataset(tmp_path)
     plan = _build_plan(root, splits=("train_seen", "heldout"))
     assert plan["schema"] == "so101-sim-episode-plan-v2"
@@ -114,9 +115,10 @@ def test_frozen_plan_uses_train_and_heldout_orbits_without_leakage(tmp_path: Pat
     assert Counter(row["bucket_id"] for row in heldout) == Counter(
         row["bucket_id"] for row in split["benchmarks"]["orbit_heldout_25"]
     )
-    assert plan["selection"]["parameters"]["split_manifest_sha256"] == split[
-        "manifest_sha256"
-    ]
+    assert (
+        plan["selection"]["parameters"]["split_manifest_sha256"]
+        == split["manifest_sha256"]
+    )
     assert plan["source"]["sha256"] == canonical_sha256(_training_data())
 
 
@@ -142,7 +144,7 @@ def _result(
 ) -> dict:
     return {
         "episode_id": episode_id,
-        "dataset": "202608091036_v1_fixed",
+        "dataset": "randomized_active_dataset",
         "split": split,
         "side_to_move": "black",
         "bucket_id": "black_n4",
@@ -170,15 +172,15 @@ def test_summary_reports_both_layers_and_confusion_matrix() -> None:
         task="tic_tac_toe",
         source={"kind": "test", "id": "test", "sha256": "sha256"},
         selection={"strategy": "test", "parameters": {}},
-        datasets=[{"name": "202608091036_v1_fixed"}],
+        datasets=[{"name": "randomized_active_dataset"}],
         control_defaults=dict(CONTROL_DEFAULTS),
         episodes=[
             {
                 "episode_id": episode_id,
-                "dataset": "202608091036_v1_fixed",
+                "dataset": "randomized_active_dataset",
                 "dataset_key": "dataset",
                 "split": split,
-                "sampling_mode": "v1_fixed",
+                "sampling_mode": SAMPLING_MODE,
             }
             for episode_id, split in (
                 ("correct", "train_seen"),
@@ -189,16 +191,31 @@ def test_summary_reports_both_layers_and_confusion_matrix() -> None:
     )
     results = {
         "correct": _result(
-            "correct", split="train_seen", placement=True, task=True,
-            optimal=4, placed=4, reason=None,
+            "correct",
+            split="train_seen",
+            placement=True,
+            task=True,
+            optimal=4,
+            placed=4,
+            reason=None,
         ),
         "wrong": _result(
-            "wrong", split="train_seen", placement=True, task=False,
-            optimal=4, placed=2, reason="wrong_empty_cell",
+            "wrong",
+            split="train_seen",
+            placement=True,
+            task=False,
+            optimal=4,
+            placed=2,
+            reason="wrong_empty_cell",
         ),
         "edge": _result(
-            "edge", split="heldout", placement=False, task=False,
-            optimal=7, placed=None, reason="cell_boundary_or_off_board",
+            "edge",
+            split="heldout",
+            placement=False,
+            task=False,
+            optimal=7,
+            placed=None,
+            reason="cell_boundary_or_off_board",
         ),
     }
     summary = build_summary(
@@ -215,6 +232,15 @@ def test_summary_reports_both_layers_and_confusion_matrix() -> None:
         {"control_id": "h16_ema1", "control_profile": {}},
     )
     metrics = summary["task_metrics"]
+    success_metrics = summary["success_metrics"]
+    assert set(success_metrics) == {"placement_success", "task_success"}
+    assert success_metrics["placement_success"]["label"] == "放置成功"
+    assert success_metrics["placement_success"]["overall"]["success_rate"] == 2 / 3
+    assert success_metrics["task_success"]["overall"]["success_rate"] == 1 / 3
+    assert (
+        success_metrics["placement_success"]["by_split"]["train_seen"]["success_rate"]
+        == 1.0
+    )
     assert metrics["placement_success"]["success_rate"] == 2 / 3
     assert metrics["task_success"]["success_rate"] == 1 / 3
     assert summary["overall"] == metrics["task_success"]
@@ -222,9 +248,7 @@ def test_summary_reports_both_layers_and_confusion_matrix() -> None:
     confusion = metrics["target_actual_confusion"]
     assert confusion["matrix"][4][4] == 1
     assert confusion["matrix"][4][2] == 1
-    assert confusion["invalid_actual_by_failure"] == {
-        "cell_boundary_or_off_board": 1
-    }
+    assert confusion["invalid_actual_by_failure"] == {"cell_boundary_or_off_board": 1}
 
 
 def _placement_evaluation(
@@ -272,9 +296,7 @@ def test_placement_tracker_requires_board_contact_and_three_matching_frames() ->
 
     assert tracker.update(wrong, ever_active_board_contact=True) is None
     assert tracker.update(wrong, ever_active_board_contact=True) is None
-    assert (
-        tracker.update(wrong, ever_active_board_contact=True) == "wrong_empty_cell"
-    )
+    assert tracker.update(wrong, ever_active_board_contact=True) == "wrong_empty_cell"
 
 
 def test_placement_tracker_resets_when_outcome_changes_and_gates_success() -> None:

@@ -1,4 +1,4 @@
-"""Closed-loop planning and execution for the fixed v1 tic-tac-toe task."""
+"""Closed-loop execution for the canonical tic-tac-toe scene."""
 
 from __future__ import annotations
 
@@ -67,16 +67,24 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
     control = request.control
     video_prefix = request.video_prefix
     video_policy = request.video_policy
+    from tasks.tic_tac_toe.layout import SAMPLING_MODE
+
     sampling_mode = spec["sampling_mode"]
-    if sampling_mode != "v1_fixed":
+    if sampling_mode != SAMPLING_MODE:
         raise ValueError(f"unsupported tic-tac-toe sampling mode: {sampling_mode}")
     if video_policy not in {"all", "failures", "none"}:
         raise ValueError(f"unsupported video policy: {video_policy}")
     state = state_by_id(spec["state_id"])
-    for field in ("symmetry_orbit_id", "side_to_move", "bucket_id", "tactic", "optimal_cell"):
+    for field in (
+        "symmetry_orbit_id",
+        "side_to_move",
+        "bucket_id",
+        "tactic",
+        "optimal_cell",
+    ):
         if state[field] != spec[field]:
             raise ValueError(f"episode {field} does not match catalog state")
-    instance = instantiate_state(state, spec["layout_seed"], sampling_mode="v1_fixed")
+    instance = instantiate_state(state, spec["layout_seed"])
     temporary_video = (
         output_dir / "videos" / video_prefix / "_tmp" / f"{spec['episode_id']}.mp4"
     )
@@ -105,7 +113,9 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
 
         env = make_env(instance)
         if not math.isclose(float(env.model.opt.timestep), 0.001, abs_tol=1e-12):
-            raise ValueError(f"tic-tac-toe timestep must be 0.001, got {env.model.opt.timestep}")
+            raise ValueError(
+                f"tic-tac-toe timestep must be 0.001, got {env.model.opt.timestep}"
+            )
         arm = Arm(env.model, env.data)
         _advance(env.model, env.data, INITIAL_SETTLE_PHYSICS_STEPS)
         active_body = mujoco.mj_name2id(
@@ -129,7 +139,11 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
         final_evaluation = env.evaluate()
         termination = "running"
         chunk_index = 0
-        while not success and terminal_reason is None and policy_steps < control["max_policy_steps"]:
+        while (
+            not success
+            and terminal_reason is None
+            and policy_steps < control["max_policy_steps"]
+        ):
             observation, diagnostic = build_observation(env, arm, prompt, metadata)
             preprocess_ms.append(float(diagnostic["preprocess_ms"]))
             if metadata["capabilities"]["inference_seed"]:
@@ -234,8 +248,10 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
             except Exception as error:
                 caught = caught or error
 
-    if video_policy != "none" and caught is None and (
-        not temporary_video.is_file() or temporary_video.stat().st_size <= 0
+    if (
+        video_policy != "none"
+        and caught is None
+        and (not temporary_video.is_file() or temporary_video.stat().st_size <= 0)
     ):
         caught = RuntimeError("video encoder produced no non-empty composite MP4")
     category = "error" if caught is not None else ("success" if success else "failure")

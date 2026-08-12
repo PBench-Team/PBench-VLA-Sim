@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from so101_sim_robot.simulation.control import (
     INITIAL_SETTLE_PHYSICS_STEPS,
@@ -24,10 +25,10 @@ from .metrics import build_metrics
 from .outcome import TERMINAL_STABLE_FRAMES
 from .plan import build_plan
 
-MAX_POLICY_STEPS = 250
+MAX_POLICY_STEPS = 500
 MAX_FINAL_SETTLE_STEPS = 25
 CONTROL_DEFAULTS = {
-    "execute_horizon": 8,
+    "execute_horizon": 16,
     "action_ema_alpha": 1.0,
     "max_policy_steps": MAX_POLICY_STEPS,
     "final_settle_steps": MAX_FINAL_SETTLE_STEPS,
@@ -41,6 +42,10 @@ class TicTacToePlugin:
         label="Tic-Tac-Toe",
         control_defaults=CONTROL_DEFAULTS,
         primary_success_key="task_success",
+        success_metric_labels={
+            "placement_success": "放置成功",
+            "task_success": "任务成功",
+        },
         benchmark_requires_training_data=True,
         control_semantics={
             "initial_settle_physics_steps": INITIAL_SETTLE_PHYSICS_STEPS,
@@ -64,8 +69,12 @@ class TicTacToePlugin:
         *,
         source_path: Path,
     ) -> PlanDraft:
-        if suite.get("sampling_mode") != "v1_fixed":
-            raise ValueError("Tic-Tac-Toe benchmark sampling_mode must be v1_fixed")
+        from tasks.tic_tac_toe.layout import SAMPLING_MODE
+
+        if suite.get("sampling_mode") != SAMPLING_MODE:
+            raise ValueError(
+                f"Tic-Tac-Toe benchmark sampling_mode must be {SAMPLING_MODE}"
+            )
         expected = {
             "episode_id",
             "state_id",
@@ -87,7 +96,11 @@ class TicTacToePlugin:
             if raw["side_to_move"] not in {"black", "white"}:
                 raise ValueError("tic-tac-toe side_to_move is invalid")
             optimal = raw["optimal_cell"]
-            if not isinstance(optimal, int) or isinstance(optimal, bool) or not 0 <= optimal < 9:
+            if (
+                not isinstance(optimal, int)
+                or isinstance(optimal, bool)
+                or not 0 <= optimal < 9
+            ):
                 raise ValueError("tic-tac-toe optimal_cell is invalid")
             layout_seed = raw["layout_seed"]
             if not isinstance(layout_seed, int) or layout_seed < 0:
@@ -96,7 +109,7 @@ class TicTacToePlugin:
             if layout in seen_layouts:
                 raise ValueError(f"duplicate benchmark layout: {layout}")
             seen_layouts.add(layout)
-            episodes.append({**raw, "sampling_mode": "v1_fixed"})
+            episodes.append({**raw, "sampling_mode": SAMPLING_MODE})
         return PlanDraft(
             mode="benchmark",
             task=self.descriptor.id,
@@ -106,7 +119,7 @@ class TicTacToePlugin:
                 "sha256": file_sha256(source_path),
             },
             selection={
-                "strategy": "fixed_suite_v1",
+                "strategy": "fixed_suite",
                 "parameters": dict(suite["generation"]),
             },
             datasets=[],

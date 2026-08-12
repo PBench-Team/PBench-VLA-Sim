@@ -20,12 +20,12 @@ def test_task_plugins_are_explicitly_registered_with_distinct_defaults() -> None
     assert desk.descriptor.id == "desk01"
     assert tic.descriptor.id == "tic_tac_toe"
     assert desk.descriptor.control_defaults["max_policy_steps"] == 1_000
-    assert tic.descriptor.control_defaults["max_policy_steps"] == 250
+    assert tic.descriptor.control_defaults["max_policy_steps"] == 500
     with pytest.raises(ValueError, match="max_policy_steps"):
         tic.validate_control(
             {
                 **tic.descriptor.control_defaults,
-                "max_policy_steps": 251,
+                "max_policy_steps": 501,
             }
         )
 
