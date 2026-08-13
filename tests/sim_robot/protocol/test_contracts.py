@@ -52,6 +52,48 @@ def handshake() -> dict:
     }
 
 
+def eef_handshake() -> dict:
+    value = handshake()
+    value.update(
+        {
+            "protocol_version": "so101-sim-policy-v2",
+            "robot_type": "sim_so101",
+            "observation_spec": {
+                **value["observation_spec"],
+                "states": ["eef_pose"],
+            },
+            "action_spec": {
+                "representation": "eef_pose",
+                "kind": "absolute",
+                "dim": 7,
+                "coordinate_frame": "robot_base",
+                "components": [
+                    "x",
+                    "y",
+                    "z",
+                    "roll",
+                    "pitch",
+                    "yaw",
+                    "gripper",
+                ],
+                "units": [
+                    "meter",
+                    "meter",
+                    "meter",
+                    "radian",
+                    "radian",
+                    "radian",
+                    "radian",
+                ],
+                "rotation_representation": "euler_rpy",
+                "rotation_convention": "extrinsic_xyz_Rz_yaw_Ry_pitch_Rx_roll",
+                "rotation_continuity": "episode_unwrapped_nearest_2pi_branch",
+            },
+        }
+    )
+    return value
+
+
 def test_valid_handshake_and_actions() -> None:
     value = validate_handshake(handshake())
     assert value["chunk_size"] == 8
@@ -59,6 +101,33 @@ def test_valid_handshake_and_actions() -> None:
     assert value["training_data"]["task"] == "desk01"
     actions = validate_actions(np.zeros((8, 6)), 8)
     assert actions.shape == (8, 6)
+
+
+def test_valid_eef_v2_handshake_and_actions() -> None:
+    value = validate_handshake(eef_handshake())
+    assert value["observation_spec"]["states"] == ["eef_pose"]
+    actions = validate_actions(np.zeros((50, 7)), 50, 7)
+    assert actions.shape == (50, 7)
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (("robot_type",), "so101"),
+        (("control_hz",), 30),
+        (("action_spec", "dim"), 6),
+        (("action_spec", "coordinate_frame"), "world"),
+        (("observation_spec", "states"), ["joint_position"]),
+    ],
+)
+def test_rejects_incompatible_eef_v2_contract(path, value) -> None:
+    data = eef_handshake()
+    cursor = data
+    for key in path[:-1]:
+        cursor = cursor[key]
+    cursor[path[-1]] = value
+    with pytest.raises(ValueError):
+        validate_handshake(data)
 
 
 @pytest.mark.parametrize(
@@ -105,3 +174,5 @@ def test_rejects_bad_actions() -> None:
     actions[0, 0] = np.nan
     with pytest.raises(ValueError, match="NaN"):
         validate_actions(actions, 8)
+    with pytest.raises(ValueError, match="shape"):
+        validate_actions(np.zeros((50, 6)), 50, 7)

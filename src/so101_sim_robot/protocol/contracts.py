@@ -7,7 +7,9 @@ from typing import Any
 import numpy as np
 
 PROTOCOL_VERSION = "so101-sim-policy-v1"
+EEF_PROTOCOL_VERSION = "so101-sim-policy-v2"
 ROBOT_TYPE = "so101"
+EEF_ROBOT_TYPE = "sim_so101"
 CONTROL_HZ = 25
 CAMERA_ROLES = ("wrist", "left_rear", "right_rear")
 GEOMETRIES = {"resize", "center_crop_resize", "letterbox"}
@@ -15,6 +17,19 @@ IMAGE_FORMATS = {"png", "jpeg"}
 ACTION_REPRESENTATION = "joint_position"
 ACTION_UNITS = "mujoco_radians"
 ACTION_DIM = 6
+EEF_ACTION_REPRESENTATION = "eef_pose"
+EEF_ACTION_DIM = 7
+EEF_ACTION_SPEC = {
+    "representation": EEF_ACTION_REPRESENTATION,
+    "kind": "absolute",
+    "dim": EEF_ACTION_DIM,
+    "coordinate_frame": "robot_base",
+    "components": ["x", "y", "z", "roll", "pitch", "yaw", "gripper"],
+    "units": ["meter", "meter", "meter", "radian", "radian", "radian", "radian"],
+    "rotation_representation": "euler_rpy",
+    "rotation_convention": "extrinsic_xyz_Rz_yaw_Ry_pitch_Rx_roll",
+    "rotation_continuity": "episode_unwrapped_nearest_2pi_branch",
+}
 
 
 def _validate_training_data(value: Any) -> dict:
@@ -121,10 +136,16 @@ def validate_handshake(value: Any) -> dict:
     unknown = sorted(set(value) - allowed)
     if unknown:
         raise ValueError(f"policy handshake contains unknown keys: {', '.join(unknown)}")
-    if value.get("protocol_version") != PROTOCOL_VERSION:
-        raise ValueError(f"policy protocol must be {PROTOCOL_VERSION}")
-    if value.get("robot_type") != ROBOT_TYPE:
-        raise ValueError("policy robot_type must be so101")
+    protocol_version = value.get("protocol_version")
+    if protocol_version not in {PROTOCOL_VERSION, EEF_PROTOCOL_VERSION}:
+        raise ValueError(
+            f"policy protocol must be {PROTOCOL_VERSION} or {EEF_PROTOCOL_VERSION}"
+        )
+    expected_robot_type = (
+        ROBOT_TYPE if protocol_version == PROTOCOL_VERSION else EEF_ROBOT_TYPE
+    )
+    if value.get("robot_type") != expected_robot_type:
+        raise ValueError(f"policy robot_type must be {expected_robot_type}")
     for name in ("provider_id", "adapter_version", "model_path"):
         if not str(value.get(name) or "").strip():
             raise ValueError(f"policy {name} must be non-empty")
@@ -143,17 +164,26 @@ def validate_handshake(value: Any) -> dict:
     roles = [item["role"] for item in normalized_images]
     if set(roles) != set(CAMERA_ROLES) or len(roles) != len(set(roles)):
         raise ValueError(f"policy camera roles must be exactly {list(CAMERA_ROLES)}")
-    if observation.get("states") != [ACTION_REPRESENTATION]:
-        raise ValueError("policy states must be ['joint_position']")
+    expected_state = (
+        ACTION_REPRESENTATION
+        if protocol_version == PROTOCOL_VERSION
+        else EEF_ACTION_REPRESENTATION
+    )
+    if observation.get("states") != [expected_state]:
+        raise ValueError(f"policy states must be {[expected_state]}")
     if observation.get("prompt") is not True:
         raise ValueError("policy prompt must be true")
     action = value.get("action_spec")
-    expected_action = {
-        "representation": ACTION_REPRESENTATION,
-        "kind": "absolute",
-        "dim": ACTION_DIM,
-        "units": ACTION_UNITS,
-    }
+    expected_action = (
+        {
+            "representation": ACTION_REPRESENTATION,
+            "kind": "absolute",
+            "dim": ACTION_DIM,
+            "units": ACTION_UNITS,
+        }
+        if protocol_version == PROTOCOL_VERSION
+        else EEF_ACTION_SPEC
+    )
     if action != expected_action:
         raise ValueError(f"policy action_spec must be {expected_action}")
     capabilities = value.get("capabilities")
@@ -193,9 +223,13 @@ def validate_handshake(value: Any) -> dict:
     return normalized
 
 
-def validate_actions(value: Any, chunk_size: int) -> np.ndarray:
+def validate_actions(
+    value: Any,
+    chunk_size: int,
+    action_dim: int = ACTION_DIM,
+) -> np.ndarray:
     actions = np.asarray(value, dtype=np.float32)
-    expected = (int(chunk_size), ACTION_DIM)
+    expected = (int(chunk_size), int(action_dim))
     if actions.shape != expected:
         raise ValueError(f"policy returned actions with shape {actions.shape}, expected {expected}")
     if not np.isfinite(actions).all():

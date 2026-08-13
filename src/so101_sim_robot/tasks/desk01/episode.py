@@ -18,7 +18,8 @@ from so101_sim_robot.simulation.control import (
     utc_now,
     validate_actions,
 )
-from so101_sim_robot.simulation.observation import build_observation
+from so101_sim_robot.simulation.eef_control import EefActionController
+from so101_sim_robot.simulation.observation import ObservationBuilder
 from so101_sim_robot.simulation.video import (
     VIDEO_LAYOUT,
     CompositeVideoWriter,
@@ -33,6 +34,20 @@ def _task(scene_id: str, task_index: int) -> tuple[dict, str, dict]:
     scene = get_scene(scene_id)
     targets = scene["tasks"][task_index]["targets"]
     return scene, build_instruction(scene, targets), targets
+
+
+def _value_summary(values: list[float], unit: str) -> dict:
+    if not values:
+        return {"count": 0, "mean": None, "p50": None, "p95": None, "max": None, "unit": unit}
+    array = np.asarray(values, dtype=np.float64)
+    return {
+        "count": int(array.size),
+        "mean": float(array.mean()),
+        "p50": float(np.percentile(array, 50)),
+        "p95": float(np.percentile(array, 95)),
+        "max": float(array.max()),
+        "unit": unit,
+    }
 
 
 def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
@@ -71,6 +86,11 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
     inference_batch_size_actual: list[int] = []
     inference_batch_size_fixed: list[int] = []
     preprocess_ms: list[float] = []
+    ik_solve_ms: list[float] = []
+    ik_position_residual_m: list[float] = []
+    ik_rotation_residual_rad: list[float] = []
+    ik_nonconverged_steps = 0
+    ik_held_steps = 0
     final_evaluation = None
     started = time.perf_counter()
     try:
@@ -87,6 +107,12 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
         arm = Arm(env.model, env.data)
         advance_physics(env.model, env.data, INITIAL_SETTLE_PHYSICS_STEPS)
         ema_target = np.asarray(env.data.qpos[arm.qadr], dtype=np.float64).copy()
+        observation_builder = ObservationBuilder(env, arm, metadata)
+        eef_controller = (
+            EefActionController(env.model, env.data, arm)
+            if metadata["action_spec"]["representation"] == "eef_pose"
+            else None
+        )
         worker.request(
             "reset",
             {"episode_id": spec["episode_id"], "prompt": prompt},
@@ -101,7 +127,7 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
         termination = "success" if success else "running"
         chunk_index = 0
         while not success and policy_steps < control["max_policy_steps"]:
-            observation, diagnostic = build_observation(env, arm, prompt, metadata)
+            observation, diagnostic = observation_builder.build(prompt)
             preprocess_ms.append(float(diagnostic["preprocess_ms"]))
             if metadata["capabilities"]["inference_seed"]:
                 observation["inference_seed"] = derive_inference_seed(
@@ -144,14 +170,34 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
                 inference_batch_size_actual.append(int(actual_size))
             if fixed_size is not None:
                 inference_batch_size_fixed.append(int(fixed_size))
-            actions = validate_actions(response.get("actions"), metadata["chunk_size"])
+            actions = validate_actions(
+                response.get("actions"),
+                metadata["chunk_size"],
+                metadata["action_spec"]["dim"],
+            )
             steps_this_chunk = min(
                 control["execute_horizon"],
                 control["max_policy_steps"] - policy_steps,
             )
             for action in actions[:steps_this_chunk]:
-                bounded = np.clip(np.asarray(action, dtype=np.float64), arm.lo, arm.hi)
-                clipped_action_steps += int(np.any(np.abs(bounded - action) > 1e-8))
+                if eef_controller is None:
+                    bounded = np.clip(
+                        np.asarray(action, dtype=np.float64), arm.lo, arm.hi
+                    )
+                    clipped_action_steps += int(
+                        np.any(np.abs(bounded - action) > 1e-8)
+                    )
+                else:
+                    ik_result = eef_controller.solve(action)
+                    bounded = ik_result.command
+                    clipped_action_steps += int(ik_result.clipped)
+                    ik_solve_ms.append(ik_result.solve_ms)
+                    if np.isfinite(ik_result.position_residual_m):
+                        ik_position_residual_m.append(ik_result.position_residual_m)
+                    if np.isfinite(ik_result.rotation_residual_rad):
+                        ik_rotation_residual_rad.append(ik_result.rotation_residual_rad)
+                    ik_nonconverged_steps += int(not ik_result.converged)
+                    ik_held_steps += int(ik_result.held)
                 command = apply_action_ema(
                     bounded,
                     ema_target,
@@ -159,6 +205,8 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
                 )
                 command = np.clip(command, arm.lo, arm.hi)
                 ema_target = command.copy()
+                if eef_controller is not None:
+                    eef_controller.commit(command)
                 env.data.ctrl[arm.aids] = command
                 advance_physics(env.model, env.data, PHYSICS_STEPS_PER_ACTION)
                 policy_steps += 1
@@ -250,6 +298,19 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
                 "broker_batch_arrival_span_samples_ms": broker_batch_arrival_span_ms,
                 "inference_batch_size_actual_samples": inference_batch_size_actual,
                 "inference_batch_size_fixed_samples": inference_batch_size_fixed,
+            }
+        )
+    if metadata["action_spec"]["representation"] == "eef_pose":
+        result.update(
+            {
+                "ik_nonconverged_steps": ik_nonconverged_steps,
+                "ik_held_steps": ik_held_steps,
+                "ik_solve": timing_summary(ik_solve_ms),
+                "ik_position_residual": _value_summary(ik_position_residual_m, "meter"),
+                "ik_rotation_residual": _value_summary(ik_rotation_residual_rad, "radian"),
+                "ik_solve_samples_ms": ik_solve_ms,
+                "ik_position_residual_samples_m": ik_position_residual_m,
+                "ik_rotation_residual_samples_rad": ik_rotation_residual_rad,
             }
         )
     return EpisodeOutcome(result=result, error=caught)

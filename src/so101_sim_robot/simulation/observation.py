@@ -73,36 +73,76 @@ def encode_image(value: np.ndarray, spec: dict) -> tuple[bytes, list[int]]:
     return stream.getvalue(), [height, width, 3]
 
 
+class ObservationBuilder:
+    """Build one episode's observations, including stateful EEF RPY unwrapping."""
+
+    def __init__(self, env: Any, arm: Any, metadata: dict) -> None:
+        self.env = env
+        self.arm = arm
+        self.metadata = metadata
+        states = metadata["observation_spec"]["states"]
+        if states not in (["joint_position"], ["eef_pose"]):
+            raise ValueError(f"unsupported policy state contract: {states}")
+        self.state_name = states[0]
+        self._eef_helper = None
+        self._previous_rpy: np.ndarray | None = None
+        if self.state_name == "eef_pose":
+            from tasks.common.eef_pose import EefPoseHelper
+
+            self._eef_helper = EefPoseHelper(env.model, arm)
+
+    def _state(self) -> np.ndarray:
+        joints = np.asarray(self.env.data.qpos[self.arm.qadr], dtype=np.float64).reshape(6)
+        if not np.isfinite(joints).all():
+            raise RuntimeError("MuJoCo joint state contains NaN or Inf")
+        if self.state_name == "joint_position":
+            return joints.astype(np.float32)
+        from tasks.common.eef_pose import unwrap_rpy
+
+        pose = np.asarray(
+            self._eef_helper.pose_from_data(self.env.data, float(joints[5])),
+            dtype=np.float64,
+        )
+        if self._previous_rpy is not None:
+            pose[3:6] = unwrap_rpy(pose[3:6], self._previous_rpy)
+        self._previous_rpy = pose[3:6].copy()
+        if pose.shape != (7,) or not np.isfinite(pose).all():
+            raise RuntimeError("MuJoCo EEF pose contains NaN or Inf")
+        return pose.astype(np.float32)
+
+    def build(self, prompt: str) -> tuple[dict, dict]:
+        started = time.perf_counter()
+        rendered = self.env.render_cameras()
+        images: dict[str, bytes] = {}
+        shapes: dict[str, list[int]] = {}
+        for spec in self.metadata["observation_spec"]["images"]:
+            role = spec["role"]
+            encoded, shape = encode_image(rendered[RAW_CAMERA_KEYS[role]], spec)
+            images[role] = encoded
+            shapes[role] = shape
+        state = self._state()
+        return (
+            {
+                "images": images,
+                "states": {self.state_name: state.astype(float).tolist()},
+                "prompt": prompt,
+            },
+            {
+                "preprocess_ms": (time.perf_counter() - started) * 1000.0,
+                "image_shapes": shapes,
+                "transport_bytes": sum(len(value) for value in images.values()),
+            },
+        )
+
+
 def build_observation(
     env: Any,
     arm: Any,
     prompt: str,
     metadata: dict,
 ) -> tuple[dict, dict]:
-    started = time.perf_counter()
-    rendered = env.render_cameras()
-    images: dict[str, bytes] = {}
-    shapes: dict[str, list[int]] = {}
-    for spec in metadata["observation_spec"]["images"]:
-        role = spec["role"]
-        encoded, shape = encode_image(rendered[RAW_CAMERA_KEYS[role]], spec)
-        images[role] = encoded
-        shapes[role] = shape
-    state = np.asarray(env.data.qpos[arm.qadr], dtype=np.float32).reshape(6)
-    if not np.isfinite(state).all():
-        raise RuntimeError("MuJoCo joint state contains NaN or Inf")
-    return (
-        {
-            "images": images,
-            "states": {"joint_position": state.astype(float).tolist()},
-            "prompt": prompt,
-        },
-        {
-            "preprocess_ms": (time.perf_counter() - started) * 1000.0,
-            "image_shapes": shapes,
-            "transport_bytes": sum(len(value) for value in images.values()),
-        },
-    )
+    """Compatibility wrapper for callers that build stateless joint observations."""
+    return ObservationBuilder(env, arm, metadata).build(prompt)
 
 
-__all__ = ["RAW_CAMERA_KEYS", "build_observation", "encode_image"]
+__all__ = ["ObservationBuilder", "RAW_CAMERA_KEYS", "build_observation", "encode_image"]
