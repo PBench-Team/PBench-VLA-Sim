@@ -29,3 +29,14 @@ providers:
         - pi0_sim_so101_desk01_full
         - pi0_sim_so101_tic_tac_toe_full
       data_home: /datacache/VLA/pretrained/openpi
+
+  smolvla:
+    label: SmolVLA
+    project_root: /work/pengkun/lerobot
+    python: /home/pengkun/.conda/envs/lerobot/bin/python
+    checkpoint_roots:
+      - /datacache/VLA/checkpoints/smolvla
+    startup_timeout: 1200
+    options:
+      training_task: desk01
+      use_amp: true

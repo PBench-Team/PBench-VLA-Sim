@@ -65,3 +65,21 @@ def test_starvla_generic_checkpoint_directory_uses_experiment_name(
         / "desk01_qwenpi_joint"
     )
     assert output.name.endswith("_steps_20000_pytorch_model_h8")
+
+
+def test_lerobot_pretrained_model_uses_run_and_numeric_step(tmp_path: Path) -> None:
+    checkpoint = (
+        tmp_path
+        / "smolvla"
+        / "desk01_eef_20k"
+        / "output"
+        / "checkpoints"
+        / "020000"
+        / "pretrained_model"
+    )
+    checkpoint.mkdir(parents=True)
+    assert checkpoint_output_parts(checkpoint) == (
+        "smolvla",
+        "desk01_eef_20k",
+        "020000",
+    )

@@ -41,6 +41,18 @@ def _slug(value: str) -> str:
 def checkpoint_output_parts(checkpoint: Path) -> tuple[str, str, str]:
     """Return stable model-config, model-run, and checkpoint output identifiers."""
     path = checkpoint.expanduser().resolve()
+    if (
+        len(path.parents) >= 5
+        and path.name == "pretrained_model"
+        and path.parent.name.isdigit()
+        and path.parent.parent.name == "checkpoints"
+        and path.parent.parent.parent.name == "output"
+    ):
+        return (
+            _slug(path.parents[4].name),
+            _slug(path.parents[3].name),
+            _slug(path.parent.name),
+        )
     checkpoint_name = path.name if path.is_dir() else path.stem
     model_run_directory = path.parent
     while model_run_directory.name.lower() in GENERIC_CHECKPOINT_DIRECTORIES:

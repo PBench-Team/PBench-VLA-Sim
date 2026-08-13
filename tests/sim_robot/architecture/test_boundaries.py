@@ -19,12 +19,15 @@ def test_model_framework_imports_are_confined_to_provider_workers() -> None:
         "deployment.model_server",
         "from openpi",
         "import openpi",
+        "from lerobot",
+        "import lerobot",
     )
     for path in PACKAGE.rglob("*.py"):
         relative = path.relative_to(PACKAGE).as_posix()
         if relative in {
             "providers/starvla/worker.py",
             "providers/openpi/worker.py",
+            "providers/smolvla/worker.py",
         }:
             continue
         text = path.read_text(encoding="utf-8")
