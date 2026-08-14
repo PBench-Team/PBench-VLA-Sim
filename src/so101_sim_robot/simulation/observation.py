@@ -81,22 +81,31 @@ class ObservationBuilder:
         self.arm = arm
         self.metadata = metadata
         states = metadata["observation_spec"]["states"]
-        if states not in (["joint_position"], ["eef_pose"]):
+        if states not in (
+            ["joint_position"],
+            ["eef_pose"],
+            ["joint_position", "eef_pose"],
+        ):
             raise ValueError(f"unsupported policy state contract: {states}")
+        self.state_names = tuple(states)
         self.state_name = states[0]
         self._eef_helper = None
         self._previous_rpy: np.ndarray | None = None
-        if self.state_name == "eef_pose":
+        if "eef_pose" in self.state_names:
             from tasks.common.eef_pose import EefPoseHelper
 
             self._eef_helper = EefPoseHelper(env.model, arm)
 
-    def _state(self) -> np.ndarray:
+    def _states(self) -> dict[str, np.ndarray]:
+        state_names = getattr(self, "state_names", (self.state_name,))
         joints = np.asarray(self.env.data.qpos[self.arm.qadr], dtype=np.float64).reshape(6)
         if not np.isfinite(joints).all():
             raise RuntimeError("MuJoCo joint state contains NaN or Inf")
-        if self.state_name == "joint_position":
-            return joints.astype(np.float32)
+        result: dict[str, np.ndarray] = {}
+        if "joint_position" in state_names:
+            result["joint_position"] = joints.astype(np.float32)
+        if "eef_pose" not in state_names:
+            return result
         from tasks.common.eef_pose import unwrap_rpy
 
         pose = np.asarray(
@@ -108,7 +117,12 @@ class ObservationBuilder:
         self._previous_rpy = pose[3:6].copy()
         if pose.shape != (7,) or not np.isfinite(pose).all():
             raise RuntimeError("MuJoCo EEF pose contains NaN or Inf")
-        return pose.astype(np.float32)
+        result["eef_pose"] = pose.astype(np.float32)
+        return result
+
+    def _state(self) -> np.ndarray:
+        """Return the primary state for callers using the pre-dual-state helper."""
+        return self._states()[self.state_name]
 
     def build(self, prompt: str) -> tuple[dict, dict]:
         started = time.perf_counter()
@@ -120,11 +134,14 @@ class ObservationBuilder:
             encoded, shape = encode_image(rendered[RAW_CAMERA_KEYS[role]], spec)
             images[role] = encoded
             shapes[role] = shape
-        state = self._state()
+        states = self._states()
         return (
             {
                 "images": images,
-                "states": {self.state_name: state.astype(float).tolist()},
+                "states": {
+                    name: states[name].astype(float).tolist()
+                    for name in self.state_names
+                },
                 "prompt": prompt,
             },
             {

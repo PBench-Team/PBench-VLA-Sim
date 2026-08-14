@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.9"]
+collision-assets = ["coacd==1.0.11", "scipy>=1.14", "trimesh==4.11.2"]
 
 [project.scripts]
 so101-sim-robot = "so101_sim_robot.cli:main"

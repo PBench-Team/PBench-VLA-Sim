@@ -4,7 +4,6 @@ from pathlib import Path
 
 from so101_sim_robot.evaluation.session import build_provenance
 
-
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGE = ROOT / "src/so101_sim_robot"
 
@@ -21,6 +20,8 @@ def test_model_framework_imports_are_confined_to_provider_workers() -> None:
         "import openpi",
         "from lerobot",
         "import lerobot",
+        "from mibot",
+        "import mibot",
     )
     for path in PACKAGE.rglob("*.py"):
         relative = path.relative_to(PACKAGE).as_posix()
@@ -28,6 +29,7 @@ def test_model_framework_imports_are_confined_to_provider_workers() -> None:
             "providers/starvla/worker.py",
             "providers/openpi/worker.py",
             "providers/smolvla/worker.py",
+            "providers/xiaomi/worker.py",
         }:
             continue
         text = path.read_text(encoding="utf-8")

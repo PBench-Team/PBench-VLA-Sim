@@ -169,8 +169,10 @@ def validate_handshake(value: Any) -> dict:
         if protocol_version == PROTOCOL_VERSION
         else EEF_ACTION_REPRESENTATION
     )
-    if observation.get("states") != [expected_state]:
-        raise ValueError(f"policy states must be {[expected_state]}")
+    states = observation.get("states")
+    allowed_states = ([expected_state], [ACTION_REPRESENTATION, EEF_ACTION_REPRESENTATION])
+    if states not in allowed_states:
+        raise ValueError(f"policy states must be one of {list(allowed_states)}")
     if observation.get("prompt") is not True:
         raise ValueError("policy prompt must be true")
     action = value.get("action_spec")

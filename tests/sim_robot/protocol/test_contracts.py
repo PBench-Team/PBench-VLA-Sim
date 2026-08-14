@@ -110,6 +110,16 @@ def test_valid_eef_v2_handshake_and_actions() -> None:
     assert actions.shape == (50, 7)
 
 
+@pytest.mark.parametrize("factory", [handshake, eef_handshake])
+def test_handshake_accepts_joint_and_eef_observations(factory) -> None:
+    data = factory()
+    data["observation_spec"]["states"] = ["joint_position", "eef_pose"]
+    assert validate_handshake(data)["observation_spec"]["states"] == [
+        "joint_position",
+        "eef_pose",
+    ]
+
+
 @pytest.mark.parametrize(
     ("path", "value"),
     [

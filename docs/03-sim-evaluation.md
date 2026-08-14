@@ -103,23 +103,6 @@ SmolVLA Provider 从 checkpoint 的 `dataset_control_contract` 自动选择 join
 RPY 连续化、IK、关节限位和 EMA 都在 Nexus Runner；Worker 只加载 SmolVLA，并用 request-local
 seed 生成显式 `[1,50,32]` noise。AMP 使用 BF16 autocast，不改变 checkpoint 权重精度。
 
-最终 `020000` checkpoint 的 D1/D2 smoke：
-
-```bash
-cd /work/pengkun/so101-vla-migration/so101-vla-project
-source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
-so101-sim-robot benchmark \
-  --config ~/.config/so101-sim-robot/deployment.yaml \
-  --task desk01 \
-  --suite desk01_fixed_boxes_smoke_v1 \
-  --provider smolvla \
-  --checkpoint /datacache/VLA/checkpoints/smolvla/20260812_desk01_sim_eef_smolvla_20k/output/checkpoints/020000 \
-  --model-gpu 7 \
-  --egl-device 6 \
-  --execute-horizon 8 \
-  --action-ema-alpha 1.0
-```
-
 正式 100 条评估按 D1/D2 各取 25 train-seen + 25 heldout。下面的后台启动方式同时保留外层
 stdout/stderr；每个作业自己的 `worker.log`、`runner.log`、`results.jsonl`、`summary.json` 和视频
 仍写入自动生成的 `outputs/desk01/auto/smolvla/...`：
@@ -134,11 +117,14 @@ so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
   --task desk01 \
   --provider smolvla \
-  --checkpoint /datacache/VLA/checkpoints/smolvla/20260812_desk01_sim_eef_smolvla_20k/output/checkpoints/020000 \
-  --model-gpu 7 \
+  --checkpoint /datacache/VLA/checkpoints/smolvla/20260812_desk01_sim_eef_smolvla_20k/output/checkpoints/060000 \
+  --model-gpu 2 \
   --egl-device 6 \
-  --control 8:1.0 \
-  --parallel-runs 2 \
+  --control 32:1.0 \
+  --control 32:0.5 \
+  --control 16:1.0 \
+  --control 16:0.5 \
+  --parallel-runs 4 \
   --episodes-per-dataset 25 \
   --inference-batch-size 1 \
   --video-policy all
@@ -149,6 +135,56 @@ echo $! > "$LOG_DIR/pid"
 执行前应实时确认 GPU 7 可用于模型，且所选 EGL GPU（必须不是 7）至少有 2 GB 空闲显存。正式
 验收不设置模型成功率门槛，但要求 100 条结果完整、顶层 summary 为 `complete`，且没有 NaN、
 Worker 或 IK 基础设施错误。
+
+### Xiaomi Robotics XR0 joint / EEF
+
+Xiaomi Provider 加载 XR0 DeepSpeed 目录 checkpoint。XR0 固定预测 `[30,32]` 相对动作，其中左臂
+EEF、joint 和 gripper 槽位同时存在；Worker 使用 checkpoint `config.py` 内的逐时间步 mean/std
+反归一化，再由 `providers.xiaomi.options.control_mode` 选择输出 6 维绝对 joint 或 7 维绝对 EEF。
+两种模式都要求 Runner 同时提供 joint 与 EEF 观测。三路图像按 XR0 训练顺序映射为
+`left_rear -> ego`、`wrist -> wrist_left`、`right_rear -> wrist_right`。
+
+部署配置中的 `qwen_model_path` 必须指向完整的本地 Qwen3-VL-4B-Instruct snapshot。切换模式时修改：
+
+```yaml
+providers:
+  xiaomi:
+    options:
+      control_mode: joint  # 或 eef
+```
+
+XR0 使用 request-local PyTorch CPU/CUDA RNG seed，Worker 不保存 episode 状态并支持 multi-session，
+因此可以用自动 `run` 同时评测 train-seen 与 heldout。EEF 模式还会写入标准 IK 收敛、残差和 hold
+诊断。
+
+Joint：
+```bash
+cd /work/pengkun/so101-vla-migration/so101-vla-project
+
+../so101-nexus-mujoco/.venv/bin/so101-sim-robot run \
+  --config configs/so101-sim-robot/deployment.xiaomi-joint.yaml \
+  --task desk01 \
+  --provider xiaomi \
+  --checkpoint '/datacache/VLA/checkpoints/xr0/sim_desk01_dit_v1/epoch=4-step=10000.ckpt' \
+  --model-gpu 1 \
+  --egl-device 2 \
+  --control 16:0.5 \
+  --parallel-runs 1 
+
+EEF：
+```bash
+cd /work/pengkun/so101-vla-migration/so101-vla-project
+
+../so101-nexus-mujoco/.venv/bin/so101-sim-robot run \
+  --config configs/so101-sim-robot/deployment.xiaomi-eef.yaml \
+  --task desk01 \
+  --provider xiaomi \
+  --checkpoint '/datacache/VLA/checkpoints/xr0/sim_desk01_dit_v1/epoch=4-step=10000.ckpt' \
+  --model-gpu 0 \
+  --egl-device 0 \
+  --control 16:0.5 \
+  --parallel-runs 1
+```
 
 每个 `--control` 是一个显式 `execute_horizon:action_ema_alpha` 参数对，不生成笛卡尔积。每个
 参数对运行在独立仿真子进程；`--parallel-runs` 是并行上限。`--egl-device` 可重复并按作业轮转，

@@ -34,7 +34,7 @@ def test_config_is_strict_and_registry_discovers_plugins(tmp_path: Path) -> None
     )
     assert load_config(config_path)["output_root"] == str((tmp_path / "outputs").resolve())
     assert load_config(config_path)["dataset_root"] == str((tmp_path / "datasets").resolve())
-    assert provider_ids() == ["openpi", "smolvla", "starvla"]
+    assert provider_ids() == ["openpi", "smolvla", "starvla", "xiaomi"]
     value = yaml.safe_load(config_path.read_text())
     value["surprise"] = True
     config_path.write_text(yaml.safe_dump(value), encoding="utf-8")
