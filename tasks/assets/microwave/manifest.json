@@ -1,0 +1,181 @@
+{
+  "asset_id": "microwave_assembly_v16",
+  "source": {
+    "assembly_file": "机械臂微波炉模具_v16.step",
+    "assembly_sha256": "636a3e10293c100b182183ef596d36e25738ac733269e3d7ea029f88c2eafd1f",
+    "download_directory": "/Users/pengkun/Downloads",
+    "individual_parts_directory": "/Users/pengkun/Downloads/机械臂微波炉模具_v16",
+    "individual_step_files": [
+      {
+        "file": "机械臂微波炉模具_v16 - v16_back.step",
+        "sha256": "3a919dd7ac2c02ec48f7b7eabdf3d145ecd053494137fab434d2e339d58b3270"
+      },
+      {
+        "file": "机械臂微波炉模具_v16 - v16_clean_cabinet_single_wall.step",
+        "sha256": "8e0f785d2c6e798cea6231eb0cea661a78b99c33393c5591a591759d4fd2dddf"
+      },
+      {
+        "file": "机械臂微波炉模具_v16 - v16_drawer.step",
+        "sha256": "ffb2774a16ee1f80593612cea550cdf39df1c43b66595991be814b55f3de4e1c"
+      },
+      {
+        "file": "机械臂微波炉模具_v16 - v16_inner_retaining_washer.step",
+        "sha256": "6a6544c5a119517d9453813eb1118e2030830eb46d3ebdd3a28108e321a270e4"
+      },
+      {
+        "file": "机械臂微波炉模具_v16 - v16_one_piece_lever_knob.step",
+        "sha256": "87a4865abe390b1643979f33b7bc62a99414c1fe1a640b45f233d07a8d10a053"
+      },
+      {
+        "file": "机械臂微波炉模具_v16 - v16_right_door.step",
+        "sha256": "f16a5e3ee0af27c636712b40f9157b1f7c2cf0ec1406f66195676520cbc80e54"
+      }
+    ],
+    "assembly_only_products": ["m4x25_1", "m4x25_2", "v16_m4_1"]
+  },
+  "conversion": {
+    "source_format": "STEP AP242",
+    "target_format": "binary STL",
+    "linear_deflection_m": 0.0002,
+    "angular_deflection_rad": 0.35,
+    "coordinate_frame": "microwave_assembly",
+    "source_unit": "meter",
+    "runtime_unit": "meter"
+  },
+  "stl_format": "binary",
+  "units": "meter",
+  "assembly": {
+    "origin_m": [0.1071, 0.0554, 0.0],
+    "bounds_m": [[0.0, -0.0422, 0.0], [0.214184463, 0.153, 0.15]],
+    "front_axis": "-Y",
+    "up_axis": "+Z",
+    "groups": {
+      "static": ["cabinet", "back"],
+      "drawer": ["drawer"],
+      "right_door": ["right_door", "m4x25_1", "m4x25_2"],
+      "lever": ["lever_knob", "inner_retaining_washer", "m4_1"]
+    },
+    "kinematic_hints": {
+      "drawer_axis": [0.0, -1.0, 0.0],
+      "right_door_pivot_m": [0.207, -0.0045, 0.075],
+      "right_door_axis": [0.0, 0.0, 1.0],
+      "lever_pivot_m": [0.024, 0.019, 0.078],
+      "lever_axis": [0.0, 1.0, 0.0]
+    },
+    "joint_ranges": {
+      "drawer_extension_m": [0.0, 0.11],
+      "right_door_angle_rad": [0.0, 1.745329252],
+      "lever_angle_rad": [-0.523598776, 0.523598776]
+    }
+  },
+  "collision": {
+    "mode": "generated_convex_decomposition",
+    "spec": "collision_spec.json",
+    "generated_manifest": "collision/manifest.json",
+    "backend": "CoACD",
+    "backend_version": "1.0.11",
+    "sources": ["cabinet", "back", "drawer", "right_door", "lever_knob"],
+    "visual_only": ["m4x25_1", "m4x25_2", "inner_retaining_washer", "m4_1"]
+  },
+  "files": [
+    {
+      "file": "drawer.stl",
+      "source_name": "v16_drawer",
+      "role": "joint_visual",
+      "coordinate_frame": "microwave_assembly",
+      "rgba": [0.7803921569, 0.7803921569, 0.7803921569, 1.0],
+      "sha256": "f50ade0f1b09fef7a9894dc2d1580bc8f351a5251a4a643378377c4ab2816423",
+      "bounds_m": [[0.048999999, 0.003, 0.0128], [0.189999998, 0.137999997, 0.068000004]],
+      "volume_m3": 0.000150481205,
+      "triangles": 680
+    },
+    {
+      "file": "lever_knob.stl",
+      "source_name": "v16_one_piece_lever_knob",
+      "role": "joint_visual",
+      "coordinate_frame": "microwave_assembly",
+      "rgba": [0.8784313725, 0.6509803922, 0.1607843137, 1.0],
+      "sha256": "b6d02451360d0795ecf31da94cb73931e42a348540109ed093cd88df877ec337",
+      "bounds_m": [[0.0095, -0.032600001, 0.057], [0.0385, 0.017750001, 0.098999999]],
+      "volume_m3": 0.000025251154,
+      "triangles": 736
+    },
+    {
+      "file": "m4x25_1.stl",
+      "source_name": "m4x25_1",
+      "role": "right_door_hardware_visual",
+      "coordinate_frame": "microwave_assembly",
+      "rgba": [0.2509803922, 0.2509803922, 0.2784313725, 1.0],
+      "sha256": "84b7dc6b5a0fd2cadef2dde2e15a0d910eecff9713c49554bef82063ef186305",
+      "bounds_m": [[0.203199998, -0.0083, 0.0021], [0.210800007, -0.0007, 0.029300001]],
+      "volume_m3": 0.000000397614,
+      "triangles": 308
+    },
+    {
+      "file": "cabinet.stl",
+      "source_name": "v16_clean_cabinet_single_wall",
+      "role": "static_visual",
+      "coordinate_frame": "microwave_assembly",
+      "rgba": [0.1882352941, 0.3215686275, 0.7215686275, 1.0],
+      "sha256": "7e612504b8aa26385c2b3c87b2cc91529b1f54ab4a22b9eea1fd0c45e012d29f",
+      "bounds_m": [[0.0, -0.011686666, 0.0], [0.214184463, 0.149849996, 0.150000006]],
+      "volume_m3": 0.000545289825,
+      "triangles": 6438
+    },
+    {
+      "file": "inner_retaining_washer.stl",
+      "source_name": "v16_inner_retaining_washer",
+      "role": "lever_hardware_visual",
+      "coordinate_frame": "microwave_assembly",
+      "rgba": [0.4196078431, 0.4509803922, 0.5019607843, 1.0],
+      "sha256": "e596b644d537661998803a4617503b138212468fa49dfeee414c2f21c1dae3f3",
+      "bounds_m": [[0.009, 0.017750001, 0.063000001], [0.039000001, 0.02015, 0.093000002]],
+      "volume_m3": 0.000001664774,
+      "triangles": 288
+    },
+    {
+      "file": "back.stl",
+      "source_name": "v16_back",
+      "role": "static_visual",
+      "coordinate_frame": "microwave_assembly",
+      "rgba": [0.6470588235, 0.6470588235, 0.6470588235, 1.0],
+      "sha256": "cda57e7127eb5c7c35d8d9bcfb3124c6f30aaf84c44bd56f76248c1088d46408",
+      "bounds_m": [[0.0, 0.147, 0.0], [0.200000003, 0.152999997, 0.150000006]],
+      "volume_m3": 0.00009024,
+      "triangles": 76
+    },
+    {
+      "file": "m4x25_2.stl",
+      "source_name": "m4x25_2",
+      "role": "right_door_hardware_visual",
+      "coordinate_frame": "microwave_assembly",
+      "rgba": [0.2509803922, 0.2509803922, 0.2784313725, 1.0],
+      "sha256": "391d765fac112d2b7553ba565ababa4e997a8fe8fda5c891f19f3427955d8132",
+      "bounds_m": [[0.203199998, -0.0083, 0.1171], [0.210800007, -0.0007, 0.144299999]],
+      "volume_m3": 0.000000397614,
+      "triangles": 308
+    },
+    {
+      "file": "right_door.stl",
+      "source_name": "v16_right_door",
+      "role": "joint_visual",
+      "coordinate_frame": "microwave_assembly",
+      "rgba": [0.7215686275, 0.7803921569, 0.8392156863, 1.0],
+      "sha256": "74ba36a52624a0896119ba20a8ecf4083b7b75f60fb1de4d887878412a378396",
+      "bounds_m": [[0.046, -0.042199999, 0.0055], [0.212978363, 0.01, 0.144500002]],
+      "volume_m3": 0.000081309276,
+      "triangles": 1728
+    },
+    {
+      "file": "m4_1.stl",
+      "source_name": "v16_m4_1",
+      "role": "lever_hardware_visual",
+      "coordinate_frame": "microwave_assembly",
+      "rgba": [0.3411764706, 0.3490196078, 0.3803921569, 1.0],
+      "sha256": "18ca7746de39feafd4ff45747b03ac78738e3344b875a0ea2103a1a40f87d105",
+      "bounds_m": [[0.020199999, 0.01015, 0.074199997], [0.027799999, 0.02265, 0.081799999]],
+      "volume_m3": 0.000000239075,
+      "triangles": 284
+    }
+  ]
+}
