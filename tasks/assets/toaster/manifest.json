@@ -13,6 +13,25 @@
   },
   "stl_format": "binary",
   "units": "meter",
+  "collision": {
+    "mode": "hybrid_convex_decomposition_and_exact_primitives",
+    "generated_manifest": "collision/manifest.json",
+    "generated_sources": [
+      "base_plate.stl",
+      "bread_box_part_1.stl",
+      "bread_box_part_2.stl",
+      "bread_slot_guide.stl",
+      "button_frame.stl",
+      "slider_rail.stl",
+      "toaster_body.stl",
+      "top_cover.stl"
+    ],
+    "pending_generated_sources": []
+  },
+  "runtime_alignment": {
+    "upper_assembly_z_offset_m": 0.03,
+    "stationary_parts": ["base_plate", "bread_box_part_1", "bread_box_part_2"]
+  },
   "files": [
     {
       "file": "base_plate.stl",
@@ -82,7 +101,7 @@
       "source_name": "最终版组合体 - left_button_released.stl",
       "role": "joint_visual",
       "coordinate_frame": "button_local",
-      "released_translation_m": [-0.014, -0.0655, 0.04],
+      "released_translation_m": [-0.014, -0.0655, 0.07],
       "sha256": "00c0264b6ad7fb41560d9d62fd9eb450efc24e85121409322b4974449f019b27",
       "bounds_m": [[0.031, -0.01, -0.013], [0.069, 0.043, 0.013]],
       "watertight": true
@@ -92,7 +111,7 @@
       "source_name": "最终版组合体 - right_button_released.stl",
       "role": "joint_visual",
       "coordinate_frame": "button_local",
-      "released_translation_m": [-0.036, -0.0655, 0.04],
+      "released_translation_m": [-0.036, -0.0655, 0.07],
       "sha256": "7def9bc210a3e227a5745f97aea22e78ae53a0d9c99bc2d7717e50413552b15e",
       "bounds_m": [[-0.019, -0.01, -0.013], [0.019, 0.043, 0.013]],
       "watertight": true
@@ -135,11 +154,11 @@
     },
     {
       "file": "toaster_body.stl",
-      "source_name": "最终版组合体 - toaster_body_v9_clean_side_walls_notched_left_holder_cradle.stl",
+      "source_name": "toaster_assembly_v9 - toaster_body_v9_clean_side_walls_notched_left_holder_cradle.stl",
       "role": "static_visual",
       "coordinate_frame": "toaster_assembly",
-      "sha256": "3b8644e5c4704cf280d7039f43b48fc1e42e52e57e33cc48d8669ca3acb8fb0e",
-      "bounds_m": [[-0.09, -0.0675, 0.006], [0.09, 0.0675, 0.086]],
+      "sha256": "74edc30c654b443426dacb54ee66035d40bb1d668db56c53012a09ae8bee6d0d",
+      "bounds_m": [[-0.09, -0.0675, -0.024], [0.09, 0.0675, 0.086]],
       "watertight": true
     },
     {

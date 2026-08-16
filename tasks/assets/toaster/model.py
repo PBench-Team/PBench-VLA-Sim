@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,21 +22,40 @@ from tasks.common.scene_base import (
 
 HERE = Path(__file__).resolve().parent
 RAW = HERE / "raw"
+COLLISION = HERE / "collision"
 ROBOT_XML = get_so101_menagerie_model_path()
 
 PHYSICS_TIMESTEP_S = 0.001
 
-TOASTER_HALF_EXTENT_M = np.array([0.090, 0.0675, 0.0555])
-TOASTER_CENTER_Z_M = TOASTER_HALF_EXTENT_M[2]
 BREAD_CENTERS_M = {
-    "left": np.array([-0.042, 0.0, 0.10069]),
-    "right": np.array([0.042, 0.0, 0.10069]),
+    "left": (-0.042, 0.0, 0.13069),
+    "right": (0.042, 0.0, 0.13069),
 }
-BREAD_COLLISION_HALF_M = np.array([0.025, 0.0055, 0.0360])
+BREAD_COLLISION_HALF_M = (0.025, 0.0055, 0.0360)
 BREAD_MASS_KG = 0.025
+BREAD_BOX_PARTS = {
+    "left": ("bread_box_part_1", 0.0205, 0.0265),
+    "right": ("bread_box_part_2", -0.0280395, 0.0249605),
+}
+TOASTER_STATIC_COLLISION_ASSETS = (
+    "base_plate",
+    "toaster_body",
+    "top_cover",
+    "bread_slot_guide",
+    "button_frame",
+    "slider_rail",
+)
+TOASTER_SLOT_COLLISION_ASSETS = (
+    "toaster_body",
+    "top_cover",
+    "bread_slot_guide",
+)
+TOASTER_UPPER_ASSEMBLY_OFFSET_Z_M = 0.030
+BREAD_BOX_OPENING_HALF_Y_M = 0.039
+BREAD_BOX_FLOOR_TOP_LOCAL_Z_M = -0.001
+BREAD_BOX_RIM_LOCAL_Z_M = 0.053
 
-# The handle proxy bottoms on the 16 mm-high base after 26 mm of travel.
-# This is the full collision-free CAD assembly stroke, not an arbitrary limit.
+# Full collision-free CAD stroke.
 SLIDER_RANGE_M = (-0.026, 0.0)
 BUTTON_TRAVEL_M = 0.008
 ROCKER_RANGE_RAD = (0.0, 0.160)
@@ -44,9 +64,9 @@ ROCKER_LEVER_ARM_M = BUTTON_TRAVEL_M / ROCKER_RANGE_RAD[1]
 # A z=40 mm cross-section of button_frame.stl puts the two aperture centers at
 # x=+/-36 mm. The two button STL files do not share the same x origin, so each
 # needs its own translation to center its 38 mm face in the matching 42 mm hole.
-BUTTON_WHITE_FRAME_M = np.array([-0.014, -0.0655, 0.040])
-BUTTON_BLACK_FRAME_M = np.array([-0.036, -0.0655, 0.040])
-ROCKER_PIVOT_M = np.array([0.0, -0.030, 0.040])
+BUTTON_WHITE_FRAME_M = (-0.014, -0.0655, 0.070)
+BUTTON_BLACK_FRAME_M = (-0.036, -0.0655, 0.070)
+ROCKER_PIVOT_M = (0.0, -0.030, 0.070)
 
 STATIC_COLLISION = (
     'contype="1" conaffinity="1" condim="3" '
@@ -62,17 +82,64 @@ DYNAMIC_COLLISION = (
 
 @dataclass(frozen=True)
 class ToasterScene:
-    """Placement of the toaster and its separate two-compartment bread box."""
+    """Placement of the toaster and its two independent bread containers."""
 
     toaster_center_xy_m: tuple[float, float] = (-0.065, 0.290)
     toaster_yaw_rad: float = 0.0
-    bread_box_origin_m: tuple[float, float, float] = (0.145, 0.330, 0.005)
-    bread_box_yaw_rad: float = 0.0
+    bread_box_left_center_m: tuple[float, float, float] = (0.1475, 0.1700, 0.005)
+    bread_box_right_center_m: tuple[float, float, float] = (0.1475, 0.3225, 0.005)
+    bread_box_yaw_rad: float = float(np.pi / 2.0)
 
 
 def _quat_z(yaw_rad: float) -> str:
     half = yaw_rad / 2.0
     return f"{np.cos(half):.9f} 0 0 {np.sin(half):.9f}"
+
+
+def _collision_assets() -> dict[str, dict]:
+    manifest = json.loads((COLLISION / "manifest.json").read_text(encoding="utf-8"))
+    return {asset["name"]: asset for asset in manifest["assets"]}
+
+
+COLLISION_ASSETS = _collision_assets()
+
+
+def bread_box_collision_geom_names(side: str) -> tuple[str, ...]:
+    mesh_name = BREAD_BOX_PARTS[side][0]
+    count = int(COLLISION_ASSETS[mesh_name]["part_count"])
+    return tuple(
+        f"toaster_bread_box_{side}_part_{index:03d}_collision"
+        for index in range(count)
+    )
+
+
+def toaster_static_collision_geom_names(asset_name: str | None = None) -> tuple[str, ...]:
+    """Return generated collision geom names for the static toaster CAD."""
+
+    assets = TOASTER_STATIC_COLLISION_ASSETS if asset_name is None else (asset_name,)
+    if any(name not in TOASTER_STATIC_COLLISION_ASSETS for name in assets):
+        raise ValueError(f"unsupported static toaster collision asset {asset_name!r}")
+    return tuple(
+        f"toaster_{name}_part_{index:03d}_collision"
+        for name in assets
+        for index in range(int(COLLISION_ASSETS[name]["part_count"]))
+    )
+
+
+def toaster_slot_collision_geom_names(side: str) -> tuple[str, ...]:
+    """Return generated shell parts whose source bounds overlap one bread slot."""
+
+    if side not in BREAD_CENTERS_M:
+        raise ValueError(f"unsupported toaster slot side {side!r}")
+    center_x = BREAD_CENTERS_M[side][0]
+    low_x, high_x = center_x - 0.030, center_x + 0.030
+    return tuple(
+        f"toaster_{asset_name}_part_{index:03d}_collision"
+        for asset_name in TOASTER_SLOT_COLLISION_ASSETS
+        for index, part in enumerate(COLLISION_ASSETS[asset_name]["parts"])
+        if float(part["bounds_m"][1][0]) >= low_x
+        and float(part["bounds_m"][0][0]) <= high_x
+    )
 
 
 def _mesh_assets_xml() -> str:
@@ -93,69 +160,70 @@ def _mesh_assets_xml() -> str:
         "toaster_body",
         "top_cover",
     )
-    return "\n".join(
+    visual_assets = "\n".join(
         f'<mesh name="toaster_{name}" file="{(RAW / f"{name}.stl").resolve()}"/>'
         for name in names
     )
-
-
-def _static_shell_collision_xml() -> str:
-    """Primitive shell proxy with open bread slots and open button apertures."""
-    boxes = (
-        ("base", (0.090, 0.0675, 0.008), (0.0, 0.0, 0.008)),
-        ("back", (0.085, 0.005, 0.032), (0.0, 0.0625, 0.046)),
-        ("left_side_front", (0.005, 0.005, 0.032), (-0.085, -0.0525, 0.046)),
-        ("left_side_back", (0.005, 0.025, 0.032), (-0.085, 0.0325, 0.046)),
-        ("right_side", (0.005, 0.0575, 0.032), (0.085, 0.0, 0.046)),
-        ("front_lower", (0.080, 0.005, 0.006), (0.0, -0.0625, 0.014)),
-        ("front_upper", (0.080, 0.005, 0.005), (0.0, -0.0625, 0.077)),
-        ("top_front", (0.080, 0.012, 0.005), (0.0, -0.050, 0.102)),
-        ("top_back", (0.080, 0.012, 0.005), (0.0, 0.050, 0.102)),
-        ("top_left", (0.011, 0.038, 0.005), (-0.079, 0.0, 0.102)),
-        ("top_right", (0.011, 0.038, 0.005), (0.079, 0.0, 0.102)),
-        ("button_frame_bottom", (0.071, 0.022, 0.0095), (0.0, -0.0423, 0.0175)),
-        ("button_frame_top", (0.071, 0.022, 0.0095), (0.0, -0.0423, 0.0625)),
-        ("button_frame_left", (0.007, 0.022, 0.013), (-0.064, -0.0423, 0.040)),
-        ("button_frame_center", (0.015, 0.022, 0.013), (0.0, -0.0423, 0.040)),
-        ("button_frame_right", (0.007, 0.022, 0.013), (0.064, -0.0423, 0.040)),
-        ("bread_support_left", (0.026, 0.0067, 0.002), (-0.042, 0.0, 0.065)),
-        ("bread_support_right", (0.026, 0.0067, 0.002), (0.042, 0.0, 0.065)),
+    collision_assets = "\n".join(
+        f'<mesh name="toaster_collision_{asset_name}_{index:03d}" '
+        f'file="{(COLLISION / part["file"]).resolve()}"/>'
+        for asset_name, asset in COLLISION_ASSETS.items()
+        for index, part in enumerate(asset["parts"])
     )
-    return "\n".join(
-        (
-            f'<geom name="toaster_collision_{name}" type="box" '
-            f'size="{size[0]} {size[1]} {size[2]}" '
-            f'pos="{pos[0]} {pos[1]} {pos[2]}" {STATIC_COLLISION}/>'
+    return f"{visual_assets}\n{collision_assets}"
+
+
+def _generated_static_collision_xml() -> str:
+    geoms = []
+    for asset_name in TOASTER_STATIC_COLLISION_ASSETS:
+        offset_z = (
+            0.0
+            if asset_name == "base_plate"
+            else TOASTER_UPPER_ASSEMBLY_OFFSET_Z_M
         )
-        for name, size, pos in boxes
-    )
+        for index, geom_name in enumerate(
+            toaster_static_collision_geom_names(asset_name)
+        ):
+            geoms.append(
+                f'<geom name="{geom_name}" type="mesh" '
+                f'mesh="toaster_collision_{asset_name}_{index:03d}" '
+                f'pos="0 0 {offset_z}" mass="0" {STATIC_COLLISION}/>'
+            )
+    return "\n".join(geoms)
 
 
 def _toaster_xml(scene: ToasterScene) -> str:
     x, y = scene.toaster_center_xy_m
-    button_z = BUTTON_WHITE_FRAME_M[2]
     pivot = ROCKER_PIVOT_M
-    rocker_mesh_offset = -pivot
     return f"""
     <body name="toaster" pos="{x} {y} 0" quat="{_quat_z(scene.toaster_yaw_rad)}">
       <geom name="toaster_base_plate_visual" type="mesh" mesh="toaster_base_plate"
             material="toaster_dark" contype="0" conaffinity="0" group="2" mass="0"/>
       <geom name="toaster_body_visual" type="mesh" mesh="toaster_toaster_body"
+            pos="0 0 0.03"
             material="toaster_gold" contype="0" conaffinity="0" group="2" mass="0"/>
       <geom name="toaster_top_cover_visual" type="mesh" mesh="toaster_top_cover"
+            pos="0 0 0.03"
             material="toaster_gray" contype="0" conaffinity="0" group="2" mass="0"/>
       <geom name="toaster_bread_guide_visual" type="mesh" mesh="toaster_bread_slot_guide"
+            pos="0 0 0.03"
             material="toaster_dark" contype="0" conaffinity="0" group="2" mass="0"/>
       <geom name="toaster_button_frame_visual" type="mesh" mesh="toaster_button_frame"
+            pos="0 0 0.03"
             material="toaster_gold" contype="0" conaffinity="0" group="2" mass="0"/>
       <geom name="toaster_slider_rail_visual" type="mesh" mesh="toaster_slider_rail"
+            pos="0 0 0.03"
             material="toaster_blue" contype="0" conaffinity="0" group="2" mass="0"/>
-      {_static_shell_collision_xml()}
+      {_generated_static_collision_xml()}
+      <site name="toaster_bread_slot_left_reference" type="box"
+            size="0.026 0.0067 0.002" pos="-0.042 0 0.095" rgba="0 0 0 0"/>
+      <site name="toaster_bread_slot_right_reference" type="box"
+            size="0.026 0.0067 0.002" pos="0.042 0 0.095" rgba="0 0 0 0"/>
 
-      <body name="toaster_slider">
+      <body name="toaster_slider" pos="0 0 0.03">
         <joint name="toaster_slider_joint" type="slide" axis="0 0 1"
                range="{SLIDER_RANGE_M[0]} {SLIDER_RANGE_M[1]}" limited="true"
-               damping="0.3" frictionloss="0.5"
+               damping="0.3" frictionloss="0.8"
                solreflimit="0.001 1" solimplimit="0.9999 0.99999 0.001"/>
         <geom name="toaster_slider_handle_visual" type="mesh" mesh="toaster_slider_handle"
               material="toaster_blue" contype="0" conaffinity="0" group="2" mass="0"/>
@@ -170,7 +238,7 @@ def _toaster_xml(scene: ToasterScene) -> str:
       </body>
 
       <body name="toaster_left_button"
-            pos="{BUTTON_WHITE_FRAME_M[0]} {BUTTON_WHITE_FRAME_M[1]} {button_z}">
+            pos="{BUTTON_WHITE_FRAME_M[0]} {BUTTON_WHITE_FRAME_M[1]} {BUTTON_WHITE_FRAME_M[2]}">
         <joint name="toaster_left_button_joint" type="slide" axis="0 1 0"
                range="0 {BUTTON_TRAVEL_M}" limited="true"
                damping="0.03" frictionloss="0.02"
@@ -183,7 +251,7 @@ def _toaster_xml(scene: ToasterScene) -> str:
       </body>
 
       <body name="toaster_right_button"
-            pos="{BUTTON_BLACK_FRAME_M[0]} {BUTTON_BLACK_FRAME_M[1] + BUTTON_TRAVEL_M} {button_z}">
+            pos="{BUTTON_BLACK_FRAME_M[0]} {BUTTON_BLACK_FRAME_M[1] + BUTTON_TRAVEL_M} {BUTTON_BLACK_FRAME_M[2]}">
         <joint name="toaster_right_button_joint" type="slide" axis="0 -1 0"
                range="0 {BUTTON_TRAVEL_M}" limited="true"
                damping="0.03" frictionloss="0.02"
@@ -203,7 +271,7 @@ def _toaster_xml(scene: ToasterScene) -> str:
                solreflimit="0.001 1" solimplimit="0.9999 0.99999 0.001"/>
         <geom name="toaster_interlock_rocker_visual" type="mesh"
               mesh="toaster_interlock_rocker_left_pressed"
-              pos="{rocker_mesh_offset[0]} {rocker_mesh_offset[1]} {rocker_mesh_offset[2]}"
+              pos="0 0.03 -0.04"
               material="toaster_rocker" contype="0" conaffinity="0" group="2" mass="0"/>
         <inertial pos="0 0 0" mass="0.008" diaginertia="0.000002 0.000002 0.000004"/>
         <site name="toaster_rocker_pivot" pos="0 0 0" size="0.002"
@@ -219,14 +287,13 @@ def _bread_xml(scene: ToasterScene, side: str) -> str:
         [[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]], dtype=float
     )
     world_xy = np.asarray(scene.toaster_center_xy_m) + rotation @ center[:2]
-    mesh_offset = -center
     half = BREAD_COLLISION_HALF_M
     return f"""
     <body name="toaster_bread_{side}"
           pos="{world_xy[0]} {world_xy[1]} {center[2]}" quat="{_quat_z(yaw)}">
       <freejoint name="toaster_bread_{side}_free"/>
       <geom name="toaster_bread_{side}_visual" type="mesh" mesh="toaster_bread_{side}"
-            pos="{mesh_offset[0]} {mesh_offset[1]} {mesh_offset[2]}"
+            pos="{-center[0]} 0 -0.10069"
             material="toaster_bread" contype="0" conaffinity="0" group="2" mass="0"/>
       <geom name="toaster_bread_{side}_collision" type="box"
             size="{half[0]} {half[1]} {half[2]}" pos="0 0 0.00231"
@@ -235,37 +302,35 @@ def _bread_xml(scene: ToasterScene, side: str) -> str:
     </body>"""
 
 
-def _bread_box_collision_xml() -> str:
-    boxes = (
-        ("floor", (0.050, 0.043, 0.002), (0.003, -0.040, -0.003)),
-        ("left", (0.002, 0.043, 0.029), (-0.045, -0.040, 0.024)),
-        ("right", (0.002, 0.043, 0.029), (0.051, -0.040, 0.024)),
-        ("front", (0.050, 0.002, 0.029), (0.003, -0.081, 0.024)),
-        ("back", (0.050, 0.002, 0.029), (0.003, 0.001, 0.024)),
-        ("divider", (0.002, 0.039, 0.025), (0.003, -0.040, 0.024)),
-    )
+def _bread_box_collision_xml(side: str, mesh_offset_x: float) -> str:
+    mesh_name = BREAD_BOX_PARTS[side][0]
     return "\n".join(
-        (
-            f'<geom name="toaster_bread_box_{name}_collision" type="box" '
-            f'size="{size[0]} {size[1]} {size[2]}" '
-            f'pos="{pos[0]} {pos[1]} {pos[2]}" {STATIC_COLLISION}/>'
-        )
-        for name, size, pos in boxes
+        f'<geom name="{geom_name}" type="mesh" '
+        f'mesh="toaster_collision_{mesh_name}_{index:03d}" '
+        f'pos="{mesh_offset_x} 0.04 0" mass="0" {STATIC_COLLISION}/>'
+        for index, geom_name in enumerate(bread_box_collision_geom_names(side))
     )
 
 
-def _bread_box_xml(scene: ToasterScene) -> str:
-    origin = scene.bread_box_origin_m
+def _bread_box_xml(scene: ToasterScene, side: str) -> str:
+    center = (
+        scene.bread_box_left_center_m
+        if side == "left"
+        else scene.bread_box_right_center_m
+    )
+    mesh_name, mesh_offset_x, _half_width = BREAD_BOX_PARTS[side]
+    # Both source meshes use the original shared assembly frame. Recenter each
+    # one so its body pose can be configured independently.
     return f"""
-    <body name="toaster_bread_box" pos="{origin[0]} {origin[1]} {origin[2]}"
+    <body name="toaster_bread_box_{side}"
+          pos="{center[0]} {center[1]} {center[2]}"
           quat="{_quat_z(scene.bread_box_yaw_rad)}">
-      <geom name="toaster_bread_box_part_1_visual" type="mesh"
-            mesh="toaster_bread_box_part_1" material="toaster_box_gray"
+      <geom name="toaster_bread_box_{side}_visual" type="mesh"
+            mesh="toaster_{mesh_name}"
+            pos="{mesh_offset_x} 0.04 0"
+            material="toaster_box_gray"
             contype="0" conaffinity="0" group="2" mass="0"/>
-      <geom name="toaster_bread_box_part_2_visual" type="mesh"
-            mesh="toaster_bread_box_part_2" material="toaster_box_gray"
-            contype="0" conaffinity="0" group="2" mass="0"/>
-      {_bread_box_collision_xml()}
+      {_bread_box_collision_xml(side, mesh_offset_x)}
     </body>"""
 
 
@@ -300,8 +365,14 @@ def scene_xml(model_name: str, scene: ToasterScene) -> str:
 {_toaster_xml(scene)}
 {_bread_xml(scene, "left")}
 {_bread_xml(scene, "right")}
-{_bread_box_xml(scene)}
+{_bread_box_xml(scene, "left")}
+{_bread_box_xml(scene, "right")}
   </worldbody>
+  <contact>
+    <exclude body1="toaster" body2="toaster_slider"/>
+    <exclude body1="toaster" body2="toaster_left_button"/>
+    <exclude body1="toaster" body2="toaster_right_button"/>
+  </contact>
   <equality>
     <joint name="toaster_left_button_rocker_coupling"
            joint1="toaster_left_button_joint"
@@ -335,10 +406,20 @@ def compile_model(model_name: str, scene: ToasterScene) -> mujoco.MjModel:
 
 __all__ = [
     "BREAD_CENTERS_M",
+    "BREAD_BOX_FLOOR_TOP_LOCAL_Z_M",
+    "BREAD_BOX_OPENING_HALF_Y_M",
+    "BREAD_BOX_PARTS",
+    "BREAD_BOX_RIM_LOCAL_Z_M",
     "BUTTON_TRAVEL_M",
     "ROCKER_RANGE_RAD",
     "SLIDER_RANGE_M",
+    "TOASTER_STATIC_COLLISION_ASSETS",
+    "TOASTER_SLOT_COLLISION_ASSETS",
+    "TOASTER_UPPER_ASSEMBLY_OFFSET_Z_M",
     "ToasterScene",
+    "bread_box_collision_geom_names",
+    "toaster_slot_collision_geom_names",
+    "toaster_static_collision_geom_names",
     "compile_model",
     "scene_xml",
 ]

@@ -1,0 +1,168 @@
+{
+  "format_version": 1,
+  "output_directory": "collision",
+  "coacd": {
+    "threshold_m": 0.001,
+    "max_convex_hull": 128,
+    "preprocess_mode": "auto",
+    "resolution": 2000,
+    "mcts_nodes": 20,
+    "mcts_iterations": 150,
+    "mcts_max_depth": 3,
+    "merge": true,
+    "decimate": true,
+    "max_ch_vertex": 64,
+    "seed": 0
+  },
+  "assets": [
+    {
+      "name": "bread_box_part_1",
+      "source": "raw/bread_box_part_1.stl",
+      "source_scale": 1.0,
+      "protected_regions": [
+        {
+          "name": "container_interior",
+          "bounds_m": [[-0.044, -0.078, 0.003], [0.003, -0.002, 0.050]],
+          "samples_per_axis": 16,
+          "max_false_positive_points": 0,
+          "max_false_negative_points": 0
+        }
+      ]
+    },
+    {
+      "name": "bread_box_part_2",
+      "source": "raw/bread_box_part_2.stl",
+      "source_scale": 1.0,
+      "protected_regions": [
+        {
+          "name": "container_interior",
+          "bounds_m": [[0.006, -0.078, 0.003], [0.050, -0.002, 0.050]],
+          "samples_per_axis": 16,
+          "max_false_positive_points": 0,
+          "max_false_negative_points": 0
+        }
+      ]
+    },
+    {
+      "name": "base_plate",
+      "source": "raw/base_plate.stl",
+      "source_scale": 1.0,
+      "coacd": {
+        "threshold_m": 0.003,
+        "max_convex_hull": 32,
+        "mcts_iterations": 75
+      }
+    },
+    {
+      "name": "toaster_body",
+      "source": "raw/toaster_body.stl",
+      "source_scale": 1.0,
+      "coacd": {
+        "threshold_m": 0.001,
+        "max_convex_hull": 96
+      },
+      "protected_regions": [
+        {
+          "name": "hollow_body_interior",
+          "bounds_m": [[-0.075, -0.050, -0.015], [0.075, 0.050, 0.082]],
+          "samples_per_axis": 12,
+          "max_false_positive_points": 0,
+          "max_false_negative_points": 0
+        }
+      ]
+    },
+    {
+      "name": "top_cover",
+      "source": "raw/top_cover.stl",
+      "source_scale": 1.0,
+      "coacd": {
+        "threshold_m": 0.00075,
+        "max_convex_hull": 64
+      },
+      "protected_regions": [
+        {
+          "name": "left_bread_slot_cavity",
+          "bounds_m": [[-0.070, -0.017, 0.079], [-0.014, 0.017, 0.110]],
+          "samples_per_axis": 16,
+          "max_false_positive_points": 0,
+          "max_false_negative_points": 0
+        },
+        {
+          "name": "right_bread_slot_cavity",
+          "bounds_m": [[0.014, -0.017, 0.079], [0.070, 0.017, 0.110]],
+          "samples_per_axis": 16,
+          "max_false_positive_points": 0,
+          "max_false_negative_points": 0
+        }
+      ]
+    },
+    {
+      "name": "bread_slot_guide",
+      "source": "raw/bread_slot_guide.stl",
+      "source_scale": 1.0,
+      "coacd": {
+        "threshold_m": 0.0004,
+        "max_convex_hull": 256
+      },
+      "protected_regions": [
+        {
+          "name": "left_tilted_bread_envelope",
+          "bounds_m": [[-0.068, -0.018, 0.067], [-0.016, 0.018, 0.104]],
+          "samples_per_axis": 16,
+          "max_false_positive_points": 0,
+          "max_false_negative_points": 0
+        },
+        {
+          "name": "right_tilted_bread_envelope",
+          "bounds_m": [[0.016, -0.018, 0.067], [0.068, 0.018, 0.104]],
+          "samples_per_axis": 16,
+          "max_false_positive_points": 0,
+          "max_false_negative_points": 0
+        }
+      ]
+    },
+    {
+      "name": "button_frame",
+      "source": "raw/button_frame.stl",
+      "source_scale": 1.0,
+      "coacd": {
+        "threshold_m": 0.001,
+        "max_convex_hull": 64
+      },
+      "protected_regions": [
+        {
+          "name": "left_button_aperture",
+          "bounds_m": [[-0.053, -0.063, 0.029], [-0.019, -0.021, 0.051]],
+          "samples_per_axis": 12,
+          "max_false_positive_points": 0,
+          "max_false_negative_points": 0
+        },
+        {
+          "name": "right_button_aperture",
+          "bounds_m": [[0.020, -0.062, 0.030], [0.052, -0.022, 0.050]],
+          "samples_per_axis": 12,
+          "max_false_positive_points": 0,
+          "max_false_negative_points": 0
+        }
+      ]
+    },
+    {
+      "name": "slider_rail",
+      "source": "raw/slider_rail.stl",
+      "source_scale": 1.0,
+      "coacd": {
+        "threshold_m": 0.001,
+        "max_convex_hull": 32
+      },
+      "protected_regions": [
+        {
+          "name": "slider_motion_clearance",
+          "bounds_m": [[-0.0865, -0.032, 0.028], [-0.0825, -0.008, 0.052]],
+          "samples_per_axis": 12,
+          "max_false_positive_points": 0,
+          "max_false_negative_points": 0
+        }
+      ]
+    }
+  ]
+}
