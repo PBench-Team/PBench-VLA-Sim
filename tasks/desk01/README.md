@@ -36,7 +36,8 @@ DESK01 使用 SO101 在随机桌面布局中，根据显式英文指令把物块
 
 ```text
 desk01/
-  data/scenes.json        D1/D2 场景与 targets
+  data/scenes.json        活动 D1/D2 场景与 targets
+  data/candidate_scenes.json  未进入 Runner/生产的 D3/D4 候选场景
   catalog.py              纯 Python 目录、指令、分类、枚举和保存
   layout.py               可复现随机布局与几何门禁
   environment.py          MuJoCo 构建和最终成功判定
