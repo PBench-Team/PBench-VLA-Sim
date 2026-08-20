@@ -5,7 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Iterable
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -14,7 +15,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from imageio_ffmpeg import count_frames_and_secs
 
-from so101_nexus_core.visualization import CameraView, compose_frame, save_video
+from so101_nexus_core.visualization import CameraView, compose_frame
 from tasks.common.eef_pose import mat_to_euler
 
 if TYPE_CHECKING:
@@ -51,6 +52,29 @@ JOINT_NAMES = (
     "gripper",
 )
 EEF_POSE_NAMES = ("x", "y", "z", "roll", "pitch", "yaw", "gripper")
+
+
+def open_video_writer(path: Path, fps: int):
+    """Open the same evaluation-compatible H.264 stream used by Nexus."""
+    import imageio.v2 as imageio
+
+    return imageio.get_writer(
+        path,
+        fps=fps,
+        codec="libx264",
+        pixelformat=VIDEO_PIX_FMT,
+        macro_block_size=2,
+        ffmpeg_params=[
+            "-g",
+            "12",
+            "-keyint_min",
+            "25",
+            "-sc_threshold",
+            "0",
+            "-flags",
+            "+cgop",
+        ],
+    )
 
 
 def build_dataset_units() -> dict[str, Any]:
@@ -395,60 +419,91 @@ class LeRobotV21Writer:
         self,
         *,
         episode_index: int,
-        records: list[StepRecord],
+        records: Iterable[StepRecord],
         save_preview: bool,
         task: str,
     ) -> None:
+        """Write one episode while streaming camera frames to the encoders."""
         if not task:
             raise ValueError("task instruction must not be empty")
         if task not in self._task_list:
             self._task_list.append(task)
         task_index = self._task_list.index(task)
+        episode_name = f"episode_{episode_index:06d}"
         rows: list[dict] = []
-        frames = {key: [] for key in VIDEO_KEYS}
-        preview_frames = []
-        for frame_index, record in enumerate(records):
-            rows.append(
-                {
-                    STATE_KEY: record.observation_state.tolist(),
-                    ACTION_KEY: record.action.tolist(),
-                    EEF_STATE_KEY: np.asarray(
-                        record.eef_state, dtype=np.float64
-                    ).tolist(),
-                    EEF_ACTION_KEY: np.asarray(
-                        record.eef_action, dtype=np.float64
-                    ).tolist(),
-                    "timestamp": frame_index / self.fps,
-                    "frame_index": frame_index,
-                    "episode_index": episode_index,
-                    "index": self._total_frames + frame_index,
-                    "task_index": task_index,
-                }
+        trace: list[dict[str, Any]] = []
+        image_stats = {
+            key: _ImageStatsAccumulator(self.image_shape[2]) for key in VIDEO_KEYS
+        }
+        video_paths = {
+            key: self.video_root / key / f"{episode_name}.mp4" for key in VIDEO_KEYS
+        }
+        if save_preview:
+            video_paths["preview"] = (
+                self.video_root / "preview" / f"{episode_name}.mp4"
             )
-            frames[WRIST_KEY].append(record.wrist_image)
-            frames[LEFT_REAR_KEY].append(record.left_rear_image)
-            frames[RIGHT_REAR_KEY].append(record.right_rear_image)
-            if save_preview:
-                preview_frames.append(
-                    compose_frame(
-                        [
-                            CameraView("wrist", record.wrist_image),
-                            CameraView("left_rear", record.left_rear_image),
-                            CameraView("right_rear", record.right_rear_image),
-                        ],
-                        tile_w=319,
-                        tile_h=228,
-                        step=frame_index,
-                        reward=record.metrics.get("reward", 0.0),
-                        success=record.effective_success,
+
+        with ExitStack() as stack:
+            video_writers = {
+                key: stack.enter_context(open_video_writer(path, self.fps))
+                for key, path in video_paths.items()
+            }
+            for frame_index, record in enumerate(records):
+                rows.append(
+                    {
+                        STATE_KEY: record.observation_state.tolist(),
+                        ACTION_KEY: record.action.tolist(),
+                        EEF_STATE_KEY: np.asarray(
+                            record.eef_state, dtype=np.float64
+                        ).tolist(),
+                        EEF_ACTION_KEY: np.asarray(
+                            record.eef_action, dtype=np.float64
+                        ).tolist(),
+                        "timestamp": frame_index / self.fps,
+                        "frame_index": frame_index,
+                        "episode_index": episode_index,
+                        "index": self._total_frames + frame_index,
+                        "task_index": task_index,
+                    }
+                )
+                frames = {
+                    WRIST_KEY: record.wrist_image,
+                    LEFT_REAR_KEY: record.left_rear_image,
+                    RIGHT_REAR_KEY: record.right_rear_image,
+                }
+                for key, frame in frames.items():
+                    image_stats[key].update([frame])
+                    video_writers[key].append_data(frame)
+                if save_preview:
+                    video_writers["preview"].append_data(
+                        compose_frame(
+                            [
+                                CameraView("wrist", record.wrist_image),
+                                CameraView("left_rear", record.left_rear_image),
+                                CameraView("right_rear", record.right_rear_image),
+                            ],
+                            tile_w=319,
+                            tile_h=228,
+                            step=frame_index,
+                            reward=record.metrics.get("reward", 0.0),
+                            success=record.effective_success,
+                        )
                     )
+                trace.append(
+                    {
+                        "frame_index": frame_index,
+                        "stage": record.stage,
+                        "tcp_pos": record.tcp_pos,
+                        "target_pos": record.target_pos,
+                        "env_success": record.env_success,
+                        "effective_success": record.effective_success,
+                        **record.metrics,
+                    }
                 )
 
-        self._episodes_stats.append(
-            {"episode_index": episode_index, "stats": self._episode_stats(rows, frames)}
-        )
-        self._total_frames += len(records)
-        episode_name = f"episode_{episode_index:06d}"
+        frame_count = len(rows)
+        if frame_count == 0:
+            raise ValueError("episode must contain at least one frame")
         # Explicit pyarrow schema: fixed-size float32 lists, matching the
         # collect-studio export exactly (pandas would emit list<double>,
         # contradicting the float32 declared in info.json features).
@@ -470,38 +525,26 @@ class LeRobotV21Writer:
         for name in ("frame_index", "episode_index", "index", "task_index"):
             columns[name] = pa.array([row[name] for row in rows], type=pa.int64())
         pq.write_table(pa.table(columns), self.data_dir / f"{episode_name}.parquet")
-        video_jobs = [
-            (frames[key], self.video_root / key / f"{episode_name}.mp4")
-            for key in VIDEO_KEYS
-        ]
-        if save_preview:
-            video_jobs.append(
-                (preview_frames, self.video_root / "preview" / f"{episode_name}.mp4")
-            )
-        with ThreadPoolExecutor(max_workers=len(video_jobs)) as executor:
-            futures = [
-                executor.submit(save_video, video_frames, str(path), self.fps)
-                for video_frames, path in video_jobs
-            ]
-            for future in futures:
-                future.result()
-        self._write_trace(episode_name, records)
+        self._write_trace(episode_name, trace)
         checksums = {
-            key: hashlib.sha256(
-                (self.video_root / key / f"{episode_name}.mp4").read_bytes()
-            ).hexdigest()
+            key: hashlib.sha256(video_paths[key].read_bytes()).hexdigest()
             for key in VIDEO_KEYS
         }
         if save_preview:
-            checksums["preview"] = hashlib.sha256(
-                (self.video_root / "preview" / f"{episode_name}.mp4").read_bytes()
-            ).hexdigest()
+            checksums["preview"] = hashlib.sha256(video_paths["preview"].read_bytes()).hexdigest()
         validate_episode_files(
             self.root,
             episode_index,
-            len(records),
+            frame_count,
             checksums,
         )
+        self._episodes_stats.append(
+            {
+                "episode_index": episode_index,
+                "stats": self._episode_stats(rows, image_stats),
+            }
+        )
+        self._total_frames += frame_count
         with (self.meta_dir / "video_checksums.jsonl").open(
             "a", encoding="utf-8"
         ) as handle:
@@ -514,7 +557,7 @@ class LeRobotV21Writer:
                     {
                         "episode_index": episode_index,
                         "tasks": [task],
-                        "length": len(records),
+                        "length": frame_count,
                     }
                 )
                 + "\n"
@@ -523,7 +566,7 @@ class LeRobotV21Writer:
     def _episode_stats(
         self,
         rows: list[dict],
-        frames: dict[str, list[np.ndarray]],
+        image_stats: dict[str, _ImageStatsAccumulator],
     ) -> dict[str, dict]:
         """Return per-episode statistics in the v2.1 episodes_stats.jsonl layout."""
         stats: dict[str, dict] = {}
@@ -543,24 +586,10 @@ class LeRobotV21Writer:
             )
             stats[key] = accumulator.result()
         for key in VIDEO_KEYS:
-            image_accumulator = _ImageStatsAccumulator(self.image_shape[2])
-            image_accumulator.update(frames[key])
-            stats[key] = image_accumulator.result()
+            stats[key] = image_stats[key].result()
         return stats
 
-    def _write_trace(self, episode_name: str, records: list[StepRecord]) -> None:
-        trace = [
-            {
-                "frame_index": frame_index,
-                "stage": record.stage,
-                "tcp_pos": record.tcp_pos,
-                "target_pos": record.target_pos,
-                "env_success": record.env_success,
-                "effective_success": record.effective_success,
-                **record.metrics,
-            }
-            for frame_index, record in enumerate(records)
-        ]
+    def _write_trace(self, episode_name: str, trace: list[dict[str, Any]]) -> None:
         (self.trace_dir / f"{episode_name}.json").write_text(
             json.dumps(trace, indent=2) + "\n"
         )
@@ -613,5 +642,6 @@ __all__ = [
     "build_dataset_units",
     "build_modality_json",
     "mat_to_euler",
+    "open_video_writer",
     "validate_episode_files",
 ]
