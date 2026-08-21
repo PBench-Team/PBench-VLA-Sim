@@ -38,16 +38,32 @@ BUCKET_ORDER = (
     "white_n7",
 )
 
-INSTRUCTIONS: dict[Side, str] = {
-    BLACK: (
-        "Black moves first. You are playing Black, and it is your turn. "
-        "Pick up the loose black cube and play the best move on the tic-tac-toe board."
-    ),
-    WHITE: (
-        "Black moves first. You are playing White, and it is your turn. "
-        "Pick up the loose white cube and play the best move on the tic-tac-toe board."
-    ),
+_CELL_PROMPT_NAMES = (
+    "far left",
+    "far center",
+    "far right",
+    "middle left",
+    "center",
+    "middle right",
+    "near left",
+    "near center",
+    "near right",
+)
+
+INSTRUCTIONS: dict[Side, tuple[str, ...]] = {
+    side: tuple(
+        f"Place the {side} cube in the {cell_name} cell."
+        for cell_name in _CELL_PROMPT_NAMES
+    )
+    for side in SIDE_ORDER
 }
+
+
+def instruction_for(side: Side, cell: int) -> str:
+    if not 0 <= cell < len(CELL_NAMES):
+        raise IndexError(f"cell {cell} is outside the board")
+    return INSTRUCTIONS[side][cell]
+
 
 EXPECTED_BUCKET_TACTICS: dict[str, dict[Tactic, int]] = {
     "black_n2": {"win_now": 0, "block": 0, "strategic": 8},
@@ -125,7 +141,7 @@ def load_states() -> tuple[StateSpec, ...]:
                 "minimax_outcome": outcome,
                 "tactic": classify_tactic(board, side),
                 "symmetry_orbit_id": f"{side}_{symmetry_orbit_code(board)}",
-                "instruction": INSTRUCTIONS[side],
+                "instruction": instruction_for(side, optimal_cell),
             }
         )
     side_rank = {side: index for index, side in enumerate(SIDE_ORDER)}
@@ -262,6 +278,7 @@ __all__ = [
     "build_stats",
     "catalog_payload",
     "display_meta",
+    "instruction_for",
     "load_states",
     "state_id",
     "validate_catalog",

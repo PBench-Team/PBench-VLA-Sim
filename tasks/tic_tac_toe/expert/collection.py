@@ -30,7 +30,11 @@ from tasks.common.recorder import (
 )
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.tic_tac_toe.environment import make_env
-from tasks.tic_tac_toe.expert.config import CollectionConfig, shard_schedule
+from tasks.tic_tac_toe.expert.config import (
+    COLLECTION_SCHEMA,
+    CollectionConfig,
+    shard_schedule,
+)
 from tasks.tic_tac_toe.expert.planning import resolve_expert_plan
 from tasks.tic_tac_toe.expert.probe import ExpertCandidate, TicTacToePickPlaceProbe
 from tasks.tic_tac_toe.expert.quality import (
@@ -52,10 +56,7 @@ from tasks.tic_tac_toe.layout import (
     scene_config_sha256,
     state_by_id,
 )
-from tasks.tic_tac_toe.split import load_split_manifest
-
-PILOT_MINIMUM_SUCCESS_AT_2 = 0.80
-
+from tasks.tic_tac_toe.split import load_split_manifest, production_rows
 
 def _selection_distribution(rows: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
     fields = (
@@ -64,6 +65,7 @@ def _selection_distribution(rows: list[dict[str, Any]]) -> dict[str, dict[str, i
         "tactic",
         "occupied_count",
         "optimal_cell",
+        "board_position",
         "active_zone",
         "yaw_mode",
     )
@@ -83,6 +85,9 @@ def _active_pose_distribution(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "zone_counts": dict(
             sorted(Counter(row["active_zone"] for row in rows).items())
         ),
+        "board_position_counts": dict(
+            sorted(Counter(row["board_position"] for row in rows).items())
+        ),
         "yaw_mode_counts": dict(
             sorted(Counter(row["yaw_mode"] for row in rows).items())
         ),
@@ -101,7 +106,6 @@ def _active_pose_distribution(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 @dataclass
 class TicTacToeTrial:
-    selection: str
     selection_index: int
     state: dict[str, Any]
     instance: dict[str, Any]
@@ -113,7 +117,7 @@ class TicTacToeTrial:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "selection": self.selection,
+            "selection": "production",
             "selection_index": self.selection_index,
             "state": self.state,
             "instance": self.instance,
@@ -165,7 +169,6 @@ def _hard_failures(result: dict[str, Any]) -> list[str]:
 def _execute_candidate(
     row: dict[str, Any],
     *,
-    selection: str,
     selection_index: int,
     instance: Any,
     candidate: ExpertCandidate,
@@ -173,7 +176,6 @@ def _execute_candidate(
 ) -> tuple[TicTacToeTrial, dict[str, Any], list[StepRecord], int, list[str]]:
     state = state_by_id(row["state_id"])
     trial = TicTacToeTrial(
-        selection=selection,
         selection_index=selection_index,
         state=dict(state),
         instance=instance.to_dict(),
@@ -224,7 +226,7 @@ def _write_collection_config(writer: LeRobotV21Writer, args: CollectionConfig) -
         "sampling_mode": SAMPLING_MODE,
         "scene_config": scene_config(),
         "scene_config_sha256": scene_config_sha256(),
-        "selection": args.selection,
+        "selection": "production",
         "split_manifest": str(args.split_manifest),
         "max_grasp_attempts": args.max_grasp_attempts,
         "grasp_candidates": {
@@ -234,6 +236,7 @@ def _write_collection_config(writer: LeRobotV21Writer, args: CollectionConfig) -
         "preview_every": args.preview_every,
         "shard_index": args.shard_index,
         "num_shards": args.num_shards,
+        "limit": args.limit,
         "recording_mode": RECORDING_MODE,
         "observation_action_alignment": OBSERVATION_ACTION_ALIGNMENT,
         "action_hold_control_ticks": ACTION_HOLD_CONTROL_TICKS,
@@ -427,12 +430,12 @@ def validate_collection_dataset(
 
 def collect(args: CollectionConfig) -> dict[str, Any]:
     split_manifest = load_split_manifest(args.split_manifest)
-    selection_key = "pilot_20" if args.selection == "pilot" else "production_300"
-    full_schedule = split_manifest["collection"][selection_key]
+    full_schedule = production_rows(split_manifest)
     schedule = shard_schedule(
         full_schedule,
         shard_index=args.shard_index,
         num_shards=args.num_shards,
+        limit=args.limit,
     )
     writer = LeRobotV21Writer(
         args.output_dir,
@@ -472,15 +475,12 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
             }
             hard_failure_rows.append(failure)
             outcome_counts["expert_planning"] += 1
-            if args.selection == "production":
-                stop_reason = f"expert_planning_failed:{row['state_id']}"
-                break
-            continue
+            stop_reason = f"expert_planning_failed:{row['state_id']}"
+            break
         for rank, candidate in enumerate(resolved.candidates, start=1):
             attempt_index += 1
             trial, result, records, snapshot_count, hard_failures = _execute_candidate(
                 row,
-                selection=args.selection,
                 selection_index=selection_index,
                 instance=resolved.instance,
                 candidate=candidate,
@@ -557,6 +557,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
                         "yaw_mode": resolved.instance.yaw_mode,
                         "active_yaw_rad": resolved.instance.active_yaw_rad,
                         **row,
+                        "board_position": resolved.instance.board_position,
                         "initial_state": trial.instance,
                         "frame_count": len(records),
                     }
@@ -581,27 +582,24 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
             if {"recording_materialization", "episode_write"} & set(hard_failures):
                 break
         for failure in state_hard_failure_rows:
-            if args.selection == "production" and is_recoverable_candidate_failure(
+            if is_recoverable_candidate_failure(
                 failure["failures"],
                 state_success=state_success,
             ):
                 recovered_candidate_failures.append(failure)
             else:
                 hard_failure_rows.append(failure)
-        if not state_success and args.selection == "production":
+        if not state_success:
             stop_reason = f"state_failed_after_declared_candidates:{row['state_id']}"
             break
 
     if episode_index:
         writer.write_metadata(total_episodes=episode_index)
-    attempted_instances = (
-        len(schedule)
-        if args.selection == "pilot"
-        else len({row["selection_index"] for row in selected_episodes})
-        + int(stop_reason is not None)
-    )
+    attempted_instances = len(
+        {row["selection_index"] for row in selected_episodes}
+    ) + int(stop_reason is not None)
     success_rate = success_at_2 / attempted_instances if attempted_instances else 0.0
-    expected_saved = len(schedule) if args.selection == "production" else episode_index
+    expected_saved = len(schedule)
     dataset_validation = (
         validate_collection_dataset(
             args.output_dir,
@@ -621,19 +619,15 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
     automatic_checks_passed = bool(
         not hard_failure_rows
         and dataset_validation["passed"]
-        and (
-            success_rate >= PILOT_MINIMUM_SUCCESS_AT_2
-            if args.selection == "pilot"
-            else episode_index == len(schedule)
-        )
+        and episode_index == len(schedule)
     )
     collection_manifest = {
-        "schema": "tic_tac_toe_lerobot_v2.1_tricam_collection_v2",
+        "schema": COLLECTION_SCHEMA,
         "task": "tic_tac_toe",
         "sampling_mode": SAMPLING_MODE,
         "scene_config": scene_config(),
         "scene_config_sha256": scene_config_sha256(),
-        "selection": args.selection,
+        "selection": "production",
         "split_manifest_sha256": split_manifest["manifest_sha256"],
         "split_version": split_manifest["version"],
         "source_snapshot_sha256": source_snapshot["snapshot_sha256"],
@@ -650,7 +644,6 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         ),
         "success_at_2": success_at_2,
         "success_at_2_rate": success_rate,
-        "pilot_minimum_success_at_2": PILOT_MINIMUM_SUCCESS_AT_2,
         "hard_failures": hard_failure_rows,
         "recovered_candidate_failures": recovered_candidate_failures,
         "outcome_counts": dict(sorted(outcome_counts.items())),
@@ -670,7 +663,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         json.dumps(collection_manifest, indent=2, ensure_ascii=False) + "\n"
     )
     validation_report = {
-        "gate": f"{SAMPLING_MODE}_{args.selection}_collection",
+        "gate": f"{SAMPLING_MODE}_production_collection",
         "task": "tic_tac_toe",
         "sampling_mode": SAMPLING_MODE,
         "scene_config_sha256": scene_config_sha256(),
@@ -708,13 +701,13 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
     print(json.dumps(validation_report["summary"], ensure_ascii=False), flush=True)
     if not automatic_checks_passed:
         raise RuntimeError(
-            f"{args.selection} collection gate failed; evidence retained at {args.output_dir}"
+            f"production collection gate failed; evidence retained at {args.output_dir}"
         )
     return collection_manifest
 
 
 __all__ = [
-    "PILOT_MINIMUM_SUCCESS_AT_2",
+    "COLLECTION_SCHEMA",
     "CollectionConfig",
     "TicTacToeTrial",
     "collect",

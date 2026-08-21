@@ -4,43 +4,51 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
-CollectionSelection = Literal["pilot", "production"]
+COLLECTION_SCHEMA = "tic_tac_toe_lerobot_v2.1_tricam_collection_v1"
 
 
-def shard_schedule(rows: list[dict], *, shard_index: int, num_shards: int):
+def shard_schedule(
+    rows: list[dict],
+    *,
+    shard_index: int,
+    num_shards: int,
+    limit: int | None = None,
+):
     if num_shards <= 0 or not 0 <= shard_index < num_shards:
         raise ValueError("invalid shard configuration")
-    return list(enumerate(rows))[shard_index::num_shards]
+    if limit is not None and limit <= 0:
+        raise ValueError("limit must be positive")
+    schedule = list(enumerate(rows))[shard_index::num_shards]
+    return schedule if limit is None else schedule[:limit]
 
 
 @dataclass(frozen=True)
 class CollectionConfig:
     output_dir: Path
     split_manifest: Path
-    selection: CollectionSelection
-    max_grasp_attempts: int = 2
+    max_grasp_attempts: int = 6
     preview_every: int = 1
     shard_index: int = 0
     num_shards: int = 1
+    limit: int | None = None
     overwrite: bool = False
 
     def __post_init__(self) -> None:
-        if self.selection not in {"pilot", "production"}:
-            raise ValueError(f"unsupported collection selection {self.selection!r}")
-        if not 1 <= self.max_grasp_attempts <= 2:
+        if not 1 <= self.max_grasp_attempts <= 6:
             raise ValueError(
-                "tic-tac-toe supports one or two declared grasp candidates"
+                "tic-tac-toe supports one to six static expert candidates"
             )
         if self.preview_every != 1:
             raise ValueError("tic-tac-toe requires a preview for every episode")
         if self.num_shards <= 0 or not 0 <= self.shard_index < self.num_shards:
             raise ValueError("invalid shard configuration")
+        if self.limit is not None and self.limit <= 0:
+            raise ValueError("limit must be positive")
 
 
 __all__ = [
+    "COLLECTION_SCHEMA",
     "CollectionConfig",
-    "CollectionSelection",
     "shard_schedule",
 ]

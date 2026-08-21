@@ -12,9 +12,11 @@ from tasks.tic_tac_toe.catalog import load_states
 from tasks.tic_tac_toe.environment import make_env
 from tasks.tic_tac_toe.layout import (
     ACTIVE_BOARD_GAP_M,
+    ACTIVE_CENTERLINE_GAP_M,
     ACTIVE_YAW_RANGE_RAD,
-    BOARD_CENTER_XY_M,
+    BOARD_CENTER_XY_BY_POSITION,
     CELL_SUCCESS_MARGIN_M,
+    PLACED_PIECE_JITTER_M,
     SAMPLING_MODE,
     TABLE_EDGE_CLEARANCE_M,
     board_to_world_xy,
@@ -27,8 +29,9 @@ from tasks.tic_tac_toe.layout import (
     representative_state_for_cell,
     representative_states_by_stratum,
     validate_instance_geometry,
+    world_to_board_xy,
 )
-from tasks.tic_tac_toe.split import load_split_manifest
+from tasks.tic_tac_toe.split import load_split_manifest, production_rows
 
 
 def _set_piece_center(env, name: str, center: np.ndarray) -> None:
@@ -43,35 +46,31 @@ def _set_piece_center(env, name: str, center: np.ndarray) -> None:
         mujoco.mj_step(env.model, env.data)
 
 
-def test_layout_is_deterministic_and_keeps_every_piece_inside_its_cell() -> None:
+def test_layout_is_deterministic_and_restores_the_catalog_board() -> None:
     state = load_states()[123]
     first = instantiate_state(state, 42)
     second = instantiate_state(state, 42)
     third = instantiate_state(state, 43)
     assert first == second
     assert first != third
-    assert len(first.placed_pieces) == state["occupied_count"]
-    for piece in first.placed_pieces:
-        assert piece.initial_cell is not None
-        center = np.asarray(piece.center_m)
-        corners = np.array(
-            [
-                center[:2] + [sx * CUBE_HALF_M, sy * CUBE_HALF_M]
-                for sx in (-1.0, 1.0)
-                for sy in (-1.0, 1.0)
-            ]
-        )
-        assert footprint_inside_cell(
-            first.board,
-            corners,
-            piece.initial_cell,
-            margin_m=CELL_SUCCESS_MARGIN_M,
-        )
+    expected = {
+        index: side for index, side in enumerate(state["board"]) if side is not None
+    }
+    assert {piece.initial_cell: piece.side for piece in first.placed_pieces} == expected
+    assert len(first.pieces) == state["occupied_count"] + 1
+    assert first.pieces == (*first.placed_pieces, first.active_piece)
+    assert all(piece.yaw_rad == 0.0 for piece in first.placed_pieces)
+    assert first.active_piece.side == state["side_to_move"]
 
 
 def test_layout_resamples_only_active_position_within_the_same_zone() -> None:
-    assert BOARD_CENTER_XY_M == (0.0, 0.280)
+    assert BOARD_CENTER_XY_BY_POSITION == {
+        "left_rear": (-0.100, 0.300),
+        "right_rear": (0.100, 0.300),
+    }
     assert ACTIVE_BOARD_GAP_M == 0.010
+    assert ACTIVE_CENTERLINE_GAP_M == 0.080
+    assert TABLE_EDGE_CLEARANCE_M == 0.090
     state = load_states()[123]
     first = instantiate_state(state, 42)
     repeated = instantiate_state(state, 42)
@@ -93,8 +92,8 @@ def test_layout_resamples_only_active_position_within_the_same_zone() -> None:
     assert first.to_dict()["sampling_mode"] == SAMPLING_MODE
     assert validate_instance_geometry(state, first) == []
 
-    assert first.yaw_mode == "fixed_zero"
-    assert first.active_yaw_rad == 0.0
+    assert first.yaw_mode == "randomized"
+    assert ACTIVE_YAW_RANGE_RAD[0] <= first.active_yaw_rad < ACTIVE_YAW_RANGE_RAD[1]
     assert different_seed.yaw_mode == "randomized"
     assert (
         ACTIVE_YAW_RANGE_RAD[0]
@@ -103,21 +102,43 @@ def test_layout_resamples_only_active_position_within_the_same_zone() -> None:
     )
 
 
-def test_production_has_exact_yaw_split_and_all_active_zones() -> None:
+def test_production_has_exact_board_position_quota_and_all_target_cells() -> None:
     split = load_split_manifest(Path("tasks/tic_tac_toe/data/v1_split_seed42.json"))
+    rows = production_rows(split)
     instances = [
         instantiate_state(row["state_id"], row["layout_seed"])
-        for row in split["collection"]["production_300"]
+        for row in rows
     ]
     assert Counter(instance.yaw_mode for instance in instances) == {
-        "fixed_zero": 150,
         "randomized": 150,
     }
-    assert {instance.active_zone for instance in instances} == {
-        "front",
-        "left",
-        "right",
+    assert Counter(instance.board_position for instance in instances) == {
+        "left_rear": 100,
+        "right_rear": 50,
     }
+    assert Counter(instance.active_zone for instance in instances) == {
+        "left": 72,
+        "right": 78,
+    }
+    assert {row["optimal_cell"] for row in rows} == set(range(9))
+    assert all(
+        len(instance.pieces) == row["occupied_count"] + 1
+        for row, instance in zip(rows, instances, strict=True)
+    )
+    assert all(
+        instance.board.center_xy
+        == BOARD_CENTER_XY_BY_POSITION[instance.board_position]
+        for instance in instances
+    )
+    for row, instance in zip(rows, instances, strict=True):
+        active = np.asarray(instance.active_piece.center_m)
+        assert instance.active_zone == (
+            "left" if row["side_to_move"] == "black" else "right"
+        )
+        assert active[0] < 0.0 if row["side_to_move"] == "black" else active[0] > 0.0
+        corners = piece_corners_xy(active[:2], instance.active_yaw_rad)
+        board_near_y = instance.board.center_xy[1] - 0.100
+        assert np.max(corners[:, 1]) <= board_near_y - ACTIVE_BOARD_GAP_M + 1e-12
 
 
 def test_rotated_active_footprint_keeps_table_and_board_clearance() -> None:
@@ -179,19 +200,6 @@ def test_success_distinguishes_wrong_empty_occupied_and_correct_cells() -> None:
         assert evaluation["task_success"] is False
         assert evaluation["failure_reason"] == "wrong_empty_cell"
 
-        occupied = next(
-            cell for cell, side in enumerate(state["board"]) if side is not None
-        )
-        _set_piece_center(
-            env,
-            "active_piece",
-            cell_world_center(instance.board, occupied) + [0.0, 0.0, 0.030],
-        )
-        evaluation = env.evaluate()
-        assert evaluation["placement_success"] is False
-        assert evaluation["task_success"] is False
-        assert evaluation["placed_cell"] == occupied
-        assert evaluation["failure_reason"] == "occupied_cell"
     finally:
         env.close()
 
@@ -215,32 +223,49 @@ def test_success_distinguishes_wrong_empty_occupied_and_correct_cells() -> None:
         env.close()
 
 
-def test_placement_success_requires_preserving_the_initial_board() -> None:
+def test_preplaced_board_state_is_preserved_after_settle() -> None:
     state = representative_state_for_cell(4)
     instance = instantiate_state(state, 7)
     env = make_env(instance)
     try:
         for _ in range(250):
             mujoco.mj_step(env.model, env.data)
-        _set_piece_center(
-            env,
-            "active_piece",
-            cell_world_center(instance.board, state["optimal_cell"]),
-        )
-        displaced = instance.placed_pieces[0]
-        _set_piece_center(
-            env,
-            displaced.name,
-            np.asarray(instance.active_piece.center_m, dtype=float),
-        )
         evaluation = env.evaluate()
-        assert evaluation["placed_cell"] == state["optimal_cell"]
-        assert evaluation["board_state_preserved"] is False
-        assert evaluation["placement_success"] is False
-        assert evaluation["task_success"] is False
-        assert evaluation["failure_reason"] == "board_state_changed"
+        assert len(instance.placed_pieces) == state["occupied_count"]
+        assert set(evaluation["preplaced_pieces"]) == {
+            piece.name for piece in instance.placed_pieces
+        }
+        assert all(
+            metrics["preserved"]
+            for metrics in evaluation["preplaced_pieces"].values()
+        )
+        assert evaluation["board_state_preserved"] is True
     finally:
         env.close()
+
+
+def test_preplaced_pieces_preserve_the_v1_center_jitter() -> None:
+    state = next(state for state in load_states() if state["occupied_count"] == 8)
+    normalized_coordinates = []
+    for seed in range(200):
+        instance = instantiate_state(state, seed)
+        for piece in instance.placed_pieces:
+            assert piece.initial_cell is not None
+            center_local = world_to_board_xy(
+                instance.board,
+                np.asarray(piece.center_m[:2]),
+            )
+            offset = center_local - cell_local_center(piece.initial_cell)
+            assert np.all(np.abs(offset) <= PLACED_PIECE_JITTER_M)
+            normalized_coordinates.extend(
+                (offset + PLACED_PIECE_JITTER_M)
+                / (2.0 * PLACED_PIECE_JITTER_M)
+            )
+
+    samples = np.asarray(normalized_coordinates)
+    assert np.min(samples) < 0.01
+    assert np.max(samples) > 0.99
+    assert PLACED_PIECE_JITTER_M == 0.010
 
 
 def test_full_footprint_rejects_cell_boundary_even_when_center_is_inside() -> None:

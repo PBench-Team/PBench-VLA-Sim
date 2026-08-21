@@ -8,11 +8,12 @@ import pyarrow.parquet as pq
 import pytest
 
 from tasks.common.recorder import LeRobotV21Writer, StepRecord
-from tasks.tic_tac_toe.catalog import INSTRUCTIONS
+from tasks.tic_tac_toe.catalog import instruction_for
+from tasks.tic_tac_toe.expert.config import COLLECTION_SCHEMA
 from tasks.tic_tac_toe.expert.merge import merge_shards
 from tasks.tic_tac_toe.game import BLACK, WHITE
 from tasks.tic_tac_toe.layout import SAMPLING_MODE, scene_config, scene_config_sha256
-from tasks.tic_tac_toe.split import build_split_manifest
+from tasks.tic_tac_toe.split import board_position, load_split_manifest, production_rows
 
 
 def _record(value: float) -> StepRecord:
@@ -41,15 +42,17 @@ def _make_shard(
     shard_index: int,
     side: str,
 ) -> None:
+    split_manifest = load_split_manifest()
+    production = production_rows(split_manifest)
+    selected = production[shard_index]
     writer = LeRobotV21Writer(root, fps=25)
     writer.write_episode(
         episode_index=0,
         records=[_record(float(shard_index)), _record(float(shard_index + 1))],
         save_preview=True,
-        task=INSTRUCTIONS[side],
+        task=instruction_for(side, selected["optimal_cell"]),
     )
     writer.write_metadata(total_episodes=1)
-    split_manifest = build_split_manifest()
     (writer.meta_dir / "split_manifest.json").write_text(
         json.dumps(split_manifest) + "\n"
     )
@@ -68,6 +71,7 @@ def _make_shard(
         + "\n"
     )
     manifest = {
+        "schema": COLLECTION_SCHEMA,
         "selection": "production",
         "sampling_mode": SAMPLING_MODE,
         "scene_config": scene_config(),
@@ -95,15 +99,16 @@ def _make_shard(
                 "selection_index": shard_index,
                 "attempt_index": 1,
                 "sampling_attempt": 0,
-                "active_zone": "front" if shard_index == 0 else "left",
-                "yaw_mode": "fixed_zero" if shard_index == 0 else "randomized",
+                "active_zone": "left" if shard_index == 0 else "right",
+                "yaw_mode": "randomized",
                 "active_yaw_rad": 0.0 if shard_index == 0 else 0.25,
+                "board_position": board_position(selected["layout_seed"]),
                 "initial_state": {
                     "active_piece": {
                         "center_m": [0.0, 0.1, 0.015],
                     }
                 },
-                **split_manifest["collection"]["production_300"][shard_index],
+                **selected,
             }
         ],
     }
@@ -132,8 +137,8 @@ def test_merge_reindexes_episodes_frames_tasks_and_trials(tmp_path: Path) -> Non
     assert second["episode_index"].to_pylist() == [1, 1]
     assert first["index"].to_pylist() == [0, 1]
     assert second["index"].to_pylist() == [2, 3]
-    assert first["task_index"].to_pylist() == [0, 0]
-    assert second["task_index"].to_pylist() == [1, 1]
+    assert first["task_index"].to_pylist() == [1, 1]
+    assert second["task_index"].to_pylist() == [13, 13]
 
 
 def test_merge_rejects_scene_configuration_mismatch(tmp_path: Path) -> None:

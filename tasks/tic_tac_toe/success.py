@@ -142,11 +142,17 @@ def evaluate(env: TicTacToeEnv) -> dict[str, Any]:
         env.instance.active_piece.name,
         robot_bodies=robot_bodies,
     )
-    placed_cell = active["contained_cells"][0] if len(active["contained_cells"]) == 1 else None
+    placed_cell = (
+        active["contained_cells"][0]
+        if len(active["contained_cells"]) == 1
+        else None
+    )
     initially_occupied = {
         index for index, side in enumerate(env.state["board"]) if side is not None
     }
-    initially_empty = bool(placed_cell is not None and placed_cell not in initially_occupied)
+    initially_empty = bool(
+        placed_cell is not None and placed_cell not in initially_occupied
+    )
     placement_success = bool(
         board_preserved
         and active["stable"]

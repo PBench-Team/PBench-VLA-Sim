@@ -1,4 +1,4 @@
-"""Deterministic physical layouts for the canonical tic-tac-toe scene."""
+"""Deterministic stateful-board layouts for direct board placement."""
 
 from __future__ import annotations
 
@@ -21,19 +21,23 @@ from tasks.assets.tic_tac_toe.model import (
 from tasks.common.scene_base import TABLE_DEPTH_M, TABLE_WIDTH_M
 from tasks.tic_tac_toe.catalog import StateSpec, load_states
 from tasks.tic_tac_toe.game import CELL_NAMES
+from tasks.tic_tac_toe.split import BoardPosition, board_position
 
-ActiveZone = Literal["front", "left", "right"]
-YawMode = Literal["fixed_zero", "randomized"]
+ActiveZone = Literal["left", "right"]
+YawMode = Literal["randomized"]
 
-SAMPLING_MODE = "randomized_active"
-BOARD_CENTER_XY_M = (0.0, 0.280)
-ACTIVE_ZONE_PROBABILITIES = {"front": 0.50, "left": 0.25, "right": 0.25}
+SAMPLING_MODE = "stateful_board_color_sided"
+BOARD_CENTER_XY_BY_POSITION: dict[BoardPosition, tuple[float, float]] = {
+    "left_rear": (-0.100, 0.300),
+    "right_rear": (0.100, 0.300),
+}
 ACTIVE_YAW_RANGE_RAD = (-pi / 4.0, pi / 4.0)
 MAX_ACTIVE_SAMPLING_ATTEMPTS = 128
-TABLE_EDGE_CLEARANCE_M = 0.050
+TABLE_EDGE_CLEARANCE_M = 0.090
 ACTIVE_BOARD_GAP_M = 0.010
-PLACED_PIECE_JITTER_M = 0.010
+ACTIVE_CENTERLINE_GAP_M = 0.080
 CELL_SUCCESS_MARGIN_M = 0.0005
+PLACED_PIECE_JITTER_M = 0.010
 PIECE_CENTER_Z_ON_BOARD_M = BOARD_FLOOR_M + CUBE_HALF_M
 PIECE_CENTER_Z_ON_TABLE_M = CUBE_HALF_M
 
@@ -50,6 +54,7 @@ CELL_LOCAL_BOUNDS_M = (
 class TicTacToeInstance:
     state_id: str
     layout_seed: int
+    board_position: BoardPosition
     board: BoardInstance
     active_piece: PieceInstance
     placed_pieces: tuple[PieceInstance, ...]
@@ -71,6 +76,7 @@ class TicTacToeInstance:
             "layout_seed": self.layout_seed,
             "sampling_mode": SAMPLING_MODE,
             "sampling_attempt": self.sampling_attempt,
+            "board_position": self.board_position,
             "active_zone": self.active_zone,
             "yaw_mode": self.yaw_mode,
             "active_yaw_rad": self.active_yaw_rad,
@@ -97,14 +103,22 @@ def scene_config() -> dict[str, Any]:
     """Return the complete scene contract embedded in collection manifests."""
     return {
         "sampling_mode": SAMPLING_MODE,
-        "board_center_xy_m": list(BOARD_CENTER_XY_M),
+        "board_center_xy_m_by_position": {
+            position: list(center)
+            for position, center in BOARD_CENTER_XY_BY_POSITION.items()
+        },
+        "board_position_selection": "layout_seed_mod_3; residues_0_1_left, 2_right",
         "board_yaw_rad": 0.0,
+        "active_piece_count": 1,
+        "placed_piece_source": "catalog_board_state",
         "placed_piece_jitter_xy_m": PLACED_PIECE_JITTER_M,
-        "active_zone_probabilities": dict(ACTIVE_ZONE_PROBABILITIES),
+        "placed_piece_yaw_rad": 0.0,
+        "active_zone_by_color": {"black": "left", "white": "right"},
+        "active_centerline_gap_m": ACTIVE_CENTERLINE_GAP_M,
         "active_yaw": {
-            "fixed_zero_fraction": 0.5,
-            "selection": "layout_seed_even_is_zero",
-            "randomized_range_rad": list(ACTIVE_YAW_RANGE_RAD),
+            "distribution": "uniform",
+            "range_rad": list(ACTIVE_YAW_RANGE_RAD),
+            "selection": "deterministic_by_state_id_and_layout_seed",
         },
         "table_edge_clearance_m": TABLE_EDGE_CLEARANCE_M,
         "active_board_gap_m": ACTIVE_BOARD_GAP_M,
@@ -112,8 +126,8 @@ def scene_config() -> dict[str, Any]:
         "cell_success_margin_m": CELL_SUCCESS_MARGIN_M,
         "rng_contract": {
             "placed": "tic-tac-toe-v1-layout",
-            "active": "tic-tac-toe-randomized-active-layout",
-            "components": ["zone", "yaw", "position"],
+            "active": "tic-tac-toe-single-piece-color-sided-layout",
+            "components": ["placed_xy", "active_yaw", "active_position"],
         },
     }
 
@@ -153,7 +167,7 @@ def _active_rng(
     if sampling_attempt < 0:
         raise ValueError("sampling_attempt must be non-negative")
     payload = (
-        f"tic-tac-toe-randomized-active-layout\0{state_id}\0{layout_seed}\0"
+        f"tic-tac-toe-single-piece-color-sided-layout\0{state_id}\0{layout_seed}\0"
         f"{component}\0{sampling_attempt}"
     ).encode()
     seed = int.from_bytes(hashlib.sha256(payload).digest()[:16], "big")
@@ -161,17 +175,11 @@ def _active_rng(
 
 
 def active_zone(state_id: str, layout_seed: int) -> ActiveZone:
-    sample = float(_active_rng(state_id, layout_seed, "zone").random())
-    if sample < ACTIVE_ZONE_PROBABILITIES["front"]:
-        return "front"
-    if sample < ACTIVE_ZONE_PROBABILITIES["front"] + ACTIVE_ZONE_PROBABILITIES["left"]:
-        return "left"
-    return "right"
+    del layout_seed
+    return "left" if state_by_id(state_id)["side_to_move"] == "black" else "right"
 
 
 def active_yaw(layout_seed: int, state_id: str) -> tuple[YawMode, float]:
-    if layout_seed % 2 == 0:
-        return "fixed_zero", 0.0
     value = float(
         _active_rng(state_id, layout_seed, "yaw").uniform(*ACTIVE_YAW_RANGE_RAD)
     )
@@ -189,18 +197,15 @@ def active_zone_bounds(
     radius = active_projection_radius_m(yaw_rad)
     outer_x = TABLE_WIDTH_M / 2.0 - TABLE_EDGE_CLEARANCE_M - radius
     near_y = TABLE_EDGE_CLEARANCE_M + radius
-    board_near_y = BOARD_CENTER_XY_M[1] - BOARD_EXTENT_M / 2.0
+    board_near_y = BOARD_CENTER_XY_BY_POSITION["left_rear"][1] - BOARD_EXTENT_M / 2.0
     front_far_y = board_near_y - ACTIVE_BOARD_GAP_M - radius
-    side_inner_x = BOARD_EXTENT_M / 2.0 + ACTIVE_BOARD_GAP_M + radius
-    if zone == "front":
+    centerline_x = ACTIVE_CENTERLINE_GAP_M / 2.0 + radius
+    if zone == "left":
         low = np.array([-outer_x, near_y], dtype=float)
-        high = np.array([outer_x, front_far_y], dtype=float)
-    elif zone == "left":
-        low = np.array([-outer_x, front_far_y], dtype=float)
-        high = np.array([-side_inner_x, BOARD_CENTER_XY_M[1]], dtype=float)
+        high = np.array([-centerline_x, front_far_y], dtype=float)
     elif zone == "right":
-        low = np.array([side_inner_x, front_far_y], dtype=float)
-        high = np.array([outer_x, BOARD_CENTER_XY_M[1]], dtype=float)
+        low = np.array([centerline_x, near_y], dtype=float)
+        high = np.array([outer_x, front_far_y], dtype=float)
     else:
         raise ValueError(f"unsupported active zone {zone!r}")
     if np.any(high < low):
@@ -285,9 +290,10 @@ def instantiate_state(
     if sampling_attempt < 0:
         raise ValueError("sampling_attempt must be non-negative")
     spec = state_by_id(state) if isinstance(state, str) else state
-    board = BoardInstance(center_xy=BOARD_CENTER_XY_M)
+    position = board_position(layout_seed)
+    board = BoardInstance(center_xy=BOARD_CENTER_XY_BY_POSITION[position])
     placed_rng = _placed_layout_rng(spec["state_id"], layout_seed)
-    pieces = []
+    placed_pieces = []
     for cell, side in enumerate(spec["board"]):
         if side is None:
             continue
@@ -296,11 +302,12 @@ def instantiate_state(
         )
         center = cell_world_center(board, cell)
         center[:2] += jitter
-        pieces.append(
+        placed_pieces.append(
             PieceInstance(
                 name=f"placed_{cell}_{side}",
                 side=side,
                 center_m=tuple(float(value) for value in center),
+                yaw_rad=0.0,
                 initial_cell=cell,
             )
         )
@@ -323,9 +330,10 @@ def instantiate_state(
     instance = TicTacToeInstance(
         state_id=spec["state_id"],
         layout_seed=layout_seed,
+        board_position=position,
         board=board,
         active_piece=active,
-        placed_pieces=tuple(pieces),
+        placed_pieces=tuple(placed_pieces),
         active_zone=zone,
         yaw_mode=yaw_mode,
         sampling_attempt=sampling_attempt,
@@ -343,13 +351,31 @@ def validate_instance_geometry(
     errors: list[str] = []
     if instance.state_id != state["state_id"]:
         errors.append("state_id mismatch")
-    if instance.board.center_xy != BOARD_CENTER_XY_M or instance.board.yaw_rad != 0.0:
-        errors.append("board does not match the canonical fixed pose")
-    expected = {
+    expected_board_position = board_position(instance.layout_seed)
+    if instance.board_position != expected_board_position:
+        errors.append("board position does not match the layout seed")
+    expected_board_center = BOARD_CENTER_XY_BY_POSITION[expected_board_position]
+    if (
+        instance.board.center_xy != expected_board_center
+        or instance.board.yaw_rad != 0.0
+    ):
+        errors.append("board does not match its configured rear pose")
+    board_x, board_y = instance.board.center_xy
+    board_half = BOARD_EXTENT_M / 2.0
+    if not (
+        -TABLE_WIDTH_M / 2.0 <= board_x - board_half
+        and board_x + board_half <= TABLE_WIDTH_M / 2.0
+        and 0.0 <= board_y - board_half
+        and board_y + board_half <= TABLE_DEPTH_M
+    ):
+        errors.append("board footprint is outside the table")
+    expected_pieces = {
         index: side for index, side in enumerate(state["board"]) if side is not None
     }
-    actual = {piece.initial_cell: piece.side for piece in instance.placed_pieces}
-    if actual != expected:
+    actual_pieces = {
+        piece.initial_cell: piece.side for piece in instance.placed_pieces
+    }
+    if actual_pieces != expected_pieces:
         errors.append("placed pieces do not match the catalog board")
     for piece in instance.placed_pieces:
         assert piece.initial_cell is not None
@@ -358,6 +384,8 @@ def validate_instance_geometry(
         nominal = cell_local_center(piece.initial_cell)
         if np.any(np.abs(local_center - nominal) > PLACED_PIECE_JITTER_M + 1e-12):
             errors.append(f"{piece.name} exceeds the configured cell jitter")
+        if piece.yaw_rad != 0.0:
+            errors.append(f"{piece.name} yaw is not zero")
         corners = piece_corners_xy(center[:2], piece.yaw_rad)
         if not footprint_inside_cell(instance.board, corners, piece.initial_cell):
             errors.append(f"{piece.name} is not inside its initial cell")
@@ -371,14 +399,8 @@ def validate_instance_geometry(
     )
     if min(table_clearances) < TABLE_EDGE_CLEARANCE_M - 1e-12:
         errors.append("active piece violates the table-edge clearance")
-    board_half = BOARD_EXTENT_M / 2.0
-    board_x, board_y = instance.board.center_xy
-    if instance.active_zone == "front":
-        board_gap = board_y - board_half - float(np.max(corners[:, 1]))
-    elif instance.active_zone == "left":
-        board_gap = board_x - board_half - float(np.max(corners[:, 0]))
-    else:
-        board_gap = float(np.min(corners[:, 0])) - (board_x + board_half)
+    _, board_y = instance.board.center_xy
+    board_gap = board_y - board_half - float(np.max(corners[:, 1]))
     if board_gap < ACTIVE_BOARD_GAP_M - 1e-12:
         errors.append("active piece violates the board clearance")
     low, high = active_zone_bounds(instance.active_zone, instance.active_yaw_rad)
@@ -391,11 +413,9 @@ def validate_instance_geometry(
         instance.layout_seed, instance.state_id
     )
     if instance.yaw_mode != expected_yaw_mode:
-        errors.append("active yaw mode does not match layout seed parity")
+        errors.append("active yaw mode does not match the deterministic sample")
     if not np.isclose(instance.active_yaw_rad, expected_yaw_rad, atol=1e-12, rtol=0.0):
         errors.append("active yaw does not match the deterministic sample")
-    if instance.yaw_mode == "fixed_zero" and instance.active_yaw_rad != 0.0:
-        errors.append("fixed-zero active yaw is non-zero")
     if instance.yaw_mode == "randomized" and not (
         ACTIVE_YAW_RANGE_RAD[0] <= instance.active_yaw_rad < ACTIVE_YAW_RANGE_RAD[1]
     ):
@@ -427,9 +447,9 @@ def representative_state_for_cell(cell: int) -> StateSpec:
 
 __all__ = [
     "ACTIVE_BOARD_GAP_M",
+    "ACTIVE_CENTERLINE_GAP_M",
     "ACTIVE_YAW_RANGE_RAD",
-    "ACTIVE_ZONE_PROBABILITIES",
-    "BOARD_CENTER_XY_M",
+    "BOARD_CENTER_XY_BY_POSITION",
     "CELL_LOCAL_BOUNDS_M",
     "CELL_SUCCESS_MARGIN_M",
     "MAX_ACTIVE_SAMPLING_ATTEMPTS",

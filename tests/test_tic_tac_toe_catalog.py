@@ -88,11 +88,23 @@ def test_symmetry_orbit_is_metadata_without_collapsing_states() -> None:
     )
 
 
-def test_prompts_name_only_the_current_side_and_do_not_leak_the_target() -> None:
-    black = catalog.INSTRUCTIONS[BLACK]
-    white = catalog.INSTRUCTIONS[WHITE]
-    assert "playing Black" in black and "loose black cube" in black
-    assert "playing White" in white and "loose white cube" in white
-    for prompt in (black, white):
-        assert not any(name in prompt for name in catalog.display_meta()["cell_names"])
-        assert not any(f"{count} " in prompt for count in range(10))
+def test_prompts_name_the_cube_color_and_concrete_target_cell() -> None:
+    for side in (BLACK, WHITE):
+        for cell, prompt in enumerate(catalog.INSTRUCTIONS[side]):
+            assert prompt == catalog.instruction_for(side, cell)
+            assert prompt.startswith(f"Place the {side} cube in the ")
+            assert prompt.endswith(" cell.")
+            assert "best move" not in prompt
+            assert "tic-tac-toe" not in prompt
+
+    for state in catalog.load_states():
+        assert state["instruction"] == catalog.instruction_for(
+            state["side_to_move"], state["optimal_cell"]
+        )
+
+    assert catalog.instruction_for(BLACK, 0) == (
+        "Place the black cube in the far left cell."
+    )
+    assert catalog.instruction_for(WHITE, 2) == (
+        "Place the white cube in the far right cell."
+    )

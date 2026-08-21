@@ -85,6 +85,8 @@ def run_episode(request: EpisodeRequest) -> EpisodeOutcome:
         if state[field] != spec[field]:
             raise ValueError(f"episode {field} does not match catalog state")
     instance = instantiate_state(state, spec["layout_seed"])
+    if instance.board_position != spec["board_position"]:
+        raise ValueError("episode board_position does not match layout seed")
     temporary_video = (
         output_dir / "videos" / video_prefix / "_tmp" / f"{spec['episode_id']}.mp4"
     )

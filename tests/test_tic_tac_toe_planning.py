@@ -88,6 +88,45 @@ def test_rejection_reports_sampling_exhaustion(monkeypatch) -> None:
         planning.resolve_expert_plan("black_n6_wewbeebwb", 100000)
 
 
+def test_candidate_qualification_returns_only_the_first_physics_success(
+    monkeypatch,
+) -> None:
+    candidates = (
+        ExpertCandidate("boundary", 10.0, 20.0, 0.016),
+        ExpertCandidate("safe", 30.0, 40.0, 0.018),
+        ExpertCandidate("unused", 50.0, 60.0, 0.020),
+    )
+    closed = []
+
+    class FakeEnv:
+        def close(self) -> None:
+            closed.append(True)
+
+    monkeypatch.setattr(planning, "make_env", lambda instance: FakeEnv())
+
+    def fake_execute(env, *, candidate):
+        if candidate.name == "boundary":
+            return {
+                "success": False,
+                "diagnostics": {},
+                "final_evaluation": {"failure_reason": "cell_boundary_or_off_board"},
+            }
+        return {
+            "success": True,
+            "diagnostics": {"maximum_penetration_m": 0.001},
+            "final_evaluation": {"failure_reason": None},
+        }
+
+    monkeypatch.setattr(planning, "execute_pick_place", fake_execute)
+
+    qualified, report = planning._qualify_candidates(object(), candidates)
+
+    assert qualified == (candidates[1],)
+    assert [row["candidate"]["name"] for row in report] == ["boundary", "safe"]
+    assert [row["success"] for row in report] == [False, True]
+    assert len(closed) == 2
+
+
 def test_second_candidate_prefers_a_different_grasp_branch() -> None:
     ranked = [
         ExpertCandidate("g000_p150", 0.0, 150.0, 0.016),
@@ -101,6 +140,23 @@ def test_second_candidate_prefers_a_different_grasp_branch() -> None:
     assert [candidate.name for candidate in selected] == [
         "g000_p150",
         "g170_p150",
+    ]
+
+
+def test_third_candidate_prefers_a_distant_place_branch() -> None:
+    ranked = [
+        ExpertCandidate("g155_p110", 155.0, 110.0, 0.016, planning_score=1.0),
+        ExpertCandidate("g165_p110", 165.0, 110.0, 0.018, planning_score=2.0),
+        ExpertCandidate("g155_p120", 155.0, 120.0, 0.016, planning_score=3.0),
+        ExpertCandidate("g155_p020", 155.0, 20.0, 0.016, planning_score=4.0),
+    ]
+
+    selected = _select_grasp_diverse_candidates(ranked, 3)
+
+    assert [candidate.name for candidate in selected] == [
+        "g155_p020",
+        "g155_p110",
+        "g165_p110",
     ]
 
 

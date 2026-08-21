@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,17 +10,32 @@ from tasks.tic_tac_toe.expert import preflight
 from tasks.tic_tac_toe.expert.config import CollectionConfig, shard_schedule
 from tasks.tic_tac_toe.expert.probe import ExpertCandidate
 from tasks.tic_tac_toe.expert.quality import is_recoverable_candidate_failure
-from tasks.tic_tac_toe.split import build_split_manifest
+from tasks.tic_tac_toe.split import board_position, load_split_manifest, production_rows
 
 
 def test_four_shards_cover_production_schedule_exactly_once() -> None:
-    rows = build_split_manifest()["collection"]["production_300"]
+    rows = production_rows(load_split_manifest())
     shards = [
         shard_schedule(rows, shard_index=index, num_shards=4) for index in range(4)
     ]
     indices = [selection_index for shard in shards for selection_index, _ in shard]
-    assert sorted(indices) == list(range(300))
-    assert [len(shard) for shard in shards] == [75, 75, 75, 75]
+    assert sorted(indices) == list(range(150))
+    assert [len(shard) for shard in shards] == [38, 38, 37, 37]
+
+
+def test_first_15_production_rows_keep_board_position_ratio() -> None:
+    rows = production_rows(load_split_manifest())
+    schedule = shard_schedule(
+        rows,
+        shard_index=0,
+        num_shards=1,
+        limit=15,
+    )
+    assert [index for index, _ in schedule] == list(range(15))
+    assert Counter(board_position(row["layout_seed"]) for _, row in schedule) == {
+        "left_rear": 10,
+        "right_rear": 5,
+    }
 
 
 def test_collection_config_rejects_invalid_shard() -> None:
@@ -27,9 +43,17 @@ def test_collection_config_rejects_invalid_shard() -> None:
         CollectionConfig(
             output_dir=Path("out"),
             split_manifest=Path("split.json"),
-            selection="production",
             shard_index=4,
             num_shards=4,
+        )
+
+
+def test_collection_config_rejects_nonpositive_limit() -> None:
+    with pytest.raises(ValueError, match="limit must be positive"):
+        CollectionConfig(
+            output_dir=Path("out"),
+            split_manifest=Path("split.json"),
+            limit=0,
         )
 
 
@@ -38,13 +62,11 @@ def test_collection_requires_every_episode_preview() -> None:
         CollectionConfig(
             output_dir=Path("out"),
             split_manifest=Path("split.json"),
-            selection="production",
             preview_every=25,
         )
     config = CollectionConfig(
         output_dir=Path("out"),
         split_manifest=Path("split.json"),
-        selection="production",
         preview_every=1,
     )
     assert config.preview_every == 1
@@ -71,7 +93,7 @@ def test_preflight_accepts_second_candidate_after_pre_release_loss(
 
     class FakeInstance:
         def to_dict(self) -> dict[str, str]:
-            return {"sampling_mode": "randomized_active"}
+            return {"sampling_mode": "stateful_board_color_sided"}
 
     class FakeEnv:
         def close(self) -> None:
@@ -80,12 +102,12 @@ def test_preflight_accepts_second_candidate_after_pre_release_loss(
     monkeypatch.setattr(
         preflight,
         "load_split_manifest",
-        lambda path: {
-            "manifest_sha256": "split-hash",
-            "collection": {
-                "production_300": [{"state_id": "state", "layout_seed": 42}]
-            },
-        },
+        lambda path: {"manifest_sha256": "split-hash"},
+    )
+    monkeypatch.setattr(
+        preflight,
+        "production_rows",
+        lambda manifest: [{"state_id": "state", "layout_seed": 42}],
     )
     monkeypatch.setattr(
         preflight,

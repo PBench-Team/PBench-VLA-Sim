@@ -10,9 +10,11 @@ from tasks.tic_tac_toe.expert.probe import (
     ExpertCandidate,
     S2Recorder,
     TicTacToePickPlaceProbe,
+    execute_pick_place,
     grasp_precheck_axis_degrees,
     pick_pad_offset_m,
 )
+from tasks.tic_tac_toe.expert.quality import MAXIMUM_GRIPPER_PENETRATION_M
 from tasks.tic_tac_toe.layout import (
     MAX_ACTIVE_SAMPLING_ATTEMPTS,
     TicTacToeInstance,
@@ -28,10 +30,51 @@ class ResolvedExpertPlan:
     planning_report: dict[str, Any]
 
 
+def _qualify_candidates(
+    instance: TicTacToeInstance,
+    candidates: tuple[ExpertCandidate, ...],
+) -> tuple[tuple[ExpertCandidate, ...], list[dict[str, Any]]]:
+    qualification = []
+    for candidate in candidates:
+        env = make_env(instance)
+        try:
+            result = execute_pick_place(env, candidate=candidate)
+        finally:
+            env.close()
+        diagnostics = result.get("diagnostics", {})
+        hard_failures = []
+        if diagnostics.get("unexpected_contacts"):
+            hard_failures.append("unexpected_robot_contact")
+        if float(diagnostics.get("maximum_penetration_m", 0.0)) > (
+            MAXIMUM_GRIPPER_PENETRATION_M
+        ):
+            hard_failures.append("excessive_penetration")
+        if diagnostics.get("pre_release_loss"):
+            hard_failures.append("pre_release_loss")
+        if "error" in result:
+            hard_failures.append("execution_exception")
+        success = bool(result.get("success") and not hard_failures)
+        qualification.append(
+            {
+                "candidate": candidate.to_dict(),
+                "success": success,
+                "hard_failures": hard_failures,
+                "failure_reason": result.get("final_evaluation", {}).get(
+                    "failure_reason"
+                ),
+                "acquisition_failure": result.get("acquisition_failure"),
+                "error": result.get("error"),
+            }
+        )
+        if success:
+            return (candidate,), qualification
+    return (), qualification
+
+
 def plan_instance(
     instance: TicTacToeInstance,
     *,
-    max_candidates: int = 2,
+    max_candidates: int = 6,
 ) -> tuple[tuple[ExpertCandidate, ...], dict[str, Any]]:
     initial_env = make_env(instance)
     initial_recorder = S2Recorder(initial_env, None)
@@ -107,11 +150,23 @@ def plan_instance(
         )
     finally:
         env.close()
+    static_candidates = tuple(candidates)
+    qualified_candidates, qualification = _qualify_candidates(
+        instance,
+        static_candidates,
+    )
+    candidates = list(qualified_candidates)
     report["grasp_validation"] = grasp_validation
     report["dynamically_valid_grasp_angles_deg"] = sorted(valid_grasp_angles)
+    report["static_selected_candidates"] = [
+        candidate.to_dict() for candidate in static_candidates
+    ]
+    report["candidate_qualification"] = qualification
     report["selected_candidates"] = [candidate.to_dict() for candidate in candidates]
     report["accepted"] = bool(candidates)
-    report["reason"] = None if candidates else "no_feasible_expert_candidate"
+    report["reason"] = (
+        None if candidates else "no_dynamically_successful_expert_candidate"
+    )
     return tuple(candidates), report
 
 
@@ -119,7 +174,7 @@ def resolve_expert_plan(
     state_id: str,
     layout_seed: int,
     *,
-    max_candidates: int = 2,
+    max_candidates: int = 6,
 ) -> ResolvedExpertPlan:
     state = state_by_id(state_id)
     rejected_attempts = []
@@ -147,6 +202,10 @@ def resolve_expert_plan(
                 "active_yaw_rad": instance.active_yaw_rad,
                 "active_center_m": list(instance.active_piece.center_m),
                 "reason": report.get("reason"),
+                "candidate_qualification": report.get(
+                    "candidate_qualification",
+                    [],
+                ),
             }
         )
     raise RuntimeError(

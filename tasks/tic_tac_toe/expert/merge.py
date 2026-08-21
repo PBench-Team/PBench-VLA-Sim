@@ -14,10 +14,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from tasks.common.recorder import VIDEO_KEYS, validate_episode_files
-from tasks.tic_tac_toe.catalog import BLACK, INSTRUCTIONS, WHITE
+from tasks.tic_tac_toe.catalog import BLACK, WHITE, instruction_for
 from tasks.tic_tac_toe.expert.collection import validate_collection_dataset
+from tasks.tic_tac_toe.expert.config import COLLECTION_SCHEMA
 from tasks.tic_tac_toe.layout import SAMPLING_MODE, scene_config, scene_config_sha256
-from tasks.tic_tac_toe.split import load_split_manifest
+from tasks.tic_tac_toe.split import board_position, load_split_manifest, production_rows
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -94,6 +95,8 @@ def _validate_shards(
     for expected_shard_index, shard in enumerate(shards):
         manifest = _read_json(shard / "meta" / "collection_manifest.json")
         info = _read_json(shard / "meta" / "info.json")
+        if manifest.get("schema") != COLLECTION_SCHEMA:
+            raise ValueError(f"collection schema mismatch: {shard}")
         if manifest.get("selection") != "production":
             raise ValueError(f"non-production shard: {shard}")
         if "version" in manifest:
@@ -131,7 +134,7 @@ def _validate_shards(
             raise ValueError("shards use different source snapshots")
         split_manifest = load_split_manifest(shard / "meta" / "split_manifest.json")
         if expected_production is None:
-            expected_production = split_manifest["collection"]["production_300"]
+            expected_production = production_rows(split_manifest)
         for selected in manifest["selected_episodes"]:
             expected = expected_production[int(selected["selection_index"])]
             for field in (
@@ -144,8 +147,15 @@ def _validate_shards(
             ):
                 if selected[field] != expected[field]:
                     raise ValueError(
-                        f"selection {selected['selection_index']} field {field} mismatch"
+                        f"selection {selected['selection_index']} "
+                        f"field {field} mismatch"
                     )
+            expected_position = board_position(int(expected["layout_seed"]))
+            if selected.get("board_position") != expected_position:
+                raise ValueError(
+                    f"selection {selected['selection_index']} "
+                    "field board_position mismatch"
+                )
         manifests.append(manifest)
         infos.append(info)
     if seen_shard_indices != set(range(expected_num_shards)):
@@ -161,7 +171,7 @@ def merge_shards(
     shards: list[Path],
     output_dir: Path,
     *,
-    expected_episodes: int = 300,
+    expected_episodes: int = 150,
 ) -> dict[str, Any]:
     if len(shards) < 2:
         raise ValueError("at least two shards are required")
@@ -190,7 +200,11 @@ def merge_shards(
         for key in (*VIDEO_KEYS, "preview"):
             (video_root / key).mkdir(parents=True)
 
-        task_names = [INSTRUCTIONS[BLACK], INSTRUCTIONS[WHITE]]
+        task_names = [
+            instruction_for(side, cell)
+            for side in (BLACK, WHITE)
+            for cell in range(9)
+        ]
         task_to_index = {task: index for index, task in enumerate(task_names)}
         shard_episode_metadata = []
         shard_stats = []
@@ -361,29 +375,44 @@ def merge_shards(
         )
         yaw_mode_counts = Counter(row["yaw_mode"] for row in selected_rows)
         zone_counts = Counter(row["active_zone"] for row in selected_rows)
+        board_position_counts = Counter(
+            row["board_position"] for row in selected_rows
+        )
         distribution_errors = []
-        if expected_episodes == 300 and yaw_mode_counts != {
-            "fixed_zero": 150,
-            "randomized": 150,
-        }:
+        if expected_episodes == 150 and yaw_mode_counts != {"randomized": 150}:
             distribution_errors.append(
-                f"yaw mode counts are {dict(yaw_mode_counts)}, expected 150/150"
+                f"yaw mode counts are {dict(yaw_mode_counts)}, expected 150 randomized"
             )
-        if expected_episodes == 300 and set(zone_counts) != {
-            "front",
-            "left",
-            "right",
-        }:
+        invalid_color_zones = [
+            row
+            for row in selected_rows
+            if row["active_zone"]
+            != ("left" if row["side_to_move"] == BLACK else "right")
+        ]
+        if expected_episodes == 150 and invalid_color_zones:
             distribution_errors.append(
-                f"active zones are {sorted(zone_counts)}, expected front/left/right"
+                f"{len(invalid_color_zones)} episodes violate color-side sampling"
             )
+        expected_board_position_counts = {"left_rear": 100, "right_rear": 50}
+        if expected_episodes == 150 and (
+            board_position_counts != expected_board_position_counts
+        ):
+            distribution_errors.append(
+                "board position counts are "
+                f"{dict(board_position_counts)}, "
+                f"expected {expected_board_position_counts}"
+            )
+        if expected_episodes == 150 and {
+            int(row["optimal_cell"]) for row in selected_rows
+        } != set(range(9)):
+            distribution_errors.append("production does not cover all target cells")
         automatic_checks_passed = bool(
             not hard_failures
             and dataset_validation["passed"]
             and not distribution_errors
         )
         collection_manifest = {
-            "schema": "tic_tac_toe_lerobot_v2.1_tricam_collection_v2",
+            "schema": COLLECTION_SCHEMA,
             "task": "tic_tac_toe",
             "sampling_mode": SAMPLING_MODE,
             "scene_config": scene_config(),
@@ -423,12 +452,16 @@ def merge_shards(
                     "tactic",
                     "occupied_count",
                     "optimal_cell",
+                    "board_position",
                     "active_zone",
                     "yaw_mode",
                 )
             },
             "active_pose_distribution": {
                 "zone_counts": dict(sorted(zone_counts.items())),
+                "board_position_counts": dict(
+                    sorted(board_position_counts.items())
+                ),
                 "yaw_mode_counts": dict(sorted(yaw_mode_counts.items())),
                 "active_yaw_range_rad": [
                     min(float(row["active_yaw_rad"]) for row in selected_rows),
@@ -473,6 +506,9 @@ def merge_shards(
                 "recovered_candidate_failure_count": len(recovered_candidate_failures),
                 "dataset_validation_passed": dataset_validation["passed"],
                 "zone_counts": dict(sorted(zone_counts.items())),
+                "board_position_counts": dict(
+                    sorted(board_position_counts.items())
+                ),
                 "yaw_mode_counts": dict(sorted(yaw_mode_counts.items())),
             },
             "failed_samples": [*hard_failures, *distribution_errors],

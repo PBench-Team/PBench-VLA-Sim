@@ -88,10 +88,10 @@ def build_plan(
     if collection.get("automatic_checks_passed") is not True:
         raise ValueError("tic-tac-toe collection automatic gate did not pass")
     rows = collection.get("selected_episodes")
-    if not isinstance(rows, list) or len(rows) != 300:
-        raise ValueError("tic-tac-toe production collection must contain 300 episodes")
+    if not isinstance(rows, list) or len(rows) != 150:
+        raise ValueError("tic-tac-toe production collection must contain 150 episodes")
 
-    from tasks.tic_tac_toe.split import load_split_manifest
+    from tasks.tic_tac_toe.split import benchmark_rows, load_split_manifest
 
     split_path = split_manifest_path()
     split_manifest = load_split_manifest(split_path)
@@ -100,8 +100,8 @@ def build_plan(
         raise ValueError("collection and frozen split manifest hashes do not match")
     source_by_state = {row["state_id"]: int(row["episode_index"]) for row in rows}
     definitions = {
-        "train_seen": split_manifest["benchmarks"]["train_seen_25"],
-        "heldout": split_manifest["benchmarks"]["orbit_heldout_25"],
+        split: benchmark_rows(split_manifest, split)
+        for split in ("train_seen", "heldout")
     }
     train_orbits = set(split_manifest["orbit_split"]["train"])
     heldout_orbits = set(split_manifest["orbit_split"]["heldout"])

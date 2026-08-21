@@ -24,7 +24,12 @@ from so101_sim_robot.tasks.tic_tac_toe.outcome import (
 from so101_sim_robot.tasks.tic_tac_toe.plan import build_plan
 from so101_sim_robot.tasks.tic_tac_toe.plugin import CONTROL_DEFAULTS
 from tasks.tic_tac_toe.layout import SAMPLING_MODE, scene_config, scene_config_sha256
-from tasks.tic_tac_toe.split import load_split_manifest
+from tasks.tic_tac_toe.split import (
+    heldout_rows,
+    load_split_manifest,
+    production_rows,
+    train_seen_rows,
+)
 
 
 def _dataset(tmp_path: Path) -> tuple[Path, dict]:
@@ -34,7 +39,7 @@ def _dataset(tmp_path: Path) -> tuple[Path, dict]:
     meta.mkdir(parents=True)
     selected = [
         {"episode_index": index, **row}
-        for index, row in enumerate(split["collection"]["production_300"])
+        for index, row in enumerate(production_rows(split))
     ]
     manifest = {
         "task": "tic_tac_toe",
@@ -90,13 +95,15 @@ def test_frozen_plan_uses_train_and_heldout_orbits_without_leakage(
     train = [row for row in plan["episodes"] if row["split"] == "train_seen"]
     heldout = [row for row in plan["episodes"] if row["split"] == "heldout"]
     output_key = plan["datasets"][0]["output_key"]
+    expected_train = train_seen_rows(split)
+    expected_heldout = heldout_rows(split)
     assert [row["episode_id"] for row in train] == [
         f"{output_key}_train_seen_{index:02d}_{row['state_id']}"
-        for index, row in enumerate(split["benchmarks"]["train_seen_25"])
+        for index, row in enumerate(expected_train)
     ]
     assert [row["episode_id"] for row in heldout] == [
         f"{output_key}_heldout_{index:02d}_{row['state_id']}"
-        for index, row in enumerate(split["benchmarks"]["orbit_heldout_25"])
+        for index, row in enumerate(expected_heldout)
     ]
     assert {row["symmetry_orbit_id"] for row in train} <= set(
         split["orbit_split"]["train"]
@@ -110,10 +117,10 @@ def test_frozen_plan_uses_train_and_heldout_orbits_without_leakage(
     assert all(row["source_episode_index"] is not None for row in train)
     assert all(row["source_episode_index"] is None for row in heldout)
     assert Counter(row["bucket_id"] for row in train) == Counter(
-        row["bucket_id"] for row in split["benchmarks"]["train_seen_25"]
+        row["bucket_id"] for row in expected_train
     )
     assert Counter(row["bucket_id"] for row in heldout) == Counter(
-        row["bucket_id"] for row in split["benchmarks"]["orbit_heldout_25"]
+        row["bucket_id"] for row in expected_heldout
     )
     assert (
         plan["selection"]["parameters"]["split_manifest_sha256"]

@@ -41,12 +41,18 @@ from tasks.tic_tac_toe.layout import (
     scene_config_sha256,
     state_by_id,
 )
-from tasks.tic_tac_toe.split import load_split_manifest
+from tasks.tic_tac_toe.split import (
+    board_position,
+    load_split_manifest,
+    production_rows,
+)
 from tasks.tic_tac_toe.validation import DEFAULT_SETTLE_STEPS, validate_instance_physics
 
 STATIC_VIDEO_FRAMES = 25
 NEGATIVE_STATE_ID = "white_n1_beeeeeeee"
-TARGET_ZONES = ("front", "left", "right")
+TARGET_ZONES = ("left", "right")
+TARGET_CELLS = tuple(range(9))
+BOARD_POSITIONS = ("left_rear", "right_rear")
 
 
 def _write_json(path: Path, value: Any) -> None:
@@ -127,9 +133,7 @@ def _validate_production_layouts(
 ) -> list[dict[str, Any]]:
     payloads = [
         (selection_index, row, settle_steps)
-        for selection_index, row in enumerate(
-            split_manifest["collection"]["production_300"]
-        )
+        for selection_index, row in enumerate(production_rows(split_manifest))
     ]
     rows = []
     if workers == 1:
@@ -137,7 +141,7 @@ def _validate_production_layouts(
             row = _validate_production_row(payload)
             rows.append(row)
             print(
-                f"static {completed:03d}/300 selection={row['selection_index']:03d} "
+                f"static {completed:03d}/150 selection={row['selection_index']:03d} "
                 f"passed={row['passed']}",
                 flush=True,
             )
@@ -150,7 +154,8 @@ def _validate_production_layouts(
                 row = future.result()
                 rows.append(row)
                 print(
-                    f"static {completed:03d}/300 selection={row['selection_index']:03d} "
+                    f"static {completed:03d}/150 "
+                    f"selection={row['selection_index']:03d} "
                     f"passed={row['passed']}",
                     flush=True,
                 )
@@ -159,26 +164,20 @@ def _validate_production_layouts(
 
 
 def _target_cases(split_manifest: dict[str, Any]) -> list[dict[str, Any]]:
-    schedule = split_manifest["collection"]["production_300"]
+    schedule = production_rows(split_manifest)
     cases = []
-    for cell in range(9):
-        desired_zone = TARGET_ZONES[cell % len(TARGET_ZONES)]
-        matches = []
-        for selection_index, row in enumerate(schedule):
-            if int(row["optimal_cell"]) != cell:
-                continue
-            instance = instantiate_state(row["state_id"], int(row["layout_seed"]))
-            if instance.active_zone == desired_zone:
-                matches.append((selection_index, row, instance))
-        if not matches:
-            raise RuntimeError(
-                f"production schedule has no cell={cell} zone={desired_zone} case"
-            )
-        selection_index, row, _ = matches[0]
+    for cell in TARGET_CELLS:
+        desired_board_position = BOARD_POSITIONS[cell % len(BOARD_POSITIONS)]
+        selection_index, row = next(
+            (selection_index, row)
+            for selection_index, row in enumerate(schedule)
+            if int(row["optimal_cell"]) == cell
+            and board_position(int(row["layout_seed"])) == desired_board_position
+        )
         resolved = resolve_expert_plan(row["state_id"], int(row["layout_seed"]))
         cases.append(
             {
-                "case_id": f"target_cell_{cell}_{desired_zone}",
+                "case_id": f"target_cell_{cell}_{desired_board_position}",
                 "kind": "target_cell_dynamic",
                 "selection_index": selection_index,
                 "state": state_by_id(row["state_id"]),
@@ -224,7 +223,7 @@ def _synthetic_instance(
         base,
         active_piece=active,
         active_zone=zone,
-        yaw_mode="fixed_zero" if yaw_rad == 0.0 else "randomized",
+        yaw_mode="randomized",
         sampling_attempt=0,
     )
 
@@ -261,22 +260,21 @@ def _boundary_cases(split_manifest: dict[str, Any]) -> list[dict[str, Any]]:
                     "synthetic_boundary": True,
                 }
             )
-        dense_match = next(
+        dense_matches = [
             (selection_index, row)
-            for selection_index, row in enumerate(
-                split_manifest["collection"]["production_300"]
-            )
-            if int(row["occupied_count"]) == 8
-            and instantiate_state(row["state_id"], int(row["layout_seed"])).active_zone
-            == zone
+            for selection_index, row in enumerate(production_rows(split_manifest))
+            if ("left" if row["side_to_move"] == "black" else "right") == zone
+        ]
+        selection_index, dense_row = max(
+            dense_matches,
+            key=lambda item: (int(item[1]["occupied_count"]), -item[0]),
         )
-        selection_index, dense_row = dense_match
         resolved = resolve_expert_plan(
             dense_row["state_id"], int(dense_row["layout_seed"])
         )
         cases.append(
             {
-                "case_id": f"dense_n8_{zone}",
+                "case_id": f"dense_n{dense_row['occupied_count']}_{zone}",
                 "kind": "dense_dynamic",
                 "selection_index": selection_index,
                 "state": state_by_id(dense_row["state_id"]),
@@ -374,9 +372,9 @@ def _negative_cases(output_dir: Path) -> list[dict[str, Any]]:
         ("margin_0p6mm", None),
         ("margin_0p4mm", "cell_boundary_or_off_board"),
         ("wrong_empty_cell", "wrong_empty_cell"),
-        ("occupied_cell", "occupied_cell"),
+        ("wrong_far_cell", "wrong_empty_cell"),
         ("cell_boundary", "cell_boundary_or_off_board"),
-        ("old_piece_moved", "board_state_changed"),
+        ("off_board", "cell_boundary_or_off_board"),
     )
     results = []
     for index, (case_name, expected_reason) in enumerate(cases):
@@ -404,14 +402,11 @@ def _negative_cases(output_dir: Path) -> list[dict[str, Any]]:
                 center = cell_world_center(env.instance.board, 1)
                 center[2] -= 0.001
                 _set_piece_pose(env, active, center)
-            elif case_name == "occupied_cell":
-                occupied = env.instance.placed_pieces[0]
-                old_center = np.asarray(occupied.center_m, dtype=float)
-                _set_piece_pose(
-                    env,
-                    active,
-                    old_center + np.array([0.0, 0.0, CUBE_EXTENT_M - 0.001]),
-                )
+            elif case_name == "wrong_far_cell":
+                wrong = 2 if spec["optimal_cell"] != 2 else 0
+                center = cell_world_center(env.instance.board, wrong)
+                center[2] -= 0.001
+                _set_piece_pose(env, active, center)
             elif case_name == "cell_boundary":
                 boundary_xy = board_to_world_xy(
                     env.instance.board, np.array([-0.03275, 0.0])
@@ -427,15 +422,9 @@ def _negative_cases(output_dir: Path) -> list[dict[str, Any]]:
                     ),
                 )
             else:
-                active_center = cell_world_center(
-                    env.instance.board, spec["optimal_cell"]
-                )
-                active_center[2] -= 0.001
-                _set_piece_pose(env, active, active_center)
-                old = env.instance.placed_pieces[0]
-                old_center = cell_world_center(env.instance.board, 1)
-                old_center[2] -= 0.001
-                _set_piece_pose(env, old.name, old_center)
+                # The settled initial active pose is already outside the board
+                # and respects the color-sided graspable region.
+                pass
             evaluation = env.evaluate()
             video_path = output_dir / "videos" / "negative" / f"{case_name}.mp4"
             frames = _record_static_video(env, video_path)
@@ -509,7 +498,7 @@ def run_s2_validation(
         "settle_steps": settle_steps,
         "static_workers": workers,
         "robot_initial_qpos_rad": ROBOT_INITIAL_QPOS_RAD.tolist(),
-        "dynamic_case_count": 18,
+        "dynamic_case_count": 15,
         "negative_case_count": 6,
     }
     _write_json(output_dir / "config_snapshot.json", config)
@@ -530,7 +519,7 @@ def run_s2_validation(
         dynamic_rows.append(row)
         _append_jsonl(results_path, row)
         print(
-            f"dynamic {index:02d}/18 case={case['case_id']} passed={row['passed']}",
+            f"dynamic {index:02d}/15 case={case['case_id']} passed={row['passed']}",
             flush=True,
         )
 
@@ -544,7 +533,7 @@ def run_s2_validation(
         mode: sum(
             row.get("initial_state", {}).get("yaw_mode") == mode for row in static_rows
         )
-        for mode in ("fixed_zero", "randomized")
+        for mode in ("randomized",)
     }
     zone_counts = {
         zone: sum(
@@ -553,16 +542,24 @@ def run_s2_validation(
         )
         for zone in TARGET_ZONES
     }
+    board_position_counts = {
+        position: sum(
+            row.get("initial_state", {}).get("board_position") == position
+            for row in static_rows
+        )
+        for position in BOARD_POSITIONS
+    }
     automatic_passed = bool(
-        len(static_rows) == 300
+        len(static_rows) == 150
         and all(row["passed"] for row in static_rows)
-        and yaw_counts == {"fixed_zero": 150, "randomized": 150}
+        and yaw_counts == {"randomized": 150}
         and all(count > 0 for count in zone_counts.values())
-        and len(dynamic_rows) == 18
+        and board_position_counts == {"left_rear": 100, "right_rear": 50}
+        and len(dynamic_rows) == 15
         and all(row["passed"] for row in dynamic_rows)
         and len(negative_rows) == 6
         and all(row["passed"] for row in negative_rows)
-        and len(videos) >= 18 * 4 + 6
+        and len(videos) >= 15 * 4 + 6
         and all(row["bytes"] > 0 and row["decode_ok"] for row in videos)
     )
     report = {
@@ -583,6 +580,7 @@ def run_s2_validation(
             "negative_total": len(negative_rows),
             "yaw_modes": yaw_counts,
             "active_zones": zone_counts,
+            "board_positions": board_position_counts,
             "videos": len(videos),
             "videos_decoded": sum(row["decode_ok"] for row in videos),
         },

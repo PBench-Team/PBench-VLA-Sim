@@ -33,6 +33,7 @@ RETURN_HOME_MINIMUM_FRAMES = 45
 PLACE_PINCH_AXIS_DEGREES = tuple(float(value) for value in range(0, 180, 10))
 MAX_PAIR_CHECKS = 36
 MAX_CUBE_FACE_ANGLE_ERROR_DEG = 10.0
+MAXIMUM_APPROACH_ERROR_DEG = 65.0
 MINIMUM_PLACE_AXIS_SCORE = 0.90
 NEAR_ROW_LOW_ANGLE_EXTRA_M = 0.001
 NEAR_ROW_HIGH_ANGLE_ADJUSTMENT_M = -0.002
@@ -82,38 +83,87 @@ def _select_grasp_diverse_candidates(
     if not ranked or max_candidates == 0:
         return []
     primary = ranked[0]
+    selected = [primary]
     if max_candidates == 1:
-        return [primary]
+        return selected
     different_grasp = [
         candidate
         for candidate in ranked[1:]
         if candidate.grasp_angle_deg != primary.grasp_angle_deg
+        and candidate.place_angle_deg == primary.place_angle_deg
     ]
     if different_grasp:
         alternate = min(
             different_grasp,
             key=lambda candidate: (
-                abs(candidate.place_angle_deg - primary.place_angle_deg),
+                candidate.planning_score,
+                candidate.grasp_angle_deg,
+            ),
+        )
+    else:
+        alternate = min(
+            ranked[1:],
+            key=lambda candidate: (
+                _undirected_axis_distance_deg(
+                    candidate.place_angle_deg,
+                    candidate.grasp_angle_deg,
+                ),
                 candidate.planning_score,
                 candidate.grasp_angle_deg,
                 candidate.place_angle_deg,
             ),
+            default=None,
         )
-        return [primary, alternate]
-    fallback = min(
-        ranked[1:],
-        key=lambda candidate: (
-            _undirected_axis_distance_deg(
-                candidate.place_angle_deg,
-                candidate.grasp_angle_deg,
+    if alternate is not None:
+        selected.append(alternate)
+    if max_candidates >= 3:
+        different_place_pool = [
+            candidate
+            for candidate in ranked[1:]
+            if candidate not in selected
+            and candidate.grasp_angle_deg == primary.grasp_angle_deg
+            and candidate.place_angle_deg != primary.place_angle_deg
+        ]
+        if not different_place_pool:
+            different_place_pool = [
+                candidate
+                for candidate in ranked[1:]
+                if candidate not in selected
+                and candidate.place_angle_deg != primary.place_angle_deg
+            ]
+        different_place = max(
+            different_place_pool,
+            key=lambda candidate: (
+                _undirected_axis_distance_deg(
+                    candidate.place_angle_deg,
+                    primary.place_angle_deg,
+                ),
+                -candidate.planning_score,
+                -candidate.grasp_angle_deg,
+                -candidate.place_angle_deg,
             ),
-            candidate.planning_score,
-            candidate.grasp_angle_deg,
-            candidate.place_angle_deg,
-        ),
-        default=None,
-    )
-    return [primary] if fallback is None else [primary, fallback]
+            default=None,
+        )
+        if different_place is not None:
+            selected.insert(0, different_place)
+    represented_places = {candidate.place_angle_deg for candidate in selected}
+    best_by_remaining_place: dict[float, ExpertCandidate] = {}
+    for candidate in ranked:
+        if (
+            candidate not in selected
+            and candidate.place_angle_deg not in represented_places
+        ):
+            best_by_remaining_place.setdefault(candidate.place_angle_deg, candidate)
+    for candidate in best_by_remaining_place.values():
+        if len(selected) >= max_candidates:
+            break
+        selected.append(candidate)
+    for candidate in ranked:
+        if len(selected) >= max_candidates:
+            break
+        if candidate not in selected:
+            selected.append(candidate)
+    return selected[:max_candidates]
 
 
 def pick_pad_offset_m(angle_deg: float) -> float:
@@ -415,7 +465,7 @@ class TicTacToePickPlaceProbe:
             if (
                 residual > maximum_residual_m
                 or axis_score < minimum_axis_score
-                or approach_error > math.radians(55.0)
+                or approach_error > math.radians(MAXIMUM_APPROACH_ERROR_DEG)
             ):
                 raise RuntimeError(
                     "reference pose violates constraints: "
@@ -499,12 +549,12 @@ class TicTacToePickPlaceProbe:
     def plan_candidates(
         self,
         *,
-        max_candidates: int = 2,
+        max_candidates: int = 6,
         allowed_grasp_angles: set[float] | None = None,
         grasp_closed_pct_by_angle: dict[float, float] | None = None,
     ) -> tuple[list[ExpertCandidate], dict[str, Any]]:
-        if not 1 <= max_candidates <= 2:
-            raise ValueError("tic-tac-toe supports one or two dynamic candidates")
+        if not 1 <= max_candidates <= 6:
+            raise ValueError("tic-tac-toe supports one to six dynamic candidates")
         body = mujoco.mj_name2id(
             self.model,
             mujoco.mjtObj.mjOBJ_BODY,
@@ -809,24 +859,25 @@ class TicTacToePickPlaceProbe:
             if max_candidates == 1:
                 break
             if primary_candidate is not None:
-                same_place_alternate = any(
+                different_grasp = any(
                     alternate.grasp_angle_deg != primary_candidate.grasp_angle_deg
-                    and alternate.place_angle_deg == primary_candidate.place_angle_deg
                     for _, alternate in ranked
                 )
-                low_rotation_same_grasp = any(
-                    alternate.name != primary_candidate.name
-                    and alternate.grasp_angle_deg
+                if max_candidates == 2 and different_grasp:
+                    break
+                same_grasp_different_place = any(
+                    alternate.grasp_angle_deg
                     == primary_candidate.grasp_angle_deg
-                    and _undirected_axis_distance_deg(
+                    and
+                    _undirected_axis_distance_deg(
                         alternate.place_angle_deg,
-                        alternate.grasp_angle_deg,
+                        primary_candidate.place_angle_deg,
                     )
-                    <= 10.0
+                    >= 20.0
                     for _, alternate in ranked
                 )
-                if same_place_alternate or (
-                    len(pick_options) == 1 and low_rotation_same_grasp
+                if max_candidates <= 3 and same_grasp_different_place and (
+                    len(pick_options) == 1 or different_grasp
                 ):
                     break
         ranked.sort(key=lambda row: row[0])

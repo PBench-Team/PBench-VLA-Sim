@@ -1,30 +1,32 @@
-# 井字棋唯一最优落子任务
+# 井字棋指定位置放置任务
 
-SO101 在标准 3×3 井字棋的合法未终局状态中，作为当前轮到的黑方或白方，抓取对应颜色的
-活动方块并下到唯一最优格。黑方固定先手；每个 episode 只完成当前方的一步，不执行对手响应。
+SO101 抓取棋盘外唯一一枚黑色或白色活动方块，并按提示词放入棋盘的指定空格。棋盘整体可
+位于桌面左后方或右后方；棋盘内按目录状态预置原有棋子，提示词仍直接给出九个具体格位。
 
 ## 任务合同
 
 | 项 | 内容 |
 | --- | --- |
-| 一句话目标 | SO101 根据棋盘状态，为当前执棋方下出唯一的 minimax 最优手 |
-| 棋盘 | 固定中心 `(0, 0.280 m)`、yaw=0 |
-| 活动物块 | 前方/左侧/右侧按 50%/25%/25% 采样；距桌边 50 mm、距棋盘 10 mm |
-| 活动物块 yaw | 偶数 layout seed 为 0；奇数 seed 在 `[-π/4, π/4)` 均匀采样 |
-| 已有棋子 | 所属格中心附近 XY 各 `±10 mm` 确定性扰动，yaw=0 |
-| 成功语义 | 完整旋转 footprint 以 0.5 mm 余量位于初始空格内；`task_success` 再要求等于 `optimal_cell` |
+| 一句话目标 | SO101 将指定颜色方块放入提示词明确给出的棋盘格 |
+| 棋盘 | yaw=0；中心为左后方 `(-0.100, 0.300 m)` 或右后方 `(0.100, 0.300 m)` |
+| 棋盘内棋子 | 按 `state_id` 恢复原棋局；每枚棋子相对所属格中心在 x/y 方向各均匀抖动 `±10 mm`，yaw=0 |
+| 棋盘外棋子 | 每个 episode 只有一枚活动方块 |
+| 活动物块 | 黑色仅在机械臂左侧区域随机采样，白色仅在右侧区域随机采样 |
+| 活动物块 yaw | 每个 episode 都在 `[-π/4, π/4)` 均匀采样；相同 seed 可复现 |
+| 棋盘摆位配额 | 150 条：桌面左后方 100 条、桌面右后方 50 条 |
+| 提示词 | `Place the <color> cube in the <concrete position> cell.` |
+| 成功语义 | 原有棋子保持原格；活动棋子完整 footprint 以 0.5 mm 余量位于提示词指定空格内 |
 | 所用资产 | 灰色棋盘复用 `tasks/assets/tic_tac_toe`，棋子复用 `desk/raw/cube.stl` |
-| 场景模式 | 仅支持 `randomized_active`；历史 v1/v2 数据只归档，不由当前代码直接运行 |
+| 场景模式 | `stateful_board_color_sided` |
 
-## 状态目录与轨道划分
+## 状态目录与采集清单
 
-`game.py` 是棋规、合法状态生成、结果型 minimax 和 D4 对称变换的唯一实现；`catalog.py` 只做
-唯一最优筛选、稳定 ID、提示词和统计。目录保留全部 2,406 个原始方向状态，旋转/镜像只记录为
-`symmetry_orbit_id`，不折叠状态。
+`catalog.py` 为每条目录状态生成“颜色 + 具体格位”的提示词，覆盖 2 种颜色 × 9 个格位。
+历史棋局字段继续作为稳定 state/split 元数据并生成棋盘内预置棋子，但不会进入提示词。
 
-历史文件 `data/v1_split_seed42.json` 的内容和 hash 已冻结并继续作为唯一 split：262 个训练轨道、
-66 个 heldout 轨道、300 个训练状态、20 个 pilot、25 个 train-seen 和 25 个 orbit-heldout。
-文件名保留仅为了 hash 兼容，运行时代码不再区分场景版本。
+唯一权威数据规划是 `data/v1_split_seed42.json`。正式采集固定取其 `production_300` 前 150 条；
+train-seen 以这 150 条中的 25 个冻结索引生成新布局 seed，orbit-heldout 直接使用 v1 的 25 条。
+棋盘位置由 `layout_seed` 推导，不在数据规划中复制场景字段。
 
 ## 命令
 
@@ -37,34 +39,37 @@ python -m tasks.tic_tac_toe s2 \
   --workers 4 \
   --output-dir /path/to/artifacts/tasks/tic_tac_toe/<run>_scene_validation
 
-python -m tasks.tic_tac_toe collect \
-  --selection pilot \
-  --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
-  --output-dir /path/to/artifacts/tasks/tic_tac_toe/<run>_pilot_collection
-
 python -m tasks.tic_tac_toe preflight \
   --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
   --shard-index 0 --num-shards 1 \
   --output-dir /path/to/artifacts/tasks/tic_tac_toe/<run>_production_preflight
 
 python -m tasks.tic_tac_toe collect \
-  --selection production --num-shards 4 --shard-index 0 \
+  --num-shards 4 --shard-index 0 \
   --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
   --output-dir /path/to/shard_00
+
+# 从冻结生产清单取前 15 条做小规模验收（棋盘位置为左后方 10、右后方 5）
+python -m tasks.tic_tac_toe collect \
+  --limit 15 \
+  --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
+  --output-dir /path/to/artifacts/datasets/sim/tic_tac_toe/<run>_sample15
 
 python -m tasks.tic_tac_toe merge \
   --shard /path/to/shard_00 --shard /path/to/shard_01 \
   --shard /path/to/shard_02 --shard /path/to/shard_03 \
-  --output-dir /path/to/artifacts/datasets/sim/tic_tac_toe/<run>_randomized_active
+  --output-dir /path/to/artifacts/datasets/sim/tic_tac_toe/<run>_production
 ```
 
-S2 自动检查 300 个生产布局、18 个代表性完整抓放和成功判定边界；pilot、preflight、正式采集
-均由自动门禁控制，不要求人工暂停。每条正式 episode 保存三路原始视频和三画面 preview。
+S2 自动检查 150 个生产布局、15 个代表性完整抓放和成功判定边界；preflight 与正式采集均由
+自动门禁控制。专家规划最多生成 6 个覆盖不同抓取与放置方向的静态候选，并在正式执行前通过
+无渲染物理资格验证；只有真实成功且无硬失败的候选才会进入 preflight 和采集。小规模试采统一
+使用生产计划的 `--limit`，每条 episode 保存三路原始视频和三画面 preview。
 
 ## 数据与评测
 
 - 数据合同为 LeRobot v2.1、`robot_type=sim_so101`、25 Hz、关节弧度、三相机。
 - collection manifest 记录完整 `scene_config`、`scene_config_sha256`、split hash、活动区域和 yaw。
-- `placement_success` 表示落入任一初始空格；`task_success` 表示落入 minimax 最优格。
+- `placement_success` 表示棋子稳定落入任一格；`task_success` 表示落入提示词指定格。
 - 闭环评测继续使用冻结的 train-seen/orbit-heldout D4 轨道划分，episode plan 的唯一
-  `sampling_mode` 为 `randomized_active`。
+  `sampling_mode` 为 `stateful_board_color_sided`。

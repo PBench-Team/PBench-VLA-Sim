@@ -15,7 +15,7 @@ from tasks.tic_tac_toe.expert.quality import (
     is_recoverable_candidate_failure,
 )
 from tasks.tic_tac_toe.layout import SAMPLING_MODE, scene_config, scene_config_sha256
-from tasks.tic_tac_toe.split import load_split_manifest
+from tasks.tic_tac_toe.split import load_split_manifest, production_rows
 
 
 def _hard_failures(result: dict[str, Any]) -> list[str]:
@@ -40,14 +40,16 @@ def run_production_preflight(
     split_manifest_path: Path,
     shard_index: int,
     num_shards: int,
+    limit: int | None = None,
 ) -> dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=False)
     split_manifest = load_split_manifest(split_manifest_path)
-    full_schedule = split_manifest["collection"]["production_300"]
+    full_schedule = production_rows(split_manifest)
     schedule = shard_schedule(
         full_schedule,
         shard_index=shard_index,
         num_shards=num_shards,
+        limit=limit,
     )
     trial_rows = []
     passed_instances = 0
@@ -134,6 +136,7 @@ def run_production_preflight(
         "split_manifest_sha256": split_manifest["manifest_sha256"],
         "shard_index": shard_index,
         "num_shards": num_shards,
+        "limit": limit,
         "scheduled_instances": len(schedule),
         "passed_instances": passed_instances,
         "attempts": len(trial_rows),

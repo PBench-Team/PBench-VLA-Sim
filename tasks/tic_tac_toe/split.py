@@ -1,149 +1,58 @@
-"""Frozen D4-orbit split and collection selections."""
+"""Read-only access to the frozen v1 tic-tac-toe data plan."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections import defaultdict
-from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
-
-from tasks.tic_tac_toe.catalog import load_states
+from typing import Any, Literal
 
 SPLIT_SCHEMA = "tic_tac_toe_split_v1"
 SPLIT_VERSION = "v1_seed42"
 SPLIT_SEED = 42
+SPLIT_MANIFEST_SHA256 = (
+    "cf114c9126337ef64bee74cb51d75e4f7bc3ef6b3ce81aa840c59055ba95a759"
+)
 TRAIN_ORBIT_COUNT = 262
 HELDOUT_ORBIT_COUNT = 66
-PRODUCTION_EPISODE_COUNT = 300
-PILOT_INSTANCE_COUNT = 20
+PRODUCTION_SOURCE_COUNT = 300
+PRODUCTION_EPISODE_COUNT = 150
 BENCHMARK_EPISODE_COUNT = 25
+BOARD_POSITION_QUOTAS = {"left_rear": 100, "right_rear": 50}
+DEFAULT_SPLIT_MANIFEST_PATH = Path(__file__).with_name("data") / "v1_split_seed42.json"
 
-Stratum = tuple[str, int, str]
+# Frozen v1 production-row indices used for the 25-state train-seen benchmark.
+# Keeping only indices avoids duplicating the full v1 rows in another manifest.
+TRAIN_SEEN_PRODUCTION_INDICES = (
+    60,
+    53,
+    97,
+    27,
+    40,
+    71,
+    128,
+    34,
+    61,
+    77,
+    123,
+    39,
+    74,
+    68,
+    130,
+    149,
+    73,
+    31,
+    44,
+    38,
+    91,
+    45,
+    25,
+    132,
+    118,
+)
 
-
-def _stratum(state: dict[str, Any]) -> Stratum:
-    return (
-        state["side_to_move"],
-        int(state["occupied_count"]),
-        state["tactic"],
-    )
-
-
-def _stratum_key(stratum: Stratum) -> str:
-    side, occupied_count, tactic = stratum
-    return f"{side}_n{occupied_count}/{tactic}"
-
-
-def _rank(seed: int, namespace: str, value: str) -> bytes:
-    return hashlib.sha256(
-        f"tic-tac-toe-split-v1\0{seed}\0{namespace}\0{value}".encode()
-    ).digest()
-
-
-def _ranked(values: Iterable[str], *, seed: int, namespace: str) -> list[str]:
-    return sorted(values, key=lambda value: (_rank(seed, namespace, value), value))
-
-
-def _allocate(
-    weights: dict[Stratum, int],
-    total: int,
-    *,
-    minimums: dict[Stratum, int] | None = None,
-    caps: dict[Stratum, int] | None = None,
-) -> dict[Stratum, int]:
-    """Allocate an exact total by largest remainder with explicit bounds."""
-    keys = sorted(weights, key=_stratum_key)
-    minimums = minimums or {key: 0 for key in keys}
-    caps = caps or {key: total for key in keys}
-    result = {key: int(minimums.get(key, 0)) for key in keys}
-    if sum(result.values()) > total:
-        raise ValueError("allocation minimums exceed total")
-    if sum(int(caps.get(key, total)) for key in keys) < total:
-        raise ValueError("allocation caps cannot satisfy total")
-    weight_total = sum(weights.values())
-    if weight_total <= 0:
-        raise ValueError("allocation weights must be positive")
-    ideals = {key: total * weights[key] / weight_total for key in keys}
-    for key in keys:
-        floor = int(ideals[key])
-        result[key] = min(max(result[key], floor), int(caps.get(key, total)))
-    while sum(result.values()) < total:
-        candidates = [key for key in keys if result[key] < int(caps.get(key, total))]
-        if not candidates:
-            raise ValueError("allocation exhausted its caps")
-        key = max(
-            candidates,
-            key=lambda item: (
-                ideals[item] - result[item],
-                weights[item],
-                _stratum_key(item),
-            ),
-        )
-        result[key] += 1
-    while sum(result.values()) > total:
-        candidates = [key for key in keys if result[key] > int(minimums.get(key, 0))]
-        if not candidates:
-            raise ValueError("allocation cannot respect its minimums")
-        key = min(
-            candidates,
-            key=lambda item: (
-                ideals[item] - result[item],
-                weights[item],
-                _stratum_key(item),
-            ),
-        )
-        result[key] -= 1
-    return result
-
-
-def _selection_rows(
-    state_ids: list[str],
-    *,
-    states_by_id: dict[str, dict[str, Any]],
-    seed_base: int,
-) -> list[dict[str, Any]]:
-    rows = []
-    for index, state_id in enumerate(state_ids):
-        state = states_by_id[state_id]
-        rows.append(
-            {
-                "state_id": state_id,
-                "layout_seed": seed_base + index,
-                "symmetry_orbit_id": state["symmetry_orbit_id"],
-                "side_to_move": state["side_to_move"],
-                "bucket_id": state["bucket_id"],
-                "occupied_count": state["occupied_count"],
-                "tactic": state["tactic"],
-                "optimal_cell": state["optimal_cell"],
-            }
-        )
-    return rows
-
-
-def _select_stratified(
-    members: dict[Stratum, list[str]],
-    count: int,
-    *,
-    seed: int,
-    namespace: str,
-) -> list[str]:
-    nonempty = {key: values for key, values in members.items() if values}
-    allocation = _allocate(
-        {key: len(values) for key, values in nonempty.items()},
-        count,
-        minimums={key: 1 for key in nonempty},
-        caps={key: len(values) for key, values in nonempty.items()},
-    )
-    selected = []
-    for key, values in nonempty.items():
-        selected.extend(
-            _ranked(values, seed=seed, namespace=f"{namespace}/{_stratum_key(key)}")[
-                : allocation[key]
-            ]
-        )
-    return _ranked(selected, seed=seed, namespace=f"{namespace}/schedule")
+BoardPosition = Literal["left_rear", "right_rear"]
+BenchmarkSplit = Literal["train_seen", "heldout"]
 
 
 def manifest_sha256(manifest: dict[str, Any]) -> str:
@@ -159,236 +68,152 @@ def manifest_sha256(manifest: dict[str, Any]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def build_split_manifest() -> dict[str, Any]:
-    states = list(load_states())
-    states_by_id = {state["state_id"]: state for state in states}
-    orbit_strata: dict[str, Stratum] = {}
-    orbits_by_stratum: dict[Stratum, set[str]] = defaultdict(set)
-    for state in states:
-        orbit = state["symmetry_orbit_id"]
-        stratum = _stratum(state)
-        previous = orbit_strata.setdefault(orbit, stratum)
-        if previous != stratum:
-            raise RuntimeError(f"orbit {orbit} crosses strata")
-        orbits_by_stratum[stratum].add(orbit)
+def board_position(layout_seed: int) -> BoardPosition:
+    if layout_seed < 0:
+        raise ValueError("layout_seed must be non-negative")
+    return "right_rear" if layout_seed % 3 == 2 else "left_rear"
 
-    orbit_weights = {key: len(value) for key, value in orbits_by_stratum.items()}
-    heldout_caps = {
-        key: 0 if len(value) == 1 else len(value) - 1
-        for key, value in orbits_by_stratum.items()
-    }
-    heldout_allocation = _allocate(
-        orbit_weights,
-        HELDOUT_ORBIT_COUNT,
-        caps=heldout_caps,
-    )
-    heldout_orbits: set[str] = set()
-    for key, orbits in orbits_by_stratum.items():
-        ranked = _ranked(
-            orbits,
-            seed=SPLIT_SEED,
-            namespace=f"heldout-orbits/{_stratum_key(key)}",
-        )
-        heldout_orbits.update(ranked[: heldout_allocation[key]])
-    all_orbits = set(orbit_strata)
-    train_orbits = all_orbits - heldout_orbits
 
-    train_states_by_stratum: dict[Stratum, list[str]] = defaultdict(list)
-    heldout_states_by_stratum: dict[Stratum, list[str]] = defaultdict(list)
-    for state in states:
-        destination = (
-            heldout_states_by_stratum
-            if state["symmetry_orbit_id"] in heldout_orbits
-            else train_states_by_stratum
-        )
-        destination[_stratum(state)].append(state["state_id"])
+def production_rows(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the formal 150-episode view of the frozen v1 production order."""
+    rows = manifest["collection"]["production_300"]
+    return [dict(row) for row in rows[:PRODUCTION_EPISODE_COUNT]]
 
-    production_ids = _select_stratified(
-        train_states_by_stratum,
-        PRODUCTION_EPISODE_COUNT,
-        seed=SPLIT_SEED,
-        namespace="production-300",
-    )
-    production_rows = _selection_rows(
-        production_ids,
-        states_by_id=states_by_id,
-        seed_base=100_000,
-    )
-    production_by_stratum: dict[Stratum, list[str]] = defaultdict(list)
-    for state_id in production_ids:
-        production_by_stratum[_stratum(states_by_id[state_id])].append(state_id)
-    train_seen_ids = _select_stratified(
-        production_by_stratum,
-        BENCHMARK_EPISODE_COUNT,
-        seed=SPLIT_SEED,
-        namespace="benchmark-train-seen-25",
-    )
-    heldout_ids = _select_stratified(
-        heldout_states_by_stratum,
-        BENCHMARK_EPISODE_COUNT,
-        seed=SPLIT_SEED,
-        namespace="benchmark-orbit-heldout-25",
-    )
-    pilot_ids = _select_stratified(
-        production_by_stratum,
-        PILOT_INSTANCE_COUNT,
-        seed=SPLIT_SEED,
-        namespace="pilot-20",
-    )
-    production_by_id = {row["state_id"]: row for row in production_rows}
-    pilot_rows = [dict(production_by_id[state_id]) for state_id in pilot_ids]
 
-    strata = []
-    for key in sorted(orbits_by_stratum, key=_stratum_key):
-        strata.append(
-            {
-                "stratum": _stratum_key(key),
-                "catalog_states": sum(1 for state in states if _stratum(state) == key),
-                "total_orbits": len(orbits_by_stratum[key]),
-                "train_orbits": len(orbits_by_stratum[key] - heldout_orbits),
-                "heldout_orbits": len(orbits_by_stratum[key] & heldout_orbits),
-                "production_states": sum(
-                    1
-                    for state_id in production_ids
-                    if _stratum(states_by_id[state_id]) == key
-                ),
-            }
-        )
+def train_seen_rows(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the frozen train-seen benchmark drawn from production first 150."""
+    production = production_rows(manifest)
+    rows = []
+    for benchmark_index, production_index in enumerate(
+        TRAIN_SEEN_PRODUCTION_INDICES
+    ):
+        row = dict(production[production_index])
+        row["layout_seed"] = 200_000 + benchmark_index
+        rows.append(row)
+    return rows
 
-    manifest: dict[str, Any] = {
-        "schema": SPLIT_SCHEMA,
-        "version": SPLIT_VERSION,
-        "task": "tic_tac_toe",
-        "seed": SPLIT_SEED,
-        "catalog": {"states": len(states), "symmetry_orbits": len(all_orbits)},
-        "orbit_split": {
-            "train_count": len(train_orbits),
-            "heldout_count": len(heldout_orbits),
-            "train": sorted(train_orbits),
-            "heldout": sorted(heldout_orbits),
-        },
-        "strata": strata,
-        "collection": {
-            "production_300": production_rows,
-            "pilot_20": pilot_rows,
-        },
-        "benchmarks": {
-            "train_seen_25": _selection_rows(
-                train_seen_ids,
-                states_by_id=states_by_id,
-                seed_base=200_000,
-            ),
-            "orbit_heldout_25": _selection_rows(
-                heldout_ids,
-                states_by_id=states_by_id,
-                seed_base=300_000,
-            ),
-        },
-        "notes": {
-            "orbit_isolation": "D4 symmetry_orbit_id is disjoint across train and heldout",
-            "rare_train_only_strata": ["black_n2/strategic", "white_n1/strategic"],
-            "heldout_coverage_exclusions": [
-                "black_n2/strategic",
-                "white_n1/strategic",
-            ],
-            "layout_seed_contract": (
-                "production, train-seen, and orbit-heldout use disjoint seed ranges"
-            ),
-        },
-    }
-    manifest["manifest_sha256"] = manifest_sha256(manifest)
-    validate_split_manifest(manifest)
-    return manifest
+
+def heldout_rows(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    return [dict(row) for row in manifest["benchmarks"]["orbit_heldout_25"]]
+
+
+def benchmark_rows(
+    manifest: dict[str, Any], split: BenchmarkSplit
+) -> list[dict[str, Any]]:
+    if split == "train_seen":
+        return train_seen_rows(manifest)
+    if split == "heldout":
+        return heldout_rows(manifest)
+    raise ValueError(f"unsupported benchmark split {split!r}")
 
 
 def validate_split_manifest(manifest: dict[str, Any]) -> None:
     errors: list[str] = []
     if manifest.get("schema") != SPLIT_SCHEMA:
         errors.append("split schema mismatch")
+    if manifest.get("version") != SPLIT_VERSION:
+        errors.append("split version mismatch")
+    if manifest.get("seed") != SPLIT_SEED:
+        errors.append("split seed mismatch")
     if manifest.get("manifest_sha256") != manifest_sha256(manifest):
         errors.append("manifest sha256 mismatch")
+    if manifest.get("manifest_sha256") != SPLIT_MANIFEST_SHA256:
+        errors.append("manifest is not the frozen v1 data plan")
+
     orbit_split = manifest.get("orbit_split", {})
     train_orbits = set(orbit_split.get("train", []))
     heldout_orbits = set(orbit_split.get("heldout", []))
     if len(train_orbits) != TRAIN_ORBIT_COUNT:
-        errors.append(
-            f"train orbit count is {len(train_orbits)}, expected {TRAIN_ORBIT_COUNT}"
-        )
+        errors.append("train orbit count mismatch")
     if len(heldout_orbits) != HELDOUT_ORBIT_COUNT:
-        errors.append(
-            f"heldout orbit count is {len(heldout_orbits)}, expected {HELDOUT_ORBIT_COUNT}"
-        )
+        errors.append("heldout orbit count mismatch")
     if train_orbits & heldout_orbits:
         errors.append("train and heldout orbits overlap")
-    collection = manifest.get("collection", {})
-    production = collection.get("production_300", [])
-    pilot = collection.get("pilot_20", [])
-    if len(production) != PRODUCTION_EPISODE_COUNT:
-        errors.append("production selection does not contain 300 states")
-    if len({row["state_id"] for row in production}) != len(production):
-        errors.append("production state ids are not unique")
-    if len(pilot) != PILOT_INSTANCE_COUNT:
-        errors.append("pilot selection does not contain 20 states")
-    if not {row["state_id"] for row in pilot} <= {
-        row["state_id"] for row in production
-    }:
-        errors.append("pilot states are not a production subset")
-    production_strata = {
-        (row["side_to_move"], row["occupied_count"], row["tactic"])
-        for row in production
+
+    source = manifest.get("collection", {}).get("production_300", [])
+    if len(source) != PRODUCTION_SOURCE_COUNT:
+        errors.append("v1 production source does not contain 300 rows")
+        production = []
+    else:
+        production = source[:PRODUCTION_EPISODE_COUNT]
+    if len({row.get("state_id") for row in production}) != len(production):
+        errors.append("production first 150 state ids are not unique")
+    if {int(row.get("optimal_cell", -1)) for row in production} != set(range(9)):
+        errors.append("production first 150 does not cover all nine target cells")
+    board_counts = {
+        position: sum(
+            board_position(int(row["layout_seed"])) == position
+            for row in production
+        )
+        for position in BOARD_POSITION_QUOTAS
     }
-    if len(production_strata) != 18:
-        errors.append("production selection does not cover all 18 nonempty strata")
-    train_seen = manifest.get("benchmarks", {}).get("train_seen_25", [])
-    orbit_heldout = manifest.get("benchmarks", {}).get("orbit_heldout_25", [])
-    if len(train_seen) != BENCHMARK_EPISODE_COUNT:
-        errors.append("train-seen selection does not contain 25 states")
-    if len(orbit_heldout) != BENCHMARK_EPISODE_COUNT:
-        errors.append("orbit-heldout selection does not contain 25 states")
-    if not all(row["symmetry_orbit_id"] in train_orbits for row in production):
-        errors.append("production contains a heldout orbit")
-    if not all(row["symmetry_orbit_id"] in train_orbits for row in train_seen):
-        errors.append("train-seen contains a heldout orbit")
-    if not all(row["symmetry_orbit_id"] in heldout_orbits for row in orbit_heldout):
-        errors.append("orbit-heldout contains a training orbit")
-    seed_sets = [
-        {row["layout_seed"] for row in production},
-        {row["layout_seed"] for row in train_seen},
-        {row["layout_seed"] for row in orbit_heldout},
-    ]
-    if any(
-        seed_sets[left] & seed_sets[right] for left in range(3) for right in range(left)
+    if board_counts != BOARD_POSITION_QUOTAS:
+        errors.append("production first 150 board-position quota mismatch")
+
+    if (
+        len(TRAIN_SEEN_PRODUCTION_INDICES) != BENCHMARK_EPISODE_COUNT
+        or len(set(TRAIN_SEEN_PRODUCTION_INDICES)) != BENCHMARK_EPISODE_COUNT
+        or any(
+            not 0 <= index < PRODUCTION_EPISODE_COUNT
+            for index in TRAIN_SEEN_PRODUCTION_INDICES
+        )
     ):
-        errors.append("layout seed ranges overlap")
+        errors.append("train-seen production indices are invalid")
+    train_seen = train_seen_rows(manifest) if production else []
+    heldout = heldout_rows(manifest)
+    if len(train_seen) != BENCHMARK_EPISODE_COUNT:
+        errors.append("train-seen selection does not contain 25 rows")
+    if len(heldout) != BENCHMARK_EPISODE_COUNT:
+        errors.append("heldout selection does not contain 25 rows")
+    if not all(row.get("symmetry_orbit_id") in train_orbits for row in train_seen):
+        errors.append("train-seen selection contains a heldout orbit")
+    if not all(row.get("symmetry_orbit_id") in heldout_orbits for row in heldout):
+        errors.append("heldout selection contains a training orbit")
+
+    seed_sets = (
+        {int(row["layout_seed"]) for row in production},
+        {int(row["layout_seed"]) for row in train_seen},
+        {int(row["layout_seed"]) for row in heldout},
+    )
+    if any(
+        seed_sets[left] & seed_sets[right]
+        for left in range(len(seed_sets))
+        for right in range(left)
+    ):
+        errors.append("production and benchmark layout seeds overlap")
     if errors:
         raise ValueError("; ".join(errors))
 
 
-def write_split_manifest(path: Path) -> dict[str, Any]:
-    manifest = build_split_manifest()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-    return manifest
-
-
-def load_split_manifest(path: Path) -> dict[str, Any]:
-    manifest = json.loads(path.read_text())
+def load_split_manifest(
+    path: Path = DEFAULT_SPLIT_MANIFEST_PATH,
+) -> dict[str, Any]:
+    manifest = json.loads(path.read_text(encoding="utf-8"))
     validate_split_manifest(manifest)
     return manifest
 
 
 __all__ = [
     "BENCHMARK_EPISODE_COUNT",
+    "BOARD_POSITION_QUOTAS",
+    "DEFAULT_SPLIT_MANIFEST_PATH",
     "HELDOUT_ORBIT_COUNT",
-    "PILOT_INSTANCE_COUNT",
     "PRODUCTION_EPISODE_COUNT",
+    "PRODUCTION_SOURCE_COUNT",
     "SPLIT_SCHEMA",
+    "SPLIT_MANIFEST_SHA256",
     "SPLIT_SEED",
     "SPLIT_VERSION",
     "TRAIN_ORBIT_COUNT",
-    "build_split_manifest",
+    "TRAIN_SEEN_PRODUCTION_INDICES",
+    "BenchmarkSplit",
+    "BoardPosition",
+    "benchmark_rows",
+    "board_position",
+    "heldout_rows",
     "load_split_manifest",
     "manifest_sha256",
+    "production_rows",
+    "train_seen_rows",
     "validate_split_manifest",
-    "write_split_manifest",
 ]
