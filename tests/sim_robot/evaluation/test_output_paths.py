@@ -8,23 +8,23 @@ from so101_sim_robot.evaluation.sweep import _new_output_dir as sweep_output
 
 
 def test_openpi_step_is_nested_under_training_run(tmp_path: Path) -> None:
-    checkpoint = tmp_path / "pi0_config" / "desk01_v21_full_01" / "5000"
+    checkpoint = tmp_path / "pi0_config" / "desk01_v2_run_01" / "5000"
     checkpoint.mkdir(parents=True)
     assert checkpoint_output_parts(checkpoint) == (
         "pi0_config",
-        "desk01_v21_full_01",
+        "desk01_v2_run_01",
         "5000",
     )
 
-    output = sweep_output(tmp_path / "outputs", "desk01", "openpi", checkpoint)
+    output = sweep_output(tmp_path / "outputs", "desk01_v2", "openpi", checkpoint)
     assert output.parent == (
         tmp_path
         / "outputs"
-        / "desk01"
+        / "desk01_v2"
         / "auto"
         / "openpi"
         / "pi0_config"
-        / "desk01_v21_full_01"
+        / "desk01_v2_run_01"
     )
     assert output.name.endswith("_5000")
 
@@ -34,23 +34,23 @@ def test_starvla_generic_checkpoint_directory_uses_experiment_name(
 ) -> None:
     checkpoint = (
         tmp_path
-        / "desk01_sim_qwenpi_v3"
-        / "desk01_qwenpi_joint"
+        / "desk01_v2_sim"
+        / "desk01_v2_joint"
         / "checkpoints"
         / "steps_20000_pytorch_model.pt"
     )
     checkpoint.parent.mkdir(parents=True)
     checkpoint.write_bytes(b"checkpoint")
     assert checkpoint_output_parts(checkpoint) == (
-        "desk01_sim_qwenpi_v3",
-        "desk01_qwenpi_joint",
+        "desk01_v2_sim",
+        "desk01_v2_joint",
         "steps_20000_pytorch_model",
     )
 
     output = benchmark_output(
         tmp_path / "outputs",
-        "desk01",
-        "desk01_fixed_boxes_smoke_v1",
+        "desk01_v2",
+        "desk01_v2_task_layout_smoke_v1",
         "starvla",
         checkpoint,
         8,
@@ -58,11 +58,11 @@ def test_starvla_generic_checkpoint_directory_uses_experiment_name(
     assert output.parent == (
         tmp_path
         / "outputs"
-        / "desk01"
-        / "desk01_fixed_boxes_smoke_v1"
+        / "desk01_v2"
+        / "desk01_v2_task_layout_smoke_v1"
         / "starvla"
-        / "desk01_sim_qwenpi_v3"
-        / "desk01_qwenpi_joint"
+        / "desk01_v2_sim"
+        / "desk01_v2_joint"
     )
     assert output.name.endswith("_steps_20000_pytorch_model_h8")
 
@@ -71,7 +71,7 @@ def test_lerobot_pretrained_model_uses_run_and_numeric_step(tmp_path: Path) -> N
     checkpoint = (
         tmp_path
         / "smolvla"
-        / "desk01_eef_20k"
+        / "desk01_v2_eef_20k"
         / "output"
         / "checkpoints"
         / "020000"
@@ -80,6 +80,6 @@ def test_lerobot_pretrained_model_uses_run_and_numeric_step(tmp_path: Path) -> N
     checkpoint.mkdir(parents=True)
     assert checkpoint_output_parts(checkpoint) == (
         "smolvla",
-        "desk01_eef_20k",
+        "desk01_v2_eef_20k",
         "020000",
     )

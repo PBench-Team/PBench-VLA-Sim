@@ -51,7 +51,7 @@ class StarVLAWorkerAdapter:
         self.metadata = {
             "protocol_version": "so101-sim-policy-v1",
             "provider_id": "starvla",
-            "adapter_version": "starvla-desk01-radian-v1",
+            "adapter_version": "starvla-desk01-v2-radian-v1",
             "model_path": str(model_path),
             "robot_type": "so101",
             "observation_spec": {
@@ -85,7 +85,7 @@ class StarVLAWorkerAdapter:
         }
         if isinstance(legacy.get("training_data"), dict):
             training_data = dict(legacy["training_data"])
-            training_data.setdefault("task", "desk01")
+            training_data.setdefault("task", "desk01_v2")
             datasets = []
             for item in training_data.get("datasets", []):
                 normalized = dict(item)

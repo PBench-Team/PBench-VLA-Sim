@@ -23,8 +23,7 @@ BATCH_ADAPTER_VERSIONS = {
     4: "openpi-sim-so101-radian-batch4-v2",
 }
 TASK_BY_CONFIG = {
-    "pi0_sim_so101_desk01_expert": "desk01",
-    "pi0_sim_so101_desk01_full": "desk01",
+    "pi0_sim_so101_desk01_v2": "desk01_v2",
     "pi0_sim_so101_tic_tac_toe_full": "tic_tac_toe",
 }
 

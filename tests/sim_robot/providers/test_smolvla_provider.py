@@ -76,7 +76,7 @@ def _raw_config(root: Path) -> dict:
         "python": sys.executable,
         "checkpoint_roots": [str(root)],
         "startup_timeout": 1200,
-        "options": {"training_task": "desk01", "use_amp": True},
+        "options": {"training_task": "desk01_v2", "use_amp": True},
     }
 
 
@@ -140,7 +140,7 @@ def test_training_data_uses_directory_names_and_frame_weights(tmp_path: Path) ->
         info.write_text(json.dumps({"total_frames": frames}), encoding="utf-8")
     value = _training_data(
         {"job_name": "desk01_mix", "dataset": {"root": [str(path) for path in roots]}},
-        "desk01",
+        "desk01_v2",
     )
     assert [item["name"] for item in value["datasets"]] == ["dataset_d1", "dataset_d2"]
     assert [item["weight"] for item in value["datasets"]] == pytest.approx([0.25, 0.75])

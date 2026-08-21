@@ -12,14 +12,13 @@ tasks/                    # 权威任务工作区；每个任务维护唯一环�
 src/so101_sim_robot/
 ├── evaluation/           # plan、选择、benchmark/sweep 编排、摘要与持久化
 ├── simulation/           # 控制、观测与三相机单文件拼接视频原语
-├── tasks/                # 显式注册的 DESK01 / Tic-Tac-Toe 评测插件
+├── tasks/                # 显式注册的 DESK01 v2 / Tic-Tac-Toe 评测插件
 ├── protocol/             # so101-sim-policy-v1 合同
 ├── providers/            # Provider API、registry 与模型专属 Worker
 └── runtime/              # Broker、IPC、framing、supervisor 与 Worker 基建
 real_world/               # 真机数据说明与评测代码；数据集不进 Git
 tests/sim_robot/          # 与上述生产包镜像组织的评测框架测试
 configs/                  # 服务器部署配置示例
-archive/                  # 只读档案：旧数据管线、旧桌面任务与重构前 desk01_v1
 docs/                     # 项目说明
 ```
 
@@ -50,8 +49,9 @@ cd "$SO101_NEXUS_ROOT"
 uv sync --package so101-nexus-mujoco
 
 cd "$SO101_PROJECT_ROOT"
-"$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01 probe \
-  --scene D1 --task 0 --seed 200000 --attempts 1 --plan-only
+"$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01_v2 probe \
+  --scene D1 --task 0 --layout-id blue_left_red_right \
+  --seed 200000 --attempts 1 --plan-only
 ```
 
 同一 Nexus 环境安装闭环 Runner 后，可用 `so101-sim-robot run` 自动评测 checkpoint 的训练数据集，
@@ -63,13 +63,17 @@ cd "$SO101_PROJECT_ROOT"
 ```
 
 协议、部署配置与运行示例见 [`docs/03-sim-evaluation.md`](docs/03-sim-evaluation.md)。
+Mac 本机使用 SO101 leader 采集仿真 LeRobot v2.1 数据见
+[`docs/04-mac-sim-teleop.md`](docs/04-mac-sim-teleop.md)。
 
 训练使用 `starVLA` 的 Python 3.10 conda 环境；配方保存在 StarVLA 的 `examples/`：
 
 ```bash
 cd "$STARVLA_ROOT"
+export DESK01_V2_RECIPE=replace_with_recipe_directory
+export DESK01_V2_LAUNCHER=replace_with_launcher_name
 CUDA_VISIBLE_DEVICES=0,1 \
-  examples/desk01_sim_qwenoft/train_files/run_qwen35_0p8b_joint.sh
+  "examples/$DESK01_V2_RECIPE/train_files/$DESK01_V2_LAUNCHER"
 ```
 
 训练脚本要求显式提供 `STARVLA_ROOT`、`DATA_ROOT_DIR` 和 `RUN_ROOT_DIR`，不依赖三个仓库
@@ -82,10 +86,10 @@ TrainConfig 校验 MuJoCo 弧度制输入输出。OpenPI checkpoint 必须指定
 ## 生命周期与数据约定
 
 - 新任务遵循 `tasks/README.md` 的 S0–S6 门禁。
-- 三个任务族（桌面、微波炉、灶台）的边界与实施顺序见
+- 各任务族的边界与实施顺序见
   [`tasks/ROADMAP.md`](tasks/ROADMAP.md)。
 - S2 多视角视频人工验收完成后才能进入专家采集。
-- 数据集使用 LeRobot v2.1；关节和 EEF 全链路使用弧度。
+- 数据集使用 LeRobot v2.1；关节与 EEF 旋转使用弧度，EEF 位置使用米。
 - attempt 全部记录到 `trials.jsonl`；闭环结果必须保存 `results.jsonl` 和 `summary.json`。
 - 数据集、权重、MP4、日志和虚拟环境不进入 Git。
 

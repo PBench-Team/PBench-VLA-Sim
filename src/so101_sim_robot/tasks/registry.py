@@ -7,7 +7,7 @@ import importlib
 from .api import TaskPlugin
 
 TASK_PLUGINS = {
-    "desk01": "so101_sim_robot.tasks.desk01",
+    "desk01_v2": "so101_sim_robot.tasks.desk01_v2",
     "tic_tac_toe": "so101_sim_robot.tasks.tic_tac_toe",
 }
 

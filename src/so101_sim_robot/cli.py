@@ -18,7 +18,7 @@ def _common(parser: argparse.ArgumentParser) -> None:
         type=Path,
         default=Path("~/.config/so101-sim-robot/deployment.yaml"),
     )
-    parser.add_argument("--task", choices=task_ids(), default="desk01")
+    parser.add_argument("--task", choices=task_ids(), default="desk01_v2")
     parser.add_argument("--provider", required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--model-gpu", type=int, action="append", default=[])

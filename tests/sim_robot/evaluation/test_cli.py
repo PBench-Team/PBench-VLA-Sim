@@ -67,7 +67,7 @@ def test_run_rejects_duplicate_or_suite_controls() -> None:
     with pytest.raises(SystemExit):
         parse_args([*BASE, "--control", "8:1.0"])
     with pytest.raises(SystemExit):
-        parse_args([*BASE, "--suite", "desk01_guided_v1"])
+        parse_args([*BASE, "--suite", "desk01_v2_task_layout_smoke_v1"])
 
 
 def test_benchmark_retains_suite_interface() -> None:
@@ -75,7 +75,7 @@ def test_benchmark_retains_suite_interface() -> None:
         [
             "benchmark",
             "--suite",
-            "desk01_guided_smoke_v1",
+            "desk01_v2_task_layout_smoke_v1",
             "--provider",
             "openpi",
             "--checkpoint",
@@ -85,4 +85,4 @@ def test_benchmark_retains_suite_interface() -> None:
         ]
     )
     assert args.command == "benchmark"
-    assert args.suite == "desk01_guided_smoke_v1"
+    assert args.suite == "desk01_v2_task_layout_smoke_v1"

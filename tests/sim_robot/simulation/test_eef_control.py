@@ -8,12 +8,12 @@ pytest.importorskip("so101_nexus_core")
 from so101_sim_robot.simulation.eef_control import EefActionController
 from so101_sim_robot.simulation.observation import ObservationBuilder
 from so101_sim_robot.tasks.api import EpisodeRequest
-from so101_sim_robot.tasks.desk01.episode import run_episode
+from so101_sim_robot.tasks.desk01_v2.episode import run_episode
 from tasks.common.arm import Arm
 from tasks.common.eef_pose import EefPoseHelper
-from tasks.desk01.catalog import get_scene
-from tasks.desk01.environment import make_env
-from tasks.desk01.layout import instantiate_scene
+from tasks.desk01_v2.catalog import get_scene
+from tasks.desk01_v2.environment import make_env
+from tasks.desk01_v2.layout import instantiate_scene
 
 
 def _environment():
@@ -114,7 +114,7 @@ def test_fake_eef_worker_runs_closed_loop_and_records_ik_diagnostics(
     tmp_path,
     monkeypatch,
 ) -> None:
-    from tasks.desk01.environment import DeskEnv
+    from tasks.desk01_v2.environment import DeskEnv
 
     monkeypatch.setattr(
         DeskEnv,
@@ -162,7 +162,8 @@ def test_fake_eef_worker_runs_closed_loop_and_records_ik_diagnostics(
                 "scene_id": "D1",
                 "task_index": 0,
                 "layout_seed": 1400000,
-                "sampling_mode": "fixed_boxes",
+                "sampling_mode": "task_layout",
+                "layout_id": "blue_left_red_right",
             },
             worker=Worker(),
             metadata=metadata,

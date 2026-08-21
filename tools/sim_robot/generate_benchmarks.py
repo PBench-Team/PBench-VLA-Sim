@@ -1,4 +1,4 @@
-"""Generate fixed DESK01 suites after authoritative 250-step physics validation."""
+"""Generate DESK01 v2 suites after authoritative 250-step physics validation."""
 
 from __future__ import annotations
 
@@ -15,68 +15,79 @@ CONTROL_PROFILE = {
     "final_settle_steps": 100,
     "inference_seed": 42,
 }
-PROFILES = {
-    "desk01_guided_v1": {
-        "sampling_mode": "initial_clearance_guided",
-        "bases": {"D1": 1_200_000, "D2": 1_300_000},
-    },
-    "desk01_fixed_boxes_v1": {
-        "sampling_mode": "fixed_boxes",
-        "bases": {"D1": 1_400_000, "D2": 1_500_000},
-    },
-}
 
 
-def select_episodes(sampling_mode: str, bases: dict[str, int], count: int) -> tuple[list, dict]:
-    from tasks.desk01.catalog import get_scene
-    from tasks.desk01.layout import instantiate_scene
-    from tasks.desk01.validation import validate_instance_physics
+def select_episodes(count: int) -> tuple[list[dict], dict[str, int]]:
+    from tasks.desk01_v2.catalog import get_scene
+    from tasks.desk01_v2.collection_plan import load_collection_plan
+    from tasks.desk01_v2.layout import instantiate_scene
+    from tasks.desk01_v2.validation import validate_instance_physics
 
-    episodes = []
-    checked = {}
-    for scene_id in ("D1", "D2"):
+    episodes: list[dict] = []
+    checked: dict[str, int] = {}
+    plan = load_collection_plan()
+    for scene_row in plan["scenes"]:
+        scene_id = scene_row["scene_id"]
         scene = get_scene(scene_id)
-        selected = 0
-        candidates = 0
-        while selected < count and candidates < 10_000:
-            seed = bases[scene_id] + candidates
-            candidates += 1
-            try:
-                instance = instantiate_scene(
-                    scene,
-                    seed,
-                    task_index=0,
-                    sampling_mode=sampling_mode,
-                )
-                report = validate_instance_physics(instance, scene=scene, settle_steps=250)
-            except (RuntimeError, ValueError, FloatingPointError):
-                continue
-            if not report.passed:
-                continue
-            episodes.append(
-                {
-                    "episode_id": f"{scene_id}_seed_{seed}",
-                    "scene_id": scene_id,
-                    "task_index": 0,
-                    "layout_seed": seed,
-                }
-            )
-            selected += 1
-        if selected != count:
-            raise RuntimeError(f"found only {selected}/{count} valid layouts for {scene_id}")
-        checked[scene_id] = candidates
+        for task_row in scene_row["tasks"]:
+            task_index = int(task_row["task_index"])
+            for segment in task_row["segments"]:
+                layout_id = str(segment["layout_id"])
+                sampling_mode = str(segment["sampling_mode"])
+                base_seed = int(segment["seed"]) + 1_000_000
+                selected = 0
+                candidates = 0
+                while selected < count and candidates < 10_000:
+                    seed = base_seed + candidates
+                    candidates += 1
+                    try:
+                        instance = instantiate_scene(
+                            scene,
+                            seed,
+                            task_index=task_index,
+                            sampling_mode=sampling_mode,
+                            layout_id=layout_id,
+                        )
+                        report = validate_instance_physics(
+                            instance,
+                            scene=scene,
+                            settle_steps=250,
+                        )
+                    except (RuntimeError, ValueError, FloatingPointError):
+                        continue
+                    if not report.passed:
+                        continue
+                    episodes.append(
+                        {
+                            "episode_id": (
+                                f"{scene_id}_task{task_index}_{layout_id}_seed_{seed}"
+                            ),
+                            "scene_id": scene_id,
+                            "task_index": task_index,
+                            "layout_seed": seed,
+                            "sampling_mode": sampling_mode,
+                            "layout_id": layout_id,
+                        }
+                    )
+                    selected += 1
+                key = f"{scene_id}/task{task_index}/{layout_id}"
+                if selected != count:
+                    raise RuntimeError(
+                        f"found only {selected}/{count} layouts for {key}"
+                    )
+                checked[key] = candidates
     return episodes, checked
 
 
-def document(suite_id: str, profile: dict, episodes: list, checked: dict) -> dict:
+def document(suite_id: str, episodes: list[dict], checked: dict[str, int]) -> dict:
     return {
         "schema": "so101-sim-benchmark-v1",
         "suite_id": suite_id,
-        "task": "desk01",
-        "sampling_mode": profile["sampling_mode"],
+        "task": "desk01_v2",
+        "sampling_mode": "per_episode",
         "generation": {
             "settle_physics_steps": 250,
-            "reserved_seed_bases": profile["bases"],
+            "selection": "collection_plan_segments_v1",
             "candidates_checked": checked,
         },
         "control_profile": CONTROL_PROFILE,
@@ -87,31 +98,37 @@ def document(suite_id: str, profile: dict, episodes: list, checked: dict) -> dic
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--episodes-per-segment", type=int, default=25)
     args = parser.parse_args()
+    if args.episodes_per_segment <= 0:
+        raise ValueError("episodes-per-segment must be positive")
     project_root = Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(project_root))
     os.environ.setdefault("MUJOCO_GL", "egl")
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    for suite_id, profile in PROFILES.items():
-        episodes, checked = select_episodes(
-            profile["sampling_mode"],
-            profile["bases"],
-            25,
+
+    episodes, checked = select_episodes(args.episodes_per_segment)
+    full = document("desk01_v2_task_layout_v1", episodes, checked)
+    smoke_first: dict[tuple[str, int, str], dict] = {}
+    for episode in episodes:
+        key = (
+            episode["scene_id"],
+            int(episode["task_index"]),
+            episode["layout_id"],
         )
-        full = document(suite_id, profile, episodes, checked)
-        smoke_id = suite_id.replace("_v1", "_smoke_v1")
-        smoke_episodes = [
-            next(item for item in episodes if item["scene_id"] == scene_id)
-            for scene_id in ("D1", "D2")
-        ]
-        smoke = document(smoke_id, profile, smoke_episodes, checked)
-        for value in (full, smoke):
-            path = args.output_dir / f"{value['suite_id']}.json"
-            path.write_text(
-                json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
-                encoding="utf-8",
-            )
-            print(path)
+        smoke_first.setdefault(key, episode)
+    smoke = document(
+        "desk01_v2_task_layout_smoke_v1",
+        list(smoke_first.values()),
+        checked,
+    )
+    for value in (full, smoke):
+        path = args.output_dir / f"{value['suite_id']}.json"
+        path.write_text(
+            json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        print(path)
 
 
 if __name__ == "__main__":

@@ -102,7 +102,7 @@ class SmolVLAPlugin:
             {"training_task", "use_amp"},
         )
         options = config["options"]
-        training_task = options.get("training_task", "desk01")
+        training_task = options.get("training_task", "desk01_v2")
         if not isinstance(training_task, str) or not training_task.strip():
             raise ValueError("smolvla.options.training_task must be non-empty")
         if "use_amp" in options and not isinstance(options["use_amp"], bool):

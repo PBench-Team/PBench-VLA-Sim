@@ -1,13 +1,13 @@
 schema_version: 4
 output_root: /work/pengkun/so101-vla-migration/so101-vla-project/outputs
 dataset_roots:
-  desk01: /datacache/VLA/datasets_so101/sim/desk01
+  desk01_v2: /datacache/VLA/datasets_so101/sim/desk01_v2
   tic_tac_toe: /datacache/VLA/datasets_so101/sim/tic_tac_toe/202608091036_v1_fixed
 
 providers:
   starvla:
     label: StarVLA
-    project_root: /work/pengkun/so101-vla-migration/starVLA
+    project_root: /work/pengkun/starVLA
     python: /home/pengkun/.conda/envs/starVLA/bin/python
     checkpoint_roots:
       - playground/Checkpoints
@@ -25,8 +25,7 @@ providers:
     startup_timeout: 1200
     options:
       config_names:
-        - pi0_sim_so101_desk01_expert
-        - pi0_sim_so101_desk01_full
+        - pi0_sim_so101_desk01_v2
         - pi0_sim_so101_tic_tac_toe_full
       data_home: /datacache/VLA/pretrained/openpi
 
@@ -38,7 +37,7 @@ providers:
       - /datacache/VLA/checkpoints/smolvla
     startup_timeout: 1200
     options:
-      training_task: desk01
+      training_task: desk01_v2
       use_amp: true
 
   xiaomi:
@@ -50,6 +49,6 @@ providers:
     startup_timeout: 1800
     options:
       control_mode: joint
-      training_task: desk01
+      training_task: desk01_v2
       qwen_model_path: /datacache/VLA/pretrained/Qwen3-VL-4B-Instruct
       use_bf16: true

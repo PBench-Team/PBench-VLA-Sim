@@ -16,7 +16,7 @@ from so101_sim_robot.providers.xiaomi.worker import (
 
 
 def _checkpoint(root: Path) -> Path:
-    run = root / "checkpoints/sim_desk01_dit_v1"
+    run = root / "checkpoints/sim_desk01_v2_dit_v1"
     checkpoint = run / "epoch=4-step=10000.ckpt"
     weights = checkpoint / "checkpoint/mp_rank_00_model_states.pt"
     weights.parent.mkdir(parents=True)
@@ -37,7 +37,7 @@ def _raw_config(root: Path, mode: str = "joint") -> dict:
         "startup_timeout": 1800,
         "options": {
             "control_mode": mode,
-            "training_task": "desk01",
+            "training_task": "desk01_v2",
             "qwen_model_path": str(qwen),
             "use_bf16": True,
         },

@@ -19,7 +19,7 @@ export RUN_ROOT_DIR="$SO101_WORKSPACE_ROOT/artifacts/checkpoints"
 ```bash
 export SO101_PROJECT_ROOT=/work/pengkun/so101-vla-migration/so101-vla-project
 export SO101_NEXUS_ROOT=/work/pengkun/so101-vla-migration/so101-nexus-mujoco
-export STARVLA_ROOT=/work/pengkun/so101-vla-migration/starVLA
+export STARVLA_ROOT=/work/pengkun/starVLA
 export DATA_ROOT_DIR=/work/pengkun/so101-vla-migration/artifacts/datasets
 export RUN_ROOT_DIR=/work/pengkun/so101-vla-migration/artifacts/checkpoints
 ```
@@ -46,8 +46,9 @@ cd "$SO101_PROJECT_ROOT"
 MUJOCO_GL=egl uv run \
   --project "$SO101_NEXUS_ROOT" \
   --package so101-nexus-mujoco \
-  python -m tasks.desk01 probe \
-  --scene D1 --task 0 --seed 200000 --attempts 1 --plan-only
+  python -m tasks.desk01_v2 probe \
+  --scene D1 --task 0 --layout-id blue_left_red_right \
+  --seed 200000 --attempts 1 --plan-only
 ```
 
 ## 训练环境
@@ -66,8 +67,10 @@ pip install -e .
 ```bash
 cd "$STARVLA_ROOT"
 export BASE_VLM=/path/to/artifacts/pretrained/Qwen3.5-0.8B
+export DESK01_V2_RECIPE=replace_with_recipe_directory
+export DESK01_V2_LAUNCHER=replace_with_launcher_name
 CUDA_VISIBLE_DEVICES=0,1 \
-  examples/desk01_sim_qwenoft/train_files/run_qwen35_0p8b_joint.sh
+  "examples/$DESK01_V2_RECIPE/train_files/$DESK01_V2_LAUNCHER"
 ```
 
 训练脚本会进入 `STARVLA_ROOT` 后调用框架入口；配置、DeepSpeed 文件和实验说明也保留在
@@ -79,5 +82,4 @@ StarVLA 的对应 `examples/` 目录。
 StarVLA conda Python，通过私有 Unix socket 与 Runner 通信；无需单独启动端口或 Gateway。
 部署配置与完整命令见 [`03-sim-evaluation.md`](03-sim-evaluation.md)。
 
-历史 StarVLA websocket policy server/client 仍作为 legacy 入口保留，所需依赖继续由
-`requirements-eval.txt` 管理；新多 Provider 评测不依赖该入口。
+`requirements-eval.txt` 只维护当前多 Provider 仿真评测需要的公共依赖。

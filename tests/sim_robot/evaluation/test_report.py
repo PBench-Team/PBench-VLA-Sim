@@ -37,7 +37,7 @@ def _control_summary() -> dict:
     return {
         "schema": "so101-sim-summary-v2",
         "mode": "automatic",
-        "task": "desk01",
+        "task": "desk01_v2",
         "source_id": "checkpoint_training_data",
         "provider_id": "starvla",
         "checkpoint": "/tmp/checkpoint.pt",
@@ -89,7 +89,7 @@ def test_sweep_summary_markdown_compares_controls_and_reports_progress() -> None
         {
             "schema": "so101-sim-sweep-summary-v2",
             "mode": "automatic",
-            "task": "desk01",
+            "task": "desk01_v2",
             "source_id": "checkpoint_training_data",
             "provider_id": "starvla",
             "checkpoint": "/tmp/checkpoint.pt",

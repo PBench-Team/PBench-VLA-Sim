@@ -14,10 +14,10 @@ from so101_sim_robot.tasks.registry import load_task, task_ids
 
 
 def test_task_plugins_are_explicitly_registered_with_distinct_defaults() -> None:
-    assert task_ids() == ("desk01", "tic_tac_toe")
-    desk = load_task("desk01")
+    assert task_ids() == ("desk01_v2", "tic_tac_toe")
+    desk = load_task("desk01_v2")
     tic = load_task("tic_tac_toe")
-    assert desk.descriptor.id == "desk01"
+    assert desk.descriptor.id == "desk01_v2"
     assert tic.descriptor.id == "tic_tac_toe"
     assert desk.descriptor.control_defaults["max_policy_steps"] == 1_000
     assert tic.descriptor.control_defaults["max_policy_steps"] == 500
@@ -36,7 +36,7 @@ def test_episode_plan_v2_validation_rejects_legacy_schema() -> None:
             {
                 "schema": "so101-sim-auto-plan-v1",
                 "mode": "automatic",
-                "task": "desk01",
+                "task": "desk01_v2",
                 "source": {},
                 "selection": {},
                 "datasets": [],
@@ -50,7 +50,7 @@ def test_episode_plan_requires_sampling_mode_on_each_episode() -> None:
     with pytest.raises(ValueError, match="sampling_mode"):
         build_episode_plan(
             mode="benchmark",
-            task="desk01",
+            task="desk01_v2",
             source={"kind": "test", "id": "test", "sha256": "sha256"},
             selection={"strategy": "test", "parameters": {}},
             datasets=[],

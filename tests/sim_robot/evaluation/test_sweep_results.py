@@ -7,13 +7,13 @@ from so101_sim_robot.evaluation.results import (
     build_summary,
     completed_sweep_result_is_reusable,
 )
-from so101_sim_robot.tasks.desk01.plugin import CONTROL_DEFAULTS
+from so101_sim_robot.tasks.desk01_v2.plugin import CONTROL_DEFAULTS
 
 
 def _plan() -> dict:
     return build_episode_plan(
         mode="automatic",
-        task="desk01",
+        task="desk01_v2",
         source={"kind": "test", "id": "test", "sha256": "sha256"},
         selection={"strategy": "test", "parameters": {}},
         datasets=[{"name": "dataset", "output_key": "dataset_key"}],
@@ -25,7 +25,7 @@ def _plan() -> dict:
                 "dataset_key": "dataset_key",
                 "split": "train_seen",
                 "scene_id": "D1",
-                "sampling_mode": "fixed_boxes",
+                "sampling_mode": "task_layout",
             },
             {
                 "episode_id": "test",
@@ -33,7 +33,7 @@ def _plan() -> dict:
                 "dataset_key": "dataset_key",
                 "split": "heldout",
                 "scene_id": "D1",
-                "sampling_mode": "fixed_boxes",
+                "sampling_mode": "task_layout",
             },
         ],
     )

@@ -50,13 +50,16 @@ cp configs/so101-sim-robot/deployment.example.yaml \
   ~/.config/so101-sim-robot/deployment.yaml
 ```
 
-deployment schema v4 使用 `dataset_roots.desk01` 和 `dataset_roots.tic_tac_toe` 分别配置数据。
-旧 schema v3 的 `dataset_root` 继续作为 DESK01-only 配置兼容。模型 GPU、EGL GPU 与并行上限
-始终由命令显式指定。
+deployment 只接受 schema v4，使用 `dataset_roots.desk01_v2` 和
+`dataset_roots.tic_tac_toe` 分别配置数据。模型 GPU、EGL GPU 与并行上限始终由命令显式指定。
 
-## desk01 自动 Train/Heldout Sweep
+## DESK01 v2 自动 Train/Heldout Sweep
 
-starVLA 在 desk01 任务上微调 50 + 50 条数据后的测评命令：
+DESK01 v2 只接受最新 D1–D5 采集 manifest。manifest 必须声明 `task=desk01_v2`、当前
+`scene_catalog_sha256`，并为每条选中 episode 保存 `sampling_mode` 和 `layout_id`。评测会原样复用
+训练 episode 的布局身份生成 heldout，避免 D4/D5 的双布局语义漂移。
+
+starVLA 示例：
 
 前台运行 starVLA：
 ```bash
@@ -64,9 +67,9 @@ cd /work/pengkun/so101-vla-migration/so101-vla-project
 source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
 so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
-  --task desk01 \
+  --task desk01_v2 \
   --provider starvla \
-  --checkpoint /work/pengkun/so101-vla-migration/starVLA/playground/Checkpoints/desk01_sim_qwenpi_v3/qwen3vl_2b_d1_d2_fixed_boxes_grasp001_carry002_joint_zero2/checkpoints/steps_20000_pytorch_model.pt \
+  --checkpoint /absolute/path/to/desk01_v2/checkpoints/steps_20000_pytorch_model.pt \
   --model-gpu 1 \
   --egl-device 2 \
   --control 32:1.0 \
@@ -76,16 +79,16 @@ so101-sim-robot run \
   --parallel-runs 4 
 ```
 
-后台运行 openpi：
+OpenPI 示例：
 ```bash
 nohup bash -c '
 cd /work/pengkun/so101-vla-migration/so101-vla-project
 source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
 so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
-  --task desk01 \
+  --task desk01_v2 \
   --provider openpi \
-  --checkpoint /datacache/VLA/checkpoints/openpi/pi0_sim_so101_desk01_full/desk01_v21_full_01/19999 \
+  --checkpoint /absolute/path/to/pi0_sim_so101_desk01_v2/run/19999 \
   --model-gpu 7 \
   --egl-device 6 \
   --control 32:1.0 \
@@ -103,21 +106,21 @@ SmolVLA Provider 从 checkpoint 的 `dataset_control_contract` 自动选择 join
 RPY 连续化、IK、关节限位和 EMA 都在 Nexus Runner；Worker 只加载 SmolVLA，并用 request-local
 seed 生成显式 `[1,50,32]` noise。AMP 使用 BF16 autocast，不改变 checkpoint 权重精度。
 
-正式 100 条评估按 D1/D2 各取 25 train-seen + 25 heldout。下面的后台启动方式同时保留外层
+每个训练数据集默认抽取 25 条 train-seen 和 25 条 heldout。下面的后台启动方式同时保留外层
 stdout/stderr；每个作业自己的 `worker.log`、`runner.log`、`results.jsonl`、`summary.json` 和视频
-仍写入自动生成的 `outputs/desk01/auto/smolvla/...`：
+写入自动生成的 `outputs/desk01_v2/auto/smolvla/...`：
 
 ```bash
-LOG_DIR=/work/pengkun/so101-vla-migration/artifacts/tasks/desk01/20260812_smolvla_20k_eval
+LOG_DIR=/work/pengkun/so101-vla-migration/artifacts/tasks/desk01_v2/20260812_smolvla_20k_eval
 mkdir -p "$LOG_DIR"
 nohup bash -c '
 cd /work/pengkun/so101-vla-migration/so101-vla-project
 source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
 so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
-  --task desk01 \
+  --task desk01_v2 \
   --provider smolvla \
-  --checkpoint /datacache/VLA/checkpoints/smolvla/20260812_desk01_sim_eef_smolvla_20k/output/checkpoints/060000 \
+  --checkpoint /absolute/path/to/desk01_v2_smolvla/output/checkpoints/060000 \
   --model-gpu 2 \
   --egl-device 6 \
   --control 32:1.0 \
@@ -133,7 +136,7 @@ echo $! > "$LOG_DIR/pid"
 ```
 
 执行前应实时确认 GPU 7 可用于模型，且所选 EGL GPU（必须不是 7）至少有 2 GB 空闲显存。正式
-验收不设置模型成功率门槛，但要求 100 条结果完整、顶层 summary 为 `complete`，且没有 NaN、
+验收不设置模型成功率门槛，但要求计划内结果完整、顶层 summary 为 `complete`，且没有 NaN、
 Worker 或 IK 基础设施错误。
 
 ### Xiaomi Robotics XR0 joint / EEF
@@ -163,13 +166,14 @@ cd /work/pengkun/so101-vla-migration/so101-vla-project
 
 ../so101-nexus-mujoco/.venv/bin/so101-sim-robot run \
   --config configs/so101-sim-robot/deployment.xiaomi-joint.yaml \
-  --task desk01 \
+  --task desk01_v2 \
   --provider xiaomi \
-  --checkpoint '/datacache/VLA/checkpoints/xr0/sim_desk01_dit_v1/epoch=4-step=10000.ckpt' \
+  --checkpoint '/absolute/path/to/sim_desk01_v2_dit_v1/epoch=4-step=10000.ckpt' \
   --model-gpu 1 \
   --egl-device 2 \
   --control 16:0.5 \
   --parallel-runs 1 
+```
 
 EEF：
 ```bash
@@ -177,9 +181,9 @@ cd /work/pengkun/so101-vla-migration/so101-vla-project
 
 ../so101-nexus-mujoco/.venv/bin/so101-sim-robot run \
   --config configs/so101-sim-robot/deployment.xiaomi-eef.yaml \
-  --task desk01 \
+  --task desk01_v2 \
   --provider xiaomi \
-  --checkpoint '/datacache/VLA/checkpoints/xr0/sim_desk01_dit_v1/epoch=4-step=10000.ckpt' \
+  --checkpoint '/absolute/path/to/sim_desk01_v2_dit_v1/epoch=4-step=10000.ckpt' \
   --model-gpu 0 \
   --egl-device 0 \
   --control 16:0.5 \
@@ -200,7 +204,7 @@ multi-session 支持。每个训练数据集必须只包含一个 scene/task/sam
 成功采集 episode。默认对每个数据集：
 
 - 从 `selected_episodes` 确定性抽取 25 条 train-seen；
-- 使用相同 scene/task/sampling mode、不同 seed 搜索 25 条通过 250-step 物理校验的 heldout；
+- 使用相同 scene/task/sampling mode/layout ID、不同 seed 搜索 25 条通过 250-step 物理校验的 heldout；
 - 所有控制参数复用同一份 `episode_plan.json` 和推理 root seed。
 
 同质数据抽样器先按唯一键稳定排序，再由 root seed、dataset namespace 和 manifest fingerprint
@@ -214,14 +218,16 @@ multi-session 支持。每个训练数据集必须只包含一个 scene/task/sam
 ### Tic-Tac-Toe 分阶段评测
 
 Tic-Tac-Toe 不生成新 seed 作为 heldout，而是从冻结的
-`tasks/tic_tac_toe/data/v1_split_seed42.json` 读取 25 条 train-seen 和 25 条 D4
-orbit-heldout。checkpoint、CLI task、训练数据 manifest 与 split hash 不一致时会在运行前拒绝。
+`tasks/tic_tac_toe/data/v1_split_seed42.json` 是唯一权威数据规划。train-seen 从正式前150条的
+25个冻结索引生成，D4 orbit-heldout 使用 v1 的25条；checkpoint、CLI task、训练数据
+manifest 与 split hash 不一致时会在运行前拒绝。
 
 任务动作窗口固定不超过 500 个 25 Hz 策略步（20 秒），超时后最多再运行 25 个无新动作的
 稳定结算步（1 秒）。活动棋子首次直接接触棋盘后，只有在脱离机器人且线速度不超过
 0.05 m/s、角速度不超过 0.5 rad/s，并保持同一落点 3 帧时才结算。完整 footprint 必须进入
-唯一初始空格并保留 0.5 mm 内边界，且原棋局保持不变，才计为 `placement_success`；落点同时为
-最优格才计为 `task_success`。
+任一格并保留 0.5 mm 内边界，才计为 `placement_success`；落点同时为提示词指定格才计为
+`task_success`。棋盘按 `state_id` 预置原有棋子，成功时还要求这些棋子稳定保留在各自原格；
+提示词仍只指定颜色和具体目标空格，不要求模型推理棋规。
 
 5k/10k/15k/20k checkpoint 分别只跑完整 train-seen；将 `STEP` 替换为对应步数：
 
@@ -267,7 +273,7 @@ outputs/<task>/auto/<provider>/<model_config>/<model_run>/<timestamp_checkpoint>
 ```
 
 `model_run` 取 checkpoint 的训练运行目录，`model_config` 再取其上一层配置目录：例如 OpenPI
-`.../pi0_sim_so101_desk01_full/desk01_v21_full_01/19999` 会保留前两个目录。StarVLA checkpoint
+`.../pi0_sim_so101_desk01_v2/run_01/19999` 会保留前两个目录。StarVLA checkpoint
 若位于通用 `checkpoints/` 目录，则先跳过该容器目录，再提取训练运行与模型配置。固定 benchmark
 同样使用 `outputs/<task>/<suite>/<provider>/<model_config>/<model_run>/<timestamp_checkpoint_horizon>/`。
 LeRobot 的 `.../<run>/output/checkpoints/020000/pretrained_model` 会归一化为 run=`<run>`、
@@ -289,31 +295,27 @@ EEF 作业还会在每条结果及 summary 中记录 IK 求解耗时、位置/�
 
 ## 固定 Benchmark
 
-原有四份 checkpoint-independent 计划继续用于基础设施 smoke 和固定横向比较：
+DESK01 v2 suite 必须覆盖 `collection_plan.json` 中 D1–D5 的全部 task/layout segment，并由 87
+服务器执行 250-step 物理校验后冻结。生成器会同时输出完整版和 smoke 版；冻结前不在
+`stack.lock.yaml` 登记 DESK01 benchmark hash。
 
-| Suite | Sampling mode | Episodes |
-| --- | --- | ---: |
-| `desk01_guided_smoke_v1` | `initial_clearance_guided` | D1/D2 各 1 |
-| `desk01_guided_v1` | `initial_clearance_guided` | D1/D2 各 25 |
-| `desk01_fixed_boxes_smoke_v1` | `fixed_boxes` | D1/D2 各 1 |
-| `desk01_fixed_boxes_v1` | `fixed_boxes` | D1/D2 各 25 |
-
-入口改为：
+冻结后入口为：
 
 ```bash
 so101-sim-robot benchmark \
   --config ~/.config/so101-sim-robot/deployment.yaml \
-  --task desk01 \
-  --suite desk01_fixed_boxes_smoke_v1 \
+  --task desk01_v2 \
+  --suite desk01_v2_task_layout_smoke_v1 \
   --provider starvla \
   --checkpoint /absolute/path/to/checkpoint.pt \
   --model-gpu 7 \
   --egl-device 6
 ```
 
-固定源文件继续使用锁定的 `so101-sim-benchmark-v1`，加载后由任务插件编译为统一的
-`so101-sim-episode-plan-v2`。自动 sweep 也写入同一计划 schema，其中 `sampling_mode` 位于每条
-episode。固定 benchmark 的 `--execute-horizon`/`--action-ema-alpha` 单次覆盖语义不变。
+固定源文件使用锁定的 `so101-sim-benchmark-v1`，顶层 `sampling_mode` 为 `per_episode`；每条
+episode 显式携带 `sampling_mode` 和 `layout_id`，加载后由任务插件编译为统一的
+`so101-sim-episode-plan-v2`。固定 benchmark 的 `--execute-horizon`/`--action-ema-alpha` 单次覆盖
+语义不变。
 
 0.5.0 的 run config 继续使用 `so101-sim-evaluation-run-v1`。新版本可以恢复由 0.4.1 创建且不可变配置、
 Provider 握手和计划 hash 完全一致的作业；旧 plan/run schema 仍可作为普通 JSON 查看，但不能用
@@ -341,5 +343,4 @@ cd /work/pengkun/so101-vla-migration/so101-vla-project
 ## Attribution
 
 私有 Worker IPC 与 Provider 分层参考了 MIT-licensed `so101-real-robot`，对应许可见
-`licenses/so101-sim-robot-MIT.txt`；StarVLA 模型加载仍由 StarVLA 自身实现。历史 StarVLA DESK01
-websocket 评测入口保持原样。
+`licenses/so101-sim-robot-MIT.txt`；StarVLA 模型加载仍由 StarVLA 自身实现。

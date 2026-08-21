@@ -10,11 +10,8 @@ import yaml
 from tasks.tic_tac_toe.layout import SAMPLING_MODE
 from so101_sim_robot.evaluation.plans import canonical_sha256, finalize_plan
 from so101_sim_robot.evaluation.results import build_summary, completed_result_is_reusable
-from so101_sim_robot.evaluation.suites import (
-    load_suite_source,
-    validate_suite_source,
-)
-from so101_sim_robot.tasks.desk01.plugin import CONTROL_DEFAULTS
+from so101_sim_robot.evaluation.suites import validate_suite_source
+from so101_sim_robot.tasks.desk01_v2.plugin import CONTROL_DEFAULTS
 from so101_sim_robot.tasks.registry import load_task
 from so101_sim_robot.tasks.tic_tac_toe.plugin import (
     CONTROL_DEFAULTS as TIC_TAC_TOE_CONTROL_DEFAULTS,
@@ -24,9 +21,9 @@ from so101_sim_robot.tasks.tic_tac_toe.plugin import (
 def source() -> dict:
     return {
         "schema": "so101-sim-benchmark-v1",
-        "suite_id": "desk01_test_v1",
-        "task": "desk01",
-        "sampling_mode": "fixed_boxes",
+        "suite_id": "desk01_v2_test_v1",
+        "task": "desk01_v2",
+        "sampling_mode": "per_episode",
         "generation": {},
         "control_profile": dict(CONTROL_DEFAULTS),
         "episodes": [
@@ -35,12 +32,16 @@ def source() -> dict:
                 "scene_id": "D1",
                 "task_index": 0,
                 "layout_seed": 1,
+                "sampling_mode": "task_layout",
+                "layout_id": "blue_left_red_right",
             },
             {
                 "episode_id": "D2_seed_2",
                 "scene_id": "D2",
                 "task_index": 0,
                 "layout_seed": 2,
+                "sampling_mode": "task_layout",
+                "layout_id": "medium_left_5cm",
             },
         ],
     }
@@ -64,7 +65,7 @@ def test_source_validation_and_v2_compilation(tmp_path: Path) -> None:
     plan = _compile(value, tmp_path)
     assert plan["schema"] == "so101-sim-episode-plan-v2"
     assert plan["mode"] == "benchmark"
-    assert {row["sampling_mode"] for row in plan["episodes"]} == {"fixed_boxes"}
+    assert {row["sampling_mode"] for row in plan["episodes"]} == {"task_layout"}
 
     value["episodes"][1]["episode_id"] = value["episodes"][0]["episode_id"]
     with pytest.raises(ValueError, match="duplicate"):
@@ -101,27 +102,6 @@ def test_tic_tac_toe_benchmark_episode_schema(tmp_path: Path) -> None:
     value["episodes"][0]["optimal_cell"] = 9
     with pytest.raises(ValueError, match="optimal_cell"):
         _compile(value, tmp_path)
-
-
-@pytest.mark.parametrize(
-    ("suite_id", "episodes_per_scene"),
-    [
-        ("desk01_guided_smoke_v1", 1),
-        ("desk01_guided_v1", 25),
-        ("desk01_fixed_boxes_smoke_v1", 1),
-        ("desk01_fixed_boxes_v1", 25),
-    ],
-)
-def test_bundled_suites_have_balanced_scene_counts(
-    suite_id: str,
-    episodes_per_scene: int,
-) -> None:
-    value, _ = load_suite_source(suite_id)
-    counts = {
-        scene_id: sum(item["scene_id"] == scene_id for item in value["episodes"])
-        for scene_id in ("D1", "D2")
-    }
-    assert counts == {"D1": episodes_per_scene, "D2": episodes_per_scene}
 
 
 def test_bundled_suite_files_match_stack_lock() -> None:

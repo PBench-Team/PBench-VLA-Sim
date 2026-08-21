@@ -101,7 +101,7 @@ def _seeded_noise(torch, seed: int, device) -> object:
 
 
 class SmolVLAWorkerAdapter:
-    def __init__(self, model_path, training_task="desk01", use_amp=True):
+    def __init__(self, model_path, training_task="desk01_v2", use_amp=True):
         self.model_path = Path(model_path).expanduser().resolve()
         self.training_task = str(training_task)
         self.use_amp = bool(use_amp)
@@ -308,7 +308,7 @@ class SmolVLAWorkerAdapter:
 def main():
     parser = argparse.ArgumentParser(description="SmolVLA SO101 simulation Worker")
     parser.add_argument("--model-path", required=True)
-    parser.add_argument("--training-task", default="desk01")
+    parser.add_argument("--training-task", default="desk01_v2")
     parser.add_argument("--use-amp", action="store_true")
     args = parser.parse_args()
     run_worker(SmolVLAWorkerAdapter(args.model_path, args.training_task, args.use_amp))

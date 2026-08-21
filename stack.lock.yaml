@@ -29,8 +29,4 @@ contracts:
   sim_action:
     joint: so101-absolute-joint-mujoco-radians-v1
     eef: so101-absolute-eef-base-rpy-radians-v1
-benchmarks:
-  desk01_fixed_boxes_smoke_v1: c7aba09d3b4aa99a1f462b59b0a572bf7da8839d4eb908181ae696f0d0d96c73
-  desk01_fixed_boxes_v1: b0ab28254f9b42babeaf0c4313b648c78e1d49ac1d75eff3d877b6be2c5fc2bb
-  desk01_guided_smoke_v1: 8c7de6f9f1973e18675bc2c57c1e44de9daad69150aabf96ce19aa356809d5b4
-  desk01_guided_v1: dc0e0ba78176a491ea6e8541674156aa8d4129af86913740e52c744e1d9bae2a
+benchmarks: {}
