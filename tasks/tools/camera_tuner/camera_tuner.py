@@ -10,17 +10,15 @@
 
     "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/tools/camera_tuner/camera_tuner.py
     "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/tools/camera_tuner/camera_tuner.py \
-        --task desk01 --scene A --port 8765
+        --task desk01_v2 --scene D1 --port 8765
 
-``--task`` 指 ``tasks/<task>/scene.py``。若该任务的 ``make_env`` 需要场景参数
-（desk01 就是），用 ``--scene`` 指定 ``scenes.json`` 里的场景 id。
+当前默认读取 DESK01 v2 的冻结场景；用 ``--scene`` 指定 D1–D5。
 """
 
 from __future__ import annotations
 
 import argparse
 import importlib
-import inspect
 import io
 import json
 import os
@@ -190,13 +188,14 @@ class TunerScene:
     """持有 MuJoCo 场景与离屏渲染器，按请求渲染任意相机参数。"""
 
     def __init__(self, task: str, scene_id: str | None = None) -> None:
-        module = importlib.import_module(f"tasks.{task}.scene")
-        # 任务的 make_env 签名不统一：单场景任务是零参，desk01 这类场景目录式任务
-        # 需要传入展开后的 scene。按签名分派，避免这里写死任务名。
-        if inspect.signature(module.make_env).parameters:
-            self.env = module.make_env(module.get_scene(scene_id))
-        else:
-            self.env = module.make_env()
+        if task != "desk01_v2":
+            raise ValueError("camera tuner currently supports only desk01_v2")
+        catalog = importlib.import_module("tasks.desk01_v2.catalog")
+        layout = importlib.import_module("tasks.desk01_v2.layout")
+        environment = importlib.import_module("tasks.desk01_v2.environment")
+        scene = catalog.get_scene(scene_id)
+        instance = layout.instantiate_scene(scene, 0, task_index=0)
+        self.env = environment.make_env(scene, instance=instance)
         self.model = self.env.model
         self.data = self.env.data
         self.renderer = mujoco.Renderer(self.model, height=CAMERA_HEIGHT, width=CAMERA_WIDTH)
@@ -494,9 +493,9 @@ def make_handler(scene: TunerScene, task: str) -> type[BaseHTTPRequestHandler]:
 def main() -> None:
     """启动本地调参服务。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--task", default="desk01", help="用哪个任务的场景做预览")
+    parser.add_argument("--task", default="desk01_v2", help="用哪个任务的场景做预览")
     parser.add_argument(
-        "--scene", default="A", help="场景 id；仅对 make_env 需要场景参数的任务生效"
+        "--scene", default="D1", help="DESK01 v2 场景 id（D1–D5）"
     )
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--host", default="127.0.0.1")

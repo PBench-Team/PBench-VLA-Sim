@@ -11,6 +11,7 @@ import numpy as np
 
 from tasks.common.arm import Arm
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
+from tasks.desk01_v2.expert.models import EpisodePlan
 from tasks.desk01_v2.expert.quality import (
     MAXIMUM_GRIPPER_PENETRATION_M,
     MINIMUM_CONTACT_NORMAL_ALIGNMENT,
@@ -20,9 +21,8 @@ from tasks.desk01_v2.expert.quality import (
     intended_pad_geoms,
     observe_acquisition,
 )
-from tasks.desk01_v2.expert.recording import ACTION_HOLD_CONTROL_TICKS
-from tasks.desk01_v2.planning import EpisodePlan
 
+ACTION_HOLD_CONTROL_TICKS = 2
 MAX_PRE_RELEASE_XY_ERROR_M = 0.020
 UNEXPECTED_CONTACT_DEPTH_TOLERANCE_M = 2e-5
 
@@ -699,6 +699,7 @@ def execute_episode_plan(
 
 
 __all__ = [
+    "ACTION_HOLD_CONTROL_TICKS",
     "ExecutionConfig",
     "ExecutionResult",
     "execute_episode_plan",

@@ -7,18 +7,15 @@ from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any
 
+from tasks.desk01_v2.environment import make_env
 from tasks.desk01_v2.expert.execution import (
     ExecutionConfig,
     ExecutionResult,
     execute_episode_plan,
 )
+from tasks.desk01_v2.expert.models import EpisodePlan, PlanningFailure
+from tasks.desk01_v2.expert.planner import replan_failed_object
 from tasks.desk01_v2.layout import SceneInstance
-from tasks.desk01_v2.planning import (
-    EpisodePlan,
-    PlanningFailure,
-    replan_failed_object,
-)
-from tasks.desk01_v2.environment import make_env
 
 
 @dataclass(frozen=True)

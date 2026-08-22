@@ -1,4 +1,4 @@
-"""Reproducible layout validation and expert-plan preparation for DESK01 v2."""
+"""Prepare one reproducible layout for DESK01 v2 execution."""
 
 from __future__ import annotations
 
@@ -6,13 +6,13 @@ from dataclasses import dataclass
 from time import perf_counter
 from typing import Any
 
-from tasks.desk01_v2.layout import SceneInstance, instantiate_scene
-from tasks.desk01_v2.planning import (
+from tasks.desk01_v2.environment import make_env
+from tasks.desk01_v2.expert import (
     EpisodePlan,
     PlanningFailure,
     plan_episode,
 )
-from tasks.desk01_v2.environment import make_env
+from tasks.desk01_v2.layout import SceneInstance, instantiate_scene
 from tasks.desk01_v2.validation import LayoutPhysicsReport, validate_instance_physics
 
 
@@ -47,25 +47,6 @@ class PreparedEpisode:
         }
 
 
-def resolve_object_order(
-    instance: SceneInstance,
-    targets: dict[str, str | None],
-    object_order: str,
-) -> tuple[str, ...]:
-    """Resolve the deterministic left-to-right order for targeted blocks."""
-    if object_order == "left_to_right":
-        return tuple(
-            sorted(
-                (block_id for block_id, box_id in targets.items() if box_id),
-                key=lambda block_id: (
-                    instance.placement(block_id).center_m[0],
-                    block_id,
-                ),
-            )
-        )
-    raise ValueError(f"unsupported object order {object_order!r}")
-
-
 def prepare_episode(
     scene: dict[str, Any],
     task_index: int,
@@ -74,7 +55,6 @@ def prepare_episode(
     settle_steps: int = 250,
     sampling_mode: str = "task_layout",
     layout_id: str | None = None,
-    object_order: str = "left_to_right",
 ) -> PreparedEpisode:
     """Materialize exactly one seed, then run physics and planning gates."""
     attempt_started = perf_counter()
@@ -88,11 +68,6 @@ def prepare_episode(
     )
     timings_s = {"layout_sampling": perf_counter() - sampling_started}
     target_boxes = scene["tasks"][task_index]["targets"]
-    required_object_order = resolve_object_order(
-        instance,
-        target_boxes,
-        object_order,
-    )
     physics_started = perf_counter()
     physics = validate_instance_physics(
         instance,
@@ -120,7 +95,6 @@ def prepare_episode(
         plan = plan_episode(
             env,
             target_boxes,
-            required_object_order=required_object_order,
         )
     finally:
         env.close()
@@ -161,5 +135,4 @@ def prepare_episode(
 __all__ = [
     "PreparedEpisode",
     "prepare_episode",
-    "resolve_object_order",
 ]

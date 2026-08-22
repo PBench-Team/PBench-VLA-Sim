@@ -1,4 +1,4 @@
-"""Geometry-aware grasp, placement, ordering, and kinematic planning for DESK01 v2.
+"""Fixed-order grasp, placement, and kinematic planning for DESK01 v2.
 
 This is an offline scripted expert planner: it consumes the exact MuJoCo state,
 never estimates object poses from images, and returns a reproducible plan plus
@@ -27,12 +27,7 @@ from tasks.assets.desk.model import (
 )
 from tasks.common.arm import Arm
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
-from tasks.desk01_v2.layout import (
-    AssetPlacement,
-    placement_corners,
-    placements_overlap,
-)
-from tasks.desk01_v2.planning.models import (
+from tasks.desk01_v2.expert.models import (
     EpisodePlan,
     GraspCandidate,
     JointWaypoint,
@@ -40,7 +35,11 @@ from tasks.desk01_v2.planning.models import (
     PlacementCandidate,
     PlanningFailure,
 )
-from tasks.desk01_v2.planning.reliability import estimate_grasp_reliability
+from tasks.desk01_v2.layout import (
+    AssetPlacement,
+    placement_corners,
+    placements_overlap,
+)
 
 PREGRASP_HEIGHT_M = 0.080
 CARRY_HEIGHT_M = 0.130
@@ -93,7 +92,7 @@ class _PlanningStats:
     object_plan_calls: int = 0
     candidate_full_plans: int = 0
     placement_options_tried: int = 0
-    explored_order_states: int = 0
+    planned_objects: int = 0
     fallback_replans: int = 0
     timings_s: dict[str, float] = field(default_factory=dict)
 
@@ -104,7 +103,7 @@ class _PlanningStats:
             "object_plan_calls": self.object_plan_calls,
             "candidate_full_plans": self.candidate_full_plans,
             "placement_options_tried": self.placement_options_tried,
-            "explored_order_states": self.explored_order_states,
+            "planned_objects": self.planned_objects,
             "fallback_replans": self.fallback_replans,
             "timings_s": dict(self.timings_s),
         }
@@ -810,33 +809,6 @@ def plan_box_placement_options(
     return tuple(combined)
 
 
-def plan_box_placements(
-    env,
-    targets: dict[str, str | None],
-    *,
-    solution_index: int = 0,
-) -> dict[str, PlacementCandidate] | PlanningFailure:
-    """Return one indexed joint packing; episode planning uses all options."""
-    if solution_index < 0:
-        raise ValueError("solution_index must be non-negative")
-    options = plan_box_placement_options(
-        env,
-        targets,
-        max_solutions=max(solution_index + 1, 1),
-    )
-    if isinstance(options, PlanningFailure):
-        return options
-    if solution_index >= len(options):
-        return PlanningFailure(
-            "box_packing_option_exhausted",
-            {
-                "solution_index": solution_index,
-                "solutions_seen": len(options),
-            },
-        )
-    return options[solution_index]
-
-
 class KinematicCollisionChecker:
     """Check robot/environment contacts on copied kinematic configurations."""
 
@@ -1372,28 +1344,12 @@ def _plan_one_object(
         planning_stats.object_plan_calls += 1
     max_opening = _pad_span_m(arm, OPEN_GRIPPER_PCT) - 0.002
     block = _block_by_name(env, block_id)
-    block_body = mujoco.mj_name2id(
-        env.model,
-        mujoco.mjtObj.mjOBJ_BODY,
-        block_id,
-    )
-    block_center_m = tuple(float(value) for value in env.data.xpos[block_body])
     target_box = _box_by_name(env, target_box_id)
     candidates = generate_grasp_candidates(env, block_id)
-    reliability_by_candidate = {
-        grasp.candidate_id: estimate_grasp_reliability(
-            grasp.shape,
-            grasp.candidate_id,
-            block_center_m,
-            grasp.world_pinch_axis,
-        )
-        for grasp in candidates
-    }
     ranked_candidates = sorted(
         candidates,
         key=lambda grasp: (
             _target_grasp_priority(grasp, target_box),
-            -reliability_by_candidate[grasp.candidate_id].probability,
             grasp.candidate_id,
         ),
     )
@@ -1592,7 +1548,6 @@ def _plan_one_object(
         segments = list(zip(route_names, routes, strict=True))
         waypoints = _waypoints_with_labels(segments)  # type: ignore[arg-type]
         qpath = [np.asarray(waypoint.qpos_rad) for waypoint in waypoints]
-        reliability = reliability_by_candidate[grasp.candidate_id]
         return ObjectPlan(
             block_id=block_id,
             target_box_id=target_box_id,
@@ -1600,9 +1555,6 @@ def _plan_one_object(
             placement=placement,
             waypoints=waypoints,
             joint_path_length=_route_cost(qpath),
-            grasp_success_probability=reliability.probability,
-            grasp_reliability_attempts=reliability.attempts,
-            grasp_reliability_source=reliability.source,
             grasp_position_residual_m=at_grasp[1],
             grasp_pinch_axis_score=at_grasp[2],
             grasp_approach_error_rad=at_grasp[3],
@@ -1630,170 +1582,135 @@ def _set_block_pose(env, placement: PlacementCandidate) -> None:
 def _plan_episode_with_placements(
     env,
     targets: dict[str, str | None],
-    remaining: frozenset[str],
+    object_order: tuple[str, ...],
     placements: dict[str, PlacementCandidate],
     *,
     excluded_grasp_candidates: dict[str, set[str]],
     placement_option_index: int,
     object_plan_cache: dict[tuple[Any, ...], ObjectPlan | None],
-    required_object_order: tuple[str, ...] | None = None,
     planning_stats: _PlanningStats | None = None,
 ) -> EpisodePlan | PlanningFailure:
     saved = (env.data.qpos.copy(), env.data.qvel.copy(), env.data.ctrl.copy())
     arm = Arm(env.model, env.data)
     initial_q = arm.qpos()
     start_block_qpos = env.data.qpos.copy()
-    queue: list[tuple[float, float, int, tuple[str, ...], tuple[ObjectPlan, ...]]] = [
-        (0.0, 0.0, 0, (), ())
-    ]
-    best: dict[tuple[str, ...], tuple[float, float]] = {(): (0.0, 0.0)}
-    counter = itertools.count(1)
-    explored = 0
-    failure_counts: dict[str, int] = {block_id: 0 for block_id in remaining}
-    failure_reasons: dict[str, Counter[str]] = {
-        block_id: Counter() for block_id in remaining
-    }
+    plans: list[ObjectPlan] = []
     try:
-        while queue:
-            risk_cost, path_cost, _, completed, plans = heapq.heappop(queue)
-            if (risk_cost, path_cost) > best.get(
-                completed,
-                (math.inf, math.inf),
-            ):
-                continue
-            explored += 1
+        for block_id in object_order:
             if planning_stats is not None:
-                planning_stats.explored_order_states += 1
-            completed_set = frozenset(completed)
-            if completed_set == remaining:
-                env.data.qpos[:] = start_block_qpos
-                env.data.qvel[:] = 0.0
-                for block_id in completed:
-                    _set_block_pose(env, placements[block_id])
-                mujoco.mj_forward(env.model, env.data)
-                checker = KinematicCollisionChecker(env, arm)
-                action_start = (
-                    initial_q
-                    if not plans
-                    else np.asarray(plans[-1].waypoints[-1].qpos_rad)
-                )
-                final_waypoints = _plan_return_home(
-                    checker,
-                    arm,
-                    action_start,
-                )
-                if final_waypoints is None:
-                    return PlanningFailure(
-                        "no_collision_free_return_home",
-                        {
-                            "target_blocks": sorted(remaining),
-                            "explored_order_states": explored,
-                            "placement_option_index": placement_option_index,
-                        },
-                    )
-                final_qpath = [
-                    action_start,
-                    *(np.asarray(waypoint.qpos_rad) for waypoint in final_waypoints),
-                ]
-                return EpisodePlan(
-                    object_plans=plans,
-                    placement_targets=placements,
-                    total_joint_path_length=(path_cost + _route_cost(final_qpath)),
-                    explored_order_states=explored,
-                    placement_option_index=placement_option_index,
-                    estimated_grasp_success_probability=math.exp(-risk_cost),
-                    final_waypoints=final_waypoints,
-                    transition_mode="continuous",
-                )
+                planning_stats.planned_objects += 1
             env.data.qpos[:] = start_block_qpos
             env.data.qvel[:] = 0.0
-            for block_id in completed:
-                _set_block_pose(env, placements[block_id])
+            for completed in plans:
+                _set_block_pose(env, completed.placement)
             mujoco.mj_forward(env.model, env.data)
             checker = KinematicCollisionChecker(env, arm)
             action_start = (
                 initial_q if not plans else np.asarray(plans[-1].waypoints[-1].qpos_rad)
             )
-            next_blocks = (
-                (required_object_order[len(completed)],)
-                if required_object_order is not None
-                else tuple(sorted(remaining - completed_set))
+            placement = placements[block_id]
+            completed_placements = tuple(
+                (
+                    completed.block_id,
+                    completed.placement.center_m,
+                    round(completed.placement.yaw_rad, 9),
+                )
+                for completed in plans
             )
-            for block_id in next_blocks:
+            cache_key = (
+                block_id,
+                placement.center_m,
+                round(placement.yaw_rad, 9),
+                completed_placements,
+                tuple(np.round(action_start, 9)),
+                tuple(sorted(excluded_grasp_candidates.get(block_id, set()))),
+            )
+            diagnostics: Counter[str] = Counter()
+            if cache_key not in object_plan_cache:
                 target_box_id = targets[block_id]
                 assert target_box_id is not None
-                placement = placements[block_id]
-                completed_placements = tuple(
-                    (
-                        completed_id,
-                        placements[completed_id].center_m,
-                        round(placements[completed_id].yaw_rad, 9),
-                    )
-                    for completed_id in sorted(completed)
-                )
-                cache_key = (
+                object_plan_cache[cache_key] = _plan_one_object(
+                    env,
+                    arm,
+                    checker,
                     block_id,
-                    placement.center_m,
-                    round(placement.yaw_rad, 9),
-                    completed_placements,
-                    tuple(np.round(action_start, 9)),
-                    tuple(sorted(excluded_grasp_candidates.get(block_id, set()))),
+                    target_box_id,
+                    placement,
+                    action_start,
+                    diagnostics,
+                    frozenset(excluded_grasp_candidates.get(block_id, set())),
+                    planning_stats,
                 )
-                if cache_key not in object_plan_cache:
-                    object_plan_cache[cache_key] = _plan_one_object(
-                        env,
-                        arm,
-                        checker,
-                        block_id,
-                        target_box_id,
-                        placement,
-                        action_start,
-                        failure_reasons[block_id],
-                        frozenset(excluded_grasp_candidates.get(block_id, set())),
-                        planning_stats,
-                    )
-                plan = object_plan_cache[cache_key]
-                if plan is None:
-                    failure_counts[block_id] += 1
-                    continue
-                next_completed = (*completed, block_id)
-                next_risk = risk_cost - math.log(
-                    max(plan.grasp_success_probability, 1e-6)
+            plan = object_plan_cache[cache_key]
+            if plan is None:
+                return PlanningFailure(
+                    "no_left_to_right_object_plan",
+                    {
+                        "block_id": block_id,
+                        "object_order": list(object_order),
+                        "placement_option_index": placement_option_index,
+                        "failed_candidate_reasons": dict(diagnostics),
+                    },
                 )
-                next_path = path_cost + plan.joint_path_length
-                next_score = (next_risk, next_path)
-                if next_score >= best.get(
-                    next_completed,
-                    (math.inf, math.inf),
-                ):
-                    continue
-                best[next_completed] = next_score
-                heapq.heappush(
-                    queue,
-                    (
-                        next_risk,
-                        next_path,
-                        next(counter),
-                        next_completed,
-                        (*plans, plan),
-                    ),
-                )
-        return PlanningFailure(
-            "no_collision_free_object_order",
-            {
-                "target_blocks": sorted(remaining),
-                "explored_order_states": explored,
-                "placement_option_index": placement_option_index,
-                "failed_action_counts": failure_counts,
-                "failed_candidate_reasons": {
-                    block_id: dict(counts)
-                    for block_id, counts in failure_reasons.items()
+            plans.append(plan)
+
+        env.data.qpos[:] = start_block_qpos
+        env.data.qvel[:] = 0.0
+        for completed in plans:
+            _set_block_pose(env, completed.placement)
+        mujoco.mj_forward(env.model, env.data)
+        checker = KinematicCollisionChecker(env, arm)
+        action_start = (
+            initial_q if not plans else np.asarray(plans[-1].waypoints[-1].qpos_rad)
+        )
+        final_waypoints = _plan_return_home(checker, arm, action_start)
+        if final_waypoints is None:
+            return PlanningFailure(
+                "no_collision_free_return_home",
+                {
+                    "object_order": list(object_order),
+                    "placement_option_index": placement_option_index,
                 },
-            },
+            )
+        final_qpath = [
+            action_start,
+            *(np.asarray(waypoint.qpos_rad) for waypoint in final_waypoints),
+        ]
+        return EpisodePlan(
+            object_plans=tuple(plans),
+            placement_targets=placements,
+            total_joint_path_length=(
+                sum(plan.joint_path_length for plan in plans)
+                + _route_cost(final_qpath)
+            ),
+            placement_option_index=placement_option_index,
+            final_waypoints=final_waypoints,
+            transition_mode="continuous",
         )
     finally:
         env.data.qpos[:], env.data.qvel[:], env.data.ctrl[:] = saved
         mujoco.mj_forward(env.model, env.data)
+
+
+def _left_to_right_object_order(
+    env,
+    targets: dict[str, str | None],
+) -> tuple[str, ...]:
+    """Sort targeted blocks by their initial center x, then by id."""
+    targeted = [block_id for block_id, box_id in targets.items() if box_id]
+    center_x = {
+        block_id: float(
+            env.data.xpos[
+                mujoco.mj_name2id(
+                    env.model,
+                    mujoco.mjtObj.mjOBJ_BODY,
+                    block_id,
+                )
+            ][0]
+        )
+        for block_id in targeted
+    }
+    return tuple(sorted(targeted, key=lambda block_id: (center_x[block_id], block_id)))
 
 
 def plan_episode(
@@ -1801,9 +1718,8 @@ def plan_episode(
     targets: dict[str, str | None],
     *,
     excluded_grasp_candidates: dict[str, set[str]] | None = None,
-    required_object_order: tuple[str, ...] | None = None,
 ) -> EpisodePlan | PlanningFailure:
-    """Search box packings, object order, grasp candidates, and motion paths."""
+    """Plan box packing and motion in global left-to-right object order."""
     planning_started = perf_counter()
     planning_stats = _PlanningStats()
 
@@ -1821,26 +1737,13 @@ def plan_episode(
                 {"blocks": sorted(unknown)},
             )
         )
-    remaining = frozenset(block_id for block_id, box_id in targets.items() if box_id)
-    if required_object_order is not None and tuple(required_object_order) != tuple(
-        dict.fromkeys(required_object_order)
-    ):
-        raise ValueError("required_object_order must not contain duplicates")
-    if (
-        required_object_order is not None
-        and frozenset(required_object_order) != remaining
-    ):
-        raise ValueError(
-            "required_object_order must contain every targeted block exactly once"
-        )
-    if not remaining:
+    object_order = _left_to_right_object_order(env, targets)
+    if not object_order:
         return finish(
             EpisodePlan(
                 object_plans=(),
                 placement_targets={},
                 total_joint_path_length=0.0,
-                explored_order_states=1,
-                estimated_grasp_success_probability=1.0,
             )
         )
     excluded = {} if excluded_grasp_candidates is None else excluded_grasp_candidates
@@ -1862,12 +1765,11 @@ def plan_episode(
         result = _plan_episode_with_placements(
             env,
             targets,
-            remaining,
+            object_order,
             placements,
             excluded_grasp_candidates=excluded,
             placement_option_index=option_index,
             object_plan_cache=object_plan_cache,
-            required_object_order=required_object_order,
             planning_stats=planning_stats,
         )
         if isinstance(result, EpisodePlan):
@@ -1886,7 +1788,7 @@ def plan_episode(
             PlanningFailure(
                 "box_packing_option_exhausted",
                 {
-                    "target_blocks": sorted(remaining),
+                    "target_blocks": list(object_order),
                     "placement_options_tried": 0,
                 },
             )
@@ -1902,9 +1804,6 @@ def plan_episode(
                     {
                         "option_index": failure.details.get("placement_option_index"),
                         "reason": failure.reason,
-                        "explored_order_states": failure.details.get(
-                            "explored_order_states"
-                        ),
                     }
                     for failure in option_failures
                 ],
@@ -1937,6 +1836,7 @@ def _replan_continuous_suffix(
     )
     try:
         for index in range(start_index, len(reference_plan.object_plans)):
+            planning_stats.planned_objects += 1
             reference_object = reference_plan.object_plans[index]
             block_id = reference_object.block_id
             target_box_id = targets.get(block_id)
@@ -2009,11 +1909,7 @@ def _replan_continuous_suffix(
                 sum(plan.joint_path_length for plan in object_plans)
                 + _route_cost(final_qpath)
             ),
-            explored_order_states=len(object_plans) + 1,
             placement_option_index=reference_plan.placement_option_index,
-            estimated_grasp_success_probability=math.prod(
-                plan.grasp_success_probability for plan in object_plans
-            ),
             final_waypoints=final_waypoints,
             transition_mode="continuous",
         )
@@ -2073,15 +1969,6 @@ def replan_failed_object(
 
 
 __all__ = [
-    "EpisodePlan",
-    "GraspCandidate",
-    "JointWaypoint",
-    "ObjectPlan",
-    "PlacementCandidate",
-    "PlanningFailure",
-    "generate_grasp_candidates",
-    "plan_box_placement_options",
-    "plan_box_placements",
     "plan_episode",
     "replan_failed_object",
 ]

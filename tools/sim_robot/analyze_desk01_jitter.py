@@ -1,9 +1,13 @@
-"""Detect visible DESK01 robot jitter from saved state/action trajectories."""
+"""Detect visible DESK01 robot jitter from saved state/action trajectories.
+
+This is an offline dataset audit tool, not part of the production task package.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -14,9 +18,12 @@ import numpy as np
 import pyarrow.parquet as pq
 from PIL import Image, ImageDraw
 
-from tasks.assets.desk.model import compile_model
-from tasks.common.arm import Arm
-from tasks.common.scene_base import (
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from tasks.assets.desk.model import compile_model  # noqa: E402
+from tasks.common.arm import Arm  # noqa: E402
+from tasks.common.scene_base import (  # noqa: E402
     CAMERA_HEIGHT,
     CAMERA_WIDTH,
     THIRD_PERSON_CAMERA_NAMES,

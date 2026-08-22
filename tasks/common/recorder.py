@@ -482,7 +482,7 @@ class LeRobotV21Writer:
                                 CameraView("left_rear", record.left_rear_image),
                                 CameraView("right_rear", record.right_rear_image),
                             ],
-                            tile_w=319,
+                            tile_w=320,
                             tile_h=228,
                             step=frame_index,
                             reward=record.metrics.get("reward", 0.0),

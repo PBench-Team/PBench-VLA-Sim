@@ -1,4 +1,4 @@
-"""Serializable planning results shared by planner, execution, and tests."""
+"""Serializable DESK01 v2 expert planning results."""
 
 from __future__ import annotations
 
@@ -63,9 +63,6 @@ class ObjectPlan:
     placement: PlacementCandidate
     waypoints: tuple[JointWaypoint, ...]
     joint_path_length: float
-    grasp_success_probability: float
-    grasp_reliability_attempts: int
-    grasp_reliability_source: str
     grasp_position_residual_m: float = 0.0
     grasp_pinch_axis_score: float = 1.0
     grasp_approach_error_rad: float = 0.0
@@ -78,9 +75,6 @@ class ObjectPlan:
             "placement": self.placement.to_dict(),
             "waypoints": [waypoint.to_dict() for waypoint in self.waypoints],
             "joint_path_length": self.joint_path_length,
-            "grasp_success_probability": self.grasp_success_probability,
-            "grasp_reliability_attempts": self.grasp_reliability_attempts,
-            "grasp_reliability_source": self.grasp_reliability_source,
             "grasp_position_residual_m": self.grasp_position_residual_m,
             "grasp_pinch_axis_score": self.grasp_pinch_axis_score,
             "grasp_approach_error_rad": self.grasp_approach_error_rad,
@@ -92,9 +86,7 @@ class EpisodePlan:
     object_plans: tuple[ObjectPlan, ...]
     placement_targets: dict[str, PlacementCandidate]
     total_joint_path_length: float
-    explored_order_states: int
     placement_option_index: int = 0
-    estimated_grasp_success_probability: float = 1.0
     final_waypoints: tuple[JointWaypoint, ...] = ()
     planning_metrics: dict[str, Any] = field(default_factory=dict)
     transition_mode: str = "continuous"
@@ -113,8 +105,6 @@ class EpisodePlan:
             ],
             "total_joint_path_length": self.total_joint_path_length,
             "placement_option_index": self.placement_option_index,
-            "estimated_grasp_success_probability": self.estimated_grasp_success_probability,
-            "explored_order_states": self.explored_order_states,
             "planning_metrics": dict(self.planning_metrics),
             "transition_mode": self.transition_mode,
         }

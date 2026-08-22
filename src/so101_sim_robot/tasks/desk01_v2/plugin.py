@@ -59,7 +59,7 @@ class Desk01V2Plugin:
         if suite.get("sampling_mode") != "per_episode":
             raise ValueError("DESK01 v2 benchmark sampling_mode must be per_episode")
         from tasks.desk01_v2.catalog import SCENES_PATH, get_scene
-        from tasks.desk01_v2.layouts import task_layout_ids
+        from tasks.desk01_v2.layout import task_layout_ids
 
         episodes = []
         seen_layouts: set[tuple[str, int, str]] = set()

@@ -5,21 +5,34 @@ from __future__ import annotations
 import gc
 import hashlib
 import json
+import shutil
 import sys
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from pathlib import Path
 from time import perf_counter
 from typing import Any
 
 from tasks.common.recorder import (
+    VIDEO_KEYS,
     LeRobotV21Writer,
     StepRecord,
-    VIDEO_KEYS,
 )
-from tasks.desk01_v2.expert.config import CollectionConfig, attempt_schedule
-from tasks.desk01_v2.expert.fallback import execute_with_grasp_fallback
-from tasks.desk01_v2.expert.recording import (
-    ACTION_HOLD_CONTROL_TICKS,
+from tasks.desk01_v2.catalog import (
+    SCENES_PATH,
+    TASK_NAME,
+    build_instruction,
+    get_scene,
+)
+from tasks.desk01_v2.collection.config import CollectionConfig
+from tasks.desk01_v2.collection.merge import merge_shards
+from tasks.desk01_v2.collection.metrics import (
+    reliability_status,
+    summarize_timings,
+)
+from tasks.desk01_v2.collection.prepare import PreparedEpisode, prepare_episode
+from tasks.desk01_v2.collection.recording import (
     DATASET_FPS,
     EEF_ROTATION_CONTINUITY,
     OBSERVATION_ACTION_ALIGNMENT,
@@ -27,19 +40,16 @@ from tasks.desk01_v2.expert.recording import (
     DatasetSnapshotRecorder,
     materialize_step_records,
 )
-from tasks.desk01_v2.pipeline import PreparedEpisode, prepare_episode
-from tasks.desk01_v2.planning import EpisodePlan
-from tasks.desk01_v2.catalog import (
-    SCENES_PATH,
-    TASK_NAME,
-    build_instruction,
-    load_scenes,
+from tasks.desk01_v2.collection_plan import (
+    PLAN_PATH,
+    get_task_plan,
+    load_collection_plan,
+    planned_tasks,
 )
 from tasks.desk01_v2.environment import make_env
-from tasks.desk01_v2.expert.reporting import (
-    reliability_status,
-    summarize_timings,
-)
+from tasks.desk01_v2.expert.execution import ACTION_HOLD_CONTROL_TICKS
+from tasks.desk01_v2.expert.fallback import execute_with_grasp_fallback
+from tasks.desk01_v2.expert.models import EpisodePlan
 
 
 @dataclass
@@ -55,7 +65,7 @@ class DeskTrial:
             "instruction": self.instruction,
             "execution": self.execution,
             "joint_unit": "radian",
-            "path_family": "reliability_ranked_grasp_collision_checked",
+            "path_family": "left_to_right_grasp_collision_checked",
             "timings_s": dict(self.timings_s),
         }
 
@@ -96,7 +106,7 @@ PLANNING_COUNTER_KEYS = (
     "object_plan_calls",
     "candidate_full_plans",
     "placement_options_tried",
-    "explored_order_states",
+    "planned_objects",
     "fallback_replans",
 )
 
@@ -110,42 +120,12 @@ def _update_planning_work(
 
 
 def collect(args: CollectionConfig) -> dict[str, Any]:
-    scenes = load_scenes()
-    if args.scene_ids:
-        requested = set(args.scene_ids)
-        scenes = [scene for scene in scenes if scene["scene_id"] in requested]
-        missing = requested - {scene["scene_id"] for scene in scenes}
-        if missing:
-            raise ValueError(f"unknown scene ids: {sorted(missing)}")
-    if args.task_indices and len(scenes) != 1:
-        raise ValueError("task indices require exactly one selected scene")
-    requested_task_indices = (
-        None if not args.task_indices else tuple(sorted(set(args.task_indices)))
-    )
-    if requested_task_indices is not None:
-        invalid = [
-            task_index
-            for task_index in requested_task_indices
-            if not 0 <= task_index < len(scenes[0]["tasks"])
-        ]
-        if invalid:
-            raise ValueError(
-                f"invalid task indices for scene {scenes[0]['scene_id']}: {invalid}"
-            )
-    scene_tasks = [
-        (scene, task_index)
-        for scene in scenes
-        for task_index in range(len(scene["tasks"]))
-        if requested_task_indices is None or task_index in requested_task_indices
-    ]
-    if not scene_tasks:
-        raise ValueError("no scene tasks selected")
+    scene = get_scene(args.scene_id)
+    if not 0 <= args.task_index < len(scene["tasks"]):
+        raise ValueError(f"invalid task index for {args.scene_id}: {args.task_index}")
+    task_index = args.task_index
 
-    writer = LeRobotV21Writer(
-        args.output_dir,
-        fps=DATASET_FPS,
-        overwrite=args.overwrite,
-    )
+    writer = LeRobotV21Writer(args.output_dir, fps=DATASET_FPS)
     selected = []
     successes = 0
     executed_rollouts = 0
@@ -174,14 +154,8 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
             break
         attempt_started = perf_counter()
         attempts_run = attempt_index
-        global_attempt_slot, scene_task_index, layout_seed = attempt_schedule(
-            attempt_index - 1,
-            shard_index=args.shard_index,
-            num_shards=args.num_shards,
-            scene_task_count=len(scene_tasks),
-            base_seed=args.seed,
-        )
-        scene, task_index = scene_tasks[scene_task_index]
+        global_attempt_slot = attempt_index - 1
+        layout_seed = args.seed + global_attempt_slot
         prepared = prepare_episode(
             scene,
             task_index,
@@ -189,7 +163,6 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
             settle_steps=args.settle_steps,
             sampling_mode=args.sampling_mode,
             layout_id=args.layout_id,
-            object_order=args.object_order,
         )
         if prepared.plan is not None:
             _update_planning_work(planning_work_totals, prepared.plan)
@@ -376,11 +349,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         "sampling_pose_proposals": sampling_pose_proposals,
         "sampling_rejection_counts": dict(sorted(sampling_rejection_counts.items())),
         "requested_scene_tasks": [
-            {
-                "scene_id": scene["scene_id"],
-                "task_index": task_index,
-            }
-            for scene, task_index in scene_tasks
+            {"scene_id": scene["scene_id"], "task_index": task_index}
         ],
         "physics_passes": physics_passes,
         "physics_pass_rate": (physics_passes / attempts_run if attempts_run else 0.0),
@@ -440,7 +409,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         "reliability_target_met": reliability_target_met,
         "reliability_warning": reliability_warning,
         "sampling_mode": args.sampling_mode,
-        "object_order": args.object_order,
+        "object_order": "left_to_right",
         "layout_id": args.layout_id,
         "layout_ids": sorted(
             {str(row["layout_id"]) for row in selected if row["layout_id"] is not None}
@@ -449,8 +418,8 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
             sorted(Counter(str(row["layout_id"]) for row in selected).items())
         ),
         "inter_object_transition": "continuous",
-        "shard_index": args.shard_index,
-        "num_shards": args.num_shards,
+        "shard_index": 0,
+        "num_shards": 1,
         "planning_work_totals": dict(sorted(planning_work_totals.items())),
         "timing_summary": summarize_timings(timing_rows),
         "collection_wall_time_s": collection_wall_time_s,
@@ -486,9 +455,205 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
     return manifest
 
 
+def _collect_task_to_dir(
+    scene_id: str,
+    task_index: int,
+    output_dir: Path,
+    no_preview_videos: bool,
+) -> dict[str, Any]:
+    task = get_task_plan(scene_id, task_index)
+
+    def config(segment: dict[str, Any], target: Path) -> CollectionConfig:
+        return CollectionConfig(
+            output_dir=target,
+            scene_id=scene_id,
+            task_index=task_index,
+            episodes=int(segment["episodes"]),
+            max_attempts=int(segment["max_attempts"]),
+            seed=int(segment["seed"]),
+            sampling_mode=str(segment["sampling_mode"]),
+            layout_id=str(segment["layout_id"]),
+            no_preview_videos=no_preview_videos,
+        )
+
+    segments = task["segments"]
+    if len(segments) == 1:
+        return collect(config(segments[0], output_dir))
+
+    staging_root = output_dir.parent / f".{output_dir.name}_segments"
+    if output_dir.exists() or staging_root.exists():
+        raise FileExistsError("output or segment staging directory already exists")
+    staging_root.mkdir(parents=True)
+    segment_dirs = []
+    for sequence, segment in enumerate(segments):
+        segment_dir = staging_root / (
+            f"segment_{sequence:02d}_{segment['layout_id']}_lerobot_v21"
+        )
+        collect(config(segment, segment_dir))
+        segment_dirs.append(segment_dir)
+    manifest = merge_shards(
+        segment_dirs,
+        output_dir,
+        expected_episodes=sum(int(segment["episodes"]) for segment in segments),
+    )
+    shutil.rmtree(staging_root)
+    return manifest
+
+
+def collect_task(
+    output_root: Path,
+    scene_id: str,
+    task_index: int,
+    *,
+    no_preview_videos: bool = False,
+) -> dict[str, Any]:
+    """Collect one planned task into its canonical dataset path."""
+    output_root = output_root.resolve()
+    output_dir = output_root / scene_id / f"task{task_index}_lerobot_v21"
+    if output_dir.exists():
+        raise FileExistsError(f"output already exists: {output_dir}")
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    return _collect_task_to_dir(
+        scene_id,
+        task_index,
+        output_dir,
+        no_preview_videos,
+    )
+
+
+def _collect_task_job(
+    scene_id: str,
+    task_index: int,
+    output_dir: Path,
+    no_preview_videos: bool,
+) -> dict[str, Any]:
+    return {
+        "scene_id": scene_id,
+        "task_index": task_index,
+        "output_dir": str(output_dir),
+        "manifest": _collect_task_to_dir(
+            scene_id,
+            task_index,
+            output_dir,
+            no_preview_videos,
+        ),
+    }
+
+
+def collect_all(
+    output_root: Path,
+    *,
+    workers: int = 1,
+    no_preview_videos: bool = False,
+) -> dict[str, Any]:
+    """Collect all nine D1-D5 tasks from the frozen plan."""
+    if workers <= 0:
+        raise ValueError("workers must be positive")
+    output_root = output_root.resolve()
+    if output_root.exists():
+        raise FileExistsError(f"output root already exists: {output_root}")
+    tasks = planned_tasks(load_collection_plan())
+    output_root.mkdir(parents=True)
+    completed: list[dict[str, Any]] = []
+    failures: list[dict[str, Any]] = []
+
+    def record(
+        scene_id: str,
+        task_index: int,
+        result: dict[str, Any] | None,
+        error: Exception | None,
+    ) -> None:
+        tag = f"{scene_id}/task{task_index}"
+        if error is None:
+            assert result is not None
+            completed.append(result)
+            print(f"completed collection task: {tag}", file=sys.stderr, flush=True)
+        else:
+            failures.append(
+                {
+                    "scene_id": scene_id,
+                    "task_index": task_index,
+                    "error": f"{type(error).__name__}: {error}",
+                }
+            )
+            print(f"failed collection task: {tag}: {error}", file=sys.stderr, flush=True)
+
+    jobs = [
+        (
+            scene_id,
+            task_index,
+            output_root / scene_id / f"task{task_index}_lerobot_v21",
+        )
+        for scene_id, task_index, _ in tasks
+    ]
+    if workers == 1:
+        for scene_id, task_index, output_dir in jobs:
+            try:
+                result = _collect_task_job(
+                    scene_id, task_index, output_dir, no_preview_videos
+                )
+            except Exception as error:
+                record(scene_id, task_index, None, error)
+            else:
+                record(scene_id, task_index, result, None)
+    else:
+        with ProcessPoolExecutor(max_workers=min(workers, len(jobs))) as pool:
+            futures = {
+                pool.submit(
+                    _collect_task_job,
+                    scene_id,
+                    task_index,
+                    output_dir,
+                    no_preview_videos,
+                ): (scene_id, task_index)
+                for scene_id, task_index, output_dir in jobs
+            }
+            for future in as_completed(futures):
+                scene_id, task_index = futures[future]
+                try:
+                    result = future.result()
+                except Exception as error:
+                    record(scene_id, task_index, None, error)
+                else:
+                    record(scene_id, task_index, result, None)
+
+    completed.sort(key=lambda row: (row["scene_id"], row["task_index"]))
+    failures.sort(key=lambda row: (row["scene_id"], row["task_index"]))
+    summary = {
+        "schema": "desk01_v2_full_collection_v1",
+        "task": "desk01_v2",
+        "plan": str(PLAN_PATH),
+        "output_root": str(output_root),
+        "workers": min(workers, len(tasks)),
+        "requested_tasks": len(tasks),
+        "requested_episodes": sum(
+            sum(int(segment["episodes"]) for segment in task["segments"])
+            for _, _, task in tasks
+        ),
+        "completed_tasks": len(completed),
+        "successful_episodes": sum(
+            int(row["manifest"].get("successful_episodes", 0))
+            for row in completed
+        ),
+        "complete": not failures and len(completed) == len(tasks),
+        "tasks": completed,
+        "failures": failures,
+    }
+    (output_root / "collection_summary.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False) + "\n"
+    )
+    if failures:
+        failed = ", ".join(
+            f"{row['scene_id']}/task{row['task_index']}" for row in failures
+        )
+        raise RuntimeError(f"collection failed for: {failed}")
+    return summary
+
+
 __all__ = [
     "CollectionConfig",
     "DeskTrial",
-    "attempt_schedule",
     "collect",
+    "collect_all",
+    "collect_task",
 ]

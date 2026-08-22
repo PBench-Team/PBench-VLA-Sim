@@ -1,15 +1,10 @@
-"""Reproducible block sampling for the fixed DESK01 v2 task layouts.
-
-Boxes use the named zero-yaw poses in :mod:`tasks.desk01_v2.layouts`. Blocks
-retain continuous XY/yaw randomization subject to table, reachability, initial
-robot occupancy, and pairwise-clearance gates. MuJoCo stability is checked by
-the later validation layer.
-"""
+"""Frozen box layouts and reproducible DESK01 v2 block sampling."""
 
 from __future__ import annotations
 
 import math
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -35,6 +30,36 @@ MAX_LAYOUT_ATTEMPTS = 2_000
 MAX_POSE_ATTEMPTS_PER_ASSET = 250
 SAMPLING_MODES = ("task_layout", "task_layout_restricted")
 
+TASK_BLOCK_CENTER_Y_MAX_M = {"D4": 0.180}
+TASK_BOX_LAYOUTS_M: dict[str, dict[str, dict[str, tuple[float, float]]]] = {
+    "D1": {
+        "blue_left_red_right": {
+            "small_blue": (-0.090, 0.320),
+            "small_red": (0.090, 0.320),
+        },
+        "blue_right_red_left": {
+            "small_blue": (0.090, 0.320),
+            "small_red": (-0.090, 0.320),
+        },
+    },
+    "D2": {"medium_left_5cm": {"medium_red": (-0.050, 0.270)}},
+    "D3": {"medium_right_5cm": {"medium_blue": (0.050, 0.270)}},
+    "D4": {
+        "red_left_yellow_right": {
+            "medium_red": (-0.090, 0.270),
+            "small_yellow": (0.140, 0.270),
+        },
+        "red_right_yellow_left": {
+            "medium_red": (0.090, 0.270),
+            "small_yellow": (-0.140, 0.270),
+        },
+    },
+    "D5": {
+        "box_middle_right": {"medium_yellow": (0.075, 0.250)},
+        "box_middle_left": {"medium_yellow": (-0.075, 0.250)},
+    },
+}
+
 
 @dataclass(frozen=True)
 class AssetPlacement:
@@ -56,22 +81,6 @@ class AssetPlacement:
             "center_m": list(self.center_m),
             "yaw_rad": self.yaw_rad,
         }
-
-    @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> AssetPlacement:
-        center = tuple(float(value) for value in raw["center_m"])
-        if len(center) != 3:
-            raise ValueError("asset center_m must contain x, y, z")
-        role = str(raw["role"])
-        if role not in {"box", "block"}:
-            raise ValueError(f"unknown asset role {role!r}")
-        return cls(
-            asset_id=str(raw["id"]),
-            role=role,  # type: ignore[arg-type]
-            center_m=center,
-            yaw_rad=float(raw["yaw_rad"]),
-        )
-
 
 @dataclass(frozen=True)
 class SceneInstance:
@@ -110,29 +119,71 @@ class SceneInstance:
             "blocks": [item.to_dict() for item in self.blocks],
         }
 
-    @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> SceneInstance:
-        return cls(
-            scene_id=str(raw["scene_id"]),
-            layout_seed=int(raw["layout_seed"]),
-            task_index=(
-                None if raw.get("task_index") is None else int(raw["task_index"])
-            ),
-            sampling_mode=str(raw.get("sampling_mode", "task_layout")),
-            layout_id=(None if raw.get("layout_id") is None else str(raw["layout_id"])),
-            sampling_proposals=int(raw.get("sampling_proposals", 0)),
-            sampling_rejections=tuple(
-                sorted(
-                    (str(reason), int(count))
-                    for reason, count in raw.get(
-                        "sampling_rejections",
-                        {},
-                    ).items()
-                )
-            ),
-            boxes=tuple(AssetPlacement.from_dict(item) for item in raw["boxes"]),
-            blocks=tuple(AssetPlacement.from_dict(item) for item in raw["blocks"]),
+def task_layout_ids(scene: dict[str, Any], task_index: int) -> tuple[str, ...]:
+    """Return the named box layouts allowed for one scene/task."""
+    scene_id = scene["scene_id"]
+    if scene_id == "D1":
+        expected = {0: "blue_left_red_right", 1: "blue_right_red_left"}
+        try:
+            return (expected[task_index],)
+        except KeyError as exc:
+            raise IndexError(f"D1 has no layout for task {task_index}") from exc
+    try:
+        return tuple(TASK_BOX_LAYOUTS_M[scene_id])
+    except KeyError as exc:
+        raise ValueError(f"scene {scene_id!r} has no layouts") from exc
+
+
+def restricted_task_block_center_y_max(scene: dict[str, Any]) -> float:
+    try:
+        return TASK_BLOCK_CENTER_Y_MAX_M[scene["scene_id"]]
+    except KeyError as exc:
+        raise ValueError(
+            f"scene {scene['scene_id']!r} has no restricted block domain"
+        ) from exc
+
+
+def task_box_placements(
+    scene: dict[str, Any],
+    task_index: int,
+    layout_id: str | None = None,
+) -> tuple[AssetPlacement, ...]:
+    """Materialize one named D1-D5 box layout at zero yaw."""
+    allowed = task_layout_ids(scene, task_index)
+    if layout_id is None:
+        if len(allowed) != 1:
+            raise ValueError(
+                f"{scene['scene_id']}/task{task_index} requires one of {allowed}"
+            )
+        layout_id = allowed[0]
+    if layout_id not in allowed:
+        raise ValueError(
+            f"layout {layout_id!r} is invalid for "
+            f"{scene['scene_id']}/task{task_index}; choose one of {allowed}"
         )
+    centers = TASK_BOX_LAYOUTS_M[scene["scene_id"]][layout_id]
+    expected_ids = {box["id"] for box in scene["boxes"]}
+    if set(centers) != expected_ids:
+        raise ValueError(f"layout {layout_id!r} does not match the scene boxes")
+    return tuple(
+        AssetPlacement(
+            asset_id=box["id"],
+            role="box",
+            center_m=(*centers[box["id"]], 0.0),
+            yaw_rad=0.0,
+        )
+        for box in scene["boxes"]
+    )
+
+
+def _validate_task_layout(
+    scene: dict[str, Any],
+    task_index: int,
+    layout_id: str | None,
+    boxes: Sequence[AssetPlacement],
+) -> list[str]:
+    expected = task_box_placements(scene, task_index, layout_id)
+    return [] if tuple(boxes) == expected else ["boxes do not match the named layout"]
 
 
 @dataclass(frozen=True)
@@ -337,66 +388,6 @@ def placement_overlaps_initial_robot(
     )
 
 
-def _world_rect_corners(
-    rectangle: tuple[np.ndarray, np.ndarray, np.ndarray],
-) -> np.ndarray:
-    center, half, axes = rectangle
-    signs = np.array([[-1.0, -1.0], [-1.0, 1.0], [1.0, 1.0], [1.0, -1.0]])
-    return signs * half @ axes.T + center
-
-
-def _point_segment_distance(
-    point: np.ndarray,
-    start: np.ndarray,
-    end: np.ndarray,
-) -> float:
-    edge = end - start
-    denominator = float(edge @ edge)
-    if denominator == 0.0:
-        return float(np.linalg.norm(point - start))
-    alpha = float(np.clip((point - start) @ edge / denominator, 0.0, 1.0))
-    return float(np.linalg.norm(point - (start + alpha * edge)))
-
-
-def _rectangle_gap_m(
-    first: tuple[np.ndarray, np.ndarray, np.ndarray],
-    second: tuple[np.ndarray, np.ndarray, np.ndarray],
-) -> float:
-    if _rectangles_overlap(first, second):
-        return 0.0
-    first_corners = _world_rect_corners(first)
-    second_corners = _world_rect_corners(second)
-    distances = []
-    for points, polygon in (
-        (first_corners, second_corners),
-        (second_corners, first_corners),
-    ):
-        for point in points:
-            distances.extend(
-                _point_segment_distance(
-                    point,
-                    polygon[index],
-                    polygon[(index + 1) % len(polygon)],
-                )
-                for index in range(len(polygon))
-            )
-    return min(distances)
-
-
-def placement_gap_m(
-    first: AssetPlacement,
-    first_attrs: dict[str, str],
-    second: AssetPlacement,
-    second_attrs: dict[str, str],
-) -> float:
-    """Return the exact planar gap between two (possibly multipart) footprints."""
-    return min(
-        _rectangle_gap_m(part_a, part_b)
-        for part_a in placement_parts(first, first_attrs)
-        for part_b in placement_parts(second, second_attrs)
-    )
-
-
 def _fits_table(placement: AssetPlacement, attrs: dict[str, str]) -> bool:
     x_min = TABLE_X_BOUNDS_M[0] + TABLE_EDGE_CLEARANCE_M
     x_max = TABLE_X_BOUNDS_M[1] - TABLE_EDGE_CLEARANCE_M
@@ -494,12 +485,6 @@ def instantiate_scene(
     if sampling_mode not in SAMPLING_MODES:
         raise ValueError(f"unsupported sampling mode {sampling_mode!r}")
     task_block_center_y_max: float | None = None
-    from tasks.desk01_v2.layouts import (
-        restricted_task_block_center_y_max,
-        task_box_placements,
-        task_layout_ids,
-    )
-
     allowed_layouts = task_layout_ids(active_scene, task_index)
     if layout_id is None and len(allowed_layouts) == 1:
         layout_id = allowed_layouts[0]
@@ -641,13 +626,8 @@ def validate_instance_geometry(
         if instance.task_index is None:
             errors.append(f"{instance.sampling_mode} requires task_index")
         else:
-            from tasks.desk01_v2.layouts import (
-                restricted_task_block_center_y_max,
-                validate_task_layout,
-            )
-
             errors.extend(
-                validate_task_layout(
+                _validate_task_layout(
                     active_scene,
                     instance.task_index,
                     instance.layout_id,
@@ -669,14 +649,16 @@ __all__ = [
     "ASSET_CLEARANCE_M",
     "BLOCK_REACH_RADIUS_M",
     "SAMPLING_MODES",
+    "TASK_BLOCK_CENTER_Y_MAX_M",
+    "TASK_BOX_LAYOUTS_M",
     "TABLE_EDGE_CLEARANCE_M",
     "AssetPlacement",
     "SceneInstance",
     "instantiate_scene",
     "placement_corners",
-    "placement_gap_m",
-    "placement_overlaps_initial_robot",
-    "placement_parts",
     "placements_overlap",
+    "restricted_task_block_center_y_max",
+    "task_box_placements",
+    "task_layout_ids",
     "validate_instance_geometry",
 ]

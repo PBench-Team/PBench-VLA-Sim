@@ -1,4 +1,4 @@
-"""Layered acquisition and retention criteria for DESK01 v2 grasps."""
+"""Acquisition and retention criteria for the DESK01 v2 grasp expert."""
 
 from __future__ import annotations
 

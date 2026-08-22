@@ -14,7 +14,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from tasks.common.recorder import VIDEO_KEYS, validate_episode_files
-from tasks.desk01_v2.expert.reporting import (
+from tasks.desk01_v2.collection.metrics import (
     reliability_status,
     summarize_timings,
     timing_rows_from_trials,

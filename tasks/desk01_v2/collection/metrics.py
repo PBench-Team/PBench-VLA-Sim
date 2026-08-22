@@ -1,4 +1,4 @@
-"""Small helpers for DESK01 v2 wall-clock timing summaries."""
+"""Collection timing and Success@2 summaries."""
 
 from __future__ import annotations
 

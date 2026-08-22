@@ -9,11 +9,11 @@ import numpy as np
 
 from tasks.common.eef_pose import EefPoseHelper, unwrap_rpy
 from tasks.common.recorder import StepRecord
+from tasks.desk01_v2.expert.execution import ACTION_HOLD_CONTROL_TICKS
 from tasks.desk01_v2.expert.quality import PreReleaseContactTracker
 
 DATASET_FPS = 25
-CONTROL_TICKS_PER_SAMPLE = 2
-ACTION_HOLD_CONTROL_TICKS = CONTROL_TICKS_PER_SAMPLE
+CONTROL_TICKS_PER_SAMPLE = ACTION_HOLD_CONTROL_TICKS
 RECORDING_MODE = "causal_pre_step_state_snapshot_offline_render"
 OBSERVATION_ACTION_ALIGNMENT = "pre_step_observation_with_pending_control"
 EEF_ROTATION_CONTINUITY = "episode_unwrapped_euler_rpy"
@@ -291,14 +291,13 @@ def materialize_step_records(
 
 
 __all__ = [
-    "ACTION_HOLD_CONTROL_TICKS",
     "CONTROL_TICKS_PER_SAMPLE",
     "DATASET_FPS",
-    "DatasetSnapshotRecorder",
     "EEF_ROTATION_CONTINUITY",
     "OBSERVATION_ACTION_ALIGNMENT",
     "RECORDING_MODE",
     "RENDER_STATE_FIELDS",
+    "DatasetSnapshotRecorder",
     "StepSnapshot",
     "materialize_step_records",
 ]
