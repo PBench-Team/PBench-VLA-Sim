@@ -37,6 +37,8 @@ def _align_action_frames(frames: int) -> int:
 class ExecutionConfig:
     """Conservative 50 Hz physics with 25 Hz held action targets."""
 
+    actuator_velocity_gain: float = 4.0
+    joint_damping: float = 2.0
     max_joint_delta_per_frame_rad: float = 0.020
     grasp_max_joint_delta_per_frame_rad: float = 0.010
     carry_max_joint_delta_per_frame_rad: float = 0.020
@@ -348,6 +350,10 @@ def execute_episode_plan(
 ) -> ExecutionResult:
     """Run one precomputed plan and apply the task's strict final evaluator."""
     config = ExecutionConfig() if config is None else config
+    if config.actuator_velocity_gain <= 0.0:
+        raise ValueError("actuator_velocity_gain must be positive")
+    if config.joint_damping <= 0.0:
+        raise ValueError("joint_damping must be positive")
     if config.max_joint_delta_per_frame_rad <= 0.0:
         raise ValueError("max_joint_delta_per_frame_rad must be positive")
     if config.grasp_max_joint_delta_per_frame_rad <= 0.0:
@@ -376,6 +382,10 @@ def execute_episode_plan(
         monitor,
         action_hold_frames=ACTION_HOLD_CONTROL_TICKS,
     )
+    # The Menagerie defaults ring after each 25 Hz held target step. Apply the
+    # DESK01-specific arm damping without changing shared assets or gripper.
+    env.model.dof_damping[arm.dadr[:5]] = config.joint_damping
+    env.model.actuator_biasprm[arm.aids[:5], 2] = -config.actuator_velocity_gain
     monitor.bind_arm(arm)
     object_results: list[dict[str, Any]] = []
     initial_block_z = {

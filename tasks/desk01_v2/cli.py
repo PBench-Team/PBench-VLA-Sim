@@ -196,6 +196,15 @@ def _build_parser() -> argparse.ArgumentParser:
     collect_plan.add_argument("--plan", type=Path)
     collect_plan.add_argument("--no-preview-videos", action="store_true")
 
+    collect_all = commands.add_parser(
+        "collect-all",
+        help="collect all D1-D5 tasks from the authoritative plan",
+    )
+    collect_all.add_argument("--output-root", type=Path, required=True)
+    collect_all.add_argument("--workers", type=int, default=1)
+    collect_all.add_argument("--plan", type=Path)
+    collect_all.add_argument("--no-preview-videos", action="store_true")
+
     merge = commands.add_parser("merge", help="merge completed worker shards")
     merge.add_argument("--shard", action="append", type=Path, required=True)
     merge.add_argument("--output-dir", type=Path, required=True)
@@ -274,6 +283,17 @@ def main() -> None:
             no_preview_videos=args.no_preview_videos,
         )
         print(json.dumps(manifest, indent=2, ensure_ascii=False))
+    elif args.command == "collect-all":
+        from tasks.desk01_v2.collection_plan import PLAN_PATH
+        from tasks.desk01_v2.expert.plan_collection import collect_all_from_plan
+
+        summary = collect_all_from_plan(
+            args.output_root,
+            plan_path=args.plan or PLAN_PATH,
+            workers=args.workers,
+            no_preview_videos=args.no_preview_videos,
+        )
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
     elif args.command == "merge":
         from tasks.desk01_v2.expert.merge import merge_shards
 

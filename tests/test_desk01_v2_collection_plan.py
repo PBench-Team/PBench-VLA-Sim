@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from tasks.desk01_v2.catalog import get_scene
 from tasks.desk01_v2.collection_plan import load_collection_plan
@@ -129,3 +130,63 @@ def test_collection_plan_runner_handles_single_and_multi_segment_tasks(
     assert {config.object_order for config in collected[-2:]} == {"left_to_right"}
     assert merged[-1][1:] == (multi_output.resolve(), 50)
     assert not (tmp_path / ".D4_task0_segments").exists()
+
+
+def test_full_collection_runner_uses_all_nine_planned_task_paths(
+    tmp_path, monkeypatch
+) -> None:
+    calls = []
+
+    def fake_collect_task(
+        scene_id,
+        task_index,
+        output_dir,
+        *,
+        plan_path,
+        no_preview_videos,
+    ):
+        calls.append(
+            (
+                scene_id,
+                task_index,
+                output_dir,
+                plan_path,
+                no_preview_videos,
+            )
+        )
+        output_dir.mkdir(parents=True)
+        return {"successful_episodes": 50}
+
+    monkeypatch.setattr(
+        plan_collection,
+        "collect_task_from_plan",
+        fake_collect_task,
+    )
+    output_root = tmp_path / "desk01_v2_kv4"
+    summary = plan_collection.collect_all_from_plan(
+        output_root,
+        workers=1,
+        no_preview_videos=True,
+    )
+
+    assert summary["complete"]
+    assert summary["requested_tasks"] == 9
+    assert summary["requested_episodes"] == 450
+    assert summary["completed_tasks"] == 9
+    assert summary["successful_episodes"] == 450
+    assert [(scene, task) for scene, task, *_ in calls] == [
+        ("D1", 0),
+        ("D1", 1),
+        ("D2", 0),
+        ("D3", 0),
+        ("D4", 0),
+        ("D4", 1),
+        ("D4", 2),
+        ("D5", 0),
+        ("D5", 1),
+    ]
+    for scene, task, output, *_ in calls:
+        assert output == output_root / scene / f"task{task}_lerobot_v21"
+    assert (output_root / "collection_summary.json").exists()
+    with pytest.raises(FileExistsError, match="output root already exists"):
+        plan_collection.collect_all_from_plan(output_root)

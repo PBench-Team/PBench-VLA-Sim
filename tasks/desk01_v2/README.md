@@ -28,12 +28,24 @@ D1–D5 均只对目标物块按初始中心 x 升序夹取，x 相同时按 `bl
 ## 执行与数据合同
 
 - 从 `tasks/common/scene_base.py::ROBOT_INITIAL_QPOS_RAD` 开始；上一物体 retreat 是下一物体起点。
+- DESK01 执行时只把前 5 个机械臂关节局部设为 `kv=4.0`、关节阻尼 `2.0`，抑制
+  Menagerie 默认动力学被 25 Hz 阶梯目标激励后的逐帧振铃；轨迹插值、公共机器人资产、
+  执行器力矩上限与夹爪参数保持不变。
 - 全部物体完成后，不重置物体，碰撞检查回共享初始姿态。
 - acquisition 双侧初始接触各 0.5 N、收缩后各 3 N；最大夹爪压入 5 mm。
 - release 前连续 3 个 50 Hz 帧与机器人完全失联才判掉落；放置误差不超过 10 mm。
-- 只有完整成功且通过接触、Parquet、trace、三视频和哈希审核的 episode 才进入 LeRobot v2.1。
+- 只有完整成功且通过接触、Parquet、trace、三路训练视频及可选 preview 的哈希审核的 episode
+  才进入 LeRobot v2.1；分段合并时沿用同一审核合同。
 - 每个 attempt 均写入 `meta/trials.jsonl`；manifest 逐 episode 保存 `layout_id`，并绑定
   `scene_catalog_sha256`。
+
+抖动审核使用实际关节相对动作目标的双固定相机运动学投影，不以动作曲线或全画面光流代替实际
+跟踪。连续至少 3 帧的 P90 反向修正达到 0.5 px 即拒绝；可同时输出带阶段和数值标注的视频：
+
+```bash
+python -m tasks.desk01_v2.jitter DATASET_ROOT --episode 0 \
+  --output jitter.json --annotated-preview jitter_annotated.mp4
+```
 
 ## 目录
 
@@ -59,6 +71,10 @@ desk01_v2/
 ```bash
 # 纯 Python 校验目录和指令
 python -m tasks.desk01_v2 catalog
+
+# 按权威计划采集完整 D1-D5；输出根目录必须不存在
+MUJOCO_GL=egl "$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01_v2 collect-all \
+  --output-root "$DATA_ROOT_DIR" --workers 3
 
 # 按权威计划顺序采集一个 task；D4/D5 会自动按 20→30 分段并合并
 MUJOCO_GL=egl "$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01_v2 collect-plan \

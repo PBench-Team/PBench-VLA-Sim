@@ -409,10 +409,21 @@ def merge_shards(
                     / f"episode_{local_episode:06d}.mp4"
                 )
                 if source_preview.exists():
-                    shutil.copy2(
-                        source_preview,
-                        video_root / "preview" / f"{target_name}.mp4",
+                    target_preview = (
+                        video_root / "preview" / f"{target_name}.mp4"
                     )
+                    shutil.copy2(source_preview, target_preview)
+                    copied_checksums["preview"] = hashlib.sha256(
+                        target_preview.read_bytes()
+                    ).hexdigest()
+                    if copied_checksums["preview"] != checksum["sha256"].get(
+                        "preview"
+                    ):
+                        raise ValueError(
+                            f"video checksum mismatch: {source_preview}"
+                        )
+                elif "preview" in checksum["sha256"]:
+                    raise ValueError(f"missing preview video: {source_preview}")
                 shutil.copy2(source_trace, trace_dir / f"{target_name}.json")
                 validate_episode_files(
                     temporary,

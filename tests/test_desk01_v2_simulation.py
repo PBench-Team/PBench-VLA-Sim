@@ -17,12 +17,13 @@ from tasks.desk01_v2.expert.execution import (
     _move_ctrl_or_wait_for_convergence,
     _stage_max_joint_delta_per_frame,
 )
-from tasks.desk01_v2.expert.recording import DatasetSnapshotRecorder
 from tasks.desk01_v2.expert.quality import (
-    MINIMUM_ACQUISITION_FORCE_N,
     MAXIMUM_GRIPPER_PENETRATION_M,
+    MINIMUM_ACQUISITION_FORCE_N,
     PRE_RELEASE_LOSS_GAP_FRAMES,
 )
+from tasks.desk01_v2.expert.recording import DatasetSnapshotRecorder
+from tasks.desk01_v2.jitter import _event_ranges, _tracking_flip_amplitude
 from tasks.desk01_v2.layout import instantiate_scene
 from tasks.desk01_v2.pipeline import prepare_episode
 from tasks.desk01_v2.planning import EpisodePlan
@@ -44,6 +45,8 @@ def test_grasp_motion_is_slower_than_carry_motion() -> None:
 
 def test_execution_frame_budgets_match_action_cadence() -> None:
     config = ExecutionConfig()
+    assert config.actuator_velocity_gain == pytest.approx(4.0)
+    assert config.joint_damping == pytest.approx(2.0)
     assert _align_action_frames(13) == 14
     for field in (
         "minimum_segment_frames",
@@ -54,6 +57,38 @@ def test_execution_frame_budgets_match_action_cadence() -> None:
         "close_max_frames",
     ):
         assert getattr(config, field) % 2 == 0
+
+
+def test_projected_tracking_flip_ignores_one_direction_lag() -> None:
+    error = np.arange(8, dtype=float).reshape(8, 1, 1, 1)
+
+    flip = _tracking_flip_amplitude(error)
+
+    assert np.count_nonzero(flip) == 0
+
+
+def test_projected_tracking_flip_groups_only_persistent_reversals() -> None:
+    error = np.asarray([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0]).reshape(
+        7, 1, 1, 1
+    )
+    flip = _tracking_flip_amplitude(error).reshape(-1)
+
+    events = _event_ranges(
+        flip,
+        ["move"] * len(flip),
+        threshold=0.5,
+        minimum_frames=3,
+    )
+
+    assert events == [
+        {
+            "start_frame": 3,
+            "end_frame": 5,
+            "stage": "move",
+            "frames": 3,
+            "maximum_flip_p90_px": 1.0,
+        }
+    ]
 
 
 def test_repeated_control_target_only_waits_for_joint_convergence() -> None:
