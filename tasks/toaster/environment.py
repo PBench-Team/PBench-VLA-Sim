@@ -8,11 +8,13 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from tasks.assets.toaster.model import ToasterScene, compile_model
+from tasks.toaster.instance import ToasterInstance, apply_instance
+from tasks.toaster.layout import DEFAULT_LAYOUT_ID, scene_for_layout
 
 if TYPE_CHECKING:
     import mujoco
 
-DEFAULT_SCENE = ToasterScene()
+DEFAULT_SCENE = scene_for_layout(DEFAULT_LAYOUT_ID)
 
 
 @dataclass
@@ -20,12 +22,23 @@ class ToasterEnv:
     model: "mujoco.MjModel"
     data: "mujoco.MjData"
     scene: ToasterScene
+    instance: ToasterInstance | None = None
     _camera_renderer: Any = field(default=None, init=False, repr=False)
+    _reset_generation: int = field(default=0, init=False, repr=False)
 
     def reset(self) -> None:
         from tasks.common.scene_base import reset_task_data
 
         reset_task_data(self.model, self.data)
+        if self.instance is not None:
+            apply_instance(self.model, self.data, self.instance)
+        self._reset_generation += 1
+
+    @property
+    def reset_generation(self) -> int:
+        """Monotonic task-state reset counter used by episode quality gates."""
+
+        return self._reset_generation
 
     def initial_qpos(self) -> np.ndarray:
         from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
@@ -45,15 +58,18 @@ class ToasterEnv:
             self._camera_renderer = None
 
 
-def make_env(scene: ToasterScene = DEFAULT_SCENE) -> ToasterEnv:
+def make_env(
+    scene: ToasterScene = DEFAULT_SCENE,
+    *,
+    instance: ToasterInstance | None = None,
+) -> ToasterEnv:
     import mujoco
 
     model = compile_model("toaster", scene)
     data = mujoco.MjData(model)
-    env = ToasterEnv(model=model, data=data, scene=scene)
+    env = ToasterEnv(model=model, data=data, scene=scene, instance=instance)
     env.reset()
     return env
 
 
 __all__ = ["DEFAULT_SCENE", "ToasterEnv", "make_env"]
-

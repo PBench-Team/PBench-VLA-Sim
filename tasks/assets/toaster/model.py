@@ -32,10 +32,34 @@ BREAD_CENTERS_M = {
     "right": (0.042, 0.0, 0.13069),
 }
 BREAD_COLLISION_HALF_M = (0.025, 0.0055, 0.0360)
+BREAD_COLLISION_HALF_X_M, BREAD_COLLISION_HALF_Y_M, BREAD_COLLISION_HALF_Z_M = (
+    BREAD_COLLISION_HALF_M
+)
+BREAD_COLLISION_LOCAL_Z_M = 0.00231
 BREAD_MASS_KG = 0.025
+BREAD_TILT_ANGLE_RAD = float(np.deg2rad(20.0))
+TOASTER_SLOT_FLOOR_TOP_Z_M = 0.097
+# Seat the pickup pose against the generated slot guide with its top leaning
+# toward the robot (local -Y for the toaster).
+TOASTER_TILTED_Y_OFFSET_M = -0.012
+TOASTER_TILTED_Z_OFFSET_M = -0.0005
+TILTED_TOASTER_BREAD_Z_M = TOASTER_SLOT_FLOOR_TOP_Z_M + TOASTER_TILTED_Z_OFFSET_M + (
+    np.sin(BREAD_TILT_ANGLE_RAD) * BREAD_COLLISION_HALF_Y_M
+    + np.cos(BREAD_TILT_ANGLE_RAD)
+    * (BREAD_COLLISION_HALF_Z_M - BREAD_COLLISION_LOCAL_Z_M)
+)
 BREAD_BOX_PARTS = {
     "left": ("bread_box_part_1", 0.0205, 0.0265),
     "right": ("bread_box_part_2", -0.0280395, 0.0249605),
+}
+# The two bread-box meshes share one CAD frame.  Their outer X bounds are
+# [-47, 6] mm and [3.079, 53] mm, so the 2.921 mm overlap is the designed
+# interlock rather than a gap to remove.  Keep their CAD-relative centers under
+# one assembly body; the legacy left/right child names remain semantic handles.
+BREAD_BOX_ASSEMBLY_SOURCE_CENTER_X_M = 0.003
+BREAD_BOX_PART_LOCAL_CENTER_X_M = {
+    side: -mesh_offset_x - BREAD_BOX_ASSEMBLY_SOURCE_CENTER_X_M
+    for side, (_mesh_name, mesh_offset_x, _half_width) in BREAD_BOX_PARTS.items()
 }
 TOASTER_STATIC_COLLISION_ASSETS = (
     "base_plate",
@@ -82,18 +106,80 @@ DYNAMIC_COLLISION = (
 
 @dataclass(frozen=True)
 class ToasterScene:
-    """Placement of the toaster and its two independent bread containers."""
+    """Placement of the toaster and the connected two-part bread-box assembly."""
 
-    toaster_center_xy_m: tuple[float, float] = (-0.065, 0.290)
+    toaster_center_xy_m: tuple[float, float] = (0.110, 0.345)
     toaster_yaw_rad: float = 0.0
-    bread_box_left_center_m: tuple[float, float, float] = (0.1475, 0.1700, 0.005)
-    bread_box_right_center_m: tuple[float, float, float] = (0.1475, 0.3225, 0.005)
+    bread_box_center_m: tuple[float, float, float] = (-0.120, 0.315, 0.005)
     bread_box_yaw_rad: float = float(np.pi / 2.0)
+
+    def _bread_box_part_center_m(self, side: str) -> tuple[float, float, float]:
+        local_x = BREAD_BOX_PART_LOCAL_CENTER_X_M[side]
+        cosine = float(np.cos(self.bread_box_yaw_rad))
+        sine = float(np.sin(self.bread_box_yaw_rad))
+        return (
+            self.bread_box_center_m[0] + cosine * local_x,
+            self.bread_box_center_m[1] + sine * local_x,
+            self.bread_box_center_m[2],
+        )
+
+    @property
+    def bread_box_left_center_m(self) -> tuple[float, float, float]:
+        return self._bread_box_part_center_m("left")
+
+    @property
+    def bread_box_right_center_m(self) -> tuple[float, float, float]:
+        return self._bread_box_part_center_m("right")
 
 
 def _quat_z(yaw_rad: float) -> str:
     half = yaw_rad / 2.0
     return f"{np.cos(half):.9f} 0 0 {np.sin(half):.9f}"
+
+
+def toaster_slot_center_m(
+    scene: ToasterScene, side: str
+) -> tuple[float, float, float]:
+    """Return one bread-slot center in world coordinates."""
+
+    center = BREAD_CENTERS_M[side]
+    yaw = scene.toaster_yaw_rad
+    cosine = float(np.cos(yaw))
+    sine = float(np.sin(yaw))
+    return (
+        scene.toaster_center_xy_m[0] + cosine * center[0] - sine * center[1],
+        scene.toaster_center_xy_m[1] + sine * center[0] + cosine * center[1],
+        center[2],
+    )
+
+
+def toaster_initial_bread_pose(
+    scene: ToasterScene, side: str
+) -> tuple[tuple[float, float, float], tuple[float, float, float, float]]:
+    """Return the supported 20-degree pickup pose for a bread slice in a slot."""
+
+    slot_center = toaster_slot_center_m(scene, side)
+    yaw = scene.toaster_yaw_rad
+    cosine = float(np.cos(yaw))
+    sine = float(np.sin(yaw))
+    position = (
+        slot_center[0] - sine * TOASTER_TILTED_Y_OFFSET_M,
+        slot_center[1] + cosine * TOASTER_TILTED_Y_OFFSET_M,
+        float(TILTED_TOASTER_BREAD_Z_M),
+    )
+    yaw_half = yaw / 2.0
+    tilt_half = BREAD_TILT_ANGLE_RAD / 2.0
+    yaw_cosine = float(np.cos(yaw_half))
+    yaw_sine = float(np.sin(yaw_half))
+    tilt_cosine = float(np.cos(tilt_half))
+    tilt_sine = float(np.sin(tilt_half))
+    quaternion = (
+        yaw_cosine * tilt_cosine,
+        yaw_cosine * tilt_sine,
+        yaw_sine * tilt_sine,
+        yaw_sine * tilt_cosine,
+    )
+    return position, quaternion
 
 
 def _collision_assets() -> dict[str, dict]:
@@ -282,21 +368,18 @@ def _toaster_xml(scene: ToasterScene) -> str:
 
 def _bread_xml(scene: ToasterScene, side: str) -> str:
     center = BREAD_CENTERS_M[side]
-    yaw = scene.toaster_yaw_rad
-    rotation = np.array(
-        [[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]], dtype=float
-    )
-    world_xy = np.asarray(scene.toaster_center_xy_m) + rotation @ center[:2]
+    world_center, quaternion = toaster_initial_bread_pose(scene, side)
     half = BREAD_COLLISION_HALF_M
     return f"""
     <body name="toaster_bread_{side}"
-          pos="{world_xy[0]} {world_xy[1]} {center[2]}" quat="{_quat_z(yaw)}">
+          pos="{world_center[0]} {world_center[1]} {world_center[2]}"
+          quat="{quaternion[0]} {quaternion[1]} {quaternion[2]} {quaternion[3]}">
       <freejoint name="toaster_bread_{side}_free"/>
       <geom name="toaster_bread_{side}_visual" type="mesh" mesh="toaster_bread_{side}"
             pos="{-center[0]} 0 -0.10069"
             material="toaster_bread" contype="0" conaffinity="0" group="2" mass="0"/>
       <geom name="toaster_bread_{side}_collision" type="box"
-            size="{half[0]} {half[1]} {half[2]}" pos="0 0 0.00231"
+            size="{half[0]} {half[1]} {half[2]}" pos="0 0 {BREAD_COLLISION_LOCAL_Z_M}"
             mass="{BREAD_MASS_KG}"
             {DYNAMIC_COLLISION}/>
     </body>"""
@@ -312,25 +395,29 @@ def _bread_box_collision_xml(side: str, mesh_offset_x: float) -> str:
     )
 
 
-def _bread_box_xml(scene: ToasterScene, side: str) -> str:
-    center = (
-        scene.bread_box_left_center_m
-        if side == "left"
-        else scene.bread_box_right_center_m
-    )
+def _bread_box_part_xml(side: str) -> str:
     mesh_name, mesh_offset_x, _half_width = BREAD_BOX_PARTS[side]
-    # Both source meshes use the original shared assembly frame. Recenter each
-    # one so its body pose can be configured independently.
+    local_center_x = BREAD_BOX_PART_LOCAL_CENTER_X_M[side]
     return f"""
     <body name="toaster_bread_box_{side}"
-          pos="{center[0]} {center[1]} {center[2]}"
-          quat="{_quat_z(scene.bread_box_yaw_rad)}">
+          pos="{local_center_x} 0 0">
       <geom name="toaster_bread_box_{side}_visual" type="mesh"
             mesh="toaster_{mesh_name}"
             pos="{mesh_offset_x} 0.04 0"
             material="toaster_box_gray"
             contype="0" conaffinity="0" group="2" mass="0"/>
       {_bread_box_collision_xml(side, mesh_offset_x)}
+    </body>"""
+
+
+def _bread_box_xml(scene: ToasterScene) -> str:
+    center = scene.bread_box_center_m
+    return f"""
+    <body name="toaster_bread_box_assembly"
+          pos="{center[0]} {center[1]} {center[2]}"
+          quat="{_quat_z(scene.bread_box_yaw_rad)}">
+      {_bread_box_part_xml("left")}
+      {_bread_box_part_xml("right")}
     </body>"""
 
 
@@ -365,8 +452,7 @@ def scene_xml(model_name: str, scene: ToasterScene) -> str:
 {_toaster_xml(scene)}
 {_bread_xml(scene, "left")}
 {_bread_xml(scene, "right")}
-{_bread_box_xml(scene, "left")}
-{_bread_box_xml(scene, "right")}
+{_bread_box_xml(scene)}
   </worldbody>
   <contact>
     <exclude body1="toaster" body2="toaster_slider"/>
@@ -406,8 +492,14 @@ def compile_model(model_name: str, scene: ToasterScene) -> mujoco.MjModel:
 
 __all__ = [
     "BREAD_CENTERS_M",
+    "BREAD_COLLISION_HALF_X_M",
+    "BREAD_COLLISION_HALF_Y_M",
+    "BREAD_COLLISION_HALF_Z_M",
+    "BREAD_COLLISION_LOCAL_Z_M",
+    "BREAD_TILT_ANGLE_RAD",
     "BREAD_BOX_FLOOR_TOP_LOCAL_Z_M",
     "BREAD_BOX_OPENING_HALF_Y_M",
+    "BREAD_BOX_PART_LOCAL_CENTER_X_M",
     "BREAD_BOX_PARTS",
     "BREAD_BOX_RIM_LOCAL_Z_M",
     "BUTTON_TRAVEL_M",
@@ -416,10 +508,16 @@ __all__ = [
     "TOASTER_STATIC_COLLISION_ASSETS",
     "TOASTER_SLOT_COLLISION_ASSETS",
     "TOASTER_UPPER_ASSEMBLY_OFFSET_Z_M",
+    "TILTED_TOASTER_BREAD_Z_M",
+    "TOASTER_SLOT_FLOOR_TOP_Z_M",
+    "TOASTER_TILTED_Y_OFFSET_M",
+    "TOASTER_TILTED_Z_OFFSET_M",
     "ToasterScene",
     "bread_box_collision_geom_names",
     "toaster_slot_collision_geom_names",
     "toaster_static_collision_geom_names",
     "compile_model",
     "scene_xml",
+    "toaster_initial_bread_pose",
+    "toaster_slot_center_m",
 ]
