@@ -90,6 +90,10 @@ class TaskWorld:
             from tasks.toaster.instance import instance_for_task
 
             self.env.instance = instance_for_task(task_id)
+        elif self.family == "microwave":
+            from tasks.microwave.catalog import get_task as get_microwave_task
+
+            self.env.pose = get_microwave_task(task_id).initial_pose
         self.task_id = task_id
         self.reset()
         return task
@@ -110,7 +114,7 @@ def open_world(family: str) -> TaskWorld:
     if family == "microwave":
         from tasks.microwave.environment import make_env
 
-        # 三个微波炉任务共用默认 MicrowavePose，同一个编译模型即可。
+        # 同一个关节拓扑即可覆盖七种 MicrowavePose；select 只重置关节初态。
         return TaskWorld(family, make_env())
     if family == "toaster":
         from tasks.toaster.environment import make_env

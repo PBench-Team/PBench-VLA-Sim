@@ -87,7 +87,7 @@ def _record_episode(family: str, task_id: str, frames: int) -> library.EpisodeMe
 
 
 def test_export_writes_the_v21_contract(artifacts):
-    _record_episode("microwave", "turn_knob", frames=6)
+    _record_episode("microwave", "turn_knob_left_to_right", frames=6)
     manifest = exporter.export(family="microwave", name="unit")
     root = Path(manifest["dataset_root"])
     assert root.is_relative_to(artifacts), "导出必须落在 artifacts 根下"
@@ -135,7 +135,7 @@ def test_export_writes_the_v21_contract(artifacts):
 
 
 def test_export_records_human_only_gate(artifacts):
-    meta = _record_episode("microwave", "turn_knob", frames=5)
+    meta = _record_episode("microwave", "turn_knob_left_to_right", frames=5)
     manifest = exporter.export(family="microwave", name="unit")
     root = Path(manifest["dataset_root"])
 
@@ -156,7 +156,7 @@ def test_export_records_human_only_gate(artifacts):
 
 
 def test_export_carries_every_task_instruction(artifacts):
-    _record_episode("microwave", "turn_knob", frames=5)
+    _record_episode("microwave", "turn_knob_left_to_right", frames=5)
     _record_episode("microwave", "open_door", frames=5)
     manifest = exporter.export(family="microwave", name="unit")
     root = Path(manifest["dataset_root"])
@@ -166,7 +166,7 @@ def test_export_carries_every_task_instruction(artifacts):
         for line in (root / "meta/tasks.jsonl").read_text().splitlines()
     ]
     assert {row["task"] for row in tasks} == {
-        "Turn the microwave knob clockwise by 90 degrees.",
+        "Turn the microwave knob clockwise from left to right.",
         "Open the microwave door.",
     }
     episodes = [
@@ -177,18 +177,16 @@ def test_export_carries_every_task_instruction(artifacts):
 
 
 def test_export_skips_trashed_and_refuses_empty(artifacts):
-    meta = _record_episode("microwave", "turn_knob", frames=5)
+    meta = _record_episode("microwave", "turn_knob_left_to_right", frames=5)
     library.move_episode("microwave", meta.episode_id, to_trash=True)
     with pytest.raises(ValueError, match="没有可导出"):
         exporter.export(family="microwave", name="unit")
 
 
 def test_export_selection_filters_by_task(artifacts):
-    _record_episode("microwave", "turn_knob", frames=5)
+    _record_episode("microwave", "turn_knob_left_to_right", frames=5)
     _record_episode("microwave", "open_door", frames=5)
-    manifest = exporter.export(
-        family="microwave", name="unit", task_ids=["open_door"]
-    )
+    manifest = exporter.export(family="microwave", name="unit", task_ids=["open_door"])
     assert manifest["exported_episodes"] == 1
     assert manifest["episodes"][0]["task_id"] == "open_door"
 
@@ -217,7 +215,7 @@ def test_studio_session_records_at_25hz_and_saves(artifacts):
             time.sleep(0.05)
         assert session.teleop_on, session.last_error
 
-        session.select_task("microwave", "turn_knob")
+        session.select_task("microwave", "turn_knob_left_to_right")
         session.rec_start()
         time.sleep(1.5)
         status = session.status()
@@ -234,7 +232,7 @@ def test_studio_session_records_at_25hz_and_saves(artifacts):
 
         rows = library.list_episodes("microwave")
         assert len(rows) == 1
-        assert rows[0]["task_id"] == "turn_knob"
+        assert rows[0]["task_id"] == "turn_knob_left_to_right"
         assert rows[0]["has_preview"]
         assert rows[0]["extra"]["quality_gate"] == "human_only"
     finally:

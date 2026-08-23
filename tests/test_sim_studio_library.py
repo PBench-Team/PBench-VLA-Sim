@@ -15,7 +15,11 @@ def artifacts(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _meta(episode_id="episode_000000", task_id="turn_knob", **overrides):
+def _meta(
+    episode_id="episode_000000",
+    task_id="turn_knob_left_to_right",
+    **overrides,
+):
     fields = {
         "episode_id": episode_id,
         "family": "microwave",
@@ -97,8 +101,15 @@ def test_trash_and_restore_roundtrip(artifacts):
     trashed = library.list_episodes("microwave", include_trash=True)
     assert [r["status"] for r in trashed] == [library.STATUS_TRASHED]
     # meta.json 里的 status 也要一起改，否则重启后索引与目录不一致。
-    stored = json.loads((paths.trash_root("microwave") / meta.task_id / meta.session
-                         / meta.episode_id / library.META_FILENAME).read_text())
+    stored = json.loads(
+        (
+            paths.trash_root("microwave")
+            / meta.task_id
+            / meta.session
+            / meta.episode_id
+            / library.META_FILENAME
+        ).read_text()
+    )
     assert stored["status"] == library.STATUS_TRASHED
 
     row = library.move_episode("microwave", meta.episode_id, to_trash=False)
@@ -127,15 +138,21 @@ def test_next_episode_id_is_unique_across_library_trash_and_staging(artifacts):
 
 
 def test_counts_by_task_only_counts_saved(artifacts):
-    for index, task_id in enumerate(("turn_knob", "turn_knob", "open_door")):
-        directory, meta = _stage(
-            episode_id=f"episode_{index:06d}", task_id=task_id
-        )
+    for index, task_id in enumerate(
+        ("turn_knob_left_to_right", "turn_knob_left_to_right", "open_door")
+    ):
+        directory, meta = _stage(episode_id=f"episode_{index:06d}", task_id=task_id)
         library.promote(directory, meta)
-    assert library.counts_by_task("microwave") == {"turn_knob": 2, "open_door": 1}
+    assert library.counts_by_task("microwave") == {
+        "turn_knob_left_to_right": 2,
+        "open_door": 1,
+    }
 
     library.move_episode("microwave", "episode_000000", to_trash=True)
-    assert library.counts_by_task("microwave") == {"turn_knob": 1, "open_door": 1}
+    assert library.counts_by_task("microwave") == {
+        "turn_knob_left_to_right": 1,
+        "open_door": 1,
+    }
 
 
 def test_recover_staging_clears_interrupted_recordings(artifacts):
