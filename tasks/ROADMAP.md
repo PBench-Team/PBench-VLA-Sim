@@ -30,8 +30,7 @@
 - Success@2 低于 80% 时写 WARNING；3 N acquisition、5 mm 穿透、release 前失联、最终语义、
   回位和文件完整性仍是硬门禁。
 
-最新合同与状态见 [`desk01_v2/README.md`](desk01_v2/README.md) 和
-[`desk01_v2/STATUS.md`](desk01_v2/STATUS.md)。
+最新合同见 [`desk01_v2/README.md`](desk01_v2/README.md)。
 
 ## 井字棋当前路线
 

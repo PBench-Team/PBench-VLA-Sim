@@ -17,7 +17,7 @@ SHA-256；项目版本由项目仓当前 HEAD 表示。正式训练与评测同�
 dataset revision、run_id 和实际配置文件。
 
 升级框架时先在独立分支更新锁定 SHA，运行任务场景、单样本 loader、Provider Worker 握手和
-短闭环评测，通过后再合入 `main`。历史 websocket 评测入口继续保留，但新评测默认使用本仓的
+短闭环评测，通过后再合入 `main`。评测统一使用本仓的
 Unix-socket Provider 协议。
 
 ## GitHub

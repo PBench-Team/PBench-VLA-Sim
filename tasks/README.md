@@ -66,7 +66,7 @@ leader 读数到仿真弧度的换算（`leader_map.py`）。
 
 | 任务 | 阶段 | 当前状态 |
 | --- | --- | --- |
-| `desk01_v2` | S3 | D1–D5、9 个 task、450 条计划已冻结并进入采集；见 [`desk01_v2/STATUS.md`](desk01_v2/STATUS.md)。 |
+| `desk01_v2` | S3 | D1–D5、9 个 task、450 条生产计划已冻结；见 [`desk01_v2/README.md`](desk01_v2/README.md)。 |
 | `tic_tac_toe` | S2 | 完整格内随机场景已通过全量 S2；数据规划已收敛为 v1 前 150 条，等待正式采集。 |
 | `microwave` | S0 | 已建立范围占位；资产与任务细节待补充。 |
 | `toaster` | S1 | 四套编号场景布局已建立；等待布局渲染验收后再定义 task0～task9 的初态、布局映射和成功判据。 |

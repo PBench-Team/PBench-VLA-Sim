@@ -49,9 +49,7 @@ cd "$SO101_NEXUS_ROOT"
 uv sync --package so101-nexus-mujoco
 
 cd "$SO101_PROJECT_ROOT"
-"$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01_v2 probe \
-  --scene D1 --task 0 --layout-id blue_left_red_right \
-  --seed 200000 --attempts 1 --plan-only
+"$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01_v2 collect --help
 ```
 
 同一 Nexus 环境安装闭环 Runner 后，可用 `so101-sim-robot run` 自动评测 checkpoint 的训练数据集，

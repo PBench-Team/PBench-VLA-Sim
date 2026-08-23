@@ -46,9 +46,7 @@ cd "$SO101_PROJECT_ROOT"
 MUJOCO_GL=egl uv run \
   --project "$SO101_NEXUS_ROOT" \
   --package so101-nexus-mujoco \
-  python -m tasks.desk01_v2 probe \
-  --scene D1 --task 0 --layout-id blue_left_red_right \
-  --seed 200000 --attempts 1 --plan-only
+  python -m tasks.desk01_v2 collect --help
 ```
 
 ## 训练环境
