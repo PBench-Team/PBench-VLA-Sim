@@ -26,6 +26,7 @@ from tasks.toaster.instance import (
     instance_for_task,
 )
 from tasks.toaster.layout import LAYOUT_IDS, scene_for_layout
+from tasks.toaster.strategy import strategy_for_layout
 
 
 def _plan(task_id: str):
@@ -127,7 +128,10 @@ def _mock_grasp_seating_world(
             assert percentage == planning.OPEN_GRIPPER_PCT
             return goal[5]
 
-    offset = planning.BREAD_GRASP_SEATING_OFFSET_BY_SOURCE["front_container"]
+    offset = (
+        strategy_for_layout(0).bread_source("front_container").grasp_seating_offset_m
+    )
+    assert offset is not None
 
     def forward(_model, arm_data):
         arm_data.geom_xpos[:] = initial_geom_xpos
@@ -158,7 +162,7 @@ def _mock_grasp_seating_world(
             )
         )
 
-    env = SimpleNamespace(model=object(), data=data)
+    env = SimpleNamespace(model=object(), data=data, scene=scene_for_layout(0))
     monkeypatch.setattr(planning, "Arm", FakeArm)
     monkeypatch.setattr(planning.mujoco, "mj_forward", forward)
     monkeypatch.setattr(planning.mujoco, "mj_name2id", lambda *_args: 0)
@@ -176,9 +180,7 @@ def _mock_grasp_seating_world(
     monkeypatch.setattr(
         planning,
         "_bread_acquisition_geometry",
-        lambda *_args: SimpleNamespace(
-            face_approach_axis=np.array([0.0, 0.0, -1.0])
-        ),
+        lambda *_args: SimpleNamespace(face_approach_axis=np.array([0.0, 0.0, -1.0])),
     )
     monkeypatch.setattr(planning, "_solve_bread_acquisition_target", solve)
     monkeypatch.setattr(
@@ -205,12 +207,17 @@ def test_front_grasp_seating_uses_live_fixed_pad_target_and_restores_state(
     monkeypatch,
 ):
     env, start, goal, seen = _mock_grasp_seating_world(monkeypatch)
-    before = tuple(value.copy() for value in (env.data.qpos, env.data.qvel, env.data.ctrl))
+    before = tuple(
+        value.copy() for value in (env.data.qpos, env.data.qvel, env.data.ctrl)
+    )
     step = BreadTransfer("left", "front_container", "toaster_left_slot")
 
     result = planning.plan_bread_grasp_seating(env, step, 3, start.copy())
 
-    offset = planning.BREAD_GRASP_SEATING_OFFSET_BY_SOURCE["front_container"]
+    offset = (
+        strategy_for_layout(0).bread_source("front_container").grasp_seating_offset_m
+    )
+    assert offset is not None
     expected_target = np.array([1.0, 2.0 + offset, 3.0])
     target = seen["target"]
     assert target.stage == "grasp_seating"
@@ -242,7 +249,9 @@ def test_front_grasp_seating_rejects_bad_realization_and_restores_state(
         monkeypatch,
         reference_residual_m=residual,
     )
-    before = tuple(value.copy() for value in (env.data.qpos, env.data.qvel, env.data.ctrl))
+    before = tuple(
+        value.copy() for value in (env.data.qpos, env.data.qvel, env.data.ctrl)
+    )
 
     with pytest.raises(planning.PlanningError) as error:
         planning.plan_bread_grasp_seating(
@@ -265,9 +274,7 @@ def test_currently_feasible_tasks_produce_executor_ready_plans(task_id: str) -> 
     plan = _plan(task_id)
     spec = next(task for task in TASKS if task.task_id == task_id)
 
-    assert [primitive.step for primitive in plan.ordered_primitives] == list(
-        spec.steps
-    )
+    assert [primitive.step for primitive in plan.ordered_primitives] == list(spec.steps)
     assert len(plan.primitive_plans) == len(spec.steps)
     assert all(
         len(waypoint.qpos_rad) == 6
@@ -287,9 +294,9 @@ def test_currently_feasible_tasks_produce_executor_ready_plans(task_id: str) -> 
     assert plan.transition_mode == "continuous"
     assert plan.planning_metrics["primitive_count"] == len(spec.steps)
     assert plan.planning_metrics["home_suffix_count"] == 1
-    assert plan.planning_metrics[
-        "final_waypoints_runtime_revalidation_required"
-    ] is True
+    assert (
+        plan.planning_metrics["final_waypoints_runtime_revalidation_required"] is True
+    )
     json.dumps(plan.to_dict(), sort_keys=True)
 
 
@@ -306,9 +313,7 @@ def test_two_bread_transfers_are_continuous_and_only_home_at_end(
     assert second.start_qpos_rad == pytest.approx(first.final_qpos_rad)
     assert second.waypoints[0].stage == "primitive_start"
     assert first.waypoints[-1].stage == "grasp_close"
-    assert first.waypoints[-1].qpos_rad == pytest.approx(
-        first.waypoints[-2].qpos_rad
-    )
+    assert first.waypoints[-1].qpos_rad == pytest.approx(first.waypoints[-2].qpos_rad)
     assert first.diagnostics["phase"] == "acquisition"
     assert first.diagnostics["runtime_transport_replan_required"] is True
     assert second.diagnostics["phase"] == "runtime_acquisition_replan_pending"
@@ -412,9 +417,9 @@ def test_plan_task_does_not_collision_check_stale_home_template(monkeypatch) -> 
 
     assert plan.final_waypoints[-1].stage == "return_home"
     assert plan.final_waypoints[-1].qpos_rad == pytest.approx(ROBOT_INITIAL_QPOS_RAD)
-    assert plan.planning_metrics[
-        "final_waypoints_runtime_revalidation_required"
-    ] is True
+    assert (
+        plan.planning_metrics["final_waypoints_runtime_revalidation_required"] is True
+    )
 
 
 @pytest.mark.parametrize(

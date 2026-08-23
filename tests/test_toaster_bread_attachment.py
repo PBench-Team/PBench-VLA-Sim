@@ -14,7 +14,7 @@ from tasks.assets.toaster.model import toaster_slot_collision_geom_names
 from tasks.toaster.catalog import BreadTransfer
 from tasks.toaster.expert import planning, primitives, quality
 from tasks.toaster.expert.models import JointWaypoint, PrimitivePlan
-from tasks.toaster.strategy import strategy_for_layout
+from tasks.toaster.strategy import BREAD_SOURCES, strategy_for_layout
 
 
 def _axis_angle(axis, angle):
@@ -266,9 +266,10 @@ def test_container_placement_keeps_infeasible_orientation_diagnostic_nonfatal():
     assert "placement_face_infeasible and not container_target" in source
     assert 'diagnostics["placement_face_alignment_infeasible"]' in source
     assert (
-        'diagnostics["placement_orientation_required"] = not container_target'
-        in source
+        'diagnostics["placement_orientation_required"] = not container_target' in source
     )
+
+
 def test_runtime_mechanical_stop_includes_target_printed_top_cover() -> None:
     step = BreadTransfer(
         bread="left",
@@ -381,7 +382,7 @@ def test_fixed_source_candidate_mapping_is_semantic_and_local(
     clearance_m,
     face_sign,
 ):
-    candidate = planning._bread_source_candidate(source)
+    candidate = strategy_for_layout(0).bread_source(source)
 
     assert candidate.local_x_m == pytest.approx(local_x_m)
     assert candidate.local_z_m == pytest.approx(local_z_m)
@@ -391,55 +392,50 @@ def test_fixed_source_candidate_mapping_is_semantic_and_local(
 
 
 def test_toaster_sources_preclose_before_entry_without_changing_container_opening():
-    assert planning._bread_source_pregrasp_gripper_pct(
-        "toaster_left_slot"
-    ) == pytest.approx(12.0)
-    assert planning._bread_source_pregrasp_gripper_pct(
-        "toaster_right_slot"
-    ) == pytest.approx(12.0)
-    assert planning._bread_source_pregrasp_gripper_pct(
-        "front_container"
-    ) == pytest.approx(planning.OPEN_GRIPPER_PCT)
-
-
-def test_strict_suffix_branch_anchors_match_candidate_evidence() -> None:
-    assert {
-        source: anchor.candidate_id
-        for source, anchor in (
-            planning._BREAD_STRICT_SUFFIX_BRANCH_ANCHOR_BY_LOCATION.items()
-        )
-    } == {
-        "toaster_left_slot": "task1_layout0_left_preclosed_12pct",
-        "toaster_right_slot": "task1_layout0_right_preclosed_12pct",
-        "front_container": "bdf005603ab56775",
-        "rear_container": "374dd304c2633f31",
-    }
-    assert set(planning._BREAD_STRICT_SUFFIX_BRANCH_ANCHOR_BY_LOCATION) == set(
-        planning._BREAD_SOURCE_CANDIDATE_BY_LOCATION
+    strategy = strategy_for_layout(0)
+    assert strategy.bread_source("toaster_left_slot").pregrasp_gripper_pct == (
+        pytest.approx(12.0)
     )
-    for anchor in planning._BREAD_STRICT_SUFFIX_BRANCH_ANCHOR_BY_LOCATION.values():
-        assert len(anchor.endpoint_qpos_rad) == 6
-        assert np.all(np.isfinite(anchor.endpoint_qpos_rad))
+    assert strategy.bread_source("toaster_right_slot").pregrasp_gripper_pct == (
+        pytest.approx(12.0)
+    )
+    assert strategy.bread_source("front_container").pregrasp_gripper_pct == (
+        pytest.approx(planning.OPEN_GRIPPER_PCT)
+    )
+
+
+def test_each_layout_owns_complete_finite_branch_anchor_evidence() -> None:
+    for layout_id in range(4):
+        strategy = strategy_for_layout(layout_id)
+        for source in BREAD_SOURCES:
+            anchor = strategy.bread_source(source).branch_anchor
+            assert anchor.candidate_id.startswith(f"layout{layout_id}_")
+            assert anchor.evidence_artifact
+            assert len(anchor.endpoint_qpos_rad) == 6
+            assert np.all(np.isfinite(anchor.endpoint_qpos_rad))
 
 
 def test_fixed_source_branch_policies_are_exact() -> None:
-    assert planning._BREAD_BRANCH_POLICY_BY_LOCATION == {
+    expected = {
         "toaster_left_slot": "strict_suffix_reverse",
         "toaster_right_slot": "strict_suffix_reverse",
         "front_container": "strict_suffix_reverse",
         "rear_container": "full_path_reverse",
     }
-    assert set(planning._BREAD_BRANCH_POLICY_BY_LOCATION) == set(
-        planning._BREAD_SOURCE_CANDIDATE_BY_LOCATION
-    )
+    for layout_id in range(4):
+        strategy = strategy_for_layout(layout_id)
+        assert {
+            source: strategy.bread_source(source).branch_policy
+            for source in BREAD_SOURCES
+        } == expected
 
 
-@pytest.mark.parametrize("source", planning._BREAD_SOURCE_CANDIDATE_BY_LOCATION)
+@pytest.mark.parametrize("source", BREAD_SOURCES)
 def test_far_standoff_acquisition_targets_rebuild_from_live_bread_pose(source):
     center = np.array([0.14, 0.27, 0.08])
     rotation = _axis_angle([1.0, 0.0, 0.0], math.radians(20.0))
-    candidate = planning._bread_source_candidate(source)
-    geometry = planning._bread_acquisition_geometry(source, center, rotation)
+    candidate = strategy_for_layout(0).bread_source(source)
+    geometry = planning._bread_acquisition_geometry(candidate, center, rotation)
     targets = planning._bread_acquisition_targets(geometry)
 
     endpoint_local = rotation.T @ (geometry.endpoint_reference_m - center)

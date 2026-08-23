@@ -10,6 +10,15 @@ pytest.importorskip("so101_nexus_core")
 from tasks.toaster.catalog import BreadTransfer
 from tasks.toaster.expert import execution, primitives, quality
 from tasks.toaster.expert.models import JointWaypoint, PrimitivePlan
+from tasks.toaster.layout import scene_for_layout
+
+
+def _primitive_env(data: SimpleNamespace | None = None) -> SimpleNamespace:
+    return SimpleNamespace(
+        model=object(),
+        data=SimpleNamespace() if data is None else data,
+        scene=scene_for_layout(1),
+    )
 
 
 @pytest.mark.parametrize(
@@ -62,7 +71,7 @@ def test_entry_pad_axis_tracker_latches_first_failure_without_debounce():
 def test_execution_monitor_samples_entry_boundary_and_each_control_frame(
     monkeypatch,
 ):
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
     monitor = execution.ExecutionMonitor(env)
     alignments = iter((0.95, 0.85, 1.0))
     live_bread_axis_reads: list[float] = []
@@ -108,7 +117,7 @@ def test_execution_monitor_samples_entry_boundary_and_each_control_frame(
 def test_execution_monitor_samples_strict_onset_at_first_face_advance(
     monkeypatch,
 ):
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
     monitor = execution.ExecutionMonitor(env)
     live_bread_axis_reads: list[str] = []
 
@@ -145,7 +154,7 @@ def test_execution_monitor_samples_strict_onset_at_first_face_advance(
 def test_execution_monitor_latches_mid_close_axis_dip_after_recovery(
     monkeypatch,
 ):
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
     monitor = execution.ExecutionMonitor(env)
     alignments = iter((0.95, 0.89, 0.99))
     live_bread_axis_reads: list[float] = []
@@ -280,7 +289,7 @@ def test_approach_axis_failure_after_move_skips_close_and_retention(
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan(entry_stage, "grasp_close")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
     move_calls: list[str] = []
 
     def fake_move(_arm, _monitor, _plan, waypoint, **_kwargs):
@@ -312,7 +321,7 @@ def test_entry_axis_failure_at_stage_boundary_skips_move_and_close(monkeypatch):
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan("grasp_entry_1", "grasp_close")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
     move_calls: list[str] = []
 
     def fail_on_entry_stage(stage):
@@ -346,7 +355,7 @@ def test_unexpected_contact_at_entry_stage_boundary_skips_move_and_close(
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan("grasp_entry_1", "grasp_close")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
     move_calls: list[str] = []
 
     def contact_on_entry_stage(stage):
@@ -385,7 +394,7 @@ def test_final_entry_hold_failure_is_checked_before_dynamic_close(monkeypatch):
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan("grasp_entry", "grasp_close")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
 
     def fail_during_hold():
         if monitor.failure is None:
@@ -419,7 +428,7 @@ def test_front_seating_runs_once_after_entry_hold_gate_and_before_close(monkeypa
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan("grasp_entry", "grasp_close", source="front_container")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace(ctrl=np.zeros(6)))
+    env = _primitive_env(SimpleNamespace(ctrl=np.zeros(6)))
     arm.m = env.model
     arm.d = env.data
     arm.aids = np.arange(6)
@@ -520,7 +529,7 @@ def test_front_seating_planning_failure_skips_dynamic_close(monkeypatch):
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan("grasp_entry", "grasp_close", source="front_container")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
 
     monkeypatch.setattr(
         primitives,
@@ -554,7 +563,7 @@ def test_new_unexpected_contact_during_entry_skips_close(monkeypatch):
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan("grasp_entry_1", "grasp_close")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
     move_calls: list[str] = []
 
     def fake_move(_arm, _monitor, _plan, waypoint, **_kwargs):
@@ -601,7 +610,7 @@ def test_unexpected_contact_after_any_preclose_move_stops_immediately(
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan(stage, "grasp_entry_1", "grasp_close")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
     move_calls: list[str] = []
 
     def fake_move(_arm, _monitor, _plan, waypoint, **_kwargs):
@@ -636,7 +645,7 @@ def test_close_stage_boundary_axis_failure_skips_dynamic_close(monkeypatch):
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan("grasp_close")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
 
     def fail_at_close_boundary(stage):
         if stage == "bread_grasp_close":
@@ -668,7 +677,7 @@ def test_close_stage_boundary_unexpected_contact_skips_dynamic_close(
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan("grasp_close")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
 
     def contact_at_close_boundary(stage):
         if stage == "bread_grasp_close":
@@ -702,7 +711,7 @@ def test_mid_close_axis_failure_stops_before_acquisition_retention_and_suffix(
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan("grasp_close")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
     tracker = quality.BreadEntryPadAxisTracker()
 
     def close_with_recovered_dip(*_args, **_kwargs):
@@ -759,7 +768,7 @@ def test_invalid_surface_contact_during_close_stops_before_acquisition(
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan("grasp_close")
-    env = SimpleNamespace(model=object(), data=SimpleNamespace())
+    env = _primitive_env()
 
     def close_with_invalid_surface(*_args, **_kwargs):
         arm.close_calls += 1
@@ -841,10 +850,7 @@ def test_valid_entry_closes_once_and_acquisition_uses_postclose_live_axis(
     arm = _PrimitiveArm()
     monitor = _PrimitiveMonitor()
     plan = _entry_plan("grasp_entry_1", "grasp_entry_2", "grasp_entry", "grasp_close")
-    env = SimpleNamespace(
-        model=object(),
-        data=SimpleNamespace(ctrl=np.zeros(6)),
-    )
+    env = _primitive_env(SimpleNamespace(ctrl=np.zeros(6)))
     arm.m = env.model
     arm.d = env.data
     arm.aids = np.arange(6)

@@ -22,9 +22,8 @@ from tasks.common.arm import Arm
 from tasks.toaster.catalog import BreadTransfer, MoveSlider, PressSwitch
 from tasks.toaster.expert.models import JointWaypoint, PlanningError, PrimitivePlan
 from tasks.toaster.expert.planning import (
-    BREAD_GRASP_SEATING_OFFSET_BY_SOURCE,
     HELD_WORLD_POSE_PLACEMENT_LIMIT_DEG,
-    _bread_source_pregrasp_gripper_pct,
+    bread_grasp_seating_offset,
     plan_bread_grasp_seating,
     plan_bread_transport_suffix,
 )
@@ -41,7 +40,9 @@ from tasks.toaster.expert.quality import (
     unexpected_robot_contacts_along_edge,
 )
 from tasks.toaster.instance import BREAD_GEOM_BY_ID, CONTAINER_BODY_BY_POSITION
+from tasks.toaster.strategy import strategy_for_scene
 from tasks.toaster.success import (
+    bread_stability_metrics,
     capture_task_state,
     evaluate_step,
     insertion_path_metrics,
@@ -54,9 +55,6 @@ MAX_JOINT_DELTA_PER_FRAME_RAD = 0.020
 MINIMUM_TRANSIT_FRAMES = 30
 MINIMUM_CARTESIAN_FRAMES = 14
 SETTLE_FRAMES = 12
-BREAD_RELEASE_SETTLE_FRAMES = 50
-BREAD_POST_RETREAT_SETTLE_FRAMES = 50
-GRASP_SQUEEZE_PCT = 10.0
 GUIDED_RELEASE_GRIP_PCTS = (20.0, 40.0, 60.0)
 GUIDED_RELEASE_HOLD_FRAMES = 10
 
@@ -286,9 +284,7 @@ def bread_environment_geom_names_for_stage(
             for geom in _bread_target_guidance_geom_names(f"{position}_container")
         )
         completed_geoms = tuple(
-            BREAD_GEOM_BY_ID[bread]
-            for bread in completed_breads
-            if bread != step.bread
+            BREAD_GEOM_BY_ID[bread] for bread in completed_breads if bread != step.bread
         )
         return tuple(
             dict.fromkeys(
@@ -453,6 +449,9 @@ def execute_bread_transfer(
     if not isinstance(plan.step, BreadTransfer):
         raise TypeError("execute_bread_transfer requires BreadTransfer")
     step = plan.step
+    layout_strategy = strategy_for_scene(env.scene)
+    source_strategy = layout_strategy.bread_source(step.source)
+    transfer_strategy = layout_strategy.bread_transfer(step.source)
     body_name = f"toaster_bread_{step.bread}"
     initial_state = capture_task_state(env)
     stage_results: list[dict[str, Any]] = []
@@ -528,7 +527,7 @@ def execute_bread_transfer(
                     }
                 )
                 break
-            if step.source in BREAD_GRASP_SEATING_OFFSET_BY_SOURCE:
+            if bread_grasp_seating_offset(env, step.source) is not None:
                 try:
                     seating_plan = plan_bread_grasp_seating(
                         env,
@@ -616,8 +615,8 @@ def execute_bread_transfer(
             contacted = arm.close_until_contact(
                 [body_name],
                 min_pct=1.0,
-                start_pct=_bread_source_pregrasp_gripper_pct(step.source),
-                squeeze_pct=GRASP_SQUEEZE_PCT,
+                start_pct=source_strategy.pregrasp_gripper_pct,
+                squeeze_pct=source_strategy.grasp_squeeze_pct,
                 max_frames=80,
                 static_contact_geoms=pads["static"],
                 moving_contact_geoms=pads["moving"],
@@ -984,7 +983,10 @@ def execute_bread_transfer(
                     failure_reason = f"retention_{retention['failure_reason']}"
             held_grip = None
             arm.step_frames(
-                _even_frames(BREAD_RELEASE_SETTLE_FRAMES, arm.action_hold_frames)
+                _even_frames(
+                    transfer_strategy.release_settle_frames,
+                    arm.action_hold_frames,
+                )
             )
             end_insertion = getattr(monitor, "end_insertion_trace", None)
             if end_insertion is not None and (
@@ -1043,10 +1045,121 @@ def execute_bread_transfer(
     if failure_reason is None and isinstance(replan, dict) and replan.get("reason"):
         failure_reason = f"runtime_transport_replan_failed:{replan['reason']}"
 
-    arm.step_frames(
-        _even_frames(BREAD_POST_RETREAT_SETTLE_FRAMES, arm.action_hold_frames)
+    settle_frames = _even_frames(
+        transfer_strategy.post_retreat_settle_frames,
+        arm.action_hold_frames,
     )
+    release_diagnostics = active_plan.diagnostics.get("container_release", {})
+    slider_was_raised = bool(
+        isinstance(release_diagnostics, dict)
+        and release_diagnostics.get("slider_was_raised") is True
+    )
+    adaptive_settle_enabled = bool(
+        not transfer_strategy.adaptive_settle_after_slider_raise_only
+        or slider_was_raised
+    )
+    configured_settle_max_frames = (
+        transfer_strategy.post_retreat_settle_max_frames
+        if adaptive_settle_enabled
+        else transfer_strategy.post_retreat_settle_frames
+    )
+    required_stable_checks = (
+        transfer_strategy.post_retreat_stable_checks
+        if adaptive_settle_enabled
+        else 1
+    )
+    settle_max_frames = _even_frames(
+        configured_settle_max_frames,
+        arm.action_hold_frames,
+    )
+    if settle_max_frames < settle_frames:
+        raise RuntimeError("post-retreat settle maximum is below its minimum")
+    arm.step_frames(settle_frames)
     evaluation = evaluate_step(env, step, initial_state=initial_state)
+    adaptive_settle = settle_max_frames > settle_frames
+    non_target_stability = (
+        {
+            bread: bread_stability_metrics(env, bread)
+            for bread in BREAD_GEOM_BY_ID
+            if bread != step.bread
+        }
+        if adaptive_settle
+        else {}
+    )
+    all_bread_stable = bool(
+        evaluation.get("stable") is True
+        and (
+            not adaptive_settle
+            or all(item["stable"] for item in non_target_stability.values())
+        )
+    )
+    consecutive_stable_checks = int(all_bread_stable)
+    settle_samples = [
+        {
+            "frames": settle_frames,
+            "stable": evaluation.get("stable"),
+            "speed_m_s": evaluation.get("speed_m_s"),
+            "angular_speed_rad_s": evaluation.get("angular_speed_rad_s"),
+            "non_target_bread_stability": non_target_stability,
+            "all_bread_stable": all_bread_stable,
+            "consecutive_stable_checks": consecutive_stable_checks,
+        }
+    ]
+    settle_poll_frames = _even_frames(10, arm.action_hold_frames)
+    while (
+        failure_reason is None
+        and step.target.endswith("_container")
+        and consecutive_stable_checks
+        < required_stable_checks
+        and settle_frames < settle_max_frames
+    ):
+        frames = min(settle_poll_frames, settle_max_frames - settle_frames)
+        arm.step_frames(frames)
+        settle_frames += frames
+        evaluation = evaluate_step(env, step, initial_state=initial_state)
+        non_target_stability = {
+            bread: bread_stability_metrics(env, bread)
+            for bread in BREAD_GEOM_BY_ID
+            if bread != step.bread
+        }
+        all_bread_stable = bool(
+            evaluation.get("stable") is True
+            and all(item["stable"] for item in non_target_stability.values())
+        )
+        consecutive_stable_checks = (
+            consecutive_stable_checks + 1 if all_bread_stable else 0
+        )
+        settle_samples.append(
+            {
+                "frames": settle_frames,
+                "stable": evaluation.get("stable"),
+                "speed_m_s": evaluation.get("speed_m_s"),
+                "angular_speed_rad_s": evaluation.get("angular_speed_rad_s"),
+                "non_target_bread_stability": non_target_stability,
+                "all_bread_stable": all_bread_stable,
+                "consecutive_stable_checks": consecutive_stable_checks,
+            }
+        )
+    quality["post_retreat_settle"] = {
+        "minimum_frames": transfer_strategy.post_retreat_settle_frames,
+        "maximum_frames": configured_settle_max_frames,
+        "actual_frames": settle_frames,
+        "required_stable_checks": required_stable_checks,
+        "consecutive_stable_checks": consecutive_stable_checks,
+        "adaptive_after_slider_raise_only": (
+            transfer_strategy.adaptive_settle_after_slider_raise_only
+        ),
+        "slider_was_raised": slider_was_raised,
+        "samples": settle_samples,
+    }
+    if (
+        failure_reason is None
+        and adaptive_settle
+        and step.target.endswith("_container")
+        and consecutive_stable_checks
+        < required_stable_checks
+    ):
+        failure_reason = "bread_settle_not_sustained"
     if failure_reason is None and not evaluation["success"]:
         failure_reason = "bread_target_not_satisfied"
     if getattr(monitor, "pre_release_loss", False) and failure_reason is None:

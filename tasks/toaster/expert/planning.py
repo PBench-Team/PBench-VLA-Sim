@@ -59,21 +59,26 @@ from tasks.toaster.instance import (
     BREAD_FREE_JOINT_BY_ID,
     CONTAINER_BODY_BY_POSITION,
     CONTAINER_FLOOR_TOP_Z_M,
+    SLIDER_JOINT_NAME,
     SWITCH_BODY_BY_COLOR,
     SWITCH_GEOM_BY_COLOR,
     TOASTER_SLOT_REFERENCE_SITE_BY_SIDE,
 )
-from tasks.toaster.strategy import strategy_for_scene
+from tasks.toaster.strategy import (
+    BREAD_SOURCES,
+    BreadSourceStrategy,
+    strategy_for_scene,
+)
 from tasks.toaster.success import (
     MAX_INSERTION_AXIS_ERROR_DEG,
     MAX_INSERTION_LATERAL_STEP_M,
     PRESERVED_ORIENTATION_TOLERANCE_DEG,
     insertion_orientation_metrics,
+    slider_endpoint,
 )
 
 OPEN_GRIPPER_PCT = 60.0
 CLOSED_GRIPPER_PCT = 0.0
-TOASTER_SLOT_PREGRASP_GRIPPER_PCT = 12.0
 GRASP_FACE_PRECONTACT_DISTANCE_M = 0.012
 GRASP_FAR_STANDOFF_DISTANCE_M = 0.030
 GRASP_FACE_ADVANCE_CARTESIAN_STEP_M = 0.004
@@ -155,32 +160,11 @@ HELD_SOLVER_WORKING_ROTATION_LIMIT_RAD = math.radians(
 BREAD_STRICT_SUFFIX_BRANCH_IMPLEMENTATION = (
     "per_source_forward_strict_or_full_reverse_continuation_v2"
 )
-BREAD_STRICT_SUFFIX_BRANCH_EVIDENCE = "202608220130_task1_right_live_phi_scan"
 BREAD_GRASP_SEATING_IMPLEMENTATION = "runtime_live_fixed_pad_seating_v1"
-BREAD_GRASP_SEATING_OFFSET_BY_SOURCE = {"front_container": 0.00058}
 BREAD_GRASP_SEATING_REALIZATION_LIMIT_M = 0.00025
 
 _JAW_REFERENCE_GEOMS = ("fixed_jaw_box4", "moving_jaw_box2")
 _TIP_REFERENCE_GEOMS = ("fixed_jaw_sph_tip1", "moving_jaw_sph_tip1")
-
-
-@dataclass(frozen=True)
-class _BreadSourceCandidate:
-    """One fixed-layout source grasp, expressed only in the live bread frame."""
-
-    local_x_m: float
-    local_z_m: float
-    approach_phi_rad: float
-    requested_face_clearance_m: float
-    fixed_pad_face_sign: float = 1.0
-
-
-@dataclass(frozen=True)
-class _BreadBranchAnchor:
-    """One evidence qpos used only to seed a live target re-solve."""
-
-    candidate_id: str
-    endpoint_qpos_rad: tuple[float, float, float, float, float, float]
 
 
 @dataclass(frozen=True)
@@ -206,82 +190,6 @@ class _BreadAcquisitionTarget:
     relaxed_constraints: bool = False
     active_bread_contact: bool = False
     pad_axis_edge_required: bool = False
-
-
-_BREAD_SOURCE_CANDIDATE_BY_LOCATION = {
-    "toaster_left_slot": _BreadSourceCandidate(
-        0.0,
-        0.025,
-        math.radians(40.0),
-        0.006,
-        1.0,
-    ),
-    "toaster_right_slot": _BreadSourceCandidate(
-        0.0,
-        0.028,
-        math.radians(40.0),
-        0.002,
-        1.0,
-    ),
-    "front_container": _BreadSourceCandidate(0.004, 0.025, math.radians(60.0), 0.002),
-    "rear_container": _BreadSourceCandidate(
-        0.004, 0.025, math.radians(60.0), 0.002261154
-    ),
-}
-
-_BREAD_BRANCH_POLICY_BY_LOCATION = {
-    "toaster_left_slot": "strict_suffix_reverse",
-    "toaster_right_slot": "strict_suffix_reverse",
-    "front_container": "strict_suffix_reverse",
-    "rear_container": "full_path_reverse",
-}
-
-_BREAD_STRICT_SUFFIX_BRANCH_ANCHOR_BY_LOCATION = {
-    "toaster_left_slot": _BreadBranchAnchor(
-        "task1_layout0_left_preclosed_12pct",
-        (
-            0.20596237503144224,
-            0.5903793440872239,
-            -1.1808381959445613,
-            1.4283454583900475,
-            0.19302108742243806,
-            0.0558532,
-        ),
-    ),
-    "toaster_right_slot": _BreadBranchAnchor(
-        "task1_layout0_right_preclosed_12pct",
-        (
-            0.43734696767647335,
-            0.6267778558124949,
-            -1.1118029831171448,
-            1.199654738339641,
-            0.39550587887677674,
-            0.0558532,
-        ),
-    ),
-    "front_container": _BreadBranchAnchor(
-        "bdf005603ab56775",
-        (
-            0.7675567072997191,
-            -0.3783702671157478,
-            0.5830920707962435,
-            0.9105869031856458,
-            0.7576940265902493,
-            0.977386,
-        ),
-    ),
-    "rear_container": _BreadBranchAnchor(
-        "374dd304c2633f31",
-        (
-            0.4525633019278155,
-            0.7489641789441539,
-            -0.8775149977052412,
-            1.141252567623106,
-            0.48401374297288074,
-            0.977386,
-        ),
-    ),
-}
 
 
 @dataclass(frozen=True)
@@ -2935,9 +2843,9 @@ def _interpolate_held_pose(
     )
 
 
-def _bread_source_candidate(source: str) -> _BreadSourceCandidate:
+def _bread_source_strategy(env: Any, source: str) -> BreadSourceStrategy:
     try:
-        return _BREAD_SOURCE_CANDIDATE_BY_LOCATION[source]
+        return strategy_for_scene(env.scene).bread_source(source)
     except (KeyError, TypeError) as error:
         raise PlanningError(
             "unsupported_bread_source",
@@ -2945,21 +2853,30 @@ def _bread_source_candidate(source: str) -> _BreadSourceCandidate:
         ) from error
 
 
-def _bread_source_pregrasp_gripper_pct(source: str) -> float:
-    _bread_source_candidate(source)
-    if source.startswith("toaster_"):
-        return TOASTER_SLOT_PREGRASP_GRIPPER_PCT
-    return OPEN_GRIPPER_PCT
+def _slider_state(env: Any) -> tuple[float, str | None, bool]:
+    slider_qpos_m = float(env.data.joint(SLIDER_JOINT_NAME).qpos[0])
+    current_endpoint = slider_endpoint(slider_qpos_m)
+    was_raised = bool(
+        env.instance.slider_state == "down" and current_endpoint == "up"
+    )
+    return slider_qpos_m, current_endpoint, was_raised
+
+
+def bread_grasp_seating_offset(env: Any, source: str) -> float | None:
+    source_strategy = _bread_source_strategy(env, source)
+    if source_strategy.grasp_seating_after_slider_raise_offset_m is None:
+        return source_strategy.grasp_seating_offset_m
+    _slider_qpos_m, _current_endpoint, slider_was_raised = _slider_state(env)
+    return source_strategy.seating_offset(slider_raised=slider_was_raised)
 
 
 def _bread_acquisition_geometry(
-    source: str,
+    candidate: BreadSourceStrategy,
     source_center: np.ndarray,
     source_rotation: np.ndarray,
 ) -> _BreadAcquisitionGeometry:
     """Rebuild the frozen semantic candidate from the current bread pose."""
 
-    candidate = _bread_source_candidate(source)
     center = np.asarray(source_center, dtype=float)
     rotation = _proper_rotation(source_rotation, "source_rotation")
     if center.shape != (3,) or not np.all(np.isfinite(center)):
@@ -3341,11 +3258,12 @@ def _plan_bread_transfer(
     source_rotation_flat = np.empty(9, dtype=float)
     mujoco.mju_quat2Mat(source_rotation_flat, source_quaternion)
     source_rotation = source_rotation_flat.reshape(3, 3)
-    candidate = _bread_source_candidate(step.source)
-    pregrasp_gripper_pct = _bread_source_pregrasp_gripper_pct(step.source)
-    branch_anchor = _BREAD_STRICT_SUFFIX_BRANCH_ANCHOR_BY_LOCATION[step.source]
+    layout_strategy = strategy_for_scene(env.scene)
+    candidate = _bread_source_strategy(env, step.source)
+    pregrasp_gripper_pct = candidate.pregrasp_gripper_pct
+    branch_anchor = candidate.branch_anchor
     acquisition = _bread_acquisition_geometry(
-        step.source,
+        candidate,
         source_center,
         source_rotation,
     )
@@ -3398,7 +3316,7 @@ def _plan_bread_transfer(
     }
     waypoints = [JointWaypoint("primitive_start", _qtuple(start_q))]
     acquisition_targets = _bread_acquisition_targets(acquisition)
-    branch_policy = _BREAD_BRANCH_POLICY_BY_LOCATION[step.source]
+    branch_policy = candidate.branch_policy
     first_strict = next(
         index
         for index, target in enumerate(acquisition_targets)
@@ -3450,9 +3368,12 @@ def _plan_bread_transfer(
     anchor_used = reverse_scope != "none"
     diagnostics["strict_suffix_branch"] = {
         "implementation": BREAD_STRICT_SUFFIX_BRANCH_IMPLEMENTATION,
-        "evidence_artifact": BREAD_STRICT_SUFFIX_BRANCH_EVIDENCE,
+        "evidence_artifact": branch_anchor.evidence_artifact,
         "evidence_candidate_id": branch_anchor.candidate_id,
-        "policy_by_source": dict(_BREAD_BRANCH_POLICY_BY_LOCATION),
+        "policy_by_source": {
+            source: layout_strategy.bread_source(source).branch_policy
+            for source in BREAD_SOURCES
+        },
         "current_policy": branch_policy,
         "reverse_scope": reverse_scope,
         "anchor_role": ("ik_seed_and_rank_reference_only" if anchor_used else "unused"),
@@ -3751,13 +3672,19 @@ def _plan_bread_transport_suffix_from_attachment(
         "cartesian_steps": lift_steps,
     }
 
+    layout_strategy = strategy_for_scene(env.scene)
     if step.source.startswith("toaster_"):
         side = step.source.removeprefix("toaster_").removesuffix("_slot")
         outward_sign = -1.0 if side == "left" else 1.0
+        departure_distance_m = (
+            layout_strategy.slot_to_container.source_departure_for(
+                step.source,
+                step.target,
+                default_m=TOASTER_SOURCE_LATERAL_DEPARTURE_M,
+            )
+        )
         departure_delta = (
-            outward_sign
-            * TOASTER_SOURCE_LATERAL_DEPARTURE_M
-            * source_rotation[:, 0]
+            outward_sign * departure_distance_m * source_rotation[:, 0]
         )
         departure_held = _held_pose_from_site_pose(
             attachment,
@@ -3789,7 +3716,7 @@ def _plan_bread_transport_suffix_from_attachment(
         diagnostics["source_departure"] = {
             "policy": "slot_outward_before_transport_rotation",
             "side": side,
-            "distance_m": TOASTER_SOURCE_LATERAL_DEPARTURE_M,
+            "distance_m": departure_distance_m,
             "delta_m": departure_delta.tolist(),
         }
         lift_q = departure_q
@@ -3817,7 +3744,6 @@ def _plan_bread_transport_suffix_from_attachment(
         "approach_axis": target_held.approach_axis.tolist(),
     }
     container_target = step.target.endswith("_container")
-    layout_strategy = strategy_for_scene(env.scene)
     diagnostics["strategy_family"] = (
         "slot_to_container" if container_target else "container_to_slot"
     )
@@ -3895,8 +3821,7 @@ def _plan_bread_transport_suffix_from_attachment(
                 attachment,
                 lift_held,
                 carry_goal_held,
-                escape_alpha
-                + (1.0 - escape_alpha) * index / continuation_segments,
+                escape_alpha + (1.0 - escape_alpha) * index / continuation_segments,
             )
             try:
                 solver_seed, diag = _solve_held_reference_pose(
@@ -3958,9 +3883,7 @@ def _plan_bread_transport_suffix_from_attachment(
                 "direct_joint_transport": True,
                 "carry_cartesian_escape_segments": escape_segments,
                 "carry_cartesian_escape_distance_m": escape_distance_m,
-                "solver_only_cartesian_continuation_segments": (
-                    continuation_segments
-                ),
+                "solver_only_cartesian_continuation_segments": (continuation_segments),
                 "container_endpoint_solver_rotation_limit_deg": (
                     CONTAINER_CARRY_SOLVER_ROTATION_LIMIT_DEG
                 ),
@@ -4005,9 +3928,7 @@ def _plan_bread_transport_suffix_from_attachment(
             target_rotation,
             require_thickness_axis=not execute_rejected_placement,
         )
-        diagnostics["ik"]["placement_alignment_1_direct_wrist_roll"] = (
-            direct_roll_diag
-        )
+        diagnostics["ik"]["placement_alignment_1_direct_wrist_roll"] = direct_roll_diag
         joint_delta = carry_goal_q - lift_q
         segments = max(
             1,
@@ -4018,9 +3939,7 @@ def _plan_bread_transport_suffix_from_attachment(
             alpha = index / segments
             qpos = lift_q + alpha * joint_delta
             held = _held_pose_at_q(arm, attachment, qpos)
-            stage = (
-                "placement_alignment_1" if index == segments else f"carry_{index}"
-            )
+            stage = "placement_alignment_1" if index == segments else f"carry_{index}"
             if stage.startswith("carry_"):
                 diagnostics["world_pose_transport"]["carry_stage_target_rotations"][
                     stage
@@ -4078,9 +3997,7 @@ def _plan_bread_transport_suffix_from_attachment(
             [
                 float(release_xy[0]),
                 float(release_xy[1]),
-                float(
-                    target_center[2] + release_strategy.leading_point_up_offset_m
-                ),
+                float(target_center[2] + release_strategy.leading_point_up_offset_m),
             ],
             dtype=float,
         )
@@ -4183,12 +4100,28 @@ def _plan_bread_transport_suffix_from_attachment(
         leading["insert_steps"] = insert_steps
         diagnostics["leading_endpoint"] = leading
 
+    slider_qpos_m, current_slider_endpoint, slider_was_raised = _slider_state(env)
+    container_release = (
+        layout_strategy.slot_to_container.release_for(
+            step.source,
+            step.target,
+            slider_raised=slider_was_raised,
+        )
+        if step.target.endswith("_container")
+        else None
+    )
     high_carry_gravity_drop = bool(
         step.source.startswith("toaster_")
         and step.target.endswith("_container")
-        and layout_strategy.slot_to_container.release_for(step.target)
-        == "gravity_drop"
+        and container_release == "gravity_drop"
     )
+    diagnostics["container_release"] = {
+        "policy": container_release,
+        "initial_slider_endpoint": env.instance.slider_state,
+        "slider_endpoint": current_slider_endpoint,
+        "slider_qpos_m": slider_qpos_m,
+        "slider_was_raised": slider_was_raised,
+    }
     insertion_hover_held = (
         carry_goal_held
         if high_carry_gravity_drop
@@ -4307,8 +4240,7 @@ def _plan_bread_transport_suffix_from_attachment(
         )
 
     gravity_drop_from_hover = bool(
-        (not container_target and not toaster_slot_target)
-        or high_carry_gravity_drop
+        (not container_target and not toaster_slot_target) or high_carry_gravity_drop
     )
     guided_insertion_distance_m = (
         0.0
@@ -4916,11 +4848,13 @@ def plan_bread_grasp_seating(
     step_index: int,
     start_q: np.ndarray,
 ) -> PrimitivePlan:
-    """Plan the frozen front-source fixed-pad seat from the live entry state."""
+    """Plan the layout-owned fixed-pad seating motion from live state."""
 
     if not isinstance(step, BreadTransfer):
         raise TypeError("bread grasp seating requires BreadTransfer")
-    if step.source not in BREAD_GRASP_SEATING_OFFSET_BY_SOURCE:
+    source_strategy = _bread_source_strategy(env, step.source)
+    seating_offset_m = bread_grasp_seating_offset(env, step.source)
+    if seating_offset_m is None:
         raise ValueError("bread grasp seating is not enabled for this source")
     if step_index < 0:
         raise ValueError("step_index must be non-negative")
@@ -4954,7 +4888,7 @@ def plan_bread_grasp_seating(
     try:
         source_rotation = np.asarray(arm.d.xmat[body], dtype=float).reshape(3, 3)
         acquisition = _bread_acquisition_geometry(
-            step.source,
+            source_strategy,
             np.asarray(arm.d.xpos[body], dtype=float),
             source_rotation,
         )
@@ -4976,7 +4910,7 @@ def plan_bread_grasp_seating(
         )[0]
         static_pad_start = pad_mean("static")
         moving_pad_start = pad_mean("moving")
-        offset = BREAD_GRASP_SEATING_OFFSET_BY_SOURCE[step.source]
+        offset = seating_offset_m
         reference_target = fixed_reference_start + offset * live_pad_axis
         target = _BreadAcquisitionTarget(
             stage="grasp_seating",
@@ -4992,13 +4926,16 @@ def plan_bread_grasp_seating(
             source_pinch,
             start,
             stats,
+            grip_pct=source_strategy.pregrasp_gripper_pct,
             branch_reference_q=start,
         )
-        open_q5 = float(arm.grip_rad(OPEN_GRIPPER_PCT))
-        if not math.isclose(float(seating_q[5]), open_q5, rel_tol=0.0, abs_tol=1e-12):
+        pregrasp_q5 = float(arm.grip_rad(source_strategy.pregrasp_gripper_pct))
+        if not math.isclose(
+            float(seating_q[5]), pregrasp_q5, rel_tol=0.0, abs_tol=1e-12
+        ):
             raise PlanningError(
                 "bread_grasp_seating_gripper_not_open",
-                {"value": float(seating_q[5]), "expected": open_q5},
+                {"value": float(seating_q[5]), "expected": pregrasp_q5},
             )
 
         arm.d.qpos[arm.qadr] = seating_q
@@ -5089,8 +5026,8 @@ def plan_bread_grasp_seating(
                 "signed_start_pad_axis_alignment": signed_start_alignment,
                 "solver": solver_diagnostics,
                 "realization": realization,
-                "q5_open_expected_rad": open_q5,
-                "q5_open_realized_rad": float(seating_q[5]),
+                "q5_pregrasp_expected_rad": pregrasp_q5,
+                "q5_pregrasp_realized_rad": float(seating_q[5]),
                 "planning_metrics": stats.to_dict(),
             },
         )
@@ -5819,13 +5756,13 @@ def plan_task(env: Any, spec: TaskSpec, start_q: np.ndarray) -> TaskPlan:
 
 __all__ = [
     "BREAD_GRASP_SEATING_IMPLEMENTATION",
-    "BREAD_GRASP_SEATING_OFFSET_BY_SOURCE",
     "BREAD_GRASP_SEATING_REALIZATION_LIMIT_M",
     "BREAD_PINCH_AXIS_SCORE_MIN",
     "INSERTION_CARTESIAN_STEP_M",
     "JointWaypoint",
     "KinematicCollisionChecker",
     "PlanningError",
+    "bread_grasp_seating_offset",
     "PrimitivePlan",
     "TaskPlan",
     "plan_bread_grasp_seating",

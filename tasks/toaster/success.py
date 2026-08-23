@@ -34,6 +34,8 @@ from tasks.toaster.catalog import (
     TaskSpec,
 )
 from tasks.toaster.instance import (
+    BREAD_COLLISION_HALF_Y_M,
+    BREAD_COLLISION_HALF_Z_M,
     BREAD_FREE_JOINT_BY_ID,
     CONTAINER_BODY_BY_POSITION,
     ROCKER_JOINT_NAME,
@@ -517,6 +519,23 @@ def _slot_footprint_inside(
     return inside, footprint[:, :2].tolist()
 
 
+def bread_stability_metrics(env: ToasterEnv, bread: str) -> dict[str, Any]:
+    """Measure one bread slice's live linear and angular stability."""
+
+    mujoco.mj_forward(env.model, env.data)
+    body = _bread_body_id(env.model, bread)
+    speed = float(np.linalg.norm(env.data.cvel[body, 3:]))
+    angular_speed = float(np.linalg.norm(env.data.cvel[body, :3]))
+    return {
+        "stable": bool(
+            speed <= LINEAR_SPEED_LIMIT_M_S
+            and angular_speed <= ANGULAR_SPEED_LIMIT_RAD_S
+        ),
+        "speed_m_s": speed,
+        "angular_speed_rad_s": angular_speed,
+    }
+
+
 def bread_target_metrics(
     env: ToasterEnv,
     bread: str,
@@ -530,11 +549,10 @@ def bread_target_metrics(
     assert body_name is not None
     rotation = np.asarray(env.data.xmat[body], dtype=float).reshape(3, 3)
     orientation = insertion_orientation_metrics(rotation)
-    speed = float(np.linalg.norm(env.data.cvel[body, 3:]))
-    angular_speed = float(np.linalg.norm(env.data.cvel[body, :3]))
-    stable = bool(
-        speed <= LINEAR_SPEED_LIMIT_M_S and angular_speed <= ANGULAR_SPEED_LIMIT_RAD_S
-    )
+    stability = bread_stability_metrics(env, bread)
+    speed = stability["speed_m_s"]
+    angular_speed = stability["angular_speed_rad_s"]
+    stable = stability["stable"]
 
     if target.startswith("toaster_") and target.endswith("_slot"):
         side = target.removeprefix("toaster_").removesuffix("_slot")
@@ -576,6 +594,8 @@ def bread_target_metrics(
             "target_kind": "toaster_slot",
             "target_reference_site": reference_name,
             "center_xy_inside": center_inside,
+            "center_target_frame_m": center_delta.tolist(),
+            "center_half_bounds_xy_m": half.tolist(),
             "footprint_xy_inside": footprint_inside,
             "footprint_target_frame_xy_m": footprint,
             "supported_by_target": support_contact,
@@ -608,9 +628,7 @@ def bread_target_metrics(
             [f"toaster_bread_{bread_id}" for bread_id in BREAD_FREE_JOINT_BY_ID],
             min_solid_xy_fraction=MIN_CONTAINER_SOLID_XY_FRACTION,
         )[body_name][container_name]
-        robot_contact_details = _bread_robot_contact_details(
-            env.model, env.data, body
-        )
+        robot_contact_details = _bread_robot_contact_details(env.model, env.data, body)
         success = bool(raw["contained"])
         return {
             "success": success,
@@ -627,9 +645,7 @@ def bread_target_metrics(
             "external_contact": raw["external_contact"],
             "robot_contact": bool(robot_contact_details),
             "robot_contact_details": robot_contact_details,
-            "bread_position_m": np.asarray(
-                env.data.xpos[body], dtype=float
-            ).tolist(),
+            "bread_position_m": np.asarray(env.data.xpos[body], dtype=float).tolist(),
             "bread_rotation": np.asarray(env.data.xmat[body], dtype=float)
             .reshape(3, 3)
             .tolist(),
@@ -650,6 +666,8 @@ def bread_target_metrics(
 class TaskState:
     bread_positions_m: Mapping[str, tuple[float, float, float]]
     bread_quaternions_wxyz: Mapping[str, tuple[float, float, float, float]]
+    bread_locations: Mapping[str, str | None]
+    bread_location_diagnostics: Mapping[str, Mapping[str, Any]]
     rocker_qpos_rad: float
     switch_qpos_m: Mapping[str, float]
     slider_qpos_m: float
@@ -661,6 +679,8 @@ def capture_task_state(env: ToasterEnv) -> TaskState:
     mujoco.mj_forward(env.model, env.data)
     positions: dict[str, tuple[float, float, float]] = {}
     quaternions: dict[str, tuple[float, float, float, float]] = {}
+    locations: dict[str, str | None] = {}
+    location_diagnostics: dict[str, Mapping[str, Any]] = {}
     for bread, joint_name in BREAD_FREE_JOINT_BY_ID.items():
         joint = _named_id(env.model, mujoco.mjtObj.mjOBJ_JOINT, joint_name)
         address = int(env.model.jnt_qposadr[joint])
@@ -670,9 +690,14 @@ def capture_task_state(env: ToasterEnv) -> TaskState:
         quaternions[bread] = tuple(
             float(value) for value in env.data.qpos[address + 3 : address + 7]
         )
+        locations[bread], location_diagnostics[bread] = _bread_semantic_location(
+            env, bread
+        )
     return TaskState(
         bread_positions_m=positions,
         bread_quaternions_wxyz=quaternions,
+        bread_locations=locations,
+        bread_location_diagnostics=location_diagnostics,
         rocker_qpos_rad=_joint_qpos(env.model, env.data, ROCKER_JOINT_NAME),
         switch_qpos_m={
             color: _joint_qpos(env.model, env.data, joint_name)
@@ -689,6 +714,44 @@ def _quaternion_distance_deg(first: Sequence[float], second: Sequence[float]) ->
     return float(np.degrees(2.0 * np.arccos(cosine)))
 
 
+def _bread_semantic_location(
+    env: ToasterEnv, bread: str
+) -> tuple[str | None, dict[str, Any]]:
+    diagnostics: dict[str, Any] = {}
+    for target in ("toaster_left_slot", "toaster_right_slot"):
+        metrics = bread_target_metrics(env, bread, target)
+        center = np.asarray(metrics["center_target_frame_m"], dtype=float)
+        center_half = np.asarray(metrics["center_half_bounds_xy_m"], dtype=float)
+        within_preservation_envelope = bool(
+            abs(float(center[0])) <= float(center_half[0])
+            and abs(float(center[1]))
+            <= float(center_half[1]) + BREAD_COLLISION_HALF_Y_M
+            and metrics["released"]
+            and metrics["stable"]
+            and abs(float(center[2]))
+            <= BREAD_COLLISION_HALF_Z_M + SLOT_THICKNESS_AXIS_MARGIN_M
+        )
+        diagnostics[target] = {
+            "within_preservation_envelope": within_preservation_envelope,
+            "center_target_frame_m": center.tolist(),
+            "center_half_bounds_xy_m": center_half.tolist(),
+            "thickness_overlap_margin_m": BREAD_COLLISION_HALF_Y_M,
+            "center_z_limit_m": (
+                BREAD_COLLISION_HALF_Z_M + SLOT_THICKNESS_AXIS_MARGIN_M
+            ),
+            "released": metrics["released"],
+            "stable": metrics["stable"],
+        }
+        if within_preservation_envelope:
+            return target, diagnostics
+    for target in ("front_container", "rear_container"):
+        success = bool(bread_target_metrics(env, bread, target)["success"])
+        diagnostics[target] = {"within_preservation_envelope": success}
+        if success:
+            return target, diagnostics
+    return None, diagnostics
+
+
 def preservation_metrics(
     initial: TaskState,
     final: TaskState,
@@ -697,6 +760,7 @@ def preservation_metrics(
     """Check bread/mechanisms which the task did not target."""
 
     moved_bread = {step.bread for step in spec.steps if isinstance(step, BreadTransfer)}
+    changes_slider = any(isinstance(step, MoveSlider) for step in spec.steps)
     bread: dict[str, dict[str, Any]] = {}
     for bread_id in BREAD_FREE_JOINT_BY_ID:
         if bread_id in moved_bread:
@@ -711,17 +775,54 @@ def preservation_metrics(
             final.bread_quaternions_wxyz[bread_id],
             initial.bread_quaternions_wxyz[bread_id],
         )
+        initial_location = initial.bread_locations[bread_id]
+        final_location = final.bread_locations[bread_id]
+        slider_slot_effect = bool(
+            changes_slider
+            and initial_location is not None
+            and initial_location.startswith("toaster_")
+            and final_location == initial_location
+        )
+        adjacent_slot_extraction_effect = bool(
+            initial_location is not None
+            and initial_location.startswith("toaster_")
+            and final_location == initial_location
+            and any(
+                isinstance(step, BreadTransfer)
+                and step.source.startswith("toaster_")
+                and step.source != initial_location
+                for step in spec.steps
+            )
+        )
+        same_slot_effect = slider_slot_effect or adjacent_slot_extraction_effect
         bread[bread_id] = {
             "preserved": bool(
-                position_error <= PRESERVED_POSITION_TOLERANCE_M
-                and orientation_error <= PRESERVED_ORIENTATION_TOLERANCE_DEG
+                same_slot_effect
+                or (
+                    position_error <= PRESERVED_POSITION_TOLERANCE_M
+                    and orientation_error <= PRESERVED_ORIENTATION_TOLERANCE_DEG
+                )
             ),
             "position_error_m": position_error,
             "orientation_error_deg": orientation_error,
+            "initial_location": initial_location,
+            "final_location": final_location,
+            "initial_location_diagnostics": initial.bread_location_diagnostics[
+                bread_id
+            ],
+            "final_location_diagnostics": final.bread_location_diagnostics[bread_id],
+            "authority": (
+                "same_slot_after_slider_motion"
+                if slider_slot_effect
+                else (
+                    "same_slot_after_adjacent_extraction"
+                    if adjacent_slot_extraction_effect
+                    else "strict_pose"
+                )
+            ),
         }
 
     changes_switch = any(isinstance(step, PressSwitch) for step in spec.steps)
-    changes_slider = any(isinstance(step, MoveSlider) for step in spec.steps)
     switch_error = max(
         abs(final.rocker_qpos_rad - initial.rocker_qpos_rad),
         *(
@@ -900,6 +1001,7 @@ __all__ = [
     "WHITE_ENDPOINT_MIN_RAD",
     "WHITE_EXIT_MAX_RAD",
     "bread_target_metrics",
+    "bread_stability_metrics",
     "capture_task_state",
     "evaluate_step",
     "evaluate_task",

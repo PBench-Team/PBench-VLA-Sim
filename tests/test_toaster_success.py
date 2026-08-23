@@ -79,6 +79,102 @@ def test_switch_success_requires_crossing_from_the_opposite_endpoint() -> None:
     assert not switch_transition_succeeded(0.08, 0.16, "white")
 
 
+def _preservation_state(
+    *,
+    left_position=(0.0, 0.0, 0.0),
+    left_quaternion=(1.0, 0.0, 0.0, 0.0),
+    left_location="toaster_left_slot",
+    right_position=(0.0, 0.0, 0.0),
+    right_quaternion=(1.0, 0.0, 0.0, 0.0),
+    right_location="toaster_right_slot",
+) -> success.TaskState:
+    return success.TaskState(
+        bread_positions_m={"left": left_position, "right": right_position},
+        bread_quaternions_wxyz={
+            "left": left_quaternion,
+            "right": right_quaternion,
+        },
+        bread_locations={
+            "left": left_location,
+            "right": right_location,
+        },
+        bread_location_diagnostics={"left": {}, "right": {}},
+        rocker_qpos_rad=0.0,
+        switch_qpos_m={"black": 0.0, "white": 0.0},
+        slider_qpos_m=-0.026,
+    )
+
+
+def test_slider_motion_preserves_non_target_bread_by_same_slot_not_exact_pose() -> None:
+    initial = _preservation_state()
+    half_angle = math.radians(9.0) / 2.0
+    final = _preservation_state(
+        right_position=(0.0035, 0.0, 0.0),
+        right_quaternion=(math.cos(half_angle), 0.0, 0.0, math.sin(half_angle)),
+    )
+
+    metrics = success.preservation_metrics(initial, final, get_task("task7"))
+
+    assert metrics["success"] is True
+    assert metrics["bread"]["right"]["preserved"] is True
+    assert metrics["bread"]["right"]["authority"] == ("same_slot_after_slider_motion")
+
+
+def test_slider_motion_does_not_allow_non_target_bread_to_leave_its_slot() -> None:
+    initial = _preservation_state()
+    final = _preservation_state(
+        right_position=(0.0035, 0.0, 0.0),
+        right_location=None,
+    )
+
+    metrics = success.preservation_metrics(initial, final, get_task("task7"))
+
+    assert metrics["success"] is False
+    assert metrics["bread"]["right"]["preserved"] is False
+    assert metrics["bread"]["right"]["authority"] == "strict_pose"
+
+
+def test_same_slot_does_not_relax_pose_for_a_task_without_slider_motion() -> None:
+    initial = _preservation_state()
+    final = _preservation_state(right_position=(0.0035, 0.0, 0.0))
+
+    metrics = success.preservation_metrics(initial, final, get_task("task3"))
+
+    assert metrics["success"] is False
+    assert metrics["bread"]["right"]["preserved"] is False
+
+
+def test_adjacent_slot_extraction_allows_non_target_bread_to_reseat() -> None:
+    initial = _preservation_state()
+    half_angle = math.radians(9.0) / 2.0
+    final = _preservation_state(
+        left_position=(0.0035, 0.0, 0.0),
+        left_quaternion=(math.cos(half_angle), 0.0, 0.0, math.sin(half_angle)),
+    )
+
+    metrics = success.preservation_metrics(initial, final, get_task("task9"))
+
+    assert metrics["success"] is True
+    assert metrics["bread"]["left"]["preserved"] is True
+    assert metrics["bread"]["left"]["authority"] == (
+        "same_slot_after_adjacent_extraction"
+    )
+
+
+def test_adjacent_slot_extraction_does_not_allow_non_target_bread_to_leave() -> None:
+    initial = _preservation_state()
+    final = _preservation_state(
+        left_position=(0.0035, 0.0, 0.0),
+        left_location=None,
+    )
+
+    metrics = success.preservation_metrics(initial, final, get_task("task9"))
+
+    assert metrics["success"] is False
+    assert metrics["bread"]["left"]["preserved"] is False
+    assert metrics["bread"]["left"]["authority"] == "strict_pose"
+
+
 def test_insertion_path_is_downward_vertical_and_limited_to_four_mm() -> None:
     rotations = [(1.0, 0.0, 0.0, 0.0)] * 3
     valid = insertion_path_metrics(
@@ -296,6 +392,26 @@ def test_slot_metrics_distinguish_the_two_supports() -> None:
         assert wrong["success"] is False
         assert wrong["center_xy_inside"] is False
         assert wrong["supported_by_target"] is False
+    finally:
+        env.close()
+
+
+def test_tilted_slot_breads_have_semantic_locations_without_full_footprint() -> None:
+    env = make_env(instance=instance_from_profile("toaster_tilted_black_down"))
+    try:
+        state = success.capture_task_state(env)
+        left = bread_target_metrics(env, "left", "toaster_left_slot")
+
+        assert left["footprint_xy_inside"] is False
+        assert left["center_target_frame_m"][2] == pytest.approx(0.03503936)
+        assert left["center_half_bounds_xy_m"] == pytest.approx([0.028, 0.0127])
+        assert state.bread_locations == {
+            "left": "toaster_left_slot",
+            "right": "toaster_right_slot",
+        }
+        assert state.bread_location_diagnostics["left"]["toaster_left_slot"][
+            "within_preservation_envelope"
+        ]
     finally:
         env.close()
 

@@ -70,7 +70,11 @@ class _FakeMonitor:
 def _fake_env(qpos: np.ndarray | None = None):
     home = np.asarray(ROBOT_INITIAL_QPOS_RAD, dtype=float)
     initial = home if qpos is None else np.asarray(qpos, dtype=float)
-    data = SimpleNamespace(qpos=initial.copy(), ctrl=initial.copy())
+    data = SimpleNamespace(
+        qpos=initial.copy(),
+        ctrl=initial.copy(),
+        joint=lambda _name: SimpleNamespace(qpos=np.array([0.0])),
+    )
     scene = scene_for_layout(0)
     return SimpleNamespace(
         model=object(),
