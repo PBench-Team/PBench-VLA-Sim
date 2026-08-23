@@ -8,7 +8,11 @@ from typing import Any
 import mujoco
 import numpy as np
 
-from tasks.assets.microwave.model import MicrowavePose, compile_model
+from tasks.assets.microwave.model import (
+    MicrowavePose,
+    compile_model,
+    set_initial_joint_positions,
+)
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD, reset_task_data
 
 
@@ -21,6 +25,7 @@ class MicrowaveEnv:
 
     def reset(self) -> None:
         reset_task_data(self.model, self.data)
+        set_initial_joint_positions(self.model, self.data, self.pose)
 
     def initial_qpos(self) -> np.ndarray:
         return ROBOT_INITIAL_QPOS_RAD.copy()

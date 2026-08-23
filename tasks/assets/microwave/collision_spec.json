@@ -16,31 +16,17 @@
   },
   "assets": [
     {
-      "name": "cabinet",
-      "source": "raw/cabinet.stl",
+      "name": "body",
+      "source": "raw/body.stl",
       "source_scale": 1.0,
       "coacd": {
         "threshold_m": 0.001,
-        "max_convex_hull": 256
+        "max_convex_hull": 192
       },
       "protected_regions": [
         {
           "name": "main_chamber",
-          "bounds_m": [[0.052, 0.005, 0.010], [0.198, 0.142, 0.140]],
-          "samples_per_axis": 12,
-          "max_false_positive_points": 0,
-          "max_false_negative_points": 0
-        },
-        {
-          "name": "front_opening",
-          "bounds_m": [[0.052, -0.010, 0.015], [0.198, 0.008, 0.135]],
-          "samples_per_axis": 12,
-          "max_false_positive_points": 0,
-          "max_false_negative_points": 0
-        },
-        {
-          "name": "lever_shaft_aperture",
-          "bounds_m": [[0.015, -0.010, 0.068], [0.033, 0.008, 0.088]],
+          "bounds_m": [[-0.018, -0.143, -0.064], [0.090, -0.006, 0.035]],
           "samples_per_axis": 12,
           "max_false_positive_points": 0,
           "max_false_negative_points": 0
@@ -58,6 +44,46 @@
       }
     },
     {
+      "name": "top",
+      "source": "raw/top.stl",
+      "source_scale": 1.0,
+      "coacd": {
+        "threshold_m": 0.0015,
+        "max_convex_hull": 32,
+        "mcts_iterations": 75
+      }
+    },
+    {
+      "name": "left",
+      "source": "raw/left.stl",
+      "source_scale": 1.0,
+      "coacd": {
+        "threshold_m": 0.001,
+        "max_convex_hull": 48,
+        "mcts_iterations": 100
+      }
+    },
+    {
+      "name": "knob_bg",
+      "source": "raw/knob_bg.stl",
+      "source_scale": 1.0,
+      "coacd": {
+        "threshold_m": 0.00075,
+        "max_convex_hull": 48,
+        "mcts_iterations": 100
+      }
+    },
+    {
+      "name": "limit_block",
+      "source": "raw/limit_block.stl",
+      "source_scale": 1.0,
+      "coacd": {
+        "threshold_m": 0.0004,
+        "max_convex_hull": 8,
+        "mcts_iterations": 50
+      }
+    },
+    {
       "name": "drawer",
       "source": "raw/drawer.stl",
       "source_scale": 1.0,
@@ -68,7 +94,7 @@
       "protected_regions": [
         {
           "name": "drawer_interior",
-          "bounds_m": [[0.058, 0.010, 0.022], [0.181, 0.130, 0.060]],
+          "bounds_m": [[-0.020, -0.142, -0.063], [0.088, -0.005, -0.020]],
           "samples_per_axis": 14,
           "max_false_positive_points": 0,
           "max_false_negative_points": 0
@@ -76,8 +102,8 @@
       ]
     },
     {
-      "name": "right_door",
-      "source": "raw/right_door.stl",
+      "name": "door",
+      "source": "raw/door.stl",
       "source_scale": 1.0,
       "coacd": {
         "threshold_m": 0.0006,
@@ -86,8 +112,8 @@
       "protected_regions": [
         {
           "name": "door_window",
-          "bounds_m": [[0.080, -0.038, 0.045], [0.175, -0.015, 0.105]],
-          "samples_per_axis": 14,
+          "bounds_m": [[-0.012, -0.188, -0.043], [0.080, -0.151, 0.021]],
+          "samples_per_axis": 12,
           "max_false_positive_points": 0,
           "max_false_negative_points": 0
         }

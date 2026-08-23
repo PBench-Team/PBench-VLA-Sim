@@ -1,4 +1,4 @@
-"""MuJoCo assembly for the microwave v16 CAD asset."""
+"""MuJoCo assembly for the 2026-08-23 microwave CAD asset."""
 
 from __future__ import annotations
 
@@ -26,18 +26,45 @@ COLLISION = HERE / "collision"
 ROBOT_XML = get_so101_menagerie_model_path()
 
 PHYSICS_TIMESTEP_S = 0.001
-ASSEMBLY_ORIGIN_M = (0.1071, 0.0554, 0.0)
-RIGHT_DOOR_PIVOT_M = (0.207, -0.0045, 0.075)
-LEVER_PIVOT_M = (0.024, 0.019, 0.078)
+ASSEMBLY_BOUNDS_M = (
+    (-0.086129457, -0.188999996, -0.077523112),
+    (0.115844041, 0.003, 0.052476883),
+)
+# Fixed at the rear-right of the common table.  The X value places the lever
+# pivot exactly on world X=0; Z puts the lowest cabinet point on the tabletop.
+MICROWAVE_ROOT_POSITION_M = (
+    0.05643296983696519,
+    0.426,
+    0.0775231122970581,
+)
+DOOR_PIVOT_M = (0.1158705443777144, -0.150, -0.012523116543889)
+LEVER_PIVOT_M = (-0.05643296983696519, -0.1306, -0.0020412166792996844)
 DRAWER_RANGE_M = (0.0, 0.110)
-RIGHT_DOOR_RANGE_RAD = (0.0, math.radians(100.0))
-LEVER_RANGE_RAD = (math.radians(-90.0), math.radians(30.0))
+DOOR_RANGE_RAD = (0.0, math.radians(150.0))
+# The STEP mesh is the right endpoint.  Rotating it -90 degrees around +Y
+# produces the symmetric left endpoint; -45 degrees is vertical.
+LEVER_RANGE_RAD = (-math.pi / 2.0, 0.0)
+LEVER_VERTICAL_RAD = -math.pi / 4.0
+LEVER_UPPER_SITE_AT_RIGHT_M = (
+    0.018384776310850223,
+    0.0,
+    0.018384776310850247,
+)
 
-STATIC_PARTS = ("cabinet", "back")
+TIRAMISU_HALF_SIZE_M = (0.017664943, 0.017653674, 0.011351420)
+TIRAMISU_INITIAL_CENTER_M = (-0.120, 0.150, 0.011851420)
+TIRAMISU_MASS_KG = 0.015
+
+DRAWER_OPENING_CENTER_LOCAL_M = (0.034221, -0.074)
+DRAWER_OPENING_HALF_XY_M = (0.055650, 0.070)
+DRAWER_FLOOR_TOP_LOCAL_Z_M = -0.064523116
+DRAWER_RIM_LOCAL_Z_M = -0.013523117
+
+STATIC_PARTS = ("body", "back", "top", "left", "knob_bg", "limit_block")
 DRAWER_PARTS = ("drawer",)
-RIGHT_DOOR_PARTS = ("right_door", "m4x25_1", "m4x25_2")
-LEVER_PARTS = ("lever_knob", "inner_retaining_washer", "m4_1")
-COLLISION_PARTS = STATIC_PARTS + DRAWER_PARTS + ("right_door", "lever_knob")
+DOOR_PARTS = ("door",)
+LEVER_PARTS = ("lever_knob",)
+COLLISION_PARTS = STATIC_PARTS + DRAWER_PARTS + DOOR_PARTS + LEVER_PARTS
 
 STATIC_COLLISION = (
     'contype="1" conaffinity="1" condim="3" '
@@ -55,13 +82,17 @@ DYNAMIC_COLLISION = (
 
 @dataclass(frozen=True)
 class MicrowavePose:
-    """Placement and visual articulation of the imported CAD assembly."""
+    """Initial articulation; appliance and tiramisu placement stay fixed."""
 
-    center_xy_m: tuple[float, float] = (0.0831, 0.290)
-    yaw_rad: float = 0.0
     drawer_extension_m: float = 0.0
-    right_door_angle_rad: float = 0.0
-    lever_angle_rad: float = 0.0
+    door_angle_rad: float = 0.0
+    lever_angle_rad: float = LEVER_VERTICAL_RAD
+
+    @property
+    def right_door_angle_rad(self) -> float:
+        """Compatibility alias for the earlier microwave task draft."""
+
+        return self.door_angle_rad
 
 
 DEFAULT_POSE = MicrowavePose()
@@ -83,17 +114,12 @@ def _collision_assets() -> dict[str, dict]:
 COLLISION_ASSETS = _collision_assets()
 
 
-def _quat_z(angle_rad: float) -> str:
-    half = angle_rad / 2.0
-    return f"{math.cos(half):.9f} 0 0 {math.sin(half):.9f}"
-
-
-def _vector(values: tuple[float, float, float]) -> str:
+def _vector(values: tuple[float, ...]) -> str:
     return " ".join(f"{value:.9f}" for value in values)
 
 
 def _rgba(name: str) -> str:
-    return " ".join(f"{value:.9f}" for value in FILES[name]["rgba"])
+    return _vector(tuple(FILES[name]["rgba"]))
 
 
 def mesh_assets_xml() -> str:
@@ -126,8 +152,6 @@ def _group_geoms(names: tuple[str, ...], position_m: tuple[float, float, float])
 
 
 def collision_geom_names(asset_name: str) -> tuple[str, ...]:
-    """Return deterministic collision geom names for one decomposed CAD part."""
-
     if asset_name not in COLLISION_ASSETS:
         raise ValueError(f"unsupported microwave collision asset {asset_name!r}")
     return tuple(
@@ -163,77 +187,72 @@ def _group_collision_geoms(
 
 
 def assembly_xml(pose: MicrowavePose = DEFAULT_POSE) -> str:
-    """Return the articulated body tree in its CAD home configuration."""
+    """Return the fixed appliance layout and its three articulated mechanisms."""
 
-    origin = ASSEMBLY_ORIGIN_M
-    mesh_at_origin = tuple(-value for value in origin)
-    door_body = tuple(RIGHT_DOOR_PIVOT_M[index] - origin[index] for index in range(3))
-    door_mesh = tuple(-value for value in RIGHT_DOOR_PIVOT_M)
-    lever_body = tuple(LEVER_PIVOT_M[index] - origin[index] for index in range(3))
+    zero = (0.0, 0.0, 0.0)
+    door_mesh = tuple(-value for value in DOOR_PIVOT_M)
     lever_mesh = tuple(-value for value in LEVER_PIVOT_M)
-    x, y = pose.center_xy_m
     return f"""
-    <body name="microwave" pos="{x:.9f} {y:.9f} 0"
-          quat="{_quat_z(pose.yaw_rad)}">
-      {_group_geoms(STATIC_PARTS, mesh_at_origin)}
-      {_group_collision_geoms(STATIC_PARTS, mesh_at_origin, dynamic=False)}
+    <body name="microwave" pos="{_vector(MICROWAVE_ROOT_POSITION_M)}">
+      {_group_geoms(STATIC_PARTS, zero)}
+      {_group_collision_geoms(STATIC_PARTS, zero, dynamic=False)}
       <body name="microwave_drawer">
         <joint name="microwave_drawer_joint" type="slide" axis="0 -1 0"
                range="{DRAWER_RANGE_M[0]} {DRAWER_RANGE_M[1]}" limited="true"
                damping="0.3" frictionloss="0.15"
                solreflimit="0.001 1" solimplimit="0.9999 0.99999 0.001"/>
-        {_group_geoms(DRAWER_PARTS, mesh_at_origin)}
-        {_group_collision_geoms(DRAWER_PARTS, mesh_at_origin, dynamic=True)}
-        <geom name="microwave_drawer_inner_handle_collision" type="box"
-              pos="0.020000000 -0.070000000 0.085000000"
-              size="0.030000000 0.003000000 0.010000000"
-              contype="1" conaffinity="1" condim="6"
-              friction="1.5 0.01 0.0001" solref="0.005 1"
-              solimp="0.99 0.999 0.001" density="1000"
-              rgba="0.7 0.7 0.7 0.20" group="3"/>
+        {_group_geoms(DRAWER_PARTS, zero)}
+        {_group_collision_geoms(DRAWER_PARTS, zero, dynamic=True)}
         <site name="microwave_drawer_handle_site"
-              pos="0.012400000 -0.052400000 0.060000000" size="0.002"
+              pos="0.034221000 -0.146000000 -0.040500000" size="0.002"
               rgba="0 1 0 0"/>
-        <site name="microwave_drawer_hook_site"
-              pos="0.012400000 -0.035400000 0.050000000" size="0.002"
-              rgba="0 1 0 0"/>
-        <site name="microwave_drawer_inner_handle_site"
-              pos="0.020000000 -0.064000000 0.090000000" size="0.002"
+        <site name="microwave_drawer_interior_site"
+              pos="0.034221000 -0.074000000 -0.064523116" size="0.002"
               rgba="0 1 0 0"/>
       </body>
-      <body name="microwave_right_door" pos="{_vector(door_body)}">
+      <body name="microwave_right_door" pos="{_vector(DOOR_PIVOT_M)}">
         <joint name="microwave_right_door_joint" type="hinge" axis="0 0 1"
-               range="{RIGHT_DOOR_RANGE_RAD[0]} {RIGHT_DOOR_RANGE_RAD[1]}"
+               range="{DOOR_RANGE_RAD[0]} {DOOR_RANGE_RAD[1]}"
                limited="true" damping="0.03" frictionloss="0.01"
                solreflimit="0.001 1" solimplimit="0.9999 0.99999 0.001"/>
-        {_group_geoms(RIGHT_DOOR_PARTS, door_mesh)}
-        {_collision_geoms_xml("right_door", door_mesh, dynamic=True)}
+        {_group_geoms(DOOR_PARTS, door_mesh)}
+        {_group_collision_geoms(DOOR_PARTS, door_mesh, dynamic=True)}
         <site name="microwave_door_handle_site"
-              pos="-0.137000000 -0.034100000 0.001000000" size="0.002"
+              pos="-0.133900000 -0.035000000 0.001500000" size="0.002"
               rgba="0 1 0 0"/>
-        <site name="microwave_door_handle_slot_site"
-              pos="-0.145000000 -0.036100000 0.033000000" size="0.002"
-              rgba="0 1 0 0"/>
-        <site name="microwave_door_handle_upper_hook_site"
-              pos="-0.139700000 -0.037700000 0.034000000" size="0.002"
-              rgba="0 1 0 0"/>
-        <site name="microwave_door_upper_left_frame_site"
-              pos="-0.122000000 0.004500000 0.069500000" size="0.002"
-              rgba="0 1 0 0"/>
-        <site name="microwave_door_upper_site"
-              pos="-0.127000000 -0.000500000 0.058000000" size="0.002"
+        <site name="microwave_door_upper_left_site"
+              pos="-0.135800000 -0.001000000 0.057000000" size="0.002"
               rgba="0 1 0 0"/>
       </body>
-      <body name="microwave_lever" pos="{_vector(lever_body)}">
+      <body name="microwave_lever" pos="{_vector(LEVER_PIVOT_M)}">
         <joint name="microwave_lever_joint" type="hinge" axis="0 1 0"
                range="{LEVER_RANGE_RAD[0]} {LEVER_RANGE_RAD[1]}" limited="true"
                damping="0.008" frictionloss="0.005"
                solreflimit="0.001 1" solimplimit="0.9999 0.99999 0.001"/>
         {_group_geoms(LEVER_PARTS, lever_mesh)}
-        {_collision_geoms_xml("lever_knob", lever_mesh, dynamic=True)}
+        {_group_collision_geoms(LEVER_PARTS, lever_mesh, dynamic=True)}
         <site name="microwave_lever_grasp_site"
-              pos="0 -0.047000000 0" size="0.002" rgba="0 1 0 0"/>
+              pos="0 -0.045000000 0" size="0.002" rgba="0 1 0 0"/>
+        <site name="microwave_lever_upper_site"
+              pos="{_vector(LEVER_UPPER_SITE_AT_RIGHT_M)}" size="0.002"
+              rgba="0 1 0 0"/>
       </body>
+    </body>"""
+
+
+def tiramisu_xml() -> str:
+    half = _vector(TIRAMISU_HALF_SIZE_M)
+    return f"""
+    <body name="tiramisu" pos="{_vector(TIRAMISU_INITIAL_CENTER_M)}">
+      <freejoint name="tiramisu_free"/>
+      <geom name="tiramisu_visual" type="mesh" mesh="microwave_tiramisu"
+            rgba="{_rgba("tiramisu")}" contype="0" conaffinity="0"
+            group="2" mass="0"/>
+      <geom name="tiramisu_collision" type="box" size="{half}"
+            mass="{TIRAMISU_MASS_KG}" contype="1" conaffinity="1" condim="6"
+            friction="1.2 0.01 0.0001" solref="0.005 1"
+            solimp="0.99 0.999 0.001" group="3"
+            rgba="0.7 0.5 0.3 0.20"/>
     </body>"""
 
 
@@ -241,8 +260,6 @@ def scene_xml(
     model_name: str = "microwave_asset_preview",
     pose: MicrowavePose = DEFAULT_POSE,
 ) -> str:
-    """Build a common SO101 scene containing the articulated asset."""
-
     return f"""
 <mujoco model="{model_name}">
   <option timestep="{PHYSICS_TIMESTEP_S}" gravity="0 0 -9.81"
@@ -263,6 +280,7 @@ def scene_xml(
 {rig_worldbody_xml()}
 {table_geom_xml()}
 {assembly_xml(pose)}
+{tiramisu_xml()}
   </worldbody>
   <contact>
     <exclude body1="microwave" body2="microwave_drawer"/>
@@ -273,10 +291,10 @@ def scene_xml(
 """
 
 
-def _set_initial_joint_positions(model: mujoco.MjModel, pose: MicrowavePose) -> None:
+def _validate_pose(model: mujoco.MjModel, pose: MicrowavePose) -> None:
     values = {
         "microwave_drawer_joint": pose.drawer_extension_m,
-        "microwave_right_door_joint": pose.right_door_angle_rad,
+        "microwave_right_door_joint": pose.door_angle_rad,
         "microwave_lever_joint": pose.lever_angle_rad,
     }
     for name, value in values.items():
@@ -284,15 +302,31 @@ def _set_initial_joint_positions(model: mujoco.MjModel, pose: MicrowavePose) -> 
         low, high = model.jnt_range[joint]
         if value < low or value > high:
             raise ValueError(f"initial {name} position {value} outside [{low}, {high}]")
-        model.qpos0[model.jnt_qposadr[joint]] = value
+
+
+def set_initial_joint_positions(
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    pose: MicrowavePose,
+) -> None:
+    """Apply task articulation without changing each joint's CAD reference."""
+
+    _validate_pose(model, pose)
+    values = {
+        "microwave_drawer_joint": pose.drawer_extension_m,
+        "microwave_right_door_joint": pose.door_angle_rad,
+        "microwave_lever_joint": pose.lever_angle_rad,
+    }
+    for name, value in values.items():
+        joint = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
+        data.qpos[model.jnt_qposadr[joint]] = value
+    mujoco.mj_forward(model, data)
 
 
 def compile_model(
     model_name: str = "microwave_asset_preview",
     pose: MicrowavePose = DEFAULT_POSE,
 ) -> mujoco.MjModel:
-    """Compile the articulated scene and apply its initial joint positions."""
-
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".xml", dir=ROBOT_XML.parent, delete=False
     ) as file:
@@ -303,32 +337,44 @@ def compile_model(
     finally:
         path.unlink(missing_ok=True)
     apply_common_model_config(model, override_wrist_camera=False)
-    # These are the three intended grasp surfaces.  The common scene config
-    # normalizes generic sliding friction to 0.6; restore a rubber-on-plastic
-    # grasp coefficient here so a closed SO101 jaw can transmit mechanism
-    # motion without relying on excessive normal force.
-    for asset_name in ("drawer", "right_door", "lever_knob"):
+    for asset_name in ("drawer", "door", "lever_knob"):
         for geom_name in collision_geom_names(asset_name):
             geom = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, geom_name)
             model.geom_friction[geom, 0] = 1.5
-    _set_initial_joint_positions(model, pose)
+    tiramisu = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "tiramisu_collision")
+    model.geom_friction[tiramisu, 0] = 1.2
+    _validate_pose(model, pose)
     model.opt.timestep = PHYSICS_TIMESTEP_S
     return model
 
 
+# Compatibility names retained for the existing S2 expert draft.
+RIGHT_DOOR_PIVOT_M = DOOR_PIVOT_M
+RIGHT_DOOR_RANGE_RAD = DOOR_RANGE_RAD
+
 __all__ = [
-    "ASSEMBLY_ORIGIN_M",
+    "ASSEMBLY_BOUNDS_M",
     "COLLISION",
     "COLLISION_PARTS",
+    "DOOR_PIVOT_M",
+    "DOOR_RANGE_RAD",
+    "DRAWER_FLOOR_TOP_LOCAL_Z_M",
+    "DRAWER_OPENING_CENTER_LOCAL_M",
+    "DRAWER_OPENING_HALF_XY_M",
     "DRAWER_RANGE_M",
+    "DRAWER_RIM_LOCAL_Z_M",
     "LEVER_PIVOT_M",
     "LEVER_RANGE_RAD",
-    "RIGHT_DOOR_PIVOT_M",
-    "RIGHT_DOOR_RANGE_RAD",
+    "LEVER_UPPER_SITE_AT_RIGHT_M",
+    "LEVER_VERTICAL_RAD",
+    "MICROWAVE_ROOT_POSITION_M",
     "MicrowavePose",
+    "TIRAMISU_HALF_SIZE_M",
+    "TIRAMISU_INITIAL_CENTER_M",
     "assembly_xml",
     "collision_geom_names",
     "compile_model",
     "mesh_assets_xml",
     "scene_xml",
+    "set_initial_joint_positions",
 ]
