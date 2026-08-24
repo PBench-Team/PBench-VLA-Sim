@@ -2,7 +2,8 @@
 
 Microwave has one scene. ``catalog.py`` only stores initial poses and
 instructions; this module owns contact geometry, grip, and route names that
-match ``microwave_real_v21``.
+match the real door/drawer and knob demonstrations documented in
+``ACTION_SPEC.md``.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from tasks.microwave.success import DRAWER_OPEN_MIN_M
 REQUIRED_SITES: tuple[str, ...] = (
     "microwave_lever_grasp_site",
     "microwave_door_handle_site",
+    "microwave_door_upper_left_site",
     "microwave_drawer_handle_site",
     "microwave_drawer_handle_top_site",
     "microwave_drawer_interior_site",
@@ -28,43 +30,68 @@ REQUIRED_SITES: tuple[str, ...] = (
 @dataclass(frozen=True)
 class KnobStrategy:
     route: str
+    pregrasp_wrist_roll_rad: float
     wrist_delta_rad: float
     pinch_axis: tuple[float, float, float]
+    data_grasp_seed_qpos_rad: tuple[float, float, float, float, float] | None
+    data_closure_offset_m: float
+    data_radial_offset_m: float
     grasp_half_width_m: float
     waypoint_standoff_m: float
     waypoint_lift_m: float
     pregrasp_standoff_m: float
     approach_grip_pct: float
     grasp_grip_pct: float
-    clearance_drop_m: float
+    release_grip_pct: float
+    contact_squeeze_pct: float
+    release_slide_m: float
+    clearance_lift_m: float
     clearance_retract_m: float
 
 
 @dataclass(frozen=True)
 class DoorOpenStrategy:
     route: str
-    approach_standoff_m: float
-    approach_lift_m: float
+    hook_reference_geom: str
+    hook_contact_offset_m: tuple[float, float, float]
+    hook_approach_axis: tuple[float, float, float]
+    hook_closure_axis: tuple[float, float, float]
+    interaction_wrist_roll_rad: float
     approach_grip_pct: float
     hook_grip_pct: float
+    hook_target_rad: float
+    minimum_hook_angle_rad: float
+    transition_lift_m: float
+    sweep_reference_geom: str
+    sweep_approach_axis: tuple[float, float, float]
+    sweep_closure_axis: tuple[float, float, float]
+    sweep_contact_offset_m: float
+    sweep_grip_pct: float
     sweep_target_rad: float
-    sweep_steps: int
+    sweep_waypoints: int
 
 
 @dataclass(frozen=True)
 class DoorCloseStrategy:
     route: str
+    reference_geom: str
+    approach_axis: tuple[float, float, float]
+    closure_axis: tuple[float, float, float]
+    interaction_wrist_roll_rad: float
     push_offset_m: float
     approach_grip_pct: float
     sweep_target_rad: float
-    sweep_steps: int
+    sweep_waypoints: int
 
 
 @dataclass(frozen=True)
 class DrawerPullStrategy:
     route: str
-    approach_standoff_m: float
-    lift_m: float
+    hook_reference_geom: str
+    hook_contact_offset_m: tuple[float, float, float]
+    approach_axis: tuple[float, float, float]
+    closure_axis: tuple[float, float, float]
+    interaction_wrist_roll_rad: float
     approach_grip_pct: float
     hook_grip_pct: float
     pull_m: float
@@ -73,10 +100,14 @@ class DrawerPullStrategy:
 @dataclass(frozen=True)
 class DrawerPushStrategy:
     route: str
-    push_offset_m: float
-    lift_m: float
+    reference_geom: str
+    contact_offset_m: tuple[float, float, float]
+    approach_axis: tuple[float, float, float]
+    closure_axis: tuple[float, float, float]
+    interaction_wrist_roll_rad: float
     push_grip_pct: float
     push_m: float
+    feedback_step_m: float
 
 
 @dataclass(frozen=True)
@@ -127,58 +158,94 @@ TASK_STRATEGY_ATTR: Mapping[str, str] = MappingProxyType(
 
 
 _KNOB_SHARED = dict(
-    pinch_axis=(-1.0, 0.0, 0.0),
     grasp_half_width_m=0.006,
     waypoint_standoff_m=0.060,
     waypoint_lift_m=0.050,
     pregrasp_standoff_m=0.030,
-    approach_grip_pct=70.0,
-    grasp_grip_pct=20.0,
-    clearance_drop_m=0.042,
+    approach_grip_pct=29.0,
+    grasp_grip_pct=0.0,
+    release_grip_pct=29.0,
+    contact_squeeze_pct=0.0,
+    release_slide_m=0.040,
+    clearance_lift_m=0.050,
     clearance_retract_m=0.120,
 )
 
+_DIAGONAL = float(2.0**-0.5)
+
 STRATEGY = MicrowaveStrategy(
     knob_left_to_right=KnobStrategy(
-        route="grasp_then_wrist_only_clockwise_90",
-        wrist_delta_rad=np.deg2rad(90.0),
+        route="data_aligned_bilateral_single_stage_clockwise",
+        pregrasp_wrist_roll_rad=np.deg2rad(-43.3),
+        wrist_delta_rad=np.deg2rad(-90.0),
+        pinch_axis=(_DIAGONAL, 0.0, _DIAGONAL),
+        data_grasp_seed_qpos_rad=tuple(np.deg2rad((-3.3, 10.9, 65.7, -72.9, -43.3))),
+        data_closure_offset_m=-0.002,
+        data_radial_offset_m=-0.006,
         **_KNOB_SHARED,
     ),
     knob_right_to_left=KnobStrategy(
-        route="grasp_then_wrist_only_counterclockwise_90",
-        wrist_delta_rad=np.deg2rad(90.0),
-        **{**_KNOB_SHARED, "pinch_axis": (1.0, 0.0, 0.0)},
+        route="camera_safe_right_side_single_stage_counterclockwise",
+        pregrasp_wrist_roll_rad=np.deg2rad(-127.0),
+        wrist_delta_rad=np.deg2rad(100.0),
+        pinch_axis=(-_DIAGONAL, 0.0, _DIAGONAL),
+        data_grasp_seed_qpos_rad=tuple(np.deg2rad((0.5, 16.8, 66.6, -82.9, -127.0))),
+        data_closure_offset_m=-0.006,
+        data_radial_offset_m=-0.006,
+        **_KNOB_SHARED,
     ),
     open_door=DoorOpenStrategy(
-        route="open_jaw_handle_straddle_arc_pull",
-        approach_standoff_m=0.050,
-        approach_lift_m=0.020,
-        approach_grip_pct=45.0,
-        hook_grip_pct=8.0,
-        sweep_target_rad=np.deg2rad(95.0),
-        sweep_steps=12,
+        route="moving_jaw_hook_then_closed_jaw_panel_sweep",
+        hook_reference_geom="moving_jaw_box2",
+        hook_contact_offset_m=(0.011, 0.025, -0.015),
+        hook_approach_axis=(0.0821, 0.4348, -0.8968),
+        hook_closure_axis=(0.208, 0.969, 0.132),
+        interaction_wrist_roll_rad=0.0,
+        approach_grip_pct=30.0,
+        hook_grip_pct=30.0,
+        hook_target_rad=np.deg2rad(22.0),
+        minimum_hook_angle_rad=np.deg2rad(18.0),
+        transition_lift_m=0.070,
+        sweep_reference_geom="fixed_jaw_box4",
+        sweep_approach_axis=(0.1565, 0.5595, -0.8139),
+        sweep_closure_axis=(0.4819, 0.8762, 0.0068),
+        sweep_contact_offset_m=0.014,
+        sweep_grip_pct=5.0,
+        sweep_target_rad=np.deg2rad(80.0),
+        sweep_waypoints=18,
     ),
     close_door=DoorCloseStrategy(
-        route="outer_panel_push_close",
+        route="upper_free_edge_arc_push_close",
+        reference_geom="fixed_jaw_box4",
+        approach_axis=(0.325, 0.5108, -0.7959),
+        closure_axis=(0.559, 0.823, 0.095),
+        interaction_wrist_roll_rad=0.0,
         push_offset_m=0.014,
-        approach_grip_pct=10.0,
-        sweep_target_rad=np.deg2rad(2.0),
-        sweep_steps=12,
+        approach_grip_pct=5.0,
+        sweep_target_rad=np.deg2rad(4.0),
+        sweep_waypoints=20,
     ),
     pull_drawer=DrawerPullStrategy(
-        route="inner_handle_hook_pull",
-        approach_standoff_m=0.045,
-        lift_m=0.110,
-        approach_grip_pct=45.0,
-        hook_grip_pct=15.0,
-        pull_m=max(0.100, DRAWER_OPEN_MIN_M + 0.012),
+        route="top_down_moving_jaw_hook_pull",
+        hook_reference_geom="moving_jaw_box2",
+        hook_contact_offset_m=(0.050, 0.010, 0.005),
+        approach_axis=(0.160, 0.5458, -0.8225),
+        closure_axis=(0.278, 0.881, 0.382),
+        interaction_wrist_roll_rad=0.0,
+        approach_grip_pct=36.0,
+        hook_grip_pct=36.0,
+        pull_m=max(0.180, DRAWER_OPEN_MIN_M + 0.012),
     ),
     push_drawer=DrawerPushStrategy(
-        route="front_face_push",
-        push_offset_m=0.016,
-        lift_m=0.090,
+        route="top_down_fingertip_front_face_push",
+        reference_geom="fixed_jaw_box4",
+        contact_offset_m=(0.015, -0.012, 0.0),
+        approach_axis=(0.2565, 0.6971, -0.6695),
+        closure_axis=(0.342, 0.893, 0.293),
+        interaction_wrist_roll_rad=0.0,
         push_grip_pct=5.0,
         push_m=0.100,
+        feedback_step_m=0.001,
     ),
     place_tiramisu=PlaceTiramisuStrategy(
         route="top_down_pinch_then_drawer_place",

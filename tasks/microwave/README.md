@@ -21,17 +21,42 @@
 
 ## 策略
 
-`strategy.py` 集中管理七个原子的接触与路径选择，合同对齐 `microwave_real_v21`。
-`catalog.py` 只保存初态和指令；长程真机任务是原子拼接，不另写任务级策略。
+`strategy.py` 集中管理七个原子的接触与路径选择。门/抽屉合同取自
+`microwave_door_drawer_v21`，旋钮合同补充取自 `microwave_real_v21`；姿态、腕滚、夹爪开度、
+接触顺序和关键帧依据统一见 [`ACTION_SPEC.md`](ACTION_SPEC.md)。`catalog.py` 只保存初态和指令；
+长程真机任务是原子拼接，不另写任务级策略。
 
 | 原子 | 路线 |
 | --- | --- |
-| `turn_knob_left_to_right` / `turn_knob_right_to_left` | 正面侧夹黄柄，只转腕滚 ±90° |
-| `open_door` | 张爪跨住 L 形把手竖杆，沿圆弧拉开 |
-| `close_door` | 从外侧推门板沿反向圆弧合上 |
-| `pull_drawer` | 钩住抽屉前缘内侧把手一次拉出 |
-| `push_drawer` | 推抽屉前外壁收回 |
+| `turn_knob_left_to_right` / `turn_knob_right_to_left` | 以不超过 30% 开度垂直旋杆居中双侧夹持；冻结其余关节，只转腕滚；右到左先在安全距离把相机支架换到右侧 |
+| `open_door` | 夹爪上下、腕滚近初态；活动爪从上方落钩拉出小角度，脱钩后闭爪，再以向下端部沿门板自由上缘圆弧扫开 |
+| `close_door` | 闭爪保持上下、腕滚近初态，以向下端部从外侧沿反向圆弧推合 |
+| `pull_drawer` | 张爪保持上下、腕滚近初态，活动爪从上方落入前缘内侧并沿导轨拉出 |
+| `push_drawer` | 闭爪保持上下、腕滚近初态，只用向下端部沿导轨推前板收回 |
 | `place_tiramisu_in_drawer` | 夹爪预开 35%，从正上方沿 `-Z` 下降并水平夹取；在抽屉前方下降后低位向内插入，释放 TCP 不高于抽屉把手顶 50 mm |
 
 `pull_drawer` 不调用开门专家。自动成功只表示完成任务目标，不代表动作规范；当前三相机
 人工验收结论见 [`S2_STATUS.md`](S2_STATUS.md)。
+
+## 并行审核
+
+一次并行运行全部七项：
+
+```bash
+MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
+  --package so101-nexus-mujoco python -m tasks.microwave \
+  --all --output-dir ../artifacts/tasks/microwave/<iteration> --max-workers 7
+```
+
+重复 `--task` 可并行运行指定子集：
+
+```bash
+MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
+  --package so101-nexus-mujoco python -m tasks.microwave \
+  --task open_door --task pull_drawer \
+  --output-dir ../artifacts/tasks/microwave/<iteration> --max-workers 2
+```
+
+每个任务只写一份 `videos/<task_id>_three_view.mp4`，画面从左到右固定为 `wrist`、
+`left_rear`、`right_rear`。运行目录同时保存 `config_snapshot.json`、`results.jsonl` 和
+`validation_report.json`；自动判据通过后仍须按 `S2_STATUS.md` 完成人工动作验收。

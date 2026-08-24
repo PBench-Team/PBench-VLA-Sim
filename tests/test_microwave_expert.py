@@ -3,9 +3,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from tasks.microwave import expert as microwave_expert
 from tasks.microwave.catalog import TASKS, get_task
 from tasks.microwave.expert import ExpertError, execute_expert, wrist_only_target
 from tasks.microwave.probe import run_task_probe
+from tasks.microwave.strategy import STRATEGY
 from tasks.microwave.success import JOINT_BY_TASK
 
 
@@ -51,6 +53,269 @@ def test_execute_expert_rejects_unknown_task(monkeypatch: pytest.MonkeyPatch) ->
         execute_expert(object(), FakeSpec(), object())  # type: ignore[arg-type]
 
 
+class _ContactGuardArm:
+    hi = np.full(6, 3.0)
+    lo = np.full(6, -3.0)
+
+    def qpos(self) -> np.ndarray:
+        return np.zeros(6)
+
+    def roll_for_axis(self, *_args: object, **_kwargs: object) -> tuple[float, float]:
+        return 0.0, 1.0
+
+
+@pytest.mark.parametrize(
+    ("expert", "strategy", "message"),
+    [
+        (
+            microwave_expert._knob_expert,
+            STRATEGY.knob_left_to_right,
+            "knob grasp did not establish bilateral pad contact",
+        ),
+    ],
+)
+def test_contact_actions_stop_without_bilateral_pad_contact(
+    monkeypatch: pytest.MonkeyPatch,
+    expert: object,
+    strategy: object,
+    message: str,
+) -> None:
+    monkeypatch.setattr(
+        microwave_expert,
+        "_align_knob_grasp",
+        lambda *_args, **_kwargs: {},
+    )
+    monkeypatch.setattr(microwave_expert, "_grip", lambda *_args, **_kwargs: False)
+
+    with pytest.raises(ExpertError, match=message):
+        expert(object(), _ContactGuardArm(), object(), strategy)  # type: ignore[operator]
+
+
+def test_open_door_changes_contact_before_closing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[tuple[str, str, str | float | None]] = []
+
+    class FakeEnv:
+        angle = 0.0
+
+    env = FakeEnv()
+    arm = object()
+
+    def fake_site(_env: object, name: str) -> np.ndarray:
+        if name == "microwave_door_upper_left_site":
+            return np.array([0.10, 0.00, 0.06])
+        return np.zeros(3)
+
+    def fake_goto(
+        _arm: object, _recorder: object, stage: str, *_args: object, **_kwargs: object
+    ) -> dict[str, float]:
+        events.append(
+            ("goto", stage, str(_kwargs.get("reference_geom_name", "fixed_jaw_box4")))
+        )
+        return {"reference_error_m": 0.0}
+
+    def fake_drive(
+        _env: FakeEnv,
+        _arm: object,
+        _recorder: object,
+        stage: str,
+        *,
+        target_rad: float,
+        **_kwargs: object,
+    ) -> None:
+        events.append(("drive", stage, target_rad))
+        _env.angle = target_rad
+
+    monkeypatch.setattr(microwave_expert, "_site", fake_site)
+    monkeypatch.setattr(microwave_expert, "_goto_reference_geom", fake_goto)
+    monkeypatch.setattr(
+        microwave_expert,
+        "_grip",
+        lambda *_args, **_kwargs: pytest.fail("open-door must not clamp the handle"),
+    )
+    monkeypatch.setattr(
+        microwave_expert,
+        "_set_grip",
+        lambda _arm, _recorder, stage, grip_pct, **_kwargs: events.append(
+            ("grip", stage, grip_pct)
+        ),
+    )
+    monkeypatch.setattr(
+        microwave_expert,
+        "_jog",
+        lambda _arm, _recorder, stage, *_args, **_kwargs: events.append(
+            ("jog", stage, None)
+        ),
+    )
+    monkeypatch.setattr(microwave_expert, "_drive_door_arc", fake_drive)
+
+    def fake_follow_edge(
+        fake_env: FakeEnv,
+        _arm: object,
+        _recorder: object,
+        stage: str,
+        *,
+        target_rad: float,
+        reference_geom_name: str,
+        **_kwargs: object,
+    ) -> float:
+        events.append(("follow", stage, reference_geom_name))
+        fake_env.angle = target_rad
+        return 0.0
+
+    monkeypatch.setattr(
+        microwave_expert,
+        "_follow_door_edge_reference",
+        fake_follow_edge,
+    )
+    monkeypatch.setattr(
+        microwave_expert,
+        "joint_position",
+        lambda *_args, **_kwargs: env.angle,
+    )
+
+    result = microwave_expert._open_door_expert(
+        env,
+        arm,
+        object(),
+        STRATEGY.open_door,  # type: ignore[arg-type]
+    )
+
+    hook = next(
+        i for i, event in enumerate(events) if event[1] == "door_moving_jaw_hook_pull"
+    )
+    lift = next(
+        i for i, event in enumerate(events) if event[1] == "door_hook_release_lift"
+    )
+    close = next(
+        i
+        for i, event in enumerate(events)
+        if event[1] == "door_stage2_close_in_clearance"
+    )
+    reposition = next(
+        i for i, event in enumerate(events) if event[1] == "door_closed_jaw_reposition"
+    )
+    panel_contact = next(
+        i
+        for i, event in enumerate(events)
+        if event[1] == "door_closed_jaw_panel_contact"
+    )
+    sweep = next(
+        i for i, event in enumerate(events) if event[1] == "door_closed_jaw_panel_sweep"
+    )
+    assert hook < lift < close < reposition < panel_contact < sweep
+    hook_contact = next(
+        event for event in events if event[1] == "door_moving_jaw_hook_contact"
+    )
+    assert hook_contact[2] == STRATEGY.open_door.hook_reference_geom
+    assert events[panel_contact][2] == STRATEGY.open_door.sweep_reference_geom
+    assert events[close][2] == STRATEGY.open_door.sweep_grip_pct
+    assert result["grasped"] is False
+    assert result["hooked"] is True
+
+
+@pytest.mark.parametrize(
+    "strategy",
+    [STRATEGY.knob_left_to_right, STRATEGY.knob_right_to_left],
+)
+def test_knob_expert_turns_once_and_never_opens_past_30_percent(
+    monkeypatch: pytest.MonkeyPatch,
+    strategy: object,
+) -> None:
+    events: list[tuple[str, str, float | None]] = []
+
+    monkeypatch.setattr(
+        microwave_expert,
+        "_align_knob_grasp",
+        lambda *_args, **_kwargs: events.append(("align", "knob", None)) or {},
+    )
+
+    def fake_grip(*_args: object, **kwargs: object) -> bool:
+        events.append(("grip", "knob_close", float(kwargs["start_pct"])))
+        return True
+
+    def fake_turn(
+        _arm: object,
+        _recorder: object,
+        stage: str,
+        wrist_delta_rad: float,
+        **_kwargs: object,
+    ) -> tuple[float, float]:
+        events.append(("turn", stage, wrist_delta_rad))
+        return wrist_delta_rad, 0.0
+
+    monkeypatch.setattr(microwave_expert, "_grip", fake_grip)
+    monkeypatch.setattr(microwave_expert, "_grip_pct_from_ctrl", lambda *_args: 24.0)
+    monkeypatch.setattr(microwave_expert, "_turn_knob_wrist_segment", fake_turn)
+    monkeypatch.setattr(
+        microwave_expert,
+        "_set_grip",
+        lambda _arm, _recorder, stage, grip_pct, **_kwargs: events.append(
+            ("grip", stage, grip_pct)
+        ),
+    )
+    monkeypatch.setattr(
+        microwave_expert,
+        "_jog",
+        lambda _arm, _recorder, stage, *_args, **_kwargs: events.append(
+            ("jog", stage, None)
+        ),
+    )
+
+    result = microwave_expert._knob_expert(
+        object(),
+        object(),
+        object(),
+        strategy,  # type: ignore[arg-type]
+    )
+
+    turns = [event for event in events if event[0] == "turn"]
+    grip_pcts = [event[2] for event in events if event[0] == "grip"]
+    assert turns == [("turn", "knob_wrist_turn", strategy.wrist_delta_rad)]
+    assert max(float(value) for value in grip_pcts if value is not None) <= 30.0
+    assert not any("regrasp" in event[1] for event in events)
+    assert result["regrasped"] is False
+    assert result["commanded_wrist_deltas_rad"] == [strategy.wrist_delta_rad]
+
+
+@pytest.mark.parametrize(
+    "task_id",
+    ["turn_knob_left_to_right", "turn_knob_right_to_left"],
+)
+def test_knob_probe_enforces_action_norms(task_id: str) -> None:
+    result = run_task_probe(task_id)
+
+    assert result["success"] is True
+    assert result["execution_checks_passed"] is True
+    assert result["action_norms"]["passed"] is True
+    assert all(result["action_norms"]["checks"].values())
+    metrics = result["action_norms"]["metrics"]
+    assert metrics["maximum_robot_table_force_n"] == 0.0
+    assert metrics["maximum_robot_table_penetration_m"] == 0.0
+    assert metrics["maximum_knob_gripper_command_pct"] <= 30.0
+    assert metrics["maximum_knob_gripper_measured_pct"] <= 30.0
+    assert metrics["load_non_wrist_joint_drift_rad"] <= np.deg2rad(5.0)
+
+
+@pytest.mark.parametrize(
+    "task_id",
+    ["open_door", "close_door", "pull_drawer", "push_drawer"],
+)
+def test_door_and_drawer_probes_enforce_vertical_action_norms(task_id: str) -> None:
+    result = run_task_probe(task_id)
+
+    assert result["success"] is True
+    assert result["execution_checks_passed"] is True
+    assert result["action_norms"]["passed"] is True
+    assert all(result["action_norms"]["checks"].values())
+    metrics = result["action_norms"]["metrics"]
+    assert metrics["maximum_robot_table_force_n"] == 0.0
+    assert metrics["maximum_robot_table_penetration_m"] == 0.0
+    assert metrics["maximum_contact_wrist_delta_rad"] <= np.deg2rad(20.0)
+    assert metrics["maximum_load_wrist_delta_rad"] < np.deg2rad(45.0)
+
+
 def test_place_tiramisu_expert_keeps_the_load_and_finishes_in_the_drawer() -> None:
     result = run_task_probe("place_tiramisu_in_drawer")
 
@@ -62,9 +327,7 @@ def test_place_tiramisu_expert_keeps_the_load_and_finishes_in_the_drawer() -> No
     assert result["diagnostics"]["maximum_robot_microwave_penetration_m"] < 0.005
     assert result["diagnostics"]["maximum_premature_static_jaw_tiramisu_force_n"] == 0.0
     assert (
-        result["diagnostics"][
-            "maximum_premature_static_jaw_tiramisu_penetration_m"
-        ]
+        result["diagnostics"]["maximum_premature_static_jaw_tiramisu_penetration_m"]
         == 0.0
     )
     assert result["diagnostics"]["control_frame_count"] <= 750
