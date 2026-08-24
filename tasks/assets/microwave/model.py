@@ -52,7 +52,7 @@ LEVER_UPPER_SITE_AT_RIGHT_M = (
 )
 
 TIRAMISU_HALF_SIZE_M = (0.017664943, 0.017653674, 0.011351420)
-TIRAMISU_INITIAL_CENTER_M = (-0.120, 0.150, 0.011851420)
+TIRAMISU_INITIAL_CENTER_M = (-0.120, 0.220, 0.011851420)
 TIRAMISU_MASS_KG = 0.015
 
 DRAWER_OPENING_CENTER_LOCAL_M = (0.034221, -0.074)
@@ -206,6 +206,9 @@ def assembly_xml(pose: MicrowavePose = DEFAULT_POSE) -> str:
         <site name="microwave_drawer_handle_site"
               pos="0.034221000 -0.146000000 -0.040500000" size="0.002"
               rgba="0 1 0 0"/>
+        <site name="microwave_drawer_handle_top_site"
+              pos="0.034221000 -0.146000000 {DRAWER_RIM_LOCAL_Z_M:.9f}" size="0.002"
+              rgba="0 1 0 0"/>
         <site name="microwave_drawer_interior_site"
               pos="0.034221000 -0.074000000 -0.064523116" size="0.002"
               rgba="0 1 0 0"/>
@@ -213,7 +216,7 @@ def assembly_xml(pose: MicrowavePose = DEFAULT_POSE) -> str:
       <body name="microwave_right_door" pos="{_vector(DOOR_PIVOT_M)}">
         <joint name="microwave_right_door_joint" type="hinge" axis="0 0 1"
                range="{DOOR_RANGE_RAD[0]} {DOOR_RANGE_RAD[1]}"
-               limited="true" damping="0.03" frictionloss="0.01"
+               limited="true" damping="0" frictionloss="0.003"
                solreflimit="0.001 1" solimplimit="0.9999 0.99999 0.001"/>
         {_group_geoms(DOOR_PARTS, door_mesh)}
         {_group_collision_geoms(DOOR_PARTS, door_mesh, dynamic=True)}

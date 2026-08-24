@@ -16,7 +16,7 @@ from tasks.assets.microwave.model import (
 from tasks.common.placement import containment_metrics
 from tasks.microwave.catalog import MicrowaveTaskSpec
 
-DOOR_OPEN_MIN_RAD = np.deg2rad(85.0)
+DOOR_OPEN_MIN_RAD = np.deg2rad(70.0)
 DOOR_CLOSED_MAX_RAD = np.deg2rad(5.0)
 DRAWER_OPEN_MIN_M = 0.090
 DRAWER_CLOSED_MAX_M = 0.010

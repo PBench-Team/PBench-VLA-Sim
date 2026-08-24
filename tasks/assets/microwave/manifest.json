@@ -55,7 +55,7 @@
     "source_file": "tiramisu.stl",
     "source_sha256": "4971aa5dcb9c361ea1d0710f4d652b009c9be20a1cbe55cccc1db9bf943b1e05f",
     "normalization": "translated by source AABB center",
-    "initial_center_m": [-0.12, 0.15, 0.01185142],
+    "initial_center_m": [-0.12, 0.22, 0.01185142],
     "collision_half_size_m": [0.017664943, 0.017653674, 0.01135142],
     "mass_kg": 0.015
   },

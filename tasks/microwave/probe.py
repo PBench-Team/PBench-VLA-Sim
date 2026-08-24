@@ -26,7 +26,21 @@ class ProbeRecorder:
         self.stage_changes: list[dict[str, Any]] = []
         self.maximum_robot_microwave_force_n = 0.0
         self.maximum_robot_microwave_penetration_m = 0.0
+        self.maximum_premature_static_jaw_tiramisu_force_n = 0.0
+        self.maximum_premature_static_jaw_tiramisu_penetration_m = 0.0
         self.contact_diagnostics: dict[str, dict[str, Any]] = {}
+        self.tiramisu_geom = mujoco.mj_name2id(
+            model, mujoco.mjtObj.mjOBJ_GEOM, "tiramisu_collision"
+        )
+        fixed_jaw_body = mujoco.mj_name2id(
+            model, mujoco.mjtObj.mjOBJ_BODY, "gripper"
+        )
+        self.static_jaw_geoms = {
+            geom
+            for geom in range(model.ngeom)
+            if model.geom_bodyid[geom] == fixed_jaw_body
+            and model.geom_contype[geom] != 0
+        }
         joint_names = (
             "microwave_right_door_joint",
             "microwave_drawer_joint",
@@ -81,6 +95,22 @@ class ProbeRecorder:
     def _observe_contacts(self, data: mujoco.MjData) -> None:
         force = np.zeros(6)
         for index, contact in enumerate(data.contact[: data.ncon]):
+            pair_ids = {int(contact.geom1), int(contact.geom2)}
+            if (
+                self.stage
+                in {"tiramisu_top_down_pregrasp", "tiramisu_top_down_grasp"}
+                and self.tiramisu_geom in pair_ids
+                and pair_ids.intersection(self.static_jaw_geoms)
+            ):
+                mujoco.mj_contactForce(self.model, data, index, force)
+                self.maximum_premature_static_jaw_tiramisu_force_n = max(
+                    self.maximum_premature_static_jaw_tiramisu_force_n,
+                    abs(float(force[0])),
+                )
+                self.maximum_premature_static_jaw_tiramisu_penetration_m = max(
+                    self.maximum_premature_static_jaw_tiramisu_penetration_m,
+                    max(0.0, -float(contact.dist)),
+                )
             first = mujoco.mj_id2name(
                 self.model, mujoco.mjtObj.mjOBJ_GEOM, contact.geom1
             ) or ""
@@ -166,6 +196,12 @@ class ProbeRecorder:
             "maximum_robot_microwave_force_n": self.maximum_robot_microwave_force_n,
             "maximum_robot_microwave_penetration_m": (
                 self.maximum_robot_microwave_penetration_m
+            ),
+            "maximum_premature_static_jaw_tiramisu_force_n": (
+                self.maximum_premature_static_jaw_tiramisu_force_n
+            ),
+            "maximum_premature_static_jaw_tiramisu_penetration_m": (
+                self.maximum_premature_static_jaw_tiramisu_penetration_m
             ),
             "contact_diagnostics": self.contact_diagnostics,
             "joint_extrema": self.joint_extrema,
