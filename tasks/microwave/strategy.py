@@ -68,6 +68,7 @@ class DoorOpenStrategy:
     sweep_contact_offset_m: float
     sweep_grip_pct: float
     sweep_target_rad: float
+    minimum_sweep_angle_rad: float
     sweep_waypoints: int
 
 
@@ -81,7 +82,7 @@ class DoorCloseStrategy:
     push_offset_m: float
     approach_grip_pct: float
     sweep_target_rad: float
-    sweep_waypoints: int
+    maximum_sweep_step_rad: float
 
 
 @dataclass(frozen=True)
@@ -108,6 +109,7 @@ class DrawerPushStrategy:
     push_grip_pct: float
     push_m: float
     feedback_step_m: float
+    closed_settle_frames: int
 
 
 @dataclass(frozen=True)
@@ -211,8 +213,9 @@ STRATEGY = MicrowaveStrategy(
         sweep_closure_axis=(0.4819, 0.8762, 0.0068),
         sweep_contact_offset_m=0.014,
         sweep_grip_pct=5.0,
-        sweep_target_rad=np.deg2rad(80.0),
-        sweep_waypoints=18,
+        sweep_target_rad=np.deg2rad(110.0),
+        minimum_sweep_angle_rad=np.deg2rad(105.0),
+        sweep_waypoints=28,
     ),
     close_door=DoorCloseStrategy(
         route="upper_free_edge_arc_push_close",
@@ -222,8 +225,8 @@ STRATEGY = MicrowaveStrategy(
         interaction_wrist_roll_rad=0.0,
         push_offset_m=0.014,
         approach_grip_pct=5.0,
-        sweep_target_rad=np.deg2rad(4.0),
-        sweep_waypoints=20,
+        sweep_target_rad=np.deg2rad(2.0),
+        maximum_sweep_step_rad=np.deg2rad(3.5),
     ),
     pull_drawer=DrawerPullStrategy(
         route="top_down_moving_jaw_hook_pull",
@@ -246,6 +249,7 @@ STRATEGY = MicrowaveStrategy(
         push_grip_pct=5.0,
         push_m=0.100,
         feedback_step_m=0.001,
+        closed_settle_frames=20,
     ),
     place_tiramisu=PlaceTiramisuStrategy(
         route="top_down_pinch_then_drawer_place",

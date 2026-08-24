@@ -41,6 +41,20 @@ RETURN_HOME_RETRACT_M = 0.090
 RETURN_HOME_LIFT_M = 0.070
 RETURN_HOME_FRAMES = 150
 TCP_POSITION_LIMIT_M = 0.025
+DOOR_DRAWER_APPROACH_FRAMES = 40
+DOOR_DRAWER_CONTACT_FRAMES = 30
+DOOR_CLOSE_CONTACT_FRAMES = 40
+DOOR_DRAWER_JOG_STEP_M = 0.003
+DOOR_DRAWER_JOG_FRAMES = 3
+DOOR_OPEN_SWEEP_WAYPOINT_FRAMES = 4
+DOOR_CLOSE_SWEEP_WAYPOINT_FRAMES = 6
+FAST_RETURN_JOG_STEP_M = 0.006
+FAST_RETURN_JOG_FRAMES = 2
+DOOR_DRAWER_RETURN_HOME_FRAMES = 90
+DRAWER_RETURN_HOME_FRAMES = 60
+KNOB_RETURN_HOME_FRAMES = 60
+KNOB_RELEASE_JOG_STEP_M = 0.004
+KNOB_RELEASE_JOG_FRAMES = 2
 
 
 class ExpertError(RuntimeError):
@@ -320,6 +334,7 @@ def _goto_reference_geom(
     current_seed_only: bool = False,
     seed_qpos_rad: np.ndarray | None = None,
     enforce_side_pose: bool = True,
+    position_limit_m: float | None = None,
 ) -> dict[str, float]:
     qpos, diagnostics = _reference_geom_qpos(
         arm,
@@ -333,7 +348,10 @@ def _goto_reference_geom(
         current_seed_only=current_seed_only,
         seed_qpos_rad=seed_qpos_rad,
     )
-    position_limit = GRASP_POSITION_LIMIT_M if enforce_side_pose else 0.010
+    if position_limit_m is None:
+        position_limit = GRASP_POSITION_LIMIT_M if enforce_side_pose else 0.010
+    else:
+        position_limit = float(position_limit_m)
     if diagnostics["reference_error_m"] > position_limit:
         raise ExpertError(
             f"{stage} {reference_geom_name} IK error "
@@ -506,6 +524,8 @@ def _drive_door_arc(
             f"{stage}_{index}",
             _door_tangent(env, opening=opening),
             step_m,
+            step_m=DOOR_DRAWER_JOG_STEP_M,
+            frames=DOOR_DRAWER_JOG_FRAMES,
         )
 
 
@@ -524,6 +544,7 @@ def _follow_door_edge_reference(
     wrist_roll_rad: float,
     contact_offset_m: float,
     waypoints: int,
+    waypoint_frames: int,
 ) -> float:
     start = joint_position(env, "microwave_right_door_joint")
     maximum_error = 0.0
@@ -547,7 +568,7 @@ def _follow_door_edge_reference(
             grip_pct=grip_pct,
             fixed_wrist_roll_rad=wrist_roll_rad,
             current_seed_only=True,
-            frames=6,
+            frames=waypoint_frames,
             enforce_side_pose=False,
         )
         maximum_error = max(maximum_error, diagnostics["reference_error_m"])
@@ -563,34 +584,25 @@ def _drive_drawer_closed(
     target_m: float = DRAWER_CLOSED_MAX_M,
     step_m: float = 0.004,
     max_steps: int = 32,
+    settle_frames: int = 0,
 ) -> None:
     """Push only until the drawer reaches its closed success threshold."""
 
     for index in range(max_steps):
         if joint_position(env, "microwave_drawer_joint") <= target_m:
-            return
-        _jog(arm, recorder, f"{stage}_{index}", APPROACH, step_m)
-
-
-def _clear_drawer_for_home(arm: Arm, recorder: Any) -> None:
-    """Leave an open drawer on its normal before crossing to home."""
-
-    retreat = arm.tcp_pos().copy()
-    _follow_positions(
-        arm,
-        recorder,
-        "drawer_safe_return",
-        np.array(
-            [
-                retreat - 0.080 * APPROACH,
-                np.array([retreat[0], 0.050, retreat[2]]),
-                np.array([retreat[0], 0.050, 0.200]),
-                np.array([0.0, 0.050, 0.200]),
-            ]
-        ),
-        step_m=0.006,
-        frames=3,
-    )
+            if settle_frames:
+                _stage(recorder, f"{stage}_settle")
+                arm.step_frames(settle_frames)
+                if joint_position(env, "microwave_drawer_joint") <= target_m:
+                    return
+        _jog(
+            arm,
+            recorder,
+            f"{stage}_{index}",
+            APPROACH,
+            step_m,
+            frames=2,
+        )
 
 
 def _return_home(
@@ -926,6 +938,8 @@ def _knob_expert(
         "knob_release_fixed_jaw_clearance",
         -pinch,
         0.015,
+        step_m=KNOB_RELEASE_JOG_STEP_M,
+        frames=KNOB_RELEASE_JOG_FRAMES,
     )
     _jog(
         arm,
@@ -933,6 +947,8 @@ def _knob_expert(
         "knob_release_slide_off",
         -APPROACH,
         spec.release_slide_m,
+        step_m=KNOB_RELEASE_JOG_STEP_M,
+        frames=KNOB_RELEASE_JOG_FRAMES,
     )
     _set_grip(
         arm,
@@ -941,13 +957,23 @@ def _knob_expert(
         spec.release_grip_pct,
         frames=12,
     )
-    _jog(arm, recorder, "knob_clearance_lift", UP, spec.clearance_lift_m)
+    _jog(
+        arm,
+        recorder,
+        "knob_clearance_lift",
+        UP,
+        spec.clearance_lift_m,
+        step_m=KNOB_RELEASE_JOG_STEP_M,
+        frames=KNOB_RELEASE_JOG_FRAMES,
+    )
     _jog(
         arm,
         recorder,
         "knob_clearance_direct_retract",
         -APPROACH,
         max(0.0, spec.clearance_retract_m - spec.release_slide_m),
+        step_m=KNOB_RELEASE_JOG_STEP_M,
+        frames=KNOB_RELEASE_JOG_FRAMES,
     )
     return {
         "route": spec.route,
@@ -977,7 +1003,7 @@ def _open_door_expert(
         closure_axis=hook_closure,
         grip_pct=spec.approach_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
-        frames=60,
+        frames=DOOR_DRAWER_APPROACH_FRAMES,
         enforce_side_pose=False,
     )
     insert = _goto_reference_geom(
@@ -991,7 +1017,7 @@ def _open_door_expert(
         grip_pct=spec.approach_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
         current_seed_only=True,
-        frames=45,
+        frames=DOOR_DRAWER_CONTACT_FRAMES,
         enforce_side_pose=False,
     )
     _set_grip(
@@ -999,7 +1025,7 @@ def _open_door_expert(
         recorder,
         "door_moving_jaw_hook_open",
         spec.hook_grip_pct,
-        frames=8,
+        frames=6,
     )
     _drive_door_arc(
         env,
@@ -1023,13 +1049,15 @@ def _open_door_expert(
         "door_hook_release_lift",
         UP,
         spec.transition_lift_m,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=DOOR_DRAWER_JOG_FRAMES,
     )
     _set_grip(
         arm,
         recorder,
         "door_stage2_close_in_clearance",
         spec.sweep_grip_pct,
-        frames=18,
+        frames=12,
     )
 
     start = joint_position(env, "microwave_right_door_joint")
@@ -1048,7 +1076,7 @@ def _open_door_expert(
         closure_axis=sweep_closure,
         grip_pct=spec.sweep_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
-        frames=55,
+        frames=DOOR_DRAWER_APPROACH_FRAMES,
         enforce_side_pose=False,
     )
     panel_contact = _goto_reference_geom(
@@ -1062,7 +1090,7 @@ def _open_door_expert(
         grip_pct=spec.sweep_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
         current_seed_only=True,
-        frames=35,
+        frames=DOOR_DRAWER_CONTACT_FRAMES,
         enforce_side_pose=False,
     )
     sweep_error = _follow_door_edge_reference(
@@ -1079,15 +1107,30 @@ def _open_door_expert(
         wrist_roll_rad=spec.interaction_wrist_roll_rad,
         contact_offset_m=spec.sweep_contact_offset_m,
         waypoints=spec.sweep_waypoints,
+        waypoint_frames=DOOR_OPEN_SWEEP_WAYPOINT_FRAMES,
     )
     sweep_end_angle = joint_position(env, "microwave_right_door_joint")
-    _jog(arm, recorder, "door_stage2_release_lift", UP, 0.060)
+    if sweep_end_angle < spec.minimum_sweep_angle_rad:
+        raise ExpertError(
+            "closed-jaw panel sweep did not open the door to the 105-degree minimum"
+        )
+    _jog(
+        arm,
+        recorder,
+        "door_stage2_release_lift",
+        UP,
+        0.060,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=DOOR_DRAWER_JOG_FRAMES,
+    )
     _jog(
         arm,
         recorder,
         "door_stage2_retreat_behind",
         -_door_outward_normal(sweep_end_angle),
         0.050,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=DOOR_DRAWER_JOG_FRAMES,
     )
     final_angle = joint_position(env, "microwave_right_door_joint")
     return {
@@ -1121,7 +1164,7 @@ def _close_door_expert(
         closure_axis=closure_axis,
         grip_pct=spec.approach_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
-        frames=60,
+        frames=DOOR_DRAWER_APPROACH_FRAMES,
         enforce_side_pose=False,
     )
     approach = _goto_reference_geom(
@@ -1135,8 +1178,20 @@ def _close_door_expert(
         grip_pct=spec.approach_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
         current_seed_only=True,
-        frames=40,
+        frames=DOOR_CLOSE_CONTACT_FRAMES,
         enforce_side_pose=False,
+    )
+    sweep_waypoints = max(
+        1,
+        int(
+            np.ceil(
+                abs(
+                    joint_position(env, "microwave_right_door_joint")
+                    - spec.sweep_target_rad
+                )
+                / spec.maximum_sweep_step_rad
+            )
+        ),
     )
     sweep_error = _follow_door_edge_reference(
         env,
@@ -1151,7 +1206,8 @@ def _close_door_expert(
         grip_pct=spec.approach_grip_pct,
         wrist_roll_rad=spec.interaction_wrist_roll_rad,
         contact_offset_m=spec.push_offset_m,
-        waypoints=spec.sweep_waypoints,
+        waypoints=sweep_waypoints,
+        waypoint_frames=DOOR_CLOSE_SWEEP_WAYPOINT_FRAMES,
     )
     final_angle = joint_position(env, "microwave_right_door_joint")
     _jog(
@@ -1160,13 +1216,24 @@ def _close_door_expert(
         "door_close_retreat_outward",
         _door_outward_normal(final_angle),
         0.060,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=DOOR_DRAWER_JOG_FRAMES,
     )
-    _jog(arm, recorder, "door_close_retreat_up", UP, 0.040)
+    _jog(
+        arm,
+        recorder,
+        "door_close_retreat_up",
+        UP,
+        0.040,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=DOOR_DRAWER_JOG_FRAMES,
+    )
     return {
         "route": spec.route,
         "grasped": False,
         "contact_residual_m": approach["reference_error_m"],
         "maximum_sweep_residual_m": sweep_error,
+        "sweep_waypoints": sweep_waypoints,
         "final_door_angle_rad": joint_position(env, "microwave_right_door_joint"),
     }
 
@@ -1188,7 +1255,7 @@ def _pull_drawer_expert(
         closure_axis=closure_axis,
         grip_pct=spec.approach_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
-        frames=60,
+        frames=DOOR_DRAWER_APPROACH_FRAMES,
         enforce_side_pose=False,
     )
     insert = _goto_reference_geom(
@@ -1202,16 +1269,39 @@ def _pull_drawer_expert(
         grip_pct=spec.hook_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
         current_seed_only=True,
-        frames=45,
+        frames=DOOR_DRAWER_CONTACT_FRAMES,
         enforce_side_pose=False,
     )
-    _set_grip(arm, recorder, "drawer_handle_hook", spec.hook_grip_pct, frames=12)
-    _jog(arm, recorder, "drawer_hook_pull", -APPROACH, spec.pull_m)
+    _set_grip(arm, recorder, "drawer_handle_hook", spec.hook_grip_pct, frames=8)
+    _jog(
+        arm,
+        recorder,
+        "drawer_hook_pull",
+        -APPROACH,
+        spec.pull_m,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=DOOR_DRAWER_JOG_FRAMES,
+    )
     if joint_position(env, "microwave_drawer_joint") < 0.090:
         raise ExpertError("moving-jaw hook did not pull the drawer open")
-    _jog(arm, recorder, "drawer_retreat_up", UP, 0.055)
-    _jog(arm, recorder, "drawer_retreat_back", -APPROACH, 0.040)
-    _clear_drawer_for_home(arm, recorder)
+    _jog(
+        arm,
+        recorder,
+        "drawer_retreat_up",
+        UP,
+        0.055,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=DOOR_DRAWER_JOG_FRAMES,
+    )
+    _jog(
+        arm,
+        recorder,
+        "drawer_retreat_back",
+        -APPROACH,
+        0.040,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=DOOR_DRAWER_JOG_FRAMES,
+    )
     return {
         "route": spec.route,
         "grasped": False,
@@ -1239,7 +1329,7 @@ def _push_drawer_expert(
         closure_axis=closure_axis,
         grip_pct=spec.push_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
-        frames=60,
+        frames=DOOR_DRAWER_APPROACH_FRAMES,
         enforce_side_pose=False,
     )
     approach = _goto_reference_geom(
@@ -1253,8 +1343,9 @@ def _push_drawer_expert(
         grip_pct=spec.push_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
         current_seed_only=True,
-        frames=45,
+        frames=DOOR_DRAWER_CONTACT_FRAMES,
         enforce_side_pose=False,
+        position_limit_m=0.012,
     )
     _drive_drawer_closed(
         env,
@@ -1266,10 +1357,26 @@ def _push_drawer_expert(
         # drawer starts following.  The joint threshold, rather than this
         # generous budget, remains the stopping condition.
         max_steps=max(1, int(np.ceil(spec.push_m / spec.feedback_step_m)) + 48),
+        settle_frames=spec.closed_settle_frames,
     )
-    _jog(arm, recorder, "drawer_push_retreat", -APPROACH, 0.040)
-    _jog(arm, recorder, "drawer_push_retreat_up", UP, 0.040)
-    _clear_drawer_for_home(arm, recorder)
+    _jog(
+        arm,
+        recorder,
+        "drawer_push_retreat_up",
+        UP,
+        0.040,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=DOOR_DRAWER_JOG_FRAMES,
+    )
+    _jog(
+        arm,
+        recorder,
+        "drawer_push_retreat_back",
+        -APPROACH,
+        0.040,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=DOOR_DRAWER_JOG_FRAMES,
+    )
     return {
         "route": spec.route,
         "grasped": False,
@@ -1437,7 +1544,7 @@ def execute_expert(env: Any, spec: MicrowaveTaskSpec, recorder: Any) -> dict[str
         completed = evaluate_task(env, spec)
     else:
         completed = evaluate_task(env, spec, initial_position=initial)
-    if spec.task_id in {"place_tiramisu_in_drawer", "pull_drawer"}:
+    if spec.task_id == "place_tiramisu_in_drawer":
         _return_home(
             arm,
             recorder,
@@ -1446,8 +1553,25 @@ def execute_expert(env: Any, spec: MicrowaveTaskSpec, recorder: Any) -> dict[str
             home_frames=60,
             smooth=True,
         )
+    elif spec.task_id in {"pull_drawer", "push_drawer"}:
+        _stage(recorder, "return_home")
+        arm.move_ctrl(ROBOT_INITIAL_QPOS_RAD, DRAWER_RETURN_HOME_FRAMES)
+    elif spec.task_id.startswith("turn_knob_"):
+        _return_home(
+            arm,
+            recorder,
+            jog_step_m=FAST_RETURN_JOG_STEP_M,
+            jog_frames=FAST_RETURN_JOG_FRAMES,
+            home_frames=KNOB_RETURN_HOME_FRAMES,
+        )
     else:
-        _return_home(arm, recorder)
+        _return_home(
+            arm,
+            recorder,
+            jog_step_m=FAST_RETURN_JOG_STEP_M,
+            jog_frames=FAST_RETURN_JOG_FRAMES,
+            home_frames=DOOR_DRAWER_RETURN_HOME_FRAMES,
+        )
     _stage(recorder, "final_settle")
     arm.step_frames(SETTLE_FRAMES)
     if spec.task_id == "place_tiramisu_in_drawer":

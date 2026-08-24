@@ -3,6 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from tasks.assets.microwave.model import MicrowavePose
 from tasks.microwave import expert as microwave_expert
 from tasks.microwave.catalog import TASKS, get_task
 from tasks.microwave.expert import ExpertError, execute_expert, wrist_only_target
@@ -296,6 +297,7 @@ def test_knob_probe_enforces_action_norms(task_id: str) -> None:
     assert metrics["maximum_knob_gripper_command_pct"] <= 30.0
     assert metrics["maximum_knob_gripper_measured_pct"] <= 30.0
     assert metrics["load_non_wrist_joint_drift_rad"] <= np.deg2rad(5.0)
+    assert result["diagnostics"]["control_frame_count"] <= 750
 
 
 @pytest.mark.parametrize(
@@ -314,6 +316,63 @@ def test_door_and_drawer_probes_enforce_vertical_action_norms(task_id: str) -> N
     assert metrics["maximum_robot_table_penetration_m"] == 0.0
     assert metrics["maximum_contact_wrist_delta_rad"] <= np.deg2rad(20.0)
     assert metrics["maximum_load_wrist_delta_rad"] < np.deg2rad(45.0)
+    maximum_frames = {
+        "open_door": 850,
+        "close_door": 600,
+        "pull_drawer": 800,
+        "push_drawer": 900,
+    }
+    assert result["diagnostics"]["control_frame_count"] <= maximum_frames[task_id]
+    if task_id == "open_door":
+        assert result["expert"]["sweep_end_angle_rad"] >= np.deg2rad(105.0)
+    if task_id in {"pull_drawer", "push_drawer"}:
+        stages = [change["stage"] for change in result["diagnostics"]["stage_changes"]]
+        assert "return_home" in stages
+        assert not any(
+            stage.startswith(("drawer_safe_return", "return_home_clearance"))
+            for stage in stages
+        )
+
+
+@pytest.mark.parametrize(
+    "door_angle_deg",
+    [10.0, 30.0, 70.0, 90.0, 110.0, 130.0, 150.0],
+)
+def test_close_door_policy_generalizes_across_opening_angles(
+    door_angle_deg: float,
+) -> None:
+    result = run_task_probe(
+        "close_door",
+        initial_pose=MicrowavePose(door_angle_rad=np.deg2rad(door_angle_deg)),
+    )
+
+    assert "expert" in result, result.get("error")
+    completion = result["expert"]["completion_evaluation"]
+    assert completion["target_endpoint_satisfied"] is True
+    assert completion["direction_satisfied"] is True
+    assert result["action_norms"]["passed"] is True
+
+
+@pytest.mark.parametrize(
+    "drawer_extension_m",
+    [0.015, 0.030, 0.060, 0.090, 0.100, 0.110],
+)
+def test_push_drawer_policy_generalizes_across_extensions(
+    drawer_extension_m: float,
+) -> None:
+    result = run_task_probe(
+        "push_drawer",
+        initial_pose=MicrowavePose(
+            door_angle_rad=np.deg2rad(90.0),
+            drawer_extension_m=drawer_extension_m,
+        ),
+    )
+
+    assert "expert" in result, result.get("error")
+    completion = result["expert"]["completion_evaluation"]
+    assert completion["target_endpoint_satisfied"] is True
+    assert completion["direction_satisfied"] is True
+    assert result["action_norms"]["passed"] is True
 
 
 def test_place_tiramisu_expert_keeps_the_load_and_finishes_in_the_drawer() -> None:

@@ -10,6 +10,7 @@ from typing import Any
 import mujoco
 import numpy as np
 
+from tasks.assets.microwave.model import MicrowavePose
 from tasks.common.arm import JOINTS
 from tasks.common.scene_base import TaskCameraRenderer
 from tasks.microwave.catalog import get_task
@@ -594,9 +595,10 @@ def run_task_probe(
     *,
     output_path: Path | None = None,
     save_individual_views: bool = True,
+    initial_pose: MicrowavePose | None = None,
 ) -> dict[str, Any]:
     spec = get_task(task_id)
-    env = make_env(spec.initial_pose)
+    env = make_env(spec.initial_pose if initial_pose is None else initial_pose)
     recorder = ProbeRecorder(
         env.model,
         output_path,

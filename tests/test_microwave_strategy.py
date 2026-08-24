@@ -68,6 +68,7 @@ def test_drawer_atoms_are_not_coupled_to_the_door_expert() -> None:
     assert STRATEGY.pull_drawer.pull_m >= 0.180
     assert STRATEGY.push_drawer.push_m == pytest.approx(0.100)
     assert STRATEGY.push_drawer.feedback_step_m == pytest.approx(0.001)
+    assert STRATEGY.push_drawer.closed_settle_frames == 20
 
 
 def test_door_open_uses_open_hook_then_closed_panel_sweep() -> None:
@@ -82,8 +83,9 @@ def test_door_open_uses_open_hook_then_closed_panel_sweep() -> None:
     assert policy.sweep_grip_pct <= 10.0
     assert np.deg2rad(20.0) <= policy.hook_target_rad <= np.deg2rad(35.0)
     assert policy.minimum_hook_angle_rad < policy.hook_target_rad
-    assert policy.sweep_target_rad == pytest.approx(np.deg2rad(80.0))
-    assert policy.sweep_waypoints >= 18
+    assert policy.sweep_target_rad == pytest.approx(np.deg2rad(110.0))
+    assert policy.minimum_sweep_angle_rad == pytest.approx(np.deg2rad(105.0))
+    assert policy.sweep_waypoints >= 28
 
 
 def test_drawer_pull_keeps_the_gripper_open_for_single_finger_hooking() -> None:
@@ -107,6 +109,8 @@ def test_close_door_and_push_drawer_use_downward_closed_fingertips() -> None:
     assert push.approach_axis[2] < -0.65
     assert close.approach_grip_pct <= 5.0
     assert push.push_grip_pct <= 5.0
+    assert close.sweep_target_rad == pytest.approx(np.deg2rad(2.0))
+    assert close.maximum_sweep_step_rad <= np.deg2rad(3.5)
 
 
 def test_tiramisu_grasp_approaches_vertically_from_above() -> None:
