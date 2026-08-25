@@ -14,16 +14,41 @@ from tasks.microwave.success import (
 )
 
 
-def test_catalog_defines_seven_fixed_layout_subtasks() -> None:
+def test_catalog_defines_all_eleven_fixed_layout_tasks() -> None:
+    assert [task.task_index for task in TASKS] == list(range(11))
+    assert [task.benchmark_id for task in TASKS] == [
+        f"task{index}" for index in range(11)
+    ]
     assert [task.task_id for task in TASKS] == [
         "open_door",
         "close_door",
         "pull_drawer",
         "push_drawer",
+        "place_tiramisu_in_drawer",
+        "open_door_then_pull_drawer",
+        "push_drawer_then_close_door",
         "turn_knob_left_to_right",
         "turn_knob_right_to_left",
-        "place_tiramisu_in_drawer",
+        "turn_knob_right_to_left_then_open_door_then_pull_drawer",
+        (
+            "place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_"
+            "turn_knob_left_to_right"
+        ),
     ]
+    assert get_task("task5") is get_task(5)
+    assert get_task("task5").steps == ("open_door", "pull_drawer")
+    assert get_task("task6").steps == ("push_drawer", "close_door")
+    assert get_task("task9").steps == (
+        "turn_knob_right_to_left",
+        "open_door",
+        "pull_drawer",
+    )
+    assert get_task("task10").steps == (
+        "place_tiramisu_in_drawer",
+        "push_drawer",
+        "close_door",
+        "turn_knob_left_to_right",
+    )
     assert get_task("open_door").initial_pose.door_angle_rad == 0.0
     assert np.isclose(get_task("close_door").initial_pose.door_angle_rad, np.pi / 2.0)
     assert np.isclose(get_task("pull_drawer").initial_pose.door_angle_rad, np.pi / 2.0)
@@ -42,6 +67,43 @@ def test_catalog_defines_seven_fixed_layout_subtasks() -> None:
     assert place.drawer_extension_m == 0.100
     with pytest.raises(ValueError, match="unknown microwave task"):
         get_task("missing")
+
+
+def test_long_task_success_requires_exact_step_order_and_joint_targets() -> None:
+    spec = get_task("task5")
+    env = make_env(spec.initial_pose)
+    try:
+        door = mujoco.mj_name2id(
+            env.model, mujoco.mjtObj.mjOBJ_JOINT, "microwave_right_door_joint"
+        )
+        drawer = mujoco.mj_name2id(
+            env.model, mujoco.mjtObj.mjOBJ_JOINT, "microwave_drawer_joint"
+        )
+        env.data.qpos[env.model.jnt_qposadr[door]] = np.deg2rad(110.0)
+        env.data.qpos[env.model.jnt_qposadr[drawer]] = 0.100
+        mujoco.mj_forward(env.model, env.data)
+        step_results = [{"success": True}, {"success": True}]
+
+        result = evaluate_task(
+            env,
+            spec,
+            completed_steps=spec.steps,
+            step_results=step_results,
+        )
+        assert result["success"] is True
+        assert result["sequence_valid"] is True
+        assert all(result["target_checks"].values())
+
+        wrong_order = evaluate_task(
+            env,
+            spec,
+            completed_steps=tuple(reversed(spec.steps)),
+            step_results=step_results,
+        )
+        assert wrong_order["success"] is False
+        assert wrong_order["failure_reason"] == "wrong_step_sequence"
+    finally:
+        env.close()
 
 
 @pytest.mark.parametrize(

@@ -5,12 +5,12 @@ import numpy as np
 import pytest
 
 from tasks.assets.microwave.model import TIRAMISU_HALF_SIZE_M
-from tasks.microwave.catalog import TASKS
+from tasks.microwave.catalog import ATOMIC_TASK_IDS
 from tasks.microwave.environment import make_env
 from tasks.microwave.strategy import REQUIRED_SITES, STRATEGY, strategy_for_task
 
 
-def test_every_catalog_task_has_a_layout_owned_route() -> None:
+def test_every_atomic_task_has_a_layout_owned_route() -> None:
     expected = {
         "open_door": "moving_jaw_hook_then_closed_jaw_panel_sweep",
         "close_door": "upper_free_edge_arc_push_close",
@@ -22,7 +22,7 @@ def test_every_catalog_task_has_a_layout_owned_route() -> None:
         ),
         "place_tiramisu_in_drawer": "top_down_pinch_then_drawer_place",
     }
-    assert [task.task_id for task in TASKS] == list(expected)
+    assert set(expected) == set(ATOMIC_TASK_IDS)
     for task_id, route in expected.items():
         policy = strategy_for_task(task_id)
         assert policy.route == route
@@ -69,6 +69,7 @@ def test_drawer_atoms_are_not_coupled_to_the_door_expert() -> None:
     assert STRATEGY.push_drawer.push_m == pytest.approx(0.100)
     assert STRATEGY.push_drawer.feedback_step_m == pytest.approx(0.001)
     assert STRATEGY.push_drawer.closed_settle_frames == 20
+    assert STRATEGY.push_drawer.left_knob_clearance_offset_x_m == pytest.approx(0.015)
 
 
 def test_door_open_uses_open_hook_then_closed_panel_sweep() -> None:
@@ -106,6 +107,12 @@ def test_close_door_and_push_drawer_use_downward_closed_fingertips() -> None:
     assert close.interaction_wrist_roll_rad == 0.0
     assert push.interaction_wrist_roll_rad == 0.0
     assert close.approach_axis[2] < -0.65
+    assert close.transfer_approach_axis == push.approach_axis
+    assert close.transfer_closure_axis == push.closure_axis
+    assert close.transfer_outward_clearance_m == pytest.approx(0.047)
+    assert close.transfer_inboard_m == pytest.approx(0.050)
+    assert close.transfer_lift_m == pytest.approx(0.030)
+    assert close.waypoint_standoff_m == pytest.approx(0.020)
     assert push.approach_axis[2] < -0.65
     assert close.approach_grip_pct <= 5.0
     assert push.push_grip_pct <= 5.0

@@ -12,7 +12,7 @@ from typing import Any, Sequence
 
 from tasks.microwave.catalog import TASKS, get_task
 
-MAX_PARALLEL_TASKS = len(TASKS)
+MAX_PARALLEL_TASKS = 7
 DEFAULT_MAX_WORKERS = MAX_PARALLEL_TASKS
 CAMERA_ROLES = ("wrist", "left_rear", "right_rear")
 
@@ -66,7 +66,7 @@ def _write_jsonl(path: Path, values: Sequence[dict[str, Any]]) -> None:
 def _selected_task_ids(task_ids: Sequence[str] | None) -> tuple[str, ...]:
     if task_ids is None:
         return tuple(task.task_id for task in TASKS)
-    selected = tuple(task_ids)
+    selected = tuple(get_task(task_id).task_id for task_id in task_ids)
     if not selected:
         raise ValueError("task selection must be non-empty")
     if len(selected) != len(set(selected)):
@@ -107,6 +107,7 @@ def _inspect_video(path: Path, *, output_dir: Path) -> dict[str, Any]:
 
 def _run_case(payload: tuple[int, str, str]) -> tuple[int, dict[str, Any]]:
     case_index, output_dir, task_id = payload
+    spec = get_task(task_id)
     destination = Path(output_dir)
     video_path = task_video_path(destination, task_id)
     try:
@@ -125,7 +126,8 @@ def _run_case(payload: tuple[int, str, str]) -> tuple[int, dict[str, Any]]:
     return case_index, {
         "case_index": case_index,
         "task_id": task_id,
-        "instruction": get_task(task_id).instruction,
+        "task_index": spec.task_index,
+        "instruction": spec.instruction,
         "probe": probe,
         "video": video,
         "passed": bool(
@@ -138,11 +140,13 @@ def _worker_failure(
     payload: tuple[int, str, str], error: Exception
 ) -> tuple[int, dict[str, Any]]:
     case_index, output_dir, task_id = payload
+    spec = get_task(task_id)
     failure = f"{type(error).__name__}: {error}"
     return case_index, {
         "case_index": case_index,
         "task_id": task_id,
-        "instruction": get_task(task_id).instruction,
+        "task_index": spec.task_index,
+        "instruction": spec.instruction,
         "probe": {
             "success": False,
             "error_stage": "case_worker",

@@ -21,7 +21,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     selection.add_argument(
         "--task",
-        choices=[task.task_id for task in TASKS],
+        choices=[
+            alias for task in TASKS for alias in (task.task_id, task.benchmark_id)
+        ],
         action="append",
         help="select a task; repeat to run a subset in parallel",
     )

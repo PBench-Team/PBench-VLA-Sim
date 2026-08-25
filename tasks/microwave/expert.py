@@ -1,4 +1,4 @@
-"""Scripted S2 experts for the seven microwave atoms."""
+"""Scripted S2 experts for eleven tasks composed from seven microwave atoms."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import numpy as np
 
 from tasks.common.arm import Arm
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
-from tasks.microwave.catalog import MicrowaveTaskSpec
+from tasks.microwave.catalog import MicrowaveTaskSpec, get_task
 from tasks.microwave.strategy import (
     DoorCloseStrategy,
     DoorOpenStrategy,
@@ -22,6 +22,7 @@ from tasks.microwave.strategy import (
 from tasks.microwave.success import (
     DRAWER_CLOSED_MAX_M,
     JOINT_BY_TASK,
+    KNOB_LEFT_MAX_RAD,
     evaluate_task,
     joint_position,
 )
@@ -48,6 +49,8 @@ DOOR_DRAWER_JOG_STEP_M = 0.003
 DOOR_DRAWER_JOG_FRAMES = 3
 DOOR_OPEN_SWEEP_WAYPOINT_FRAMES = 4
 DOOR_CLOSE_SWEEP_WAYPOINT_FRAMES = 6
+DOOR_HANDLE_TRANSFER_STANDOFF_M = 0.180
+DOOR_HANDLE_WAYPOINT_STANDOFF_M = 0.050
 FAST_RETURN_JOG_STEP_M = 0.006
 FAST_RETURN_JOG_FRAMES = 2
 DOOR_DRAWER_RETURN_HOME_FRAMES = 90
@@ -113,6 +116,15 @@ def _door_outward_normal(angle_rad: float) -> np.ndarray:
     cosine = float(np.cos(angle_rad))
     sine = float(np.sin(angle_rad))
     return np.array([sine, -cosine, 0.0], dtype=float)
+
+
+def _door_inboard_axis(angle_rad: float) -> np.ndarray:
+    """Direction within the panel from its free edge toward the hinge."""
+
+    return np.array(
+        [float(np.cos(angle_rad)), float(np.sin(angle_rad)), 0.0],
+        dtype=float,
+    )
 
 
 def _grasp_rotation(approach: np.ndarray, closure_axis: np.ndarray) -> np.ndarray:
@@ -996,14 +1008,28 @@ def _open_door_expert(
     _goto_reference_geom(
         arm,
         recorder,
-        "door_handle_waypoint",
-        hook_contact - 0.050 * hook_approach,
+        "door_handle_transfer_clearance",
+        hook_contact - DOOR_HANDLE_TRANSFER_STANDOFF_M * hook_approach,
         reference_geom_name=spec.hook_reference_geom,
         approach=hook_approach,
         closure_axis=hook_closure,
         grip_pct=spec.approach_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
         frames=DOOR_DRAWER_APPROACH_FRAMES,
+        enforce_side_pose=False,
+    )
+    _goto_reference_geom(
+        arm,
+        recorder,
+        "door_handle_waypoint",
+        hook_contact - DOOR_HANDLE_WAYPOINT_STANDOFF_M * hook_approach,
+        reference_geom_name=spec.hook_reference_geom,
+        approach=hook_approach,
+        closure_axis=hook_closure,
+        grip_pct=spec.approach_grip_pct,
+        fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
+        current_seed_only=True,
+        frames=DOOR_DRAWER_CONTACT_FRAMES,
         enforce_side_pose=False,
     )
     insert = _goto_reference_geom(
@@ -1151,20 +1177,42 @@ def _close_door_expert(
 ) -> dict[str, Any]:
     start = joint_position(env, "microwave_right_door_joint")
     panel_edge = _site(env, "microwave_door_upper_left_site")
-    contact = panel_edge + spec.push_offset_m * _door_outward_normal(start)
+    outward_normal = _door_outward_normal(start)
+    contact = panel_edge + spec.push_offset_m * outward_normal
     approach_axis = np.asarray(spec.approach_axis, dtype=float)
     closure_axis = np.asarray(spec.closure_axis, dtype=float)
+    transfer = (
+        contact
+        - spec.transfer_outward_clearance_m * outward_normal
+        + spec.transfer_inboard_m * _door_inboard_axis(start)
+        + spec.transfer_lift_m * UP
+    )
+    _goto_reference_geom(
+        arm,
+        recorder,
+        "door_close_transfer_clearance",
+        transfer,
+        reference_geom_name=spec.reference_geom,
+        approach=np.asarray(spec.transfer_approach_axis, dtype=float),
+        closure_axis=np.asarray(spec.transfer_closure_axis, dtype=float),
+        grip_pct=spec.approach_grip_pct,
+        fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
+        current_seed_only=True,
+        frames=DOOR_DRAWER_APPROACH_FRAMES,
+        enforce_side_pose=False,
+    )
     _goto_reference_geom(
         arm,
         recorder,
         "door_close_waypoint",
-        contact - 0.050 * approach_axis,
+        contact - spec.waypoint_standoff_m * approach_axis,
         reference_geom_name=spec.reference_geom,
         approach=approach_axis,
         closure_axis=closure_axis,
         grip_pct=spec.approach_grip_pct,
         fixed_wrist_roll_rad=spec.interaction_wrist_roll_rad,
-        frames=DOOR_DRAWER_APPROACH_FRAMES,
+        current_seed_only=True,
+        frames=DOOR_DRAWER_CONTACT_FRAMES,
         enforce_side_pose=False,
     )
     approach = _goto_reference_geom(
@@ -1317,6 +1365,8 @@ def _push_drawer_expert(
 ) -> dict[str, Any]:
     handle = _site(env, "microwave_drawer_handle_site")
     contact = handle + np.asarray(spec.contact_offset_m, dtype=float)
+    if joint_position(env, "microwave_lever_joint") <= KNOB_LEFT_MAX_RAD:
+        contact[0] += spec.left_knob_clearance_offset_x_m
     approach_axis = np.asarray(spec.approach_axis, dtype=float)
     closure_axis = np.asarray(spec.closure_axis, dtype=float)
     _goto_reference_geom(
@@ -1364,7 +1414,7 @@ def _push_drawer_expert(
         recorder,
         "drawer_push_retreat_up",
         UP,
-        0.040,
+        0.020,
         step_m=DOOR_DRAWER_JOG_STEP_M,
         frames=DOOR_DRAWER_JOG_FRAMES,
     )
@@ -1528,23 +1578,63 @@ _EXPERTS: dict[str, Callable[[Any, Arm, Any, Any], dict[str, Any]]] = {
 }
 
 
-def execute_expert(env: Any, spec: MicrowaveTaskSpec, recorder: Any) -> dict[str, Any]:
+def _execute_atom(
+    env: Any,
+    arm: Arm,
+    recorder: Any,
+    task_id: str,
+    step_index: int,
+) -> tuple[dict[str, Any], float | None]:
     try:
-        expert = _EXPERTS[spec.task_id]
+        expert = _EXPERTS[task_id]
     except KeyError as error:
-        raise ValueError(f"unsupported microwave task {spec.task_id!r}") from error
-    policy = strategy_for_task(spec.task_id)
-    arm = Arm(env.model, env.data, recorder)
-    arm.step_frames(SETTLE_FRAMES)
+        raise ValueError(f"unsupported microwave task atom {task_id!r}") from error
+    policy = strategy_for_task(task_id)
+    atom_spec = get_task(task_id)
+    _stage(recorder, f"phase_{step_index}_{task_id}")
     initial = None
-    if spec.task_id in JOINT_BY_TASK:
-        initial = joint_position(env, JOINT_BY_TASK[spec.task_id])
+    if task_id in JOINT_BY_TASK:
+        initial = joint_position(env, JOINT_BY_TASK[task_id])
     route = expert(env, arm, recorder, policy)
-    if spec.task_id == "place_tiramisu_in_drawer":
-        completed = evaluate_task(env, spec)
+    if task_id == "place_tiramisu_in_drawer":
+        completed = evaluate_task(env, atom_spec)
     else:
-        completed = evaluate_task(env, spec, initial_position=initial)
-    if spec.task_id == "place_tiramisu_in_drawer":
+        completed = evaluate_task(env, atom_spec, initial_position=initial)
+    return {
+        "step_index": step_index,
+        "task_id": task_id,
+        **route,
+        "completion_evaluation": completed,
+    }, initial
+
+
+def _transition_push_drawer_to_close_door(
+    env: Any,
+    arm: Arm,
+    recorder: Any,
+) -> None:
+    if joint_position(env, "microwave_lever_joint") > KNOB_LEFT_MAX_RAD:
+        return
+    policy = strategy_for_task("push_drawer")
+    if not isinstance(policy, DrawerPushStrategy):
+        raise TypeError("push_drawer strategy must be DrawerPushStrategy")
+    _jog(
+        arm,
+        recorder,
+        "drawer_to_door_lateral_clearance",
+        -PINCH_X,
+        policy.left_knob_clearance_offset_x_m,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=DOOR_DRAWER_JOG_FRAMES,
+    )
+
+
+def _return_after_atom(
+    arm: Arm,
+    recorder: Any,
+    task_id: str,
+) -> None:
+    if task_id == "place_tiramisu_in_drawer":
         _return_home(
             arm,
             recorder,
@@ -1553,10 +1643,10 @@ def execute_expert(env: Any, spec: MicrowaveTaskSpec, recorder: Any) -> dict[str
             home_frames=60,
             smooth=True,
         )
-    elif spec.task_id in {"pull_drawer", "push_drawer"}:
+    elif task_id in {"pull_drawer", "push_drawer"}:
         _stage(recorder, "return_home")
         arm.move_ctrl(ROBOT_INITIAL_QPOS_RAD, DRAWER_RETURN_HOME_FRAMES)
-    elif spec.task_id.startswith("turn_knob_"):
+    elif task_id.startswith("turn_knob_"):
         _return_home(
             arm,
             recorder,
@@ -1572,13 +1662,73 @@ def execute_expert(env: Any, spec: MicrowaveTaskSpec, recorder: Any) -> dict[str
             jog_frames=FAST_RETURN_JOG_FRAMES,
             home_frames=DOOR_DRAWER_RETURN_HOME_FRAMES,
         )
+
+
+def execute_expert(env: Any, spec: MicrowaveTaskSpec, recorder: Any) -> dict[str, Any]:
+    try:
+        registered = get_task(spec.task_id)
+    except ValueError as error:
+        raise ValueError(f"unsupported microwave task {spec.task_id!r}") from error
+    if tuple(spec.steps) != registered.steps:
+        raise ValueError(f"microwave task {spec.task_id!r} steps differ from catalog")
+
+    arm = Arm(env.model, env.data, recorder)
+    arm.step_frames(SETTLE_FRAMES)
+    phases: list[dict[str, Any]] = []
+    initial_positions: list[float | None] = []
+    completed_steps: list[str] = []
+    for step_index, task_id in enumerate(spec.steps):
+        if completed_steps[-1:] == ["push_drawer"] and task_id == "close_door":
+            _transition_push_drawer_to_close_door(env, arm, recorder)
+        phase, initial = _execute_atom(env, arm, recorder, task_id, step_index)
+        phases.append(phase)
+        initial_positions.append(initial)
+        if phase["completion_evaluation"]["success"] is not True:
+            break
+        completed_steps.append(task_id)
+
+    step_results = [phase["completion_evaluation"] for phase in phases]
+    if spec.is_long_horizon:
+        completed = evaluate_task(
+            env,
+            spec,
+            completed_steps=completed_steps,
+            step_results=step_results,
+        )
+    else:
+        completed = phases[0]["completion_evaluation"]
+
+    _return_after_atom(arm, recorder, spec.steps[-1])
     _stage(recorder, "final_settle")
     arm.step_frames(SETTLE_FRAMES)
-    if spec.task_id == "place_tiramisu_in_drawer":
+    if spec.is_long_horizon:
+        final = evaluate_task(
+            env,
+            spec,
+            completed_steps=completed_steps,
+            step_results=step_results,
+        )
+    elif spec.task_id == "place_tiramisu_in_drawer":
         final = evaluate_task(env, spec)
     else:
-        final = evaluate_task(env, spec, initial_position=initial)
+        final = evaluate_task(
+            env,
+            spec,
+            initial_position=initial_positions[0],
+        )
     home_error = float(np.max(np.abs(arm.qpos() - ROBOT_INITIAL_QPOS_RAD)))
+    if spec.is_long_horizon:
+        route: dict[str, Any] = {
+            "route": "ordered_atomic_sequence",
+            "phases": phases,
+            "completed_steps": completed_steps,
+        }
+    else:
+        route = {
+            key: value
+            for key, value in phases[0].items()
+            if key not in {"step_index", "task_id", "completion_evaluation"}
+        }
     return {
         **route,
         "completion_evaluation": completed,

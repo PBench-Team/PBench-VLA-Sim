@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 
 from tasks.assets.microwave.model import MicrowavePose
 from tasks.microwave import expert as microwave_expert
-from tasks.microwave.catalog import TASKS, get_task
+from tasks.microwave.catalog import ATOMIC_TASK_IDS, get_task
 from tasks.microwave.expert import ExpertError, execute_expert, wrist_only_target
 from tasks.microwave.probe import run_task_probe
 from tasks.microwave.strategy import STRATEGY
@@ -33,13 +35,11 @@ def test_wrist_only_target_rejects_out_of_range_roll() -> None:
         wrist_only_target(current, np.deg2rad(90.0), low, high)
 
 
-def test_execute_expert_covers_every_catalog_task_id() -> None:
+def test_execute_expert_covers_every_atomic_task_id() -> None:
     from tasks.microwave.expert import _EXPERTS
 
-    assert set(_EXPERTS) == {task.task_id for task in TASKS}
-    assert set(JOINT_BY_TASK) == {task.task_id for task in TASKS} - {
-        "place_tiramisu_in_drawer"
-    }
+    assert set(_EXPERTS) == set(ATOMIC_TASK_IDS)
+    assert set(JOINT_BY_TASK) == set(ATOMIC_TASK_IDS) - {"place_tiramisu_in_drawer"}
 
 
 def test_execute_expert_rejects_unknown_task(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -186,6 +186,14 @@ def test_open_door_changes_contact_before_closing(
     hook = next(
         i for i, event in enumerate(events) if event[1] == "door_moving_jaw_hook_pull"
     )
+    transfer = next(
+        i
+        for i, event in enumerate(events)
+        if event[1] == "door_handle_transfer_clearance"
+    )
+    waypoint = next(
+        i for i, event in enumerate(events) if event[1] == "door_handle_waypoint"
+    )
     lift = next(
         i for i, event in enumerate(events) if event[1] == "door_hook_release_lift"
     )
@@ -205,7 +213,9 @@ def test_open_door_changes_contact_before_closing(
     sweep = next(
         i for i, event in enumerate(events) if event[1] == "door_closed_jaw_panel_sweep"
     )
-    assert hook < lift < close < reposition < panel_contact < sweep
+    assert (
+        transfer < waypoint < hook < lift < close < reposition < panel_contact < sweep
+    )
     hook_contact = next(
         event for event in events if event[1] == "door_moving_jaw_hook_contact"
     )
@@ -373,6 +383,71 @@ def test_push_drawer_policy_generalizes_across_extensions(
     assert completion["target_endpoint_satisfied"] is True
     assert completion["direction_satisfied"] is True
     assert result["action_norms"]["passed"] is True
+
+
+@pytest.mark.parametrize("task_index", [5, 6, 9, 10])
+def test_long_horizon_task_executes_all_atoms_in_order(task_index: int) -> None:
+    spec = get_task(task_index)
+    result = run_task_probe(spec.benchmark_id)
+
+    assert result["success"] is True, result.get("error")
+    assert result["execution_checks_passed"] is True
+    assert result["task_index"] == task_index
+    assert result["steps"] == list(spec.steps)
+    assert result["expert"]["completed_steps"] == list(spec.steps)
+    assert [phase["task_id"] for phase in result["expert"]["phases"]] == list(
+        spec.steps
+    )
+    assert all(
+        phase["completion_evaluation"]["success"] is True
+        for phase in result["expert"]["phases"]
+    )
+    assert result["expert"]["evaluation"]["sequence_valid"] is True
+    assert all(result["expert"]["evaluation"]["target_checks"].values())
+    assert result["action_norms"]["passed"] is True
+    assert all(result["action_norms"]["checks"].values())
+    assert all(phase["passed"] is True for phase in result["action_norms"]["phases"])
+    stages = [change["stage"] for change in result["diagnostics"]["stage_changes"]]
+    last_phase = max(
+        stages.index(f"phase_{index}_{task_id}")
+        for index, task_id in enumerate(spec.steps)
+    )
+    assert all(not stage.startswith("return_home") for stage in stages[:last_phase])
+    assert "transition_push_drawer_to_close_door" not in stages
+    if task_index in {6, 10}:
+        assert (
+            result["action_norms"]["checks"]["drawer_to_door_transition_contact_free"]
+            is True
+        )
+        assert (
+            result["action_norms"]["checks"][
+                "drawer_to_door_transition_does_not_move_door"
+            ]
+            is True
+        )
+        assert (
+            result["action_norms"]["checks"][
+                "drawer_to_door_transition_matches_data_posture_envelope"
+            ]
+            is True
+        )
+        transition_metrics = result["action_norms"]["metrics"]
+        assert transition_metrics[
+            "drawer_to_door_transition_maximum_shoulder_pan_rad"
+        ] <= np.deg2rad(58.0)
+        assert transition_metrics[
+            "drawer_to_door_transition_maximum_wrist_flex_rad"
+        ] <= np.deg2rad(75.0)
+        close = stages.index(f"phase_{spec.steps.index('close_door')}_close_door")
+        assert stages[close + 1] == "door_close_transfer_clearance"
+        if task_index == 10:
+            assert stages[close - 1] == "drawer_to_door_lateral_clearance"
+    if task_index == 9:
+        open_phase = result["action_norms"]["phases"][1]
+        assert open_phase["checks"]["handle_approach_is_contact_free"] is True
+        assert open_phase["checks"]["handle_is_pulled_before_panel_sweep"] is True
+        assert open_phase["checks"]["handle_approach_does_not_move_door"] is True
+    json.dumps(result)
 
 
 def test_place_tiramisu_expert_keeps_the_load_and_finishes_in_the_drawer() -> None:

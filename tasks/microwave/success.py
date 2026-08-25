@@ -1,8 +1,8 @@
-"""Physical success criteria for the seven microwave subtasks."""
+"""Physical success criteria for seven atoms and four composite tasks."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Mapping, Sequence
 
 import mujoco
 import numpy as np
@@ -122,12 +122,106 @@ def _mechanism_evaluation(
     }
 
 
+def _composite_evaluation(
+    env: Any,
+    spec: MicrowaveTaskSpec,
+    *,
+    completed_steps: Sequence[str] | None,
+    step_results: Sequence[Mapping[str, Any]] | None,
+) -> dict[str, Any]:
+    if completed_steps is None or step_results is None:
+        raise ValueError(f"{spec.task_id} success requires completed steps and results")
+    if len(step_results) != len(spec.steps):
+        raise ValueError("step_results must match the complete microwave task sequence")
+
+    door_target: str | None = None
+    drawer_target: str | None = None
+    lever_target: str | None = None
+    requires_tiramisu = False
+    for step in spec.steps:
+        if step == "open_door":
+            door_target = "open"
+        elif step == "close_door":
+            door_target = "closed"
+        elif step == "pull_drawer":
+            drawer_target = "open"
+        elif step == "push_drawer":
+            drawer_target = "closed"
+        elif step == "turn_knob_left_to_right":
+            lever_target = "right"
+        elif step == "turn_knob_right_to_left":
+            lever_target = "left"
+        elif step == "place_tiramisu_in_drawer":
+            requires_tiramisu = True
+
+    door_angle = joint_position(env, "microwave_right_door_joint")
+    drawer_extension = joint_position(env, "microwave_drawer_joint")
+    lever_angle = joint_position(env, "microwave_lever_joint")
+    target_checks: dict[str, bool] = {}
+    if door_target == "open":
+        target_checks["door_open"] = bool(door_angle >= DOOR_OPEN_MIN_RAD)
+    elif door_target == "closed":
+        target_checks["door_closed"] = bool(door_angle <= DOOR_CLOSED_MAX_RAD)
+    if drawer_target == "open":
+        target_checks["drawer_open"] = bool(drawer_extension >= DRAWER_OPEN_MIN_M)
+    elif drawer_target == "closed":
+        target_checks["drawer_closed"] = bool(drawer_extension <= DRAWER_CLOSED_MAX_M)
+    if lever_target == "left":
+        target_checks["knob_left"] = bool(lever_angle <= KNOB_LEFT_MAX_RAD)
+    elif lever_target == "right":
+        target_checks["knob_right"] = bool(lever_angle >= KNOB_RIGHT_MIN_RAD)
+
+    placement = None
+    if requires_tiramisu:
+        placement = tiramisu_placement_metrics(env)
+        target_checks["tiramisu_contained"] = bool(placement["contained"])
+
+    evaluated_steps = [dict(result) for result in step_results]
+    sequence_valid = tuple(completed_steps) == spec.steps
+    steps_succeeded = all(result.get("success") is True for result in evaluated_steps)
+    targets_satisfied = bool(target_checks) and all(target_checks.values())
+    success = bool(sequence_valid and steps_succeeded and targets_satisfied)
+    if not steps_succeeded:
+        failure_reason = "step_success_false"
+    elif not sequence_valid:
+        failure_reason = "wrong_step_sequence"
+    elif not targets_satisfied:
+        failure_reason = "final_target_false"
+    else:
+        failure_reason = None
+    result = {
+        "success": success,
+        "task_id": spec.task_id,
+        "task_index": spec.task_index,
+        "failure_reason": failure_reason,
+        "completed_steps": list(completed_steps),
+        "sequence_valid": sequence_valid,
+        "step_results": evaluated_steps,
+        "target_checks": target_checks,
+        "door_angle_rad": door_angle,
+        "drawer_extension_m": drawer_extension,
+        "lever_angle_rad": lever_angle,
+    }
+    if placement is not None:
+        result["placement"] = placement
+    return result
+
+
 def evaluate_task(
     env: Any,
     spec: MicrowaveTaskSpec,
     *,
     initial_position: float | None = None,
+    completed_steps: Sequence[str] | None = None,
+    step_results: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    if spec.is_long_horizon:
+        return _composite_evaluation(
+            env,
+            spec,
+            completed_steps=completed_steps,
+            step_results=step_results,
+        )
     if spec.task_id == "place_tiramisu_in_drawer":
         placement = tiramisu_placement_metrics(env)
         door_angle = joint_position(env, "microwave_right_door_joint")

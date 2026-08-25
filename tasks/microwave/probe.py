@@ -18,6 +18,10 @@ from tasks.microwave.environment import make_env
 from tasks.microwave.expert import execute_expert
 
 
+DRAWER_TO_DOOR_MAX_SHOULDER_PAN_RAD = np.deg2rad(58.0)
+DRAWER_TO_DOOR_MAX_WRIST_FLEX_RAD = np.deg2rad(75.0)
+
+
 class ProbeRecorder:
     def __init__(
         self,
@@ -555,7 +559,38 @@ def _action_norm_evaluation(
             load_wrist_stays_vertical=bool(load_found and load_roll < np.deg2rad(45.0)),
         )
         if task_id == "open_door":
+            stages = [change["stage"] for change in diagnostics["stage_changes"]]
+            try:
+                handle_pull_before_panel_sweep = stages.index(
+                    "door_moving_jaw_hook_pull_0"
+                ) < stages.index("door_closed_jaw_panel_sweep_0")
+            except ValueError:
+                handle_pull_before_panel_sweep = False
+            precontact_stages = {
+                "door_handle_transfer_clearance",
+                "door_handle_waypoint",
+            }
+            initial_door_angle = float(
+                expert["completion_evaluation"]["initial_position"]
+            )
+            waypoint_door_angle = (
+                diagnostics["stage_terminal_joint_positions"]
+                .get("door_handle_waypoint", {})
+                .get("microwave_right_door_joint")
+            )
+            premature_door_motion = (
+                float("inf")
+                if waypoint_door_angle is None
+                else abs(float(waypoint_door_angle) - initial_door_angle)
+            )
             checks.update(
+                handle_approach_is_contact_free=precontact_stages.isdisjoint(
+                    diagnostics["contact_diagnostics"]
+                ),
+                handle_is_pulled_before_panel_sweep=handle_pull_before_panel_sweep,
+                handle_approach_does_not_move_door=bool(
+                    premature_door_motion <= np.deg2rad(1.0)
+                ),
                 moving_jaw_alone_hooks_handle=(
                     _stages_use_only_contact_geom_prefix(
                         diagnostics,
@@ -571,6 +606,7 @@ def _action_norm_evaluation(
                     )
                 ),
             )
+            metrics["handle_approach_door_motion_rad"] = premature_door_motion
         elif task_id == "pull_drawer":
             checks["moving_jaw_alone_hooks_drawer"] = (
                 _stages_use_only_contact_geom_prefix(
@@ -590,6 +626,144 @@ def _action_norm_evaluation(
     return {"passed": all(checks.values()), "checks": checks, "metrics": metrics}
 
 
+def _composite_action_norm_evaluation(
+    expert: dict[str, Any],
+    diagnostics: dict[str, Any],
+) -> dict[str, Any]:
+    phases = []
+    for phase in expert["phases"]:
+        evaluation = _action_norm_evaluation(
+            phase["task_id"],
+            phase,
+            diagnostics,
+        )
+        phases.append(
+            {
+                "step_index": phase["step_index"],
+                "task_id": phase["task_id"],
+                **evaluation,
+            }
+        )
+    stage_names = [change["stage"] for change in diagnostics["stage_changes"]]
+    phase_markers = [
+        stage_names.index(f"phase_{phase['step_index']}_{phase['task_id']}")
+        for phase in phases
+    ]
+    last_phase_marker = max(phase_markers, default=-1)
+    transition_checks = {
+        "no_intermediate_home_return": not any(
+            stage.startswith("return_home") for stage in stage_names[:last_phase_marker]
+        ),
+        "no_legacy_drawer_home_transition": (
+            "transition_push_drawer_to_close_door" not in stage_names
+        ),
+    }
+    metrics: dict[str, Any] = {
+        "maximum_robot_table_force_n": diagnostics["maximum_robot_table_force_n"],
+        "maximum_robot_table_penetration_m": diagnostics[
+            "maximum_robot_table_penetration_m"
+        ],
+        "maximum_forbidden_robot_microwave_force_n": diagnostics[
+            "maximum_forbidden_robot_microwave_force_n"
+        ],
+        "maximum_forbidden_robot_microwave_penetration_m": diagnostics[
+            "maximum_forbidden_robot_microwave_penetration_m"
+        ],
+    }
+    task_ids = [phase["task_id"] for phase in phases]
+    for index, (previous, current) in enumerate(zip(task_ids, task_ids[1:])):
+        if (previous, current) != ("push_drawer", "close_door"):
+            continue
+        close_marker = f"phase_{index + 1}_close_door"
+        ordered_stages = (
+            "drawer_push_retreat_back",
+            close_marker,
+            "door_close_transfer_clearance",
+            "door_close_waypoint",
+            "door_close_contact",
+        )
+        try:
+            transition_ordered = all(
+                first < second
+                for first, second in zip(
+                    (stage_names.index(stage) for stage in ordered_stages),
+                    (stage_names.index(stage) for stage in ordered_stages[1:]),
+                )
+            )
+        except ValueError:
+            transition_ordered = False
+        transition_stages = {
+            "drawer_to_door_lateral_clearance",
+            "door_close_transfer_clearance",
+            "door_close_waypoint",
+        }
+        transition_contact_free = transition_stages.isdisjoint(
+            diagnostics["contact_diagnostics"]
+        )
+        terminals = diagnostics["stage_terminal_joint_positions"]
+        baseline = terminals.get("drawer_push_retreat_back", {}).get(
+            "microwave_right_door_joint"
+        )
+        observed = [
+            terminals.get(stage, {}).get("microwave_right_door_joint")
+            for stage in transition_stages
+            if stage in terminals
+        ]
+        if baseline is None or not observed:
+            transition_door_motion = float("inf")
+        else:
+            transition_door_motion = max(
+                abs(float(value) - float(baseline))
+                for value in observed
+                if value is not None
+            )
+        robot_extrema = diagnostics["stage_robot_joint_extrema"]
+        posture_extrema = [
+            robot_extrema[stage]
+            for stage in transition_stages
+            if stage in robot_extrema
+        ]
+        if posture_extrema:
+            maximum_shoulder_pan = max(
+                extrema["shoulder_pan"]["maximum"] for extrema in posture_extrema
+            )
+            maximum_wrist_flex = max(
+                extrema["wrist_flex"]["maximum"] for extrema in posture_extrema
+            )
+        else:
+            maximum_shoulder_pan = float("inf")
+            maximum_wrist_flex = float("inf")
+        transition_checks.update(
+            drawer_to_door_transition_ordered=transition_ordered,
+            drawer_to_door_transition_contact_free=transition_contact_free,
+            drawer_to_door_transition_does_not_move_door=bool(
+                transition_door_motion <= np.deg2rad(1.0)
+            ),
+            drawer_to_door_transition_matches_data_posture_envelope=bool(
+                maximum_shoulder_pan <= DRAWER_TO_DOOR_MAX_SHOULDER_PAN_RAD
+                and maximum_wrist_flex <= DRAWER_TO_DOOR_MAX_WRIST_FLEX_RAD
+            ),
+        )
+        metrics["drawer_to_door_transition_door_motion_rad"] = transition_door_motion
+        metrics["drawer_to_door_transition_maximum_shoulder_pan_rad"] = (
+            maximum_shoulder_pan
+        )
+        metrics["drawer_to_door_transition_maximum_wrist_flex_rad"] = (
+            maximum_wrist_flex
+        )
+    checks = {
+        f"phase_{phase['step_index']}_{phase['task_id']}": phase["passed"]
+        for phase in phases
+    }
+    checks.update(transition_checks)
+    return {
+        "passed": bool(phases) and all(checks.values()),
+        "checks": checks,
+        "metrics": metrics,
+        "phases": phases,
+    }
+
+
 def run_task_probe(
     task_id: str,
     *,
@@ -598,6 +772,7 @@ def run_task_probe(
     initial_pose: MicrowavePose | None = None,
 ) -> dict[str, Any]:
     spec = get_task(task_id)
+    task_id = spec.task_id
     env = make_env(spec.initial_pose if initial_pose is None else initial_pose)
     recorder = ProbeRecorder(
         env.model,
@@ -610,6 +785,8 @@ def run_task_probe(
         result = {
             "success": expert["evaluation"]["success"],
             "task_id": task_id,
+            "task_index": spec.task_index,
+            "steps": list(spec.steps),
             "instruction": spec.instruction,
             "expert": expert,
         }
@@ -617,6 +794,8 @@ def run_task_probe(
         result = {
             "success": False,
             "task_id": task_id,
+            "task_index": spec.task_index,
+            "steps": list(spec.steps),
             "instruction": spec.instruction,
             "error_stage": recorder.stage,
             "error": f"{type(error).__name__}: {error}",
@@ -626,9 +805,14 @@ def run_task_probe(
         result["duration_s"] = perf_counter() - started
         env.close()
     if "expert" in result:
-        result["action_norms"] = _action_norm_evaluation(
-            task_id, result["expert"], result["diagnostics"]
-        )
+        if spec.is_long_horizon:
+            result["action_norms"] = _composite_action_norm_evaluation(
+                result["expert"], result["diagnostics"]
+            )
+        else:
+            result["action_norms"] = _action_norm_evaluation(
+                task_id, result["expert"], result["diagnostics"]
+            )
         result["execution_checks_passed"] = bool(
             result["success"] is True and result["action_norms"]["passed"] is True
         )

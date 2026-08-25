@@ -111,6 +111,18 @@ def test_parallel_selection_defaults_to_all_catalog_tasks(
     assert report["selected_task_ids"] == expected
 
 
+def test_parallel_selection_resolves_benchmark_task_aliases() -> None:
+    assert batch._selected_task_ids(["task5", "task6", "task9", "task10"]) == (
+        "open_door_then_pull_drawer",
+        "push_drawer_then_close_door",
+        "turn_knob_right_to_left_then_open_door_then_pull_drawer",
+        (
+            "place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_"
+            "turn_knob_left_to_right"
+        ),
+    )
+
+
 def test_parallel_selection_rejects_duplicates_and_invalid_workers(
     tmp_path: Path,
 ) -> None:

@@ -1,9 +1,9 @@
-"""Fixed-layout expert-policy choices for the seven microwave atoms.
+"""Fixed-layout expert-policy choices for seven microwave atoms.
 
-Microwave has one scene. ``catalog.py`` only stores initial poses and
-instructions; this module owns contact geometry, grip, and route names that
-match the real door/drawer and knob demonstrations documented in
-``ACTION_SPEC.md``.
+Microwave has one scene and eleven tasks. ``catalog.py`` stores task indices,
+initial poses, instructions, and ordered atom ids; this module owns the atom
+contact geometry, grip, and route names that match the real door/drawer and
+knob demonstrations documented in ``ACTION_SPEC.md``.
 """
 
 from __future__ import annotations
@@ -76,6 +76,12 @@ class DoorOpenStrategy:
 class DoorCloseStrategy:
     route: str
     reference_geom: str
+    transfer_outward_clearance_m: float
+    transfer_inboard_m: float
+    transfer_lift_m: float
+    transfer_approach_axis: tuple[float, float, float]
+    transfer_closure_axis: tuple[float, float, float]
+    waypoint_standoff_m: float
     approach_axis: tuple[float, float, float]
     closure_axis: tuple[float, float, float]
     interaction_wrist_roll_rad: float
@@ -110,6 +116,7 @@ class DrawerPushStrategy:
     push_m: float
     feedback_step_m: float
     closed_settle_frames: int
+    left_knob_clearance_offset_x_m: float
 
 
 @dataclass(frozen=True)
@@ -220,6 +227,12 @@ STRATEGY = MicrowaveStrategy(
     close_door=DoorCloseStrategy(
         route="upper_free_edge_arc_push_close",
         reference_geom="fixed_jaw_box4",
+        transfer_outward_clearance_m=0.047,
+        transfer_inboard_m=0.050,
+        transfer_lift_m=0.030,
+        transfer_approach_axis=(0.2565, 0.6971, -0.6695),
+        transfer_closure_axis=(0.342, 0.893, 0.293),
+        waypoint_standoff_m=0.020,
         approach_axis=(0.325, 0.5108, -0.7959),
         closure_axis=(0.559, 0.823, 0.095),
         interaction_wrist_roll_rad=0.0,
@@ -250,6 +263,7 @@ STRATEGY = MicrowaveStrategy(
         push_m=0.100,
         feedback_step_m=0.001,
         closed_settle_frames=20,
+        left_knob_clearance_offset_x_m=0.015,
     ),
     place_tiramisu=PlaceTiramisuStrategy(
         route="top_down_pinch_then_drawer_place",
