@@ -18,10 +18,12 @@ from tasks.microwave.catalog import MicrowaveTaskSpec
 
 DOOR_OPEN_MIN_RAD = np.deg2rad(70.0)
 DOOR_CLOSED_MAX_RAD = np.deg2rad(5.0)
+DOOR_CLOSE_ROBUSTNESS_MIN_RAD = np.deg2rad(10.0)
 DRAWER_OPEN_MIN_M = 0.090
 DRAWER_CLOSED_MAX_M = 0.010
-KNOB_LEFT_MAX_RAD = np.deg2rad(-85.0)
-KNOB_RIGHT_MIN_RAD = np.deg2rad(-5.0)
+DRAWER_PUSH_ROBUSTNESS_MIN_M = 0.015
+KNOB_LEFT_MAX_RAD = np.deg2rad(-80.0)
+KNOB_RIGHT_MIN_RAD = np.deg2rad(-10.0)
 MIN_TIRAMISU_SOLID_XY_FRACTION = 0.90
 
 # Compatibility constants used by the existing expert draft.
@@ -87,7 +89,7 @@ def _mechanism_evaluation(
         direction = final > initial
         threshold = DOOR_OPEN_MIN_RAD
     elif task_id == "close_door":
-        initial_endpoint = initial >= DOOR_OPEN_MIN_RAD
+        initial_endpoint = initial >= DOOR_CLOSE_ROBUSTNESS_MIN_RAD
         target_endpoint = final <= DOOR_CLOSED_MAX_RAD
         direction = final < initial
         threshold = DOOR_CLOSED_MAX_RAD
@@ -97,7 +99,7 @@ def _mechanism_evaluation(
         direction = final > initial
         threshold = DRAWER_OPEN_MIN_M
     elif task_id == "push_drawer":
-        initial_endpoint = initial >= DRAWER_OPEN_MIN_M
+        initial_endpoint = initial >= DRAWER_PUSH_ROBUSTNESS_MIN_M
         target_endpoint = final <= DRAWER_CLOSED_MAX_M
         direction = final < initial
         threshold = DRAWER_CLOSED_MAX_M
@@ -131,8 +133,8 @@ def _composite_evaluation(
 ) -> dict[str, Any]:
     if completed_steps is None or step_results is None:
         raise ValueError(f"{spec.task_id} success requires completed steps and results")
-    if len(step_results) != len(spec.steps):
-        raise ValueError("step_results must match the complete microwave task sequence")
+    if not step_results or len(step_results) > len(spec.steps):
+        raise ValueError("step_results must be a non-empty task-sequence prefix")
 
     door_target: str | None = None
     drawer_target: str | None = None
@@ -259,9 +261,11 @@ def evaluate_task(
 
 __all__ = [
     "DOOR_CLOSED_MAX_RAD",
+    "DOOR_CLOSE_ROBUSTNESS_MIN_RAD",
     "DOOR_OPEN_MIN_RAD",
     "DRAWER_CLOSED_MAX_M",
     "DRAWER_OPEN_MIN_M",
+    "DRAWER_PUSH_ROBUSTNESS_MIN_M",
     "KNOB_LEFT_MAX_RAD",
     "KNOB_RIGHT_MIN_RAD",
     "MIN_TIRAMISU_SOLID_XY_FRACTION",

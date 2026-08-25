@@ -11,6 +11,12 @@ import numpy as np
 from tasks.assets.microwave.model import LEVER_RANGE_RAD, MicrowavePose
 
 
+STANDARD_OPEN_DOOR_RAD = float(np.deg2rad(110.0))
+STANDARD_DRAWER_OPEN_M = 0.100
+STANDARD_LEVER_LEFT_RAD = float(LEVER_RANGE_RAD[0])
+STANDARD_LEVER_RIGHT_RAD = float(LEVER_RANGE_RAD[1])
+
+
 @dataclass(frozen=True)
 class MicrowaveTaskSpec:
     task_index: int
@@ -33,21 +39,27 @@ TASKS = (
         task_index=0,
         task_id="open_door",
         instruction="Open the door of the microwave",
-        initial_pose=MicrowavePose(),
+        initial_pose=MicrowavePose(lever_angle_rad=STANDARD_LEVER_LEFT_RAD),
         steps=("open_door",),
     ),
     MicrowaveTaskSpec(
         task_index=1,
         task_id="close_door",
         instruction="Close the door of the microwave",
-        initial_pose=MicrowavePose(door_angle_rad=np.deg2rad(90.0)),
+        initial_pose=MicrowavePose(
+            door_angle_rad=STANDARD_OPEN_DOOR_RAD,
+            lever_angle_rad=STANDARD_LEVER_LEFT_RAD,
+        ),
         steps=("close_door",),
     ),
     MicrowaveTaskSpec(
         task_index=2,
         task_id="pull_drawer",
         instruction="Pull out the drawer",
-        initial_pose=MicrowavePose(door_angle_rad=np.deg2rad(90.0)),
+        initial_pose=MicrowavePose(
+            door_angle_rad=STANDARD_OPEN_DOOR_RAD,
+            lever_angle_rad=STANDARD_LEVER_LEFT_RAD,
+        ),
         steps=("pull_drawer",),
     ),
     MicrowaveTaskSpec(
@@ -55,8 +67,9 @@ TASKS = (
         task_id="push_drawer",
         instruction="Push the drawer back",
         initial_pose=MicrowavePose(
-            drawer_extension_m=0.100,
-            door_angle_rad=np.deg2rad(90.0),
+            drawer_extension_m=STANDARD_DRAWER_OPEN_M,
+            door_angle_rad=STANDARD_OPEN_DOOR_RAD,
+            lever_angle_rad=STANDARD_LEVER_LEFT_RAD,
         ),
         steps=("push_drawer",),
     ),
@@ -65,8 +78,9 @@ TASKS = (
         task_id="place_tiramisu_in_drawer",
         instruction="Put the tiramisu in the drawer",
         initial_pose=MicrowavePose(
-            drawer_extension_m=0.100,
-            door_angle_rad=np.deg2rad(90.0),
+            drawer_extension_m=STANDARD_DRAWER_OPEN_M,
+            door_angle_rad=STANDARD_OPEN_DOOR_RAD,
+            lever_angle_rad=STANDARD_LEVER_LEFT_RAD,
         ),
         steps=("place_tiramisu_in_drawer",),
     ),
@@ -74,7 +88,7 @@ TASKS = (
         task_index=5,
         task_id="open_door_then_pull_drawer",
         instruction="Open the door of the microwave, then pull out the drawer",
-        initial_pose=MicrowavePose(),
+        initial_pose=MicrowavePose(lever_angle_rad=STANDARD_LEVER_LEFT_RAD),
         steps=("open_door", "pull_drawer"),
     ),
     MicrowaveTaskSpec(
@@ -82,8 +96,9 @@ TASKS = (
         task_id="push_drawer_then_close_door",
         instruction="Push the drawer back, then close the door of the microwave",
         initial_pose=MicrowavePose(
-            drawer_extension_m=0.100,
-            door_angle_rad=np.deg2rad(90.0),
+            drawer_extension_m=STANDARD_DRAWER_OPEN_M,
+            door_angle_rad=STANDARD_OPEN_DOOR_RAD,
+            lever_angle_rad=STANDARD_LEVER_LEFT_RAD,
         ),
         steps=("push_drawer", "close_door"),
     ),
@@ -91,14 +106,14 @@ TASKS = (
         task_index=7,
         task_id="turn_knob_left_to_right",
         instruction="Turn the knob clockwise from the left to the right",
-        initial_pose=MicrowavePose(lever_angle_rad=LEVER_RANGE_RAD[0]),
+        initial_pose=MicrowavePose(lever_angle_rad=STANDARD_LEVER_LEFT_RAD),
         steps=("turn_knob_left_to_right",),
     ),
     MicrowaveTaskSpec(
         task_index=8,
         task_id="turn_knob_right_to_left",
         instruction="Turn the knob counterclockwise from the right to the left",
-        initial_pose=MicrowavePose(lever_angle_rad=LEVER_RANGE_RAD[1]),
+        initial_pose=MicrowavePose(lever_angle_rad=STANDARD_LEVER_RIGHT_RAD),
         steps=("turn_knob_right_to_left",),
     ),
     MicrowaveTaskSpec(
@@ -108,7 +123,7 @@ TASKS = (
             "Turn the knob counterclockwise from the right to the left, open "
             "the door of the microwave, then pull out the drawer"
         ),
-        initial_pose=MicrowavePose(lever_angle_rad=LEVER_RANGE_RAD[1]),
+        initial_pose=MicrowavePose(lever_angle_rad=STANDARD_LEVER_RIGHT_RAD),
         steps=(
             "turn_knob_right_to_left",
             "open_door",
@@ -127,9 +142,9 @@ TASKS = (
             "to the right"
         ),
         initial_pose=MicrowavePose(
-            drawer_extension_m=0.100,
-            door_angle_rad=np.deg2rad(90.0),
-            lever_angle_rad=LEVER_RANGE_RAD[0],
+            drawer_extension_m=STANDARD_DRAWER_OPEN_M,
+            door_angle_rad=STANDARD_OPEN_DOOR_RAD,
+            lever_angle_rad=STANDARD_LEVER_LEFT_RAD,
         ),
         steps=(
             "place_tiramisu_in_drawer",
@@ -169,5 +184,9 @@ __all__ = [
     "TASK_BY_ID",
     "TASK_BY_INDEX",
     "MicrowaveTaskSpec",
+    "STANDARD_DRAWER_OPEN_M",
+    "STANDARD_LEVER_LEFT_RAD",
+    "STANDARD_LEVER_RIGHT_RAD",
+    "STANDARD_OPEN_DOOR_RAD",
     "get_task",
 ]

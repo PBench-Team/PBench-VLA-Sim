@@ -1,8 +1,8 @@
-# microwave（固定布局与成功条件）
+# microwave（S2 多样性策略已冻结）
 
 场景使用 2026-08-23 最新微波炉 STEP/STL 总装和提拉米苏夹取物，复用 SO101、橙色桌面、
-三相机及 LeRobot v2.1 公共契约。微波炉固定在桌面右后方，旋钮中心固定在世界 `x=0`；
-提拉米苏固定从微波炉前左侧桌面开始。布局没有随机量。
+三相机及 LeRobot v2.1 公共契约。微波炉布局固定在桌面右后方，旋钮中心固定在世界 `x=0`；
+episode 只随机任务允许的状态、动作参数和提拉米苏位姿，不随机微波炉、机器人或相机布局。
 
 ## 完整任务目录
 
@@ -11,17 +11,17 @@
 
 | index | task_id | 初态 | 有序步骤与成功条件 |
 | ---: | --- | --- | --- |
-| 0 | `open_door` | 门关 | 开门；门从 ≤5° 增加到 ≥70°，专家继续拨到约 110° |
-| 1 | `close_door` | 门开 90° | 关门；门从 ≥70° 减小到 ≤5° |
-| 2 | `pull_drawer` | 门开 90°、抽屉收回 | 拉抽屉；抽屉从 ≤10 mm 增加到 ≥90 mm，门保持开启 |
-| 3 | `push_drawer` | 门开 90°、抽屉伸出 100 mm | 关抽屉；抽屉从 ≥90 mm 减小到 ≤10 mm，门保持开启 |
-| 4 | `place_tiramisu_in_drawer` | 门开 90°、抽屉伸出 100 mm、提拉米苏在桌面 | 放入提拉米苏；物体稳定、释放并由抽屉承托，≥90% 实体俯视投影位于内腔 |
+| 0 | `open_door` | 门关、旋钮精确左端 | 开门；专家终态按配置连续覆盖 100–120° |
+| 1 | `close_door` | 门开 110°、旋钮精确左端 | 关门；采集初态 100–120°，策略验证覆盖 10–150°，终态 ≤5° |
+| 2 | `pull_drawer` | 门开 110°、抽屉收回、旋钮精确左端 | 拉抽屉；反馈终态连续覆盖 95–108 mm，门保持开启 |
+| 3 | `push_drawer` | 门开 110°、抽屉伸出 100 mm、旋钮精确左端 | 关抽屉；采集初态 95–108 mm，策略验证覆盖 15–110 mm，终态 ≤10 mm |
+| 4 | `place_tiramisu_in_drawer` | 门开 110°、抽屉伸出 100 mm、旋钮精确左端、提拉米苏在桌面 | 从左右可行区抓取并放入；双侧接触、抬升保持、完整落入抽屉 |
 | 5 | `open_door_then_pull_drawer` | 门关、抽屉收回 | 严格按开门 -> 拉抽屉；终态门 ≥70°、抽屉 ≥90 mm |
-| 6 | `push_drawer_then_close_door` | 门开 90°、抽屉伸出 100 mm | 严格按关抽屉 -> 关门；终态抽屉 ≤10 mm、门 ≤5° |
-| 7 | `turn_knob_left_to_right` | 旋钮左端 `-90°` | 顺时针转到右端；初态 ≤`-85°`、终态 ≥`-5°` |
-| 8 | `turn_knob_right_to_left` | 旋钮右端 `0°` | 逆时针转到左端；初态 ≥`-5°`、终态 ≤`-85°` |
+| 6 | `push_drawer_then_close_door` | 门开 110°、抽屉伸出 100 mm、旋钮精确左端 | 严格按关抽屉 -> 关门；终态抽屉 ≤10 mm、门 ≤5° |
+| 7 | `turn_knob_left_to_right` | 基准 `-90°`，采集 `[-90,-80]°` | 单调腕滚到右端 `[-10,0]°`；成功阈值 ≥`-10°` |
+| 8 | `turn_knob_right_to_left` | 基准 `0°`，采集 `[-10,0]°` | 单调腕滚到左端 `[-90,-80]°`；成功阈值 ≤`-80°` |
 | 9 | `turn_knob_right_to_left_then_open_door_then_pull_drawer` | 旋钮右端、门关、抽屉收回 | 严格按旋钮右到左 -> 开门 -> 拉抽屉；三个终态同时保持 |
-| 10 | `place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_turn_knob_left_to_right` | 提拉米苏在桌面、抽屉伸出 100 mm、门开 90°、旋钮左端 | 严格按放置 -> 关抽屉 -> 关门 -> 旋钮左到右；物体仍稳定包含，三个机构同时到目标端点 |
+| 10 | `place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_turn_knob_left_to_right` | 提拉米苏在桌面、抽屉伸出 100 mm、门开 110°、旋钮左端带内 | 严格按放置 -> 关抽屉 -> 关门 -> 旋钮左到右；物体仍稳定包含，三个机构同时到目标端点 |
 
 旋钮 STEP 网格本身对应右端点；关节范围固定为 `[-90°, 0°]`，中点 `-45°` 时长端
 竖直，所以整个行程内长端与 `+Z` 的夹角始终为 `0–45°`，左右对称。
@@ -35,12 +35,12 @@
 
 | 原子 | 路线 |
 | --- | --- |
-| `turn_knob_left_to_right` / `turn_knob_right_to_left` | 以不超过 30% 开度垂直旋杆居中双侧夹持；冻结其余关节，只转腕滚；右到左先在安全距离把相机支架换到右侧 |
-| `open_door` | 夹爪上下、腕滚近初态；活动爪从上方落钩拉出小角度，脱钩后闭爪，再以向下端部沿门板自由上缘圆弧扫开至约 110° |
+| `turn_knob_left_to_right` / `turn_knob_right_to_left` | 以不超过 30% 开度垂直旋杆居中双侧夹持；冻结其余关节，以实时旋钮角反馈执行单调腕滚；张爪时补偿活动爪位移，使两侧同时脱离 |
+| `open_door` | `moving_jaw_box2` 从以 `-Z` 为主、略带 `+Y` 的方向落钩；接触点只沿门局部 X 变化，随后按实时切向拉出、换段并拨到 100–120° |
 | `close_door` | 闭爪保持上下、腕滚近初态，以向下端部从外侧沿反向圆弧推合 |
-| `pull_drawer` | 张爪保持上下、腕滚近初态，活动爪从上方落入前缘内侧并沿导轨拉出 |
+| `pull_drawer` | 张爪保持上下、腕滚近初态，活动爪从上方落入前缘内侧；钩点只沿把手局部 X 变化，并以位移反馈拉到目标 |
 | `push_drawer` | 闭爪保持上下、腕滚近初态，只用向下端部沿导轨推前板收回 |
-| `place_tiramisu_in_drawer` | 夹爪预开 35%，从正上方沿 `-Z` 下降并水平夹取；在抽屉前方下降后低位向内插入，释放 TCP 不高于抽屉把手顶 50 mm |
+| `place_tiramisu_in_drawer` | Microwave 内部独立生成 24 个 Desk01 风格候选，按实时物体位姿变换；在复制状态中检查完整抓取、抬升、运输和释放路径后执行一次抓取 |
 
 `pull_drawer` 不调用开门专家。自动成功只表示完成任务目标，不代表动作规范；当前三相机
 人工验收结论见 [`S2_STATUS.md`](S2_STATUS.md)。
@@ -58,20 +58,40 @@
 完成后的释放退避与回到初态。
 抽屉任务完成后只保留脱钩/离开前板所需的局部退避，随后直接回初态，不再执行高位横移绕行。
 
-关门圆弧和门前过渡点均根据实时门角旋转，关抽屉按实时位移闭环停止。固定场景已验证门角
-`10–150°` 均到达关闭端点且方向/动作门禁通过，抽屉伸出量 `15–110 mm` 均到达关闭端点；
-10° 和 30° 不满足任务目录规定的“初态至少 70°”前置条件，因此只作为策略域探针，不计正式
-task-level success。Benchmark 标准初态仍分别固定为 90° 和 100 mm。
+关门圆弧和门前过渡点均根据实时门角旋转，关抽屉按实时位移闭环停止。门角 `10–99°` 和抽屉
+伸出量在采集带外的 `15–110 mm` 只用于鲁棒性验证，不进入正式采集；Benchmark 基准初态分别
+固定为 110° 和 100 mm。
 关抽屉到位后先短暂保持，再向上脱离前板，避免法向后撤把抽屉重新带出。
+
+## Episode 多样性配置
+
+`config.py::sample_episode_config(task_id, seed, profile)` 是策略多样性的唯一采样入口。
+`baseline`、`collection`、`robustness` 的每个字段使用稳定独立随机子流；新增或调整一个字段不会
+扰动其他字段。`MicrowaveEpisodeConfig` 可 JSON 往返，记录 seed、状态预设、路径模板、P10/P50/P90
+节奏、门/抽屉/旋钮目标与钩点参数，以及提拉米苏初末位姿。S2 将配置写入
+`episode_configs.jsonl`、每个 `results.jsonl` trial 行及 expert 结果；正式采集写盘时同一配置
+必须进入 `meta/trials.jsonl` 和 expert trace。LeRobot parquet 列与模态合同不变。
+
+- 开门单钩接触点按门局部坐标计算：
+  `p_hook = p_site + R_door * ([11,25,-15] mm + [delta_x,0,0])`。完整筛选点为
+  `{-10,-5,0,+5,+10,+15,+20} mm`，采集冻结为 `[-10,+5] mm` 连续分层采样；Y、Z、夹爪姿态和
+  30% 开度不随机。拉动方向相对实时门切向覆盖 `[-5,+5]°`，换段角 20–35°。
+- 拉抽屉钩点沿把手局部 X 的完整筛选为 `{-10,-5,0,+5,+10} mm`，采集冻结为 `[-5,0] mm`；
+  终态不再依赖 180 mm 指令打满机械限位。
+- `reference` 保持基准自由空间路径；`high_clearance` 只在自由空间提高 10 mm；
+  `wide_standoff` 只在接触前后增加 10 mm 退距。三者共享相同接触和负载段。
+- 节奏只按人类数据 P10/P50/P90 改变控制帧与停留时间，不注入轨迹噪声，不离线扭曲时间轴。
+- 提拉米苏初态按世界 `x<0` / `x>0` 等量分层，yaw 均匀覆盖 `[-pi,pi)`；释放中心在抽屉完整
+  容纳区域内连续采样并保留 5 mm 四周裕量。episode 内禁止重新抓取。
 
 ## 并行审核
 
-一次并行运行全部 11 项；最多同时运行 7 个 worker，其余任务排队：
+运行冻结的多样性 S2 矩阵；CLI 默认并限制为最大 7 个 worker，本次冻结证据使用 7/7：
 
 ```bash
 MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
   --package so101-nexus-mujoco python -m tasks.microwave \
-  --all --output-dir ../artifacts/tasks/microwave/<iteration> --max-workers 7
+  --s2 --output-dir ../artifacts/tasks/microwave/<iteration> --max-workers 7
 ```
 
 重复 `--task` 可并行运行指定子集：
@@ -80,9 +100,10 @@ MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
 MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
   --package so101-nexus-mujoco python -m tasks.microwave \
   --task open_door --task pull_drawer \
-  --output-dir ../artifacts/tasks/microwave/<iteration> --max-workers 2
+  --output-dir ../artifacts/tasks/microwave/<iteration> --max-workers 7
 ```
 
-每个任务只写一份 `videos/<task_id>_three_view.mp4`，画面从左到右固定为 `wrist`、
-`left_rear`、`right_rear`。运行目录同时保存 `config_snapshot.json`、`results.jsonl` 和
-`validation_report.json`；自动判据通过后仍须按 `S2_STATUS.md` 完成人工动作验收。
+代表视频按“每个任务 × 路径模板”及提拉米苏左右区域选择，画面从左到右固定为 `wrist`、
+`left_rear`、`right_rear`。运行目录保存配置、逐次结果、失败分类、视频和冻结报告。冻结结果见
+`S2_STATUS.md`：自动矩阵与 33 个任务/路径三视角代表视频均已通过。本阶段只冻结
+可采集策略与参数范围，不生成正式训练数据，也不分配 episode 配额。

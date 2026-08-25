@@ -35,8 +35,8 @@ def test_knob_atoms_use_data_aligned_single_stage_wrist_turns() -> None:
     assert left.grasp_grip_pct == right.grasp_grip_pct
     assert left.pregrasp_wrist_roll_rad == pytest.approx(np.deg2rad(-43.3))
     assert right.pregrasp_wrist_roll_rad == pytest.approx(np.deg2rad(-127.0))
-    assert left.wrist_delta_rad == pytest.approx(np.deg2rad(-90.0))
-    assert right.wrist_delta_rad == pytest.approx(np.deg2rad(100.0))
+    assert left.wrist_delta_rad == pytest.approx(np.deg2rad(-96.0))
+    assert right.wrist_delta_rad == pytest.approx(np.deg2rad(98.0))
     assert np.sign(left.wrist_delta_rad) == -np.sign(right.wrist_delta_rad)
     diagonal = 2.0**-0.5
     assert left.pinch_axis == pytest.approx((diagonal, 0.0, diagonal))
@@ -65,9 +65,11 @@ def test_knob_atoms_use_data_aligned_single_stage_wrist_turns() -> None:
 def test_drawer_atoms_are_not_coupled_to_the_door_expert() -> None:
     assert STRATEGY.pull_drawer.route != STRATEGY.open_door.route
     assert STRATEGY.push_drawer.route != STRATEGY.pull_drawer.route
-    assert STRATEGY.pull_drawer.pull_m >= 0.180
+    assert STRATEGY.pull_drawer.pull_m == pytest.approx(0.130)
+    assert STRATEGY.pull_drawer.feedback_step_m == pytest.approx(0.002)
     assert STRATEGY.push_drawer.push_m == pytest.approx(0.100)
     assert STRATEGY.push_drawer.feedback_step_m == pytest.approx(0.001)
+    assert STRATEGY.push_drawer.closed_target_m == pytest.approx(0.006)
     assert STRATEGY.push_drawer.closed_settle_frames == 20
     assert STRATEGY.push_drawer.left_knob_clearance_offset_x_m == pytest.approx(0.015)
 
@@ -85,7 +87,7 @@ def test_door_open_uses_open_hook_then_closed_panel_sweep() -> None:
     assert np.deg2rad(20.0) <= policy.hook_target_rad <= np.deg2rad(35.0)
     assert policy.minimum_hook_angle_rad < policy.hook_target_rad
     assert policy.sweep_target_rad == pytest.approx(np.deg2rad(110.0))
-    assert policy.minimum_sweep_angle_rad == pytest.approx(np.deg2rad(105.0))
+    assert policy.minimum_sweep_angle_rad == pytest.approx(np.deg2rad(100.0))
     assert policy.sweep_waypoints >= 28
 
 

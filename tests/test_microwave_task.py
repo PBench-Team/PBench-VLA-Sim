@@ -50,8 +50,12 @@ def test_catalog_defines_all_eleven_fixed_layout_tasks() -> None:
         "turn_knob_left_to_right",
     )
     assert get_task("open_door").initial_pose.door_angle_rad == 0.0
-    assert np.isclose(get_task("close_door").initial_pose.door_angle_rad, np.pi / 2.0)
-    assert np.isclose(get_task("pull_drawer").initial_pose.door_angle_rad, np.pi / 2.0)
+    assert np.isclose(
+        get_task("close_door").initial_pose.door_angle_rad, np.deg2rad(110.0)
+    )
+    assert np.isclose(
+        get_task("pull_drawer").initial_pose.door_angle_rad, np.deg2rad(110.0)
+    )
     assert get_task("pull_drawer").initial_pose.drawer_extension_m == 0.0
     assert get_task("push_drawer").initial_pose.drawer_extension_m == 0.100
     assert np.isclose(
@@ -63,8 +67,17 @@ def test_catalog_defines_all_eleven_fixed_layout_tasks() -> None:
         LEVER_RANGE_RAD[1],
     )
     place = get_task("place_tiramisu_in_drawer").initial_pose
-    assert np.isclose(place.door_angle_rad, np.pi / 2.0)
+    assert np.isclose(place.door_angle_rad, np.deg2rad(110.0))
     assert place.drawer_extension_m == 0.100
+    assert all(
+        np.isclose(task.initial_pose.lever_angle_rad, LEVER_RANGE_RAD[0])
+        for task in TASKS
+        if task.task_id
+        not in {
+            "turn_knob_right_to_left",
+            "turn_knob_right_to_left_then_open_door_then_pull_drawer",
+        }
+    )
     with pytest.raises(ValueError, match="unknown microwave task"):
         get_task("missing")
 
@@ -102,6 +115,15 @@ def test_long_task_success_requires_exact_step_order_and_joint_targets() -> None
         )
         assert wrong_order["success"] is False
         assert wrong_order["failure_reason"] == "wrong_step_sequence"
+
+        partial = evaluate_task(
+            env,
+            spec,
+            completed_steps=(),
+            step_results=[{"success": False}],
+        )
+        assert partial["success"] is False
+        assert partial["failure_reason"] == "step_success_false"
     finally:
         env.close()
 
@@ -153,7 +175,7 @@ def test_mechanism_success_rejects_stopping_before_target_endpoint() -> None:
         joint = mujoco.mj_name2id(
             env.model, mujoco.mjtObj.mjOBJ_JOINT, "microwave_lever_joint"
         )
-        env.data.qpos[env.model.jnt_qposadr[joint]] = np.deg2rad(-10.0)
+        env.data.qpos[env.model.jnt_qposadr[joint]] = np.deg2rad(-11.0)
         mujoco.mj_forward(env.model, env.data)
         result = evaluate_task(env, spec, initial_position=initial)
         assert result["success"] is False

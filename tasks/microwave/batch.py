@@ -1,20 +1,42 @@
-"""Parallel microwave probes with one three-view review video per task."""
+"""Reproducible Microwave diversity probes and S2 evidence aggregation."""
 
 from __future__ import annotations
 
 import json
 import sys
+from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from time import perf_counter
 from typing import Any, Sequence
 
 from tasks.microwave.catalog import TASKS, get_task
+from tasks.microwave.config import (
+    EPISODE_PROFILES,
+    PATH_TEMPLATES,
+    EpisodeProfile,
+    MicrowaveEpisodeConfig,
+    sample_episode_config,
+)
 
 MAX_PARALLEL_TASKS = 7
 DEFAULT_MAX_WORKERS = MAX_PARALLEL_TASKS
 CAMERA_ROLES = ("wrist", "left_rear", "right_rear")
+MINIMUM_SUCCESS_RATE = 0.80
+
+
+@dataclass(frozen=True)
+class _CasePayload:
+    case_index: int
+    output_dir: str
+    task_id: str
+    seed: int
+    profile: EpisodeProfile
+    video_path: str | None
+    episode_config: dict[str, Any]
+    case_label: str
 
 
 def default_output_dir(now: datetime | None = None) -> Path:
@@ -25,7 +47,7 @@ def default_output_dir(now: datetime | None = None) -> Path:
         / "artifacts"
         / "tasks"
         / "microwave"
-        / f"{timestamp}_parallel_review"
+        / f"{timestamp}_diversity_s2"
     )
 
 
@@ -33,11 +55,33 @@ def task_video_path(output_dir: Path, task_id: str) -> Path:
     return output_dir / "videos" / f"{task_id}_three_view.mp4"
 
 
+def _case_video_path(
+    output_dir: Path,
+    config: MicrowaveEpisodeConfig,
+    *,
+    single_case_per_task: bool,
+) -> Path:
+    if single_case_per_task:
+        return task_video_path(output_dir, config.task_id)
+    return (
+        output_dir
+        / "videos"
+        / config.task_id
+        / (
+            f"seed_{config.seed}_{config.path_template}_"
+            f"{config.tempo_profile}_three_view.mp4"
+        )
+    )
+
+
 def run_task_probe(
     task_id: str,
     *,
-    output_path: Path,
+    output_path: Path | None,
     save_individual_views: bool,
+    profile: EpisodeProfile,
+    seed: int,
+    episode_config: MicrowaveEpisodeConfig,
 ) -> dict[str, Any]:
     """Lazy import keeps the parent process free of MuJoCo render state."""
 
@@ -47,6 +91,9 @@ def run_task_probe(
         task_id,
         output_path=output_path,
         save_individual_views=save_individual_views,
+        profile=profile,
+        seed=seed,
+        episode_config=episode_config,
     )
 
 
@@ -71,13 +118,12 @@ def _selected_task_ids(task_ids: Sequence[str] | None) -> tuple[str, ...]:
         raise ValueError("task selection must be non-empty")
     if len(selected) != len(set(selected)):
         raise ValueError("task selection contains duplicates")
-    for task_id in selected:
-        get_task(task_id)
     return selected
 
 
 def _inspect_video(path: Path, *, output_dir: Path) -> dict[str, Any]:
     inspection: dict[str, Any] = {
+        "required": True,
         "path": str(path.relative_to(output_dir)),
         "exists": path.is_file(),
         "bytes": 0,
@@ -105,59 +151,218 @@ def _inspect_video(path: Path, *, output_dir: Path) -> dict[str, Any]:
     return inspection
 
 
-def _run_case(payload: tuple[int, str, str]) -> tuple[int, dict[str, Any]]:
-    case_index, output_dir, task_id = payload
-    spec = get_task(task_id)
-    destination = Path(output_dir)
-    video_path = task_video_path(destination, task_id)
+def _optional_video() -> dict[str, Any]:
+    return {
+        "required": False,
+        "path": None,
+        "exists": False,
+        "bytes": 0,
+        "frame_count": 0,
+        "duration_s": 0.0,
+        "decode_ok": True,
+        "decode_error": None,
+    }
+
+
+def _probe_safety_clean(probe: dict[str, Any]) -> bool:
+    return probe.get("safety", {}).get("passed") is True
+
+
+def _failure_category(probe: dict[str, Any], video: dict[str, Any]) -> str | None:
+    if probe.get("execution_checks_passed") is True and video["decode_ok"] is True:
+        return None
+    if probe.get("success") is not True:
+        return f"expert:{probe.get('error_stage', 'unknown')}"
+    action_norms = probe.get("action_norms", {})
+    failed_checks = sorted(
+        name
+        for name, passed in action_norms.get("checks", {}).items()
+        if passed is not True
+    )
+    if failed_checks:
+        return "action_norm:" + ",".join(failed_checks)
+    if video["decode_ok"] is not True:
+        return "video_decode"
+    return "unknown"
+
+
+def _run_case(payload: _CasePayload) -> tuple[int, dict[str, Any]]:
+    spec = get_task(payload.task_id)
+    destination = Path(payload.output_dir)
+    video_path = None if payload.video_path is None else Path(payload.video_path)
+    episode_config = MicrowaveEpisodeConfig.from_dict(payload.episode_config)
     try:
         probe = run_task_probe(
-            task_id,
+            payload.task_id,
             output_path=video_path,
             save_individual_views=False,
+            profile=payload.profile,
+            seed=payload.seed,
+            episode_config=episode_config,
         )
     except Exception as error:
         probe = {
             "success": False,
+            "execution_checks_passed": False,
             "error_stage": "case_worker",
             "error": f"{type(error).__name__}: {error}",
         }
-    video = _inspect_video(video_path, output_dir=destination)
-    return case_index, {
-        "case_index": case_index,
-        "task_id": task_id,
+    video = (
+        _optional_video()
+        if video_path is None
+        else _inspect_video(video_path, output_dir=destination)
+    )
+    config = probe.get("episode_config") or payload.episode_config
+    passed = bool(
+        probe.get("execution_checks_passed") is True and video["decode_ok"] is True
+    )
+    return payload.case_index, {
+        "case_index": payload.case_index,
+        "task_id": payload.task_id,
         "task_index": spec.task_index,
         "instruction": spec.instruction,
+        "seed": payload.seed,
+        "profile": payload.profile,
+        "case_label": payload.case_label,
+        "episode_config": config,
         "probe": probe,
         "video": video,
-        "passed": bool(
-            probe.get("execution_checks_passed") is True and video["decode_ok"]
-        ),
+        "safety_passed": _probe_safety_clean(probe),
+        "failure_category": _failure_category(probe, video),
+        "passed": passed,
     }
 
 
 def _worker_failure(
-    payload: tuple[int, str, str], error: Exception
+    payload: _CasePayload, error: Exception
 ) -> tuple[int, dict[str, Any]]:
-    case_index, output_dir, task_id = payload
-    spec = get_task(task_id)
+    spec = get_task(payload.task_id)
     failure = f"{type(error).__name__}: {error}"
-    return case_index, {
-        "case_index": case_index,
-        "task_id": task_id,
+    return payload.case_index, {
+        "case_index": payload.case_index,
+        "task_id": payload.task_id,
         "task_index": spec.task_index,
         "instruction": spec.instruction,
+        "seed": payload.seed,
+        "profile": payload.profile,
+        "case_label": payload.case_label,
+        "episode_config": payload.episode_config,
         "probe": {
             "success": False,
+            "execution_checks_passed": False,
             "error_stage": "case_worker",
             "error": failure,
         },
-        "video": _inspect_video(
-            task_video_path(Path(output_dir), task_id),
-            output_dir=Path(output_dir),
-        ),
+        "video": _optional_video(),
+        "safety_passed": False,
+        "failure_category": "worker",
         "passed": False,
     }
+
+
+def _group_summary(
+    rows: Sequence[dict[str, Any]], key_names: tuple[str, ...]
+) -> list[dict[str, Any]]:
+    groups: dict[tuple[str, ...], list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        config = row["episode_config"]
+        values = []
+        for name in key_names:
+            if name == "task_id":
+                values.append(row["task_id"])
+            elif name == "path_template":
+                values.append(config["path_template"])
+            elif name == "tiramisu_side":
+                tiramisu = config.get("tiramisu")
+                if tiramisu is None:
+                    break
+                values.append(tiramisu["requested_side"])
+        else:
+            groups[tuple(values)].append(row)
+    summaries = []
+    for key, members in sorted(groups.items()):
+        passed = sum(bool(member["passed"]) for member in members)
+        rate = passed / len(members)
+        summaries.append(
+            {
+                **dict(zip(key_names, key, strict=True)),
+                "attempts": len(members),
+                "passed_attempts": passed,
+                "success_rate": rate,
+                "passed": rate >= MINIMUM_SUCCESS_RATE,
+            }
+        )
+    return summaries
+
+
+def _make_payloads(
+    destination: Path,
+    selected: tuple[str, ...],
+    *,
+    profile: EpisodeProfile,
+    seed_start: int,
+    cases_per_task: int,
+    episode_configs: Sequence[MicrowaveEpisodeConfig] | None = None,
+    case_labels: Sequence[str] | None = None,
+) -> tuple[list[_CasePayload], list[dict[str, Any]]]:
+    configs = (
+        [
+            sample_episode_config(task_id, seed_start + offset, profile)
+            for task_id in selected
+            for offset in range(cases_per_task)
+        ]
+        if episode_configs is None
+        else list(episode_configs)
+    )
+    labels = ["sampled" for _ in configs] if case_labels is None else list(case_labels)
+    if len(labels) != len(configs):
+        raise ValueError("case_labels must align with episode_configs")
+    representative_indices: set[int] = set()
+    represented_paths: set[tuple[str, str]] = set()
+    represented_sides: set[tuple[str, str]] = set()
+    for index, config in enumerate(configs):
+        path_key = (config.task_id, config.path_template)
+        tiramisu_side = (
+            None if config.tiramisu is None else config.tiramisu.requested_side
+        )
+        side_key = None if tiramisu_side is None else (config.task_id, tiramisu_side)
+        if path_key not in represented_paths or (
+            side_key is not None and side_key not in represented_sides
+        ):
+            representative_indices.add(index)
+        represented_paths.add(path_key)
+        if side_key is not None:
+            represented_sides.add(side_key)
+    task_counts = Counter(config.task_id for config in configs)
+    single_case_per_task = all(count == 1 for count in task_counts.values())
+    payloads = []
+    snapshots = []
+    for case_index, (config, case_label) in enumerate(
+        zip(configs, labels, strict=True), start=1
+    ):
+        video_path = (
+            _case_video_path(
+                destination,
+                config,
+                single_case_per_task=single_case_per_task,
+            )
+            if case_index - 1 in representative_indices
+            else None
+        )
+        payloads.append(
+            _CasePayload(
+                case_index=case_index,
+                output_dir=str(destination),
+                task_id=config.task_id,
+                seed=config.seed,
+                profile=config.profile,
+                video_path=None if video_path is None else str(video_path),
+                episode_config=config.to_dict(),
+                case_label=case_label,
+            )
+        )
+        snapshots.append(config.to_dict())
+    return payloads, snapshots
 
 
 def run_parallel_probes(
@@ -165,15 +370,38 @@ def run_parallel_probes(
     *,
     task_ids: Sequence[str] | None = None,
     max_workers: int = DEFAULT_MAX_WORKERS,
+    profile: EpisodeProfile = "baseline",
+    seed_start: int = 0,
+    cases_per_task: int = 1,
+    episode_configs: Sequence[MicrowaveEpisodeConfig] | None = None,
+    case_labels: Sequence[str] | None = None,
+    expected_path_templates: Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """Run all or a selected subset of microwave tasks in isolated processes."""
+    """Run deterministic diversity cases in isolated worker processes."""
 
     if not isinstance(max_workers, int) or isinstance(max_workers, bool):
         raise TypeError("max_workers must be an integer")
     if not 1 <= max_workers <= MAX_PARALLEL_TASKS:
         raise ValueError(f"max_workers must be in [1, {MAX_PARALLEL_TASKS}]")
-    selected = _selected_task_ids(task_ids)
-    actual_workers = min(max_workers, len(selected))
+    if profile not in EPISODE_PROFILES:
+        raise ValueError(f"unknown episode profile {profile!r}")
+    if not isinstance(seed_start, int) or isinstance(seed_start, bool):
+        raise TypeError("seed_start must be an integer")
+    if not isinstance(cases_per_task, int) or isinstance(cases_per_task, bool):
+        raise TypeError("cases_per_task must be an integer")
+    if cases_per_task < 1:
+        raise ValueError("cases_per_task must be positive")
+    if episode_configs is None:
+        selected = _selected_task_ids(task_ids)
+    else:
+        if not episode_configs:
+            raise ValueError("episode_configs must be non-empty")
+        configured_tasks = tuple(
+            dict.fromkeys(config.task_id for config in episode_configs)
+        )
+        selected = configured_tasks
+        if task_ids is not None and _selected_task_ids(task_ids) != selected:
+            raise ValueError("task_ids and episode_configs select different tasks")
     destination = default_output_dir() if output_dir is None else Path(output_dir)
     if destination.exists() and (
         not destination.is_dir() or any(destination.iterdir())
@@ -181,12 +409,33 @@ def run_parallel_probes(
         raise FileExistsError(f"batch output path is not empty: {destination}")
     destination.mkdir(parents=True, exist_ok=True)
     (destination / "videos").mkdir()
+    payloads, snapshots = _make_payloads(
+        destination,
+        selected,
+        profile=profile,
+        seed_start=seed_start,
+        cases_per_task=cases_per_task,
+        episode_configs=episode_configs,
+        case_labels=case_labels,
+    )
+    actual_workers = min(max_workers, len(payloads))
+    expected_templates = (
+        tuple(expected_path_templates)
+        if expected_path_templates is not None
+        else (("reference",) if profile == "baseline" else PATH_TEMPLATES)
+    )
+    _write_jsonl(destination / "episode_configs.jsonl", snapshots)
     _write_json(
         destination / "config_snapshot.json",
         {
             "task": "microwave",
-            "stage": "parallel_review",
+            "stage": "diversity_s2",
+            "profile": profile,
+            "seed_start": seed_start,
+            "cases_per_task": cases_per_task,
+            "minimum_success_rate": MINIMUM_SUCCESS_RATE,
             "selected_task_ids": list(selected),
+            "expected_path_templates": list(expected_templates),
             "parallelism": {
                 "requested_max_workers": max_workers,
                 "actual_workers": actual_workers,
@@ -194,14 +443,10 @@ def run_parallel_probes(
             },
             "video_contract": {
                 "camera_roles_left_to_right": list(CAMERA_ROLES),
-                "path": "videos/<task_id>_three_view.mp4",
+                "selection": "first case per task/path and tiramisu side",
             },
         },
     )
-    payloads = [
-        (index, str(destination), task_id)
-        for index, task_id in enumerate(selected, start=1)
-    ]
     started = perf_counter()
     rows: list[dict[str, Any]] = []
 
@@ -209,8 +454,8 @@ def run_parallel_probes(
         _index, row = result
         rows.append(row)
         print(
-            f"completed={len(rows):02d}/{len(payloads):02d} "
-            f"task={row['task_id']} passed={row['passed']}",
+            f"completed={len(rows):04d}/{len(payloads):04d} "
+            f"task={row['task_id']} seed={row['seed']} passed={row['passed']}",
             file=sys.stderr,
             flush=True,
         )
@@ -233,10 +478,55 @@ def run_parallel_probes(
 
     rows.sort(key=lambda row: int(row["case_index"]))
     _write_jsonl(destination / "results.jsonl", rows)
-    execution_checks_passed = bool(rows) and all(row["passed"] for row in rows)
+    task_groups = _group_summary(rows, ("task_id",))
+    path_groups = _group_summary(rows, ("task_id", "path_template"))
+    tiramisu_groups = _group_summary(rows, ("task_id", "tiramisu_side"))
+    observed_templates = {
+        (row["task_id"], row["episode_config"]["path_template"]) for row in rows
+    }
+    missing_path_coverage = [
+        {"task_id": task_id, "path_template": template}
+        for task_id in selected
+        for template in expected_templates
+        if (task_id, template) not in observed_templates
+    ]
+    failures = Counter(
+        row["failure_category"] for row in rows if row["failure_category"] is not None
+    )
+    safety_passed = all(bool(row["safety_passed"]) for row in rows)
+    rates_passed = all(
+        group["passed"] for group in (*task_groups, *path_groups, *tiramisu_groups)
+    )
+    video_rows = [row for row in rows if row["video"]["required"]]
+    videos_passed = all(row["video"]["decode_ok"] for row in video_rows)
+    automatic_checks_passed = bool(
+        rows
+        and safety_passed
+        and rates_passed
+        and videos_passed
+        and not missing_path_coverage
+    )
+    failure_summary = {
+        "categories": dict(sorted(failures.items())),
+        "failed_cases": [
+            {
+                "case_index": row["case_index"],
+                "task_id": row["task_id"],
+                "seed": row["seed"],
+                "category": row["failure_category"],
+                "error": row["probe"].get("error"),
+            }
+            for row in rows
+            if not row["passed"]
+        ],
+    }
+    _write_json(destination / "failure_summary.json", failure_summary)
     report = {
         "task": "microwave",
-        "stage": "parallel_review",
+        "stage": "diversity_s2",
+        "profile": profile,
+        "seed_start": seed_start,
+        "cases_per_task": cases_per_task,
         "selected_task_ids": list(selected),
         "parallelism": {
             "requested_max_workers": max_workers,
@@ -244,20 +534,36 @@ def run_parallel_probes(
             "hard_limit": MAX_PARALLEL_TASKS,
         },
         "elapsed_duration_s": perf_counter() - started,
-        "execution_checks_passed": execution_checks_passed,
+        "minimum_success_rate": MINIMUM_SUCCESS_RATE,
+        "automatic_checks_passed": automatic_checks_passed,
+        "execution_checks_passed": automatic_checks_passed,
+        "safety_checks_passed": safety_passed,
+        "success_rate_checks_passed": rates_passed,
+        "video_checks_passed": videos_passed,
         "manual_review_status": "required",
         "next_stage_allowed": False,
         "counts": {
-            "tasks_passed": sum(bool(row["passed"]) for row in rows),
-            "tasks_total": len(rows),
-            "videos_decoded": sum(bool(row["video"]["decode_ok"]) for row in rows),
-            "videos_total": len(rows),
+            "attempts_passed": sum(bool(row["passed"]) for row in rows),
+            "attempts_total": len(rows),
+            "videos_decoded": sum(
+                bool(row["video"]["decode_ok"]) for row in video_rows
+            ),
+            "videos_total": len(video_rows),
         },
-        "videos": {row["task_id"]: row["video"]["path"] for row in rows},
-        "failed_tasks": [row["task_id"] for row in rows if not row["passed"]],
+        "group_metrics": {
+            "tasks": task_groups,
+            "paths": path_groups,
+            "tiramisu_sides": tiramisu_groups,
+        },
+        "missing_path_coverage": missing_path_coverage,
+        "videos": {str(row["case_index"]): row["video"]["path"] for row in video_rows},
+        "failure_categories": failure_summary["categories"],
+        "failed_cases": failure_summary["failed_cases"],
         "evidence": {
             "config_snapshot": "config_snapshot.json",
+            "episode_configs": "episode_configs.jsonl",
             "results": "results.jsonl",
+            "failure_summary": "failure_summary.json",
         },
     }
     _write_json(destination / "validation_report.json", report)
@@ -267,6 +573,7 @@ def run_parallel_probes(
 __all__ = [
     "DEFAULT_MAX_WORKERS",
     "MAX_PARALLEL_TASKS",
+    "MINIMUM_SUCCESS_RATE",
     "default_output_dir",
     "run_parallel_probes",
     "task_video_path",

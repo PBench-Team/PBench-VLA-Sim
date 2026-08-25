@@ -102,6 +102,7 @@ class DrawerPullStrategy:
     approach_grip_pct: float
     hook_grip_pct: float
     pull_m: float
+    feedback_step_m: float
 
 
 @dataclass(frozen=True)
@@ -115,6 +116,7 @@ class DrawerPushStrategy:
     push_grip_pct: float
     push_m: float
     feedback_step_m: float
+    closed_target_m: float
     closed_settle_frames: int
     left_knob_clearance_offset_x_m: float
 
@@ -186,7 +188,7 @@ STRATEGY = MicrowaveStrategy(
     knob_left_to_right=KnobStrategy(
         route="data_aligned_bilateral_single_stage_clockwise",
         pregrasp_wrist_roll_rad=np.deg2rad(-43.3),
-        wrist_delta_rad=np.deg2rad(-90.0),
+        wrist_delta_rad=np.deg2rad(-96.0),
         pinch_axis=(_DIAGONAL, 0.0, _DIAGONAL),
         data_grasp_seed_qpos_rad=tuple(np.deg2rad((-3.3, 10.9, 65.7, -72.9, -43.3))),
         data_closure_offset_m=-0.002,
@@ -196,7 +198,7 @@ STRATEGY = MicrowaveStrategy(
     knob_right_to_left=KnobStrategy(
         route="camera_safe_right_side_single_stage_counterclockwise",
         pregrasp_wrist_roll_rad=np.deg2rad(-127.0),
-        wrist_delta_rad=np.deg2rad(100.0),
+        wrist_delta_rad=np.deg2rad(98.0),
         pinch_axis=(-_DIAGONAL, 0.0, _DIAGONAL),
         data_grasp_seed_qpos_rad=tuple(np.deg2rad((0.5, 16.8, 66.6, -82.9, -127.0))),
         data_closure_offset_m=-0.006,
@@ -219,9 +221,9 @@ STRATEGY = MicrowaveStrategy(
         sweep_approach_axis=(0.1565, 0.5595, -0.8139),
         sweep_closure_axis=(0.4819, 0.8762, 0.0068),
         sweep_contact_offset_m=0.014,
-        sweep_grip_pct=5.0,
+        sweep_grip_pct=10.0,
         sweep_target_rad=np.deg2rad(110.0),
-        minimum_sweep_angle_rad=np.deg2rad(105.0),
+        minimum_sweep_angle_rad=np.deg2rad(100.0),
         sweep_waypoints=28,
     ),
     close_door=DoorCloseStrategy(
@@ -250,7 +252,8 @@ STRATEGY = MicrowaveStrategy(
         interaction_wrist_roll_rad=0.0,
         approach_grip_pct=36.0,
         hook_grip_pct=36.0,
-        pull_m=max(0.180, DRAWER_OPEN_MIN_M + 0.012),
+        pull_m=max(0.130, DRAWER_OPEN_MIN_M + 0.012),
+        feedback_step_m=0.002,
     ),
     push_drawer=DrawerPushStrategy(
         route="top_down_fingertip_front_face_push",
@@ -262,6 +265,7 @@ STRATEGY = MicrowaveStrategy(
         push_grip_pct=5.0,
         push_m=0.100,
         feedback_step_m=0.001,
+        closed_target_m=0.006,
         closed_settle_frames=20,
         left_knob_clearance_offset_x_m=0.015,
     ),

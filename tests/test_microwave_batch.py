@@ -1,40 +1,59 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 
 from tasks.microwave import batch, cli
+from tasks.microwave import s2 as microwave_s2
 from tasks.microwave.catalog import TASKS
+from tasks.microwave.config import sample_episode_config
 
 
 def test_default_output_dir_uses_microwave_iteration_contract() -> None:
     output = batch.default_output_dir(datetime(2026, 8, 24, 14, 5))
 
-    assert output.name == "202608241405_parallel_review"
+    assert output.name == "202608241405_diversity_s2"
     assert output.parts[-4:-1] == ("artifacts", "tasks", "microwave")
 
 
-def test_parallel_subset_writes_one_three_view_video_per_task(
+def test_parallel_subset_writes_configured_three_view_evidence(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    calls: list[tuple[str, Path, bool]] = []
+    calls: list[tuple[str, Path | None, str, int]] = []
 
-    def fake_probe(task_id, *, output_path, save_individual_views):
-        calls.append((task_id, output_path, save_individual_views))
+    def fake_probe(
+        task_id,
+        *,
+        output_path,
+        save_individual_views,
+        profile,
+        seed,
+        episode_config,
+    ):
+        calls.append((task_id, output_path, profile, seed))
+        assert save_individual_views is False
+        assert episode_config.task_id == task_id
+        assert output_path is not None
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_bytes(b"video")
         return {
             "success": True,
             "execution_checks_passed": True,
             "task_id": task_id,
+            "episode_config": episode_config.to_dict(),
+            "diagnostics": {},
+            "action_norms": {"passed": True, "checks": {}},
+            "safety": {"passed": True, "checks": {}},
         }
 
     def fake_inspect(path, *, output_dir):
         return {
+            "required": True,
             "path": str(path.relative_to(output_dir)),
             "exists": True,
             "bytes": 5,
@@ -54,21 +73,26 @@ def test_parallel_subset_writes_one_three_view_video_per_task(
     )
 
     assert calls == [
-        ("open_door", output / "videos/open_door_three_view.mp4", False),
-        ("pull_drawer", output / "videos/pull_drawer_three_view.mp4", False),
+        ("open_door", output / "videos/open_door_three_view.mp4", "baseline", 0),
+        (
+            "pull_drawer",
+            output / "videos/pull_drawer_three_view.mp4",
+            "baseline",
+            0,
+        ),
     ]
-    assert report["execution_checks_passed"] is True
+    assert report["automatic_checks_passed"] is True
     assert report["manual_review_status"] == "required"
     assert report["parallelism"]["actual_workers"] == 1
     assert report["counts"] == {
-        "tasks_passed": 2,
-        "tasks_total": 2,
+        "attempts_passed": 2,
+        "attempts_total": 2,
         "videos_decoded": 2,
         "videos_total": 2,
     }
     assert report["videos"] == {
-        "open_door": "videos/open_door_three_view.mp4",
-        "pull_drawer": "videos/pull_drawer_three_view.mp4",
+        "1": "videos/open_door_three_view.mp4",
+        "2": "videos/pull_drawer_three_view.mp4",
     }
     config = json.loads((output / "config_snapshot.json").read_text())
     assert config["video_contract"]["camera_roles_left_to_right"] == [
@@ -76,39 +100,34 @@ def test_parallel_subset_writes_one_three_view_video_per_task(
         "left_rear",
         "right_rear",
     ]
+    assert len((output / "episode_configs.jsonl").read_text().splitlines()) == 2
     assert len((output / "results.jsonl").read_text().splitlines()) == 2
     assert json.loads((output / "validation_report.json").read_text()) == report
 
 
-def test_parallel_selection_defaults_to_all_catalog_tasks(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    selected: list[str] = []
+def test_parallel_selection_defaults_to_all_catalog_tasks() -> None:
+    assert batch._selected_task_ids(None) == tuple(task.task_id for task in TASKS)
 
-    def fake_case(payload):
-        case_index, output_dir, task_id = payload
-        selected.append(task_id)
-        return case_index, {
-            "case_index": case_index,
-            "task_id": task_id,
-            "video": {
-                "path": str(
-                    batch.task_video_path(Path(output_dir), task_id).relative_to(
-                        output_dir
-                    )
-                ),
-                "decode_ok": True,
-            },
-            "passed": True,
-        }
 
-    monkeypatch.setattr(batch, "_run_case", fake_case)
-    report = batch.run_parallel_probes(tmp_path / "all", max_workers=1)
+def test_explicit_multi_case_suite_uses_unique_video_paths(tmp_path: Path) -> None:
+    configs = [
+        sample_episode_config("open_door", 0, "baseline"),
+        sample_episode_config("open_door", 0, "collection"),
+        sample_episode_config("open_door", 1, "collection"),
+    ]
 
-    expected = [task.task_id for task in TASKS]
-    assert selected == expected
-    assert report["selected_task_ids"] == expected
+    payloads, _ = batch._make_payloads(
+        tmp_path,
+        ("open_door",),
+        profile="collection",
+        seed_start=0,
+        cases_per_task=1,
+        episode_configs=configs,
+        case_labels=["baseline", "wide", "high"],
+    )
+
+    paths = [payload.video_path for payload in payloads if payload.video_path]
+    assert len(paths) == len(set(paths)) == 3
 
 
 def test_parallel_selection_resolves_benchmark_task_aliases() -> None:
@@ -123,9 +142,7 @@ def test_parallel_selection_resolves_benchmark_task_aliases() -> None:
     )
 
 
-def test_parallel_selection_rejects_duplicates_and_invalid_workers(
-    tmp_path: Path,
-) -> None:
+def test_parallel_selection_rejects_invalid_arguments(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="duplicates"):
         batch.run_parallel_probes(
             tmp_path / "duplicates",
@@ -133,20 +150,33 @@ def test_parallel_selection_rejects_duplicates_and_invalid_workers(
         )
     with pytest.raises(ValueError, match="max_workers must be in"):
         batch.run_parallel_probes(tmp_path / "workers", max_workers=8)
+    with pytest.raises(ValueError, match="cases_per_task must be positive"):
+        batch.run_parallel_probes(tmp_path / "cases", cases_per_task=0)
 
 
-def test_cli_forwards_partial_task_selection(
+def test_cli_forwards_diversity_batch_arguments(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     captured: dict[str, object] = {}
 
-    def fake_parallel(output_dir, *, task_ids, max_workers):
+    def fake_parallel(
+        output_dir,
+        *,
+        task_ids,
+        max_workers,
+        profile,
+        seed_start,
+        cases_per_task,
+    ):
         captured.update(
             output_dir=output_dir,
             task_ids=task_ids,
             max_workers=max_workers,
+            profile=profile,
+            seed_start=seed_start,
+            cases_per_task=cases_per_task,
         )
         return {"execution_checks_passed": True}
 
@@ -162,6 +192,12 @@ def test_cli_forwards_partial_task_selection(
             str(output),
             "--max-workers",
             "2",
+            "--profile",
+            "collection",
+            "--seed-start",
+            "40",
+            "--cases-per-task",
+            "3",
         ]
     )
 
@@ -170,21 +206,20 @@ def test_cli_forwards_partial_task_selection(
         "output_dir": output,
         "task_ids": ["open_door", "pull_drawer"],
         "max_workers": 2,
+        "profile": "collection",
+        "seed_start": 40,
+        "cases_per_task": 3,
     }
 
 
-def test_cli_all_uses_the_full_catalog(
+def test_cli_all_uses_full_catalog_defaults(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict[str, object] = {}
 
-    def fake_parallel(output_dir, *, task_ids, max_workers):
-        captured.update(
-            output_dir=output_dir,
-            task_ids=task_ids,
-            max_workers=max_workers,
-        )
+    def fake_parallel(output_dir, **kwargs):
+        captured.update(output_dir=output_dir, **kwargs)
         return {"execution_checks_passed": True}
 
     monkeypatch.setattr(batch, "run_parallel_probes", fake_parallel)
@@ -195,4 +230,47 @@ def test_cli_all_uses_the_full_catalog(
         "output_dir": output,
         "task_ids": None,
         "max_workers": 7,
+        "profile": "baseline",
+        "seed_start": 0,
+        "cases_per_task": 1,
     }
+
+
+def test_s2_case_builder_has_frozen_counts_and_balanced_tiramisu() -> None:
+    configs, labels = microwave_s2.build_s2_cases()
+    categories = Counter(label.split(":", 1)[0] for label in labels)
+
+    assert len(configs) == len(labels) == 975
+    assert categories == {
+        "baseline": 11,
+        "screen": 180,
+        "boundary": 24,
+        "joint_random": 360,
+        "tiramisu_random": 160,
+        "long_random": 240,
+    }
+    assert Counter(
+        label for label in labels if label.startswith("tiramisu_random:")
+    ) == {
+        "tiramisu_random:left": 80,
+        "tiramisu_random:right": 80,
+    }
+    assert all(config.to_dict()["schema_version"] == 1 for config in configs)
+
+
+def test_s2_screen_builder_keeps_every_candidate_before_freeze() -> None:
+    configs, labels = microwave_s2.build_s2_screen_cases()
+    categories = Counter(label.split(":", 1)[0] for label in labels)
+
+    assert len(configs) == len(labels) == 335
+    assert categories == {"baseline": 11, "screen": 300, "boundary": 24}
+    assert {
+        int(label.rsplit(":", 1)[1])
+        for label in labels
+        if label.startswith("screen:open_hook_x_mm:")
+    } == {-10, -5, 0, 5, 10, 15, 20}
+    assert {
+        int(label.rsplit(":", 1)[1])
+        for label in labels
+        if label.startswith("screen:drawer_hook_x_mm:")
+    } == {-10, -5, 0, 5, 10}
