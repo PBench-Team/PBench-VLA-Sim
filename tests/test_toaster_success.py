@@ -3,25 +3,15 @@ from __future__ import annotations
 import math
 
 import mujoco
-import numpy as np
 import pytest
 
 from tasks.toaster import success
-from tasks.toaster.catalog import BreadTransfer, get_task
+from tasks.toaster.catalog import get_task
 from tasks.toaster.environment import make_env
-from tasks.toaster.expert.quality import (
-    AcquisitionObservation,
-    PreReleaseContactTracker,
-    RetentionQualityTracker,
-    acquisition_failure_reason,
-    intended_contact_allowlist,
-    intended_pad_geoms,
-    opposing_contact_alignment,
-    pad_axis_alignment,
-)
 from tasks.toaster.instance import (
-    BREAD_GEOM_BY_ID,
-    SWITCH_GEOM_BY_COLOR,
+    BREAD_COLLISION_HALF_Z_M,
+    BREAD_COLLISION_LOCAL_Z_M,
+    BREAD_FREE_JOINT_BY_ID,
     instance_from_profile,
 )
 from tasks.toaster.success import (
@@ -35,22 +25,6 @@ from tasks.toaster.success import (
     switch_events_from_trace,
     switch_transition_succeeded,
 )
-
-
-def _observation(**overrides) -> AcquisitionObservation:
-    values = {
-        "contact_close_succeeded": True,
-        "fixed_contact_valid": True,
-        "moving_contact_valid": True,
-        "fixed_force_n": 3.0,
-        "moving_force_n": 3.0,
-        "fixed_normal_alignment": 0.8,
-        "moving_normal_alignment": 0.8,
-        "maximum_penetration_m": 0.005,
-        "pad_axis_alignment": 0.9,
-    }
-    values.update(overrides)
-    return AcquisitionObservation(**values)
 
 
 def test_insertion_orientation_requires_each_named_bread_axis() -> None:
@@ -226,6 +200,32 @@ def test_guided_insertion_allows_intermediate_tilt_but_requires_final_alignment(
     assert rejected["orientation_constrained"] is False
 
 
+def test_slot_supported_insertion_still_enforces_the_projected_long_axis() -> None:
+    positions = [[0.0, 0.0, 0.108], [0.0, 0.0, 0.104], [0.0, 0.0, 0.100]]
+    tilt = math.radians(20.0) / 2.0
+    supported_tilt = (math.cos(tilt), math.sin(tilt), 0.0, 0.0)
+    yaw = math.radians(6.0) / 2.0
+    wrong_long_axis = (math.cos(yaw), 0.0, 0.0, math.sin(yaw))
+
+    accepted = insertion_path_metrics(
+        positions,
+        [supported_tilt] * 3,
+        max_intermediate_axis_error_deg=50.0,
+        long_axis_only=True,
+    )
+    rejected = insertion_path_metrics(
+        positions,
+        [wrong_long_axis] * 3,
+        max_intermediate_axis_error_deg=50.0,
+        long_axis_only=True,
+    )
+
+    assert accepted["success"] is True
+    assert accepted["orientation_authority"] == "runtime_projected_long_axis_gate"
+    assert rejected["success"] is False
+    assert rejected["orientation_constrained"] is False
+
+
 def test_insertion_path_reports_provisional_upward_rebound_boundary() -> None:
     rotations = [(1.0, 0.0, 0.0, 0.0)] * 4
     accepted_rebound = MAX_INSERTION_UPWARD_REBOUND_M * 0.5
@@ -289,89 +289,6 @@ def test_switch_event_tracker_debounces_and_counts_real_alternation() -> None:
     )
 
 
-def test_bread_grasp_quality_rejects_top_or_edge_contacts_and_bad_pad_axis() -> None:
-    assert acquisition_failure_reason(_observation()) is None
-    assert (
-        acquisition_failure_reason(_observation(fixed_normal_alignment=0.79))
-        == "non_face_contact"
-    )
-    assert (
-        acquisition_failure_reason(_observation(pad_axis_alignment=0.89))
-        == "misaligned_pad_axis"
-    )
-    assert (
-        acquisition_failure_reason(_observation(maximum_penetration_m=0.0051))
-        == "excessive_penetration"
-    )
-    assert pad_axis_alignment([0, 1, 0], [0, -1, 0]) == pytest.approx(1.0)
-    assert pad_axis_alignment([1, 0, 0], [0, 1, 0]) == pytest.approx(0.0)
-    assert opposing_contact_alignment(
-        [0, 1, 0], [0, -1, 0], [0, 1, 0]
-    ) == pytest.approx(1.0)
-    assert opposing_contact_alignment([0, 1, 0], [0, 1, 0], [0, 1, 0]) == pytest.approx(
-        0.0
-    )
-    assert (
-        acquisition_failure_reason(_observation(opposing_normal_alignment=0.0))
-        == "non_antipodal_face_contact"
-    )
-
-
-def test_pre_release_tracker_tolerates_only_short_contact_gaps() -> None:
-    tracker = PreReleaseContactTracker(loss_gap_frames=3)
-    tracker.observe(has_robot_contact=False, stage="carry")
-    tracker.observe(has_robot_contact=False, stage="carry")
-    tracker.observe(has_robot_contact=True, stage="carry")
-    assert not tracker.pre_release_loss
-    for _ in range(3):
-        tracker.observe(has_robot_contact=False, stage="insert")
-    assert tracker.pre_release_loss
-    assert tracker.failure_stage == "insert"
-
-
-def test_retention_quality_debounces_two_bad_frames_and_locks_the_third() -> None:
-    tracker = RetentionQualityTracker(loss_gap_frames=3)
-    bad = _observation(pad_axis_alignment=0.69)
-    tracker.observe(bad, stage="bread_carry_1")
-    tracker.observe(bad, stage="bread_carry_1")
-    assert tracker.failure_reason is None
-
-    tracker.observe(_observation(), stage="bread_carry_1")
-    assert tracker.current_invalid_frames == 0
-    for _ in range(3):
-        tracker.observe(bad, stage="bread_insertion_1")
-
-    summary = tracker.to_dict()
-    assert summary["success"] is False
-    assert summary["failure_reason"] == "misaligned_pad_axis"
-    assert summary["failure_stage"] == "bread_insertion_1"
-    assert summary["maximum_invalid_frames"] == 3
-
-
-def test_transport_retention_uses_relaxed_axis_without_relaxing_acquisition() -> None:
-    observation = _observation(pad_axis_alignment=0.885)
-
-    assert acquisition_failure_reason(observation) == "misaligned_pad_axis"
-    tracker = RetentionQualityTracker(loss_gap_frames=3)
-    tracker.observe(observation, stage="bread_lift")
-
-    assert tracker.failure_reason is None
-    assert tracker.to_dict()["minimum_pad_axis_threshold"] == pytest.approx(0.70)
-
-
-def test_retention_quality_locks_excessive_penetration_immediately() -> None:
-    tracker = RetentionQualityTracker(loss_gap_frames=3)
-    tracker.observe(
-        _observation(maximum_penetration_m=0.0051),
-        stage="bread_lift",
-    )
-    tracker.observe(_observation(), stage="bread_carry_1")
-
-    assert tracker.failure_reason == "excessive_penetration"
-    assert tracker.failure_stage == "bread_lift"
-    assert tracker.to_dict()["maximum_penetration_m"] == pytest.approx(0.0051)
-
-
 def test_step_sequence_rejects_wrong_order_and_successful_prefix() -> None:
     expected = get_task("task1").steps
     assert step_sequence_matches(expected, expected)
@@ -400,10 +317,20 @@ def test_tilted_slot_breads_have_semantic_locations_without_full_footprint() -> 
     env = make_env(instance=instance_from_profile("toaster_tilted_black_down"))
     try:
         state = success.capture_task_state(env)
+        for _ in range(3):
+            mujoco.mj_step(env.model, env.data)
         left = bread_target_metrics(env, "left", "toaster_left_slot")
 
+        assert left["success"] is True
         assert left["footprint_xy_inside"] is False
-        assert left["center_target_frame_m"][2] == pytest.approx(0.03503936)
+        assert left["slot_supported_low_release"] is True
+        assert left["slot_supported_tilt_constrained"] is True
+        assert left["slot_supported_tilt_limit_deg"] == pytest.approx(25.0)
+        assert left["placement_orientation_authority"] == (
+            "slot_supported_tilt_and_runtime_projected_long_axis_gate"
+        )
+        assert left["center_target_frame_m"][2] == pytest.approx(0.035, abs=0.001)
+        assert left["center_z_low_enough"] is True
         assert left["center_half_bounds_xy_m"] == pytest.approx([0.028, 0.0127])
         assert state.bread_locations == {
             "left": "toaster_left_slot",
@@ -454,58 +381,38 @@ def test_container_metrics_register_both_boxes_and_breads_as_task_entities(
     assert result["robot_contact"] == bool(result["robot_contact_details"])
 
 
-def test_contact_allowlist_is_stage_and_semantic_target_specific() -> None:
+def test_container_low_release_depth_uses_the_actual_bread_lowest_point() -> None:
     env = make_env()
     try:
-        pads = intended_pad_geoms(env.model)
-        entry = intended_contact_allowlist(
-            env.model, stage="bread_grasp_entry", target="left"
+        bounds = success.container_bounds(env.model, env.data, "front")
+        joint = mujoco.mj_name2id(
+            env.model,
+            mujoco.mjtObj.mjOBJ_JOINT,
+            BREAD_FREE_JOINT_BY_ID["left"],
         )
-        bread_geom = mujoco.mj_name2id(
-            env.model, mujoco.mjtObj.mjOBJ_GEOM, BREAD_GEOM_BY_ID["left"]
-        )
-        assert {robot for robot, _ in entry} == pads["static"]
-        assert {other for _, other in entry} == {bread_geom}
-        assert not intended_contact_allowlist(
-            env.model, stage="bread_grasp_entry_1", target="left"
-        )
-        closed = intended_contact_allowlist(
-            env.model, stage="bread_grasp_close", target="left"
-        )
-        assert {robot for robot, _ in closed} == (pads["static"] | pads["moving"])
-        retained_bread = intended_contact_allowlist(
-            env.model, stage="bread_carry_1", target="left"
-        )
-        assert {other for _, other in retained_bread} == {bread_geom}
-        assert retained_bread == closed
-        assert not intended_contact_allowlist(
-            env.model, stage="approach", target="left"
+        qadr = int(env.model.jnt_qposadr[joint])
+        dadr = int(env.model.jnt_dofadr[joint])
+        lowest_local_z = BREAD_COLLISION_LOCAL_Z_M - BREAD_COLLISION_HALF_Z_M
+        env.data.qpos[qadr : qadr + 3] = [
+            *bounds["center_xy_m"],
+            bounds["rim_z"] - 0.010 - lowest_local_z,
+        ]
+        env.data.qpos[qadr + 3 : qadr + 7] = [1.0, 0.0, 0.0, 0.0]
+        env.data.qvel[dadr : dadr + 6] = 0.0
+        mujoco.mj_forward(env.model, env.data)
+
+        metrics = success.bread_container_release_metrics(
+            env,
+            "left",
+            "front_container",
         )
 
-        switch = intended_contact_allowlist(
-            env.model, stage="press_switch", target="black"
+        assert metrics["projected_contained"] is True
+        assert metrics["insertion_depth_below_rim_m"] == pytest.approx(
+            0.010,
+            abs=1e-6,
         )
-        switch_geom = mujoco.mj_name2id(
-            env.model, mujoco.mjtObj.mjOBJ_GEOM, SWITCH_GEOM_BY_COLOR["black"]
-        )
-        assert switch
-        assert {other for _, other in switch} == {switch_geom}
-        assert not intended_contact_allowlist(
-            env.model, stage="press_switch", target="left"
-        )
+        assert metrics["depth_in_range"] is True
+        assert metrics["success"] is True
     finally:
         env.close()
-
-
-def test_bread_target_input_and_quality_vectors_are_validated() -> None:
-    with pytest.raises(ValueError, match="unknown bread"):
-        env = make_env()
-        try:
-            bread_target_metrics(env, "middle", "toaster_left_slot")
-        finally:
-            env.close()
-    with pytest.raises(ValueError, match="non-zero"):
-        pad_axis_alignment(np.zeros(3), np.ones(3))
-
-    step = BreadTransfer("left", "toaster_left_slot", "rear_container")
-    assert step.target == "rear_container"

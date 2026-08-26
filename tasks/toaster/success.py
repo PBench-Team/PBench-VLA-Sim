@@ -22,9 +22,10 @@ from tasks.assets.toaster.model import (
     BREAD_BOX_OPENING_HALF_Y_M,
     BREAD_BOX_PARTS,
     BREAD_BOX_RIM_LOCAL_Z_M,
+    BREAD_TILT_ANGLE_RAD,
     toaster_slot_collision_geom_names,
 )
-from tasks.common.placement import collision_geoms, containment_metrics
+from tasks.common.placement import body_aabb, collision_geoms, containment_metrics
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD, ROBOT_JOINT_NAMES
 from tasks.toaster.catalog import (
     BreadTransfer,
@@ -72,6 +73,10 @@ SLIDER_UP_MIN_M = -0.001
 
 SLOT_LONG_AXIS_MARGIN_M = 0.002
 SLOT_THICKNESS_AXIS_MARGIN_M = 0.006
+MAX_SLOT_SUPPORTED_TILT_DEG = float(np.degrees(BREAD_TILT_ANGLE_RAD)) + 5.0
+MAX_SLOT_SUPPORTED_CENTER_Z_M = (
+    BREAD_COLLISION_HALF_Z_M + SLOT_THICKNESS_AXIS_MARGIN_M
+)
 HOME_QPOS_TOLERANCE_RAD = 0.02
 PRESERVED_POSITION_TOLERANCE_M = 0.002
 PRESERVED_ORIENTATION_TOLERANCE_DEG = 2.0
@@ -188,8 +193,12 @@ def insertion_path_metrics(
     step_limited = bool(np.all(step_lengths <= max_step_m + 1e-9))
     vertical = bool(np.all(lateral_steps <= max_lateral_step_m + 1e-9))
     orientation_constrained = bool(
-        long_axis_only
-        or (
+        (
+            all(item["long_axis_constrained"] for item in orientation)
+            and final_orientation["long_axis_constrained"]
+        )
+        if long_axis_only
+        else (
             all(item["orientation_constrained"] for item in orientation)
             and final_orientation["orientation_constrained"]
         )
@@ -451,7 +460,7 @@ def _bread_robot_contact_details(
     return result
 
 
-def _container_bounds(
+def container_bounds(
     model: mujoco.MjModel,
     data: mujoco.MjData,
     position: str,
@@ -484,6 +493,78 @@ def _container_bounds(
         "yaw_rad": yaw,
         "bottom_z": float(bottom_z),
         "rim_z": float(rim_z),
+    }
+
+
+def bread_container_release_metrics(
+    env: ToasterEnv,
+    bread: str,
+    target: str,
+    *,
+    center_margin_m: float = 0.002,
+    minimum_depth_m: float = 0.008,
+    maximum_depth_m: float = 0.012,
+) -> dict[str, Any]:
+    """Measure whether a held slice is ready for a low container release."""
+
+    if target not in {"front_container", "rear_container"}:
+        raise ValueError(f"not a container target: {target!r}")
+    position = target.removesuffix("_container")
+    container_name = CONTAINER_BODY_BY_POSITION[position]
+    bounds_by_name = {
+        body_name: container_bounds(env.model, env.data, container_position)
+        for container_position, body_name in CONTAINER_BODY_BY_POSITION.items()
+    }
+    bounds = bounds_by_name[container_name]
+    bread_name = f"toaster_bread_{bread}"
+    raw = containment_metrics(
+        env.model,
+        env.data,
+        bounds_by_name,
+        [f"toaster_bread_{bread_id}" for bread_id in BREAD_FREE_JOINT_BY_ID],
+        min_solid_xy_fraction=MIN_CONTAINER_SOLID_XY_FRACTION,
+    )[bread_name][container_name]
+    body = _bread_body_id(env.model, bread)
+    center_xy = np.asarray(env.data.xipos[body, :2], dtype=float)
+    bounds_center = np.asarray(bounds["center_xy_m"], dtype=float)
+    yaw = float(bounds["yaw_rad"])
+    c, s = np.cos(yaw), np.sin(yaw)
+    world_to_local = np.array([[c, s], [-s, c]])
+    center_local_xy = (center_xy - bounds_center) @ world_to_local.T
+    half_opening = np.asarray(bounds["half_opening_xy_m"], dtype=float)
+    available_margin = half_opening - np.abs(center_local_xy)
+    centered_with_margin = bool(
+        np.all(available_margin >= center_margin_m - 1e-12)
+    )
+    low, _ = body_aabb(env.model, env.data, bread_name)
+    insertion_depth_m = float(bounds["rim_z"] - low[2])
+    depth_in_range = bool(
+        minimum_depth_m - 1e-12
+        <= insertion_depth_m
+        <= maximum_depth_m + 1e-12
+    )
+    projected_contained = bool(
+        centered_with_margin
+        and raw["solid_xy_fraction"] >= MIN_CONTAINER_SOLID_XY_FRACTION
+    )
+    return {
+        "success": bool(projected_contained and depth_in_range),
+        "projected_contained": projected_contained,
+        "centered_with_margin": centered_with_margin,
+        "center_local_xy_m": center_local_xy.tolist(),
+        "available_center_margin_xy_m": available_margin.tolist(),
+        "required_center_margin_m": center_margin_m,
+        "solid_xy_fraction": raw["solid_xy_fraction"],
+        "minimum_solid_xy_fraction": MIN_CONTAINER_SOLID_XY_FRACTION,
+        "insertion_depth_below_rim_m": insertion_depth_m,
+        "minimum_depth_m": minimum_depth_m,
+        "maximum_depth_m": maximum_depth_m,
+        "depth_in_range": depth_in_range,
+        "supported_by_target": raw["supported_by_container"],
+        "stable": raw["stable"],
+        "speed_m_s": raw["speed_m_s"],
+        "angular_speed_rad_s": raw["angular_speed_rad_s"],
+        "bounds": bounds,
     }
 
 
@@ -579,10 +660,23 @@ def bread_target_metrics(
             :2
         ] + np.array([SLOT_LONG_AXIS_MARGIN_M, SLOT_THICKNESS_AXIS_MARGIN_M])
         center_inside = bool(np.all(np.abs(center_delta[:2]) <= half + 1e-12))
+        center_low_enough = bool(
+            abs(float(center_delta[2])) <= MAX_SLOT_SUPPORTED_CENTER_Z_M + 1e-12
+        )
+        supported_tilt_constrained = bool(
+            orientation["long_axis_constrained"]
+            and orientation["thickness_axis_error_deg"]
+            <= MAX_SLOT_SUPPORTED_TILT_DEG + 1e-9
+            and orientation["insertion_axis_error_deg"]
+            <= MAX_SLOT_SUPPORTED_TILT_DEG + 1e-9
+        )
+        slot_supported_low_release = bool(
+            center_inside and center_low_enough and supported_tilt_constrained
+        )
         released = not robot_contact
         success = bool(
             center_inside
-            and footprint_inside
+            and (footprint_inside or slot_supported_low_release)
             and support_contact
             and released
             and stable
@@ -596,8 +690,13 @@ def bread_target_metrics(
             "center_xy_inside": center_inside,
             "center_target_frame_m": center_delta.tolist(),
             "center_half_bounds_xy_m": half.tolist(),
+            "center_z_low_enough": center_low_enough,
+            "center_z_limit_m": MAX_SLOT_SUPPORTED_CENTER_Z_M,
             "footprint_xy_inside": footprint_inside,
             "footprint_target_frame_xy_m": footprint,
+            "slot_supported_low_release": slot_supported_low_release,
+            "slot_supported_tilt_constrained": supported_tilt_constrained,
+            "slot_supported_tilt_limit_deg": MAX_SLOT_SUPPORTED_TILT_DEG,
             "supported_by_target": support_contact,
             "robot_contact": robot_contact,
             "robot_contact_details": _bread_robot_contact_details(
@@ -610,21 +709,23 @@ def bread_target_metrics(
             "orientation": orientation,
             "placement_orientation_authority": (
                 "slot_footprint_containment_and_runtime_world_pose_gate"
+                if footprint_inside
+                else "slot_supported_tilt_and_runtime_projected_long_axis_gate"
             ),
         }
 
     if target in {"front_container", "rear_container"}:
         position = target.removesuffix("_container")
         container_name = CONTAINER_BODY_BY_POSITION[position]
-        container_bounds = {
-            body_name: _container_bounds(env.model, env.data, container_position)
+        bounds_by_name = {
+            body_name: container_bounds(env.model, env.data, container_position)
             for container_position, body_name in CONTAINER_BODY_BY_POSITION.items()
         }
-        bounds = container_bounds[container_name]
+        bounds = bounds_by_name[container_name]
         raw = containment_metrics(
             env.model,
             env.data,
-            container_bounds,
+            bounds_by_name,
             [f"toaster_bread_{bread_id}" for bread_id in BREAD_FREE_JOINT_BY_ID],
             min_solid_xy_fraction=MIN_CONTAINER_SOLID_XY_FRACTION,
         )[body_name][container_name]
@@ -1000,9 +1101,11 @@ __all__ = [
     "TaskState",
     "WHITE_ENDPOINT_MIN_RAD",
     "WHITE_EXIT_MAX_RAD",
-    "bread_target_metrics",
+    "bread_container_release_metrics",
     "bread_stability_metrics",
+    "bread_target_metrics",
     "capture_task_state",
+    "container_bounds",
     "evaluate_step",
     "evaluate_task",
     "insertion_orientation_metrics",

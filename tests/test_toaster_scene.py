@@ -11,20 +11,28 @@ from tasks.assets.toaster.model import (
     BREAD_TILT_ANGLE_RAD,
     BUTTON_TRAVEL_M,
     COLLISION,
+    MUJOCO_ARENA_MEMORY,
     ROCKER_RANGE_RAD,
     SLIDER_RANGE_M,
     TOASTER_STATIC_COLLISION_ASSETS,
     TOASTER_UPPER_ASSEMBLY_OFFSET_Z_M,
     TILTED_TOASTER_BREAD_Z_M,
     bread_box_collision_geom_names,
+    scene_xml,
     toaster_slot_collision_geom_names,
     toaster_static_collision_geom_names,
 )
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD, ROBOT_JOINT_NAMES
 from tasks.toaster.environment import make_env
 from tasks.toaster.instance import BREAD_FREE_JOINT_BY_ID, instance_for_task
+from tasks.toaster.layout import scene_for_layout
 
 ASSET_DIR = Path("tasks/assets/toaster")
+
+
+def test_toaster_scene_reserves_contact_constraint_arena() -> None:
+    assert MUJOCO_ARENA_MEMORY == "32M"
+    assert '<size memory="32M"/>' in scene_xml("toaster_test", scene_for_layout(0))
 
 
 def _joint_qpos(env, name: str) -> float:

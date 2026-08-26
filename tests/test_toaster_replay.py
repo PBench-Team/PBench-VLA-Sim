@@ -1,0 +1,178 @@
+"""Contract tests for the real-clip replay expert."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from tasks.assets.toaster.model import ToasterScene
+from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
+from tasks.toaster.catalog import REAL_DATASET_LAYOUTS, TASKS, covered_cases
+from tasks.toaster.environment import make_env
+from tasks.toaster.instance import instance_for_task
+from tasks.toaster.layout import LAYOUT_IDS, scene_for_layout
+from tasks.toaster.replay.clips import Anchor, RealClip, available_clips, clip_for
+from tasks.toaster.replay.retarget import (
+    ToolRetargeter,
+    object_centers_m,
+    warp_schedule,
+)
+from tasks.toaster.replay.runner import build_targets
+
+TASK_IDS = tuple(task.task_id for task in TASKS)
+COVERED = covered_cases()
+
+
+def _clip(anchors, frames: int = 120) -> RealClip:
+    joints = np.zeros((frames, 6))
+    joints[:, 1] = -1.0
+    joints[:, 2] = 1.0
+    return RealClip(
+        episode=0,
+        layout=0,
+        task="task0",
+        fps=30,
+        anchors=tuple(anchors),
+        joints_rad=joints,
+        bias_m={"toaster": np.zeros(3), "container": np.zeros(3)},
+    )
+
+
+def test_exactly_the_covered_cases_have_a_reference_clip():
+    assert set(available_clips()) == {(layout, task) for task, layout in COVERED}
+
+
+def test_uncovered_cases_are_not_implemented():
+    uncovered = [
+        (layout_id, task_id)
+        for layout_id in LAYOUT_IDS
+        for task_id in TASK_IDS
+        if layout_id not in REAL_DATASET_LAYOUTS[task_id]
+    ]
+    assert len(uncovered) == 10
+    for layout_id, task_id in uncovered:
+        with pytest.raises(KeyError):
+            clip_for(layout_id, task_id)
+
+
+@pytest.mark.parametrize(("task_id", "layout_id"), COVERED)
+def test_reference_clips_describe_a_real_episode(layout_id: int, task_id: str):
+    clip = clip_for(layout_id, task_id)
+    assert clip.layout == layout_id
+    assert clip.task == task_id
+    assert clip.fps == 30
+    assert clip.frame_count > 30
+    assert clip.joints_rad.shape[1] == 6
+    assert clip.anchors
+    for anchor in clip.anchors:
+        assert 0 <= anchor.frame < clip.frame_count
+        assert anchor.owner in ("toaster", "container")
+
+
+def test_warp_is_zero_at_both_ends_and_flat_across_an_anchor():
+    scene = scene_for_layout(0)
+    centers = object_centers_m(scene)
+    anchor = Anchor(frame=60, owner="toaster", object_xy_m=(0.0, 0.0), kind="grasp")
+    warp = warp_schedule(_clip([anchor]), scene)
+
+    assert warp.shape == (120, 3)
+    assert np.allclose(warp[0], 0.0)
+    assert np.allclose(warp[-1], 0.0)
+    assert np.allclose(warp[anchor.frame, :2], centers["toaster"][:2])
+    plateau = warp[anchor.frame - 20 : anchor.frame + 10]
+    assert np.allclose(plateau, warp[anchor.frame], atol=1e-9)
+
+
+def test_the_bias_offsets_only_its_own_object():
+    scene = scene_for_layout(0)
+    centers = object_centers_m(scene)
+    clip = _clip([Anchor(frame=60, owner="container", object_xy_m=(0.0, 0.0),
+                         kind="grasp")])
+    biased = RealClip(
+        episode=clip.episode, layout=clip.layout, task=clip.task, fps=clip.fps,
+        anchors=clip.anchors, joints_rad=clip.joints_rad,
+        bias_m={"toaster": np.array([0.0, 0.0, 0.05]),
+                "container": np.array([0.0, -0.004, 0.0])},
+    )
+    warp = warp_schedule(biased, scene)[60]
+    assert warp == pytest.approx(centers["container"] + np.array([0.0, -0.004, 0.0]))
+
+
+def test_object_centers_follow_the_scene():
+    scene = ToasterScene(
+        toaster_center_xy_m=(0.11, 0.33), bread_box_center_m=(-0.12, 0.27, 0.005)
+    )
+    centers = object_centers_m(scene)
+    assert centers["toaster"][:2] == pytest.approx((0.11, 0.33))
+    assert centers["container"][:2] == pytest.approx((-0.12, 0.27))
+
+
+def test_zero_warp_returns_the_reference_pose():
+    scene = scene_for_layout(0)
+    env = make_env(scene, instance=instance_for_task("task0", scene=scene))
+    try:
+        solver = ToolRetargeter(env.model, env.data)
+        reference = np.array([0.2, -0.9, 1.0, 0.7, 0.1, 0.4])
+        solved, position_error, wrist_error = solver.solve(reference, np.zeros(3))
+        assert solved == pytest.approx(reference, abs=1e-9)
+        assert position_error < 1e-9
+        assert wrist_error < 1e-9
+    finally:
+        env.close()
+
+
+def test_a_horizontal_shift_moves_the_tool_by_that_shift():
+    scene = scene_for_layout(0)
+    env = make_env(scene, instance=instance_for_task("task0", scene=scene))
+    try:
+        solver = ToolRetargeter(env.model, env.data)
+        reference = np.array([0.2, -0.9, 1.0, 0.7, 0.1, 0.4])
+        before = solver.tool_pose(reference)[0].copy()
+        shift = np.array([0.02, -0.015, 0.01])
+        solved, position_error, wrist_error = solver.solve(reference, shift)
+        after = solver.tool_pose(solved)[0]
+        # The azimuth pre-rotation makes the warped pose reachable to first
+        # order; a 30 mm shift leaves well under a millimetre and a degree.
+        assert position_error < 1e-3
+        assert wrist_error < 0.03
+        assert after == pytest.approx(before + shift, abs=1e-3)
+        assert solved[5] == pytest.approx(reference[5])
+    finally:
+        env.close()
+
+
+def test_the_shift_keeps_the_wrist_pointing_the_same_way_about_the_base():
+    scene = scene_for_layout(0)
+    env = make_env(scene, instance=instance_for_task("task1", scene=scene))
+    try:
+        solver = ToolRetargeter(env.model, env.data)
+        reference = np.array([0.2, -0.9, 1.0, 0.7, 0.1, 0.4])
+        before_point, before_rotation, _ = solver.tool_pose(reference)
+        solved, _, wrist_error = solver.solve(
+            reference, np.array([0.03, 0.0, 0.0])
+        )
+        after_point, after_rotation, _ = solver.tool_pose(solved)
+        turn = np.arctan2(
+            after_point[1] - solver.base_xy[1], after_point[0] - solver.base_xy[0]
+        ) - np.arctan2(
+            before_point[1] - solver.base_xy[1], before_point[0] - solver.base_xy[0]
+        )
+        cos, sin = np.cos(turn), np.sin(turn)
+        expected = np.array([[cos, -sin, 0.0], [sin, cos, 0.0], [0.0, 0.0, 1.0]]) @ before_rotation
+        assert wrist_error < 0.03
+        assert np.max(np.abs(after_rotation - expected)) < 0.03
+    finally:
+        env.close()
+
+
+def test_targets_start_and_end_at_the_home_pose():
+    scene = scene_for_layout(0)
+    env = make_env(scene, instance=instance_for_task("task2", scene=scene))
+    try:
+        targets, diagnostics = build_targets(clip_for(0, "task2"), env)
+        assert targets[0] == pytest.approx(ROBOT_INITIAL_QPOS_RAD, abs=0.02)
+        assert targets[-1] == pytest.approx(ROBOT_INITIAL_QPOS_RAD, abs=0.02)
+        assert np.max(np.abs(np.diff(targets, axis=0))) <= 0.05
+        assert diagnostics["worst_position_error_mm"] < 5.0
+    finally:
+        env.close()

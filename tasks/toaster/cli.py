@@ -9,6 +9,7 @@ from typing import Sequence
 
 from tasks.toaster.catalog import TASKS
 from tasks.toaster.layout import LAYOUT_IDS
+from tasks.toaster.s2 import DEFAULT_MAX_WORKERS, MAX_PARALLEL_CASES
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -36,6 +37,13 @@ def _build_parser() -> argparse.ArgumentParser:
         action="append",
         help="select a layout; repeat for multiple layouts (default: all four)",
     )
+    s2.add_argument(
+        "--max-workers",
+        type=int,
+        choices=range(1, MAX_PARALLEL_CASES + 1),
+        default=DEFAULT_MAX_WORKERS,
+        help="maximum parallel cases (default: 40)",
+    )
     s2.add_argument("--output-dir", type=Path)
     return parser
 
@@ -52,12 +60,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     elif args.command == "probe":
         from tasks.toaster.expert.probe import run_task_probe
 
-        result = run_task_probe(
-            args.task,
-            layout_id=args.layout,
-            output_path=args.output,
-            save_individual_views=args.output is not None,
-        )
+        try:
+            result = run_task_probe(
+                args.task,
+                layout_id=args.layout,
+                output_path=args.output,
+                save_individual_views=args.output is not None,
+            )
+        except KeyError as error:
+            raise SystemExit(str(error).strip('"')) from error
         print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
         if result.get("success") is not True:
             raise SystemExit(1)
@@ -68,6 +79,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             args.output_dir,
             task_ids=args.task,
             layout_ids=args.layout,
+            max_workers=args.max_workers,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         passed = (

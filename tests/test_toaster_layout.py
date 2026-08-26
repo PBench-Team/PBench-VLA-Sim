@@ -17,11 +17,13 @@ from tasks.toaster.layout import (
 )
 
 
+# Registered against the toaster_v21 real dataset; see the note in
+# tasks/toaster/layout.py and the evidence directory it points at.
 EXPECTED_LAYOUT_COORDINATES = {
-    0: ((0.110, 0.345), (-0.120, 0.315, 0.005)),
-    1: ((0.075, 0.350), (-0.155, 0.210, 0.005)),
-    2: ((0.075, 0.345), (0.145, 0.155, 0.005)),
-    3: ((-0.050, 0.350), (0.145, 0.305, 0.005)),
+    0: ((0.124, 0.331), (-0.116, 0.270, 0.005)),
+    1: ((0.070, 0.342), (-0.128, 0.165, 0.005)),
+    2: ((0.075, 0.330), (0.166, 0.144, 0.005)),
+    3: ((-0.045, 0.327), (0.140, 0.243, 0.005)),
 }
 
 

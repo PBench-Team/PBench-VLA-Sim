@@ -1,4 +1,4 @@
-"""Single-task S2 expert probe with synchronized three-camera evidence."""
+"""Single-task S2 probe: replay the reference real clip, with camera evidence."""
 
 from __future__ import annotations
 
@@ -15,15 +15,13 @@ from tasks.common.scene_base import (
     TABLE_DEPTH_M,
     TaskCameraRenderer,
 )
-from tasks.toaster.catalog import get_task
+from tasks.toaster.catalog import get_task, is_covered
 from tasks.toaster.environment import make_env
-from tasks.toaster.expert.execution import execute_plan
-from tasks.toaster.expert.models import PlanningError
-from tasks.toaster.expert.planning import plan_task
 from tasks.toaster.instance import instance_for_task
 from tasks.toaster.layout import scene_for_layout
+from tasks.toaster.replay.runner import replay_task
 
-PLANNING_FAILURE_VIDEO_FRAMES = 75
+MISSING_CLIP_VIDEO_FRAMES = 75
 
 
 class S2Recorder:
@@ -66,6 +64,7 @@ class S2Recorder:
             fps=25,
             codec="libx264",
             quality=7,
+            ffmpeg_params=["-threads", "1"],
         )
         self.video_paths["preview"] = str(output_path)
         if save_individual_views:
@@ -76,6 +75,7 @@ class S2Recorder:
                     fps=25,
                     codec="libx264",
                     quality=7,
+                    ffmpeg_params=["-threads", "1"],
                 )
                 self.video_paths[role] = str(path)
         if save_desk_top_view:
@@ -85,6 +85,7 @@ class S2Recorder:
                 fps=25,
                 codec="libx264",
                 quality=7,
+                ffmpeg_params=["-threads", "1"],
             )
             self.video_paths["desk_top"] = str(path)
             self.desk_top_renderer = mujoco.Renderer(
@@ -185,9 +186,14 @@ def run_task_probe(
     save_individual_views: bool = True,
     save_desk_top_view: bool = False,
 ) -> dict[str, Any]:
-    """Plan and physically execute one catalog task from its own initial state."""
+    """Replay one catalog task's reference real clip from its own initial state."""
 
     spec = get_task(task_id)
+    if not is_covered(layout_id, task_id):
+        raise KeyError(
+            f"{task_id} is not defined for layout {layout_id}: the real dataset "
+            "has no such episode (catalog.REAL_DATASET_LAYOUTS)"
+        )
     scene = scene_for_layout(layout_id)
     env = make_env(scene=scene, instance=instance_for_task(spec, scene=scene))
     recorder = S2Recorder(
@@ -199,27 +205,21 @@ def run_task_probe(
     result: dict[str, Any]
     started = perf_counter()
     try:
-        planning_started = perf_counter()
-        plan = plan_task(env, spec, env.initial_qpos())
-        planning_duration_s = perf_counter() - planning_started
-        execution_started = perf_counter()
-        execution = execute_plan(env, plan, spec=spec, recorder=recorder)
-        execution_duration_s = perf_counter() - execution_started
+        replay = replay_task(env, spec, recorder=recorder)
         result = {
-            "success": execution.success,
+            "success": replay.success,
             "task_id": task_id,
             "layout_id": layout_id,
             "instruction": spec.instruction,
             "initial_profile": spec.initial_profile,
-            "planning_duration_s": planning_duration_s,
-            "execution_duration_s": execution_duration_s,
-            "plan": plan.to_dict(),
-            "execution": execution.to_dict(),
+            "replay": replay.to_dict(),
         }
-    except PlanningError as error:
-        recorder.set_stage("planning_failed", target=None, step_index=None)
+    except KeyError as error:
+        # No reference clip for this cell: record the initial state so the video
+        # contract still holds, and say so instead of moving the arm.
+        recorder.set_stage("missing_clip", target=None, step_index=None)
         if output_path is not None:
-            for _ in range(PLANNING_FAILURE_VIDEO_FRAMES * recorder.every):
+            for _ in range(MISSING_CLIP_VIDEO_FRAMES * recorder.every):
                 mujoco.mj_step(env.model, env.data)
                 recorder.capture(env.data)
         result = {
@@ -228,8 +228,8 @@ def run_task_probe(
             "layout_id": layout_id,
             "instruction": spec.instruction,
             "initial_profile": spec.initial_profile,
-            "error_stage": "planning",
-            "planning_error": error.to_dict(),
+            "error_stage": "clip",
+            "error": str(error),
             "execution_started": False,
         }
     except Exception as error:

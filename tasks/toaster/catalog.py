@@ -51,6 +51,54 @@ INITIAL_PROFILES = (
 )
 
 
+# Which numbered layouts each task actually has real episodes for, in
+# ``toaster_v21``.  The operator never recorded these ten combinations, so the
+# project does not implement them either: no expert clip, no S2 case, no design.
+# Counts and the derivation are in ACTION_SPEC.md 1.1.1.
+REAL_DATASET_LAYOUTS: Mapping[str, tuple[int, ...]] = MappingProxyType(
+    {
+        "task0": (0, 1, 2, 3),
+        "task1": (0, 1, 2, 3),
+        "task2": (0, 1, 2, 3),
+        "task3": (0, 1, 2, 3),
+        "task4": (0, 1),
+        "task5": (1, 2),
+        "task6": (0, 1, 2),
+        "task7": (0, 1, 2),
+        "task8": (1, 3),
+        "task9": (1, 3),
+    }
+)
+
+
+def layouts_for_task(task_id: str) -> tuple[int, ...]:
+    """Numbered layouts this task is defined for; the rest are out of scope."""
+
+    try:
+        return REAL_DATASET_LAYOUTS[task_id]
+    except (KeyError, TypeError) as error:
+        raise KeyError(f"unknown toaster task {task_id!r}") from error
+
+
+def is_covered(layout_id: int, task_id: str) -> bool:
+    return layout_id in REAL_DATASET_LAYOUTS.get(task_id, ())
+
+
+def covered_cases(
+    task_ids: tuple[str, ...] | None = None,
+    layout_ids: tuple[int, ...] | None = None,
+) -> tuple[tuple[str, int], ...]:
+    """Every ``(task_id, layout_id)`` the project implements, in catalog order."""
+
+    selected_tasks = tuple(task.task_id for task in TASKS) if task_ids is None else task_ids
+    return tuple(
+        (task_id, layout_id)
+        for task_id in selected_tasks
+        for layout_id in layouts_for_task(task_id)
+        if layout_ids is None or layout_id in layout_ids
+    )
+
+
 def _require_mapping(raw: object, context: str) -> Mapping[str, Any]:
     if not isinstance(raw, Mapping):
         raise ValueError(f"{context} must be an object")
@@ -388,6 +436,17 @@ def validate_catalog() -> list[str]:
         errors.append("task_id values are not unique")
     if len({task.instruction for task in TASKS}) != len(TASKS):
         errors.append("instructions are not unique")
+    if tuple(REAL_DATASET_LAYOUTS) != expected_ids:
+        errors.append(
+            f"REAL_DATASET_LAYOUTS keys {tuple(REAL_DATASET_LAYOUTS)!r} != {expected_ids!r}"
+        )
+    for task_id, layout_ids in REAL_DATASET_LAYOUTS.items():
+        if not layout_ids:
+            errors.append(f"{task_id} has no covered layout")
+        if tuple(sorted(set(layout_ids))) != tuple(layout_ids):
+            errors.append(f"{task_id} layout ids are unsorted or duplicated")
+        if any(layout_id not in (0, 1, 2, 3) for layout_id in layout_ids):
+            errors.append(f"{task_id} references an unknown layout")
     if any(not task.instruction.isascii() for task in TASKS):
         errors.append("instructions must be English ASCII text")
 
@@ -432,11 +491,15 @@ __all__ = [
     "INITIAL_PROFILES",
     "SLIDER_DIRECTIONS",
     "SWITCH_COLORS",
+    "REAL_DATASET_LAYOUTS",
     "TASKS",
     "TASK_BY_ID",
     "TOASTER_SLOTS",
     "BreadId",
     "BreadLocation",
+    "covered_cases",
+    "is_covered",
+    "layouts_for_task",
     "BreadTransfer",
     "InitialProfile",
     "MoveSlider",

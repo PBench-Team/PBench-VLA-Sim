@@ -1,6 +1,6 @@
-"""Shared expert planner and executor for toaster atomic tasks."""
+"""Toaster expert: replay the reference real trajectory for a catalog task."""
 
-from tasks.toaster.expert.execution import ExecutionResult, execute_plan
-from tasks.toaster.expert.planning import plan_task
+from tasks.toaster.expert.probe import run_task_probe
+from tasks.toaster.replay import ReplayResult, clip_for, replay_task
 
-__all__ = ["ExecutionResult", "execute_plan", "plan_task"]
+__all__ = ["ReplayResult", "clip_for", "replay_task", "run_task_probe"]

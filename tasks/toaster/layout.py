@@ -12,23 +12,33 @@ DEFAULT_LAYOUT_ID = 0
 
 # Image order supplied for the physical 450 x 450 mm perforated work surface.
 # +X points right and +Y points away from the robot (toward the image top).
+#
+# The four placements are registered against the toaster_v21 real dataset rather
+# than eyeballed from the reference photographs.  Each real grasp frame is pushed
+# through the simulator's own SO101 model, which puts the bread's mid-plane
+# between the jaw pads; a least-squares fit over those constraints gives the
+# object translation, and a replay grid search resolves the residual millimetres.
+# Evidence: artifacts/tasks/toaster/202608261241_real_sim_layout_gap/
+# (fit_scene.py, grid_sweep.py, eval_matrix.py).  Replaying raw real joint
+# trajectories lands 37/75 transfers here versus 3/75 with the earlier
+# hand-placed coordinates.
 TOASTER_LAYOUTS: Mapping[int, ToasterScene] = MappingProxyType(
     {
         0: ToasterScene(
-            toaster_center_xy_m=(0.110, 0.345),
-            bread_box_center_m=(-0.120, 0.315, 0.005),
+            toaster_center_xy_m=(0.124, 0.331),
+            bread_box_center_m=(-0.116, 0.270, 0.005),
         ),
         1: ToasterScene(
-            toaster_center_xy_m=(0.075, 0.350),
-            bread_box_center_m=(-0.155, 0.210, 0.005),
+            toaster_center_xy_m=(0.070, 0.342),
+            bread_box_center_m=(-0.128, 0.165, 0.005),
         ),
         2: ToasterScene(
-            toaster_center_xy_m=(0.075, 0.345),
-            bread_box_center_m=(0.145, 0.155, 0.005),
+            toaster_center_xy_m=(0.075, 0.330),
+            bread_box_center_m=(0.166, 0.144, 0.005),
         ),
         3: ToasterScene(
-            toaster_center_xy_m=(-0.050, 0.350),
-            bread_box_center_m=(0.145, 0.305, 0.005),
+            toaster_center_xy_m=(-0.045, 0.327),
+            bread_box_center_m=(0.140, 0.243, 0.005),
         ),
     }
 )

@@ -14,6 +14,7 @@ from so101_nexus_core import get_so101_menagerie_model_path
 from tasks.common.scene_base import (
     CAMERA_HEIGHT,
     CAMERA_WIDTH,
+    ROBOT_JOINT_NAMES,
     SKYBOX_TEXTURE_XML,
     apply_common_model_config,
     rig_worldbody_xml,
@@ -26,6 +27,14 @@ COLLISION = HERE / "collision"
 ROBOT_XML = get_so101_menagerie_model_path()
 
 PHYSICS_TIMESTEP_S = 0.001
+MUJOCO_ARENA_MEMORY = "32M"
+# The first five joints keep the values Menagerie resolves.  Raising them to
+# kv 4.0 / damping 2.0 does cut the replay tremor by a third (joint-acceleration
+# RMS 48.5 -> 32.1) but drops S2 from 34/40 to 18/40: every clip's millimetre
+# calibration was scanned against this plant, so changing it invalidates them.
+# Evidence: artifacts/tasks/toaster/202608261620_real_retarget/FINDINGS.md 8.
+ARM_ACTUATOR_KV = 2.731
+ARM_JOINT_DAMPING = 0.60
 
 BREAD_CENTERS_M = {
     "left": (-0.042, 0.0, 0.13069),
@@ -108,9 +117,9 @@ DYNAMIC_COLLISION = (
 class ToasterScene:
     """Placement of the toaster and the connected two-part bread-box assembly."""
 
-    toaster_center_xy_m: tuple[float, float] = (0.110, 0.345)
+    toaster_center_xy_m: tuple[float, float] = (0.124, 0.331)
     toaster_yaw_rad: float = 0.0
-    bread_box_center_m: tuple[float, float, float] = (-0.120, 0.315, 0.005)
+    bread_box_center_m: tuple[float, float, float] = (-0.116, 0.270, 0.005)
     bread_box_yaw_rad: float = float(np.pi / 2.0)
 
     def _bread_box_part_center_m(self, side: str) -> tuple[float, float, float]:
@@ -424,6 +433,7 @@ def _bread_box_xml(scene: ToasterScene) -> str:
 def scene_xml(model_name: str, scene: ToasterScene) -> str:
     return f"""
 <mujoco model="{model_name}">
+  <size memory="{MUJOCO_ARENA_MEMORY}"/>
   <option timestep="{PHYSICS_TIMESTEP_S}" gravity="0 0 -9.81"
           integrator="implicitfast" cone="elliptic" impratio="10"
           noslip_iterations="5"/>
@@ -475,6 +485,18 @@ def scene_xml(model_name: str, scene: ToasterScene) -> str:
 """
 
 
+def _apply_arm_damping(model: mujoco.MjModel) -> None:
+    """Raise the first five joints' damping and actuator kv above Menagerie's."""
+
+    for name in ROBOT_JOINT_NAMES[:5]:
+        joint = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
+        actuator = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, name)
+        if joint < 0 or actuator < 0:
+            raise ValueError(f"model is missing arm joint {name!r}")
+        model.dof_damping[model.jnt_dofadr[joint]] = ARM_JOINT_DAMPING
+        model.actuator_biasprm[actuator, 2] = -ARM_ACTUATOR_KV
+
+
 def compile_model(model_name: str, scene: ToasterScene) -> mujoco.MjModel:
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".xml", dir=ROBOT_XML.parent, delete=False
@@ -486,11 +508,14 @@ def compile_model(model_name: str, scene: ToasterScene) -> mujoco.MjModel:
     finally:
         path.unlink(missing_ok=True)
     apply_common_model_config(model)
+    _apply_arm_damping(model)
     model.opt.timestep = PHYSICS_TIMESTEP_S
     return model
 
 
 __all__ = [
+    "ARM_ACTUATOR_KV",
+    "ARM_JOINT_DAMPING",
     "BREAD_CENTERS_M",
     "BREAD_COLLISION_HALF_X_M",
     "BREAD_COLLISION_HALF_Y_M",

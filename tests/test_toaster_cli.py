@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
+
 import pytest
 
 from tasks.toaster import cli, s2
-from tasks.toaster.catalog import TASKS
+from tasks.toaster.catalog import TASKS, covered_cases
 
 
 def test_catalog_command_prints_task0_through_task9(
@@ -25,15 +26,13 @@ def test_default_s2_output_uses_four_layout_ten_task_contract() -> None:
     assert path.parts[-4:-1] == ("artifacts", "tasks", "toaster")
 
 
-def test_expected_video_paths_include_diagnostic_top_view(tmp_path: Path) -> None:
-    preview = tmp_path / "attempt_01_preview.mp4"
-    assert s2.expected_video_paths(preview) == {
-        "preview": preview,
-        "wrist": tmp_path / "attempt_01_preview_wrist.mp4",
-        "left_rear": tmp_path / "attempt_01_preview_left_rear.mp4",
-        "right_rear": tmp_path / "attempt_01_preview_right_rear.mp4",
-        "desk_top": tmp_path / "attempt_01_preview_desk_top.mp4",
-    }
+def test_s2_videos_are_grouped_by_task(tmp_path: Path) -> None:
+    preview = s2.case_video_path(tmp_path, "task9", 2)
+    assert preview == tmp_path / "videos/task9/layout2_three_view.mp4"
+    assert s2.expected_video_paths(preview) == {"three_view": preview}
+    assert s2.task_montage_path(tmp_path, "task9", [0, 2]) == (
+        tmp_path / "videos/task9/layouts_0_2_three_view_vertical.mp4"
+    )
 
 
 def test_selected_s2_case_forwards_layout_and_writes_report(
@@ -60,9 +59,9 @@ def test_selected_s2_case_forwards_layout_and_writes_report(
         save_desk_top_view,
     ):
         calls.append((task_id, layout_id))
-        assert output_path.name == "attempt_01_preview.mp4"
-        assert save_individual_views is True
-        assert save_desk_top_view is True
+        assert output_path == tmp_path / "s2/videos/task2/layout3_three_view.mp4"
+        assert save_individual_views is False
+        assert save_desk_top_view is False
         return {"success": True}
 
     def fake_video_validation(task_id, layout_id, paths, *, output_dir):
@@ -82,25 +81,58 @@ def test_selected_s2_case_forwards_layout_and_writes_report(
             ],
         )
 
+    def fake_montage(payload):
+        _, task_id, layout_ids = payload
+        return (
+            {"task_id": task_id, "layout_ids": list(layout_ids), "passed": True},
+            {
+                "decode_ok": True,
+                "view": "task_layouts_vertical",
+                "task_id": task_id,
+                "layout_id": None,
+                "layout_ids": list(layout_ids),
+            },
+        )
+
     monkeypatch.setattr(s2, "validate_task", fake_validate)
     monkeypatch.setattr(s2, "run_task_probe", fake_probe)
     monkeypatch.setattr(s2, "_validate_task_videos", fake_video_validation)
+    monkeypatch.setattr(s2, "_build_task_montage", fake_montage)
 
     report = s2.run_s2_validation(
         tmp_path / "s2",
         task_ids=["task2"],
         layout_ids=[3],
         settle_steps=12,
+        max_workers=1,
     )
 
     assert calls == [("task2", 3)]
     assert report["selected_checks_passed"] is True
     assert report["automatic_checks_passed"] is False
     assert report["counts"]["cases_passed"] == 1
-    assert report["counts"]["videos_decoded"] == 5
+    assert report["counts"]["videos_decoded"] == 2
+    assert report["counts"]["case_videos_total"] == 1
+    assert report["counts"]["task_montages_total"] == 1
+    assert report["parallelism"]["actual_case_workers"] == 1
+    snapshot = json.loads((tmp_path / "s2/config_snapshot.json").read_text())
+    assert snapshot["arm_dynamics"]["source"] == "SO101_menagerie_asset"
+    assert set(snapshot["arm_dynamics"]["joints"]) == {
+        "shoulder_pan",
+        "shoulder_lift",
+        "elbow_flex",
+        "wrist_flex",
+        "wrist_roll",
+    }
+    for dynamics in snapshot["arm_dynamics"]["joints"].values():
+        assert dynamics == {
+            "actuator_kp": pytest.approx(998.22),
+            "actuator_kv": pytest.approx(2.731),
+            "joint_damping": pytest.approx(0.60),
+        }
 
 
-def test_full_matrix_is_four_layouts_by_ten_tasks(
+def test_full_matrix_covers_only_the_recorded_layout_task_pairs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -119,15 +151,52 @@ def test_full_matrix_is_four_layouts_by_ten_tasks(
         "_validate_task_videos",
         lambda task_id, layout_id, paths, *, output_dir: (
             {"passed": True, "frame_count": 10},
-            [{"decode_ok": True} for _ in s2.VIDEO_VIEWS],
+            [
+                {
+                    "decode_ok": True,
+                    "task_id": task_id,
+                    "layout_id": layout_id,
+                }
+                for _ in s2.VIDEO_VIEWS
+            ],
+        ),
+    )
+    monkeypatch.setattr(
+        s2,
+        "_build_task_montage",
+        lambda payload: (
+            {
+                "task_id": payload[1],
+                "layout_ids": list(payload[2]),
+                "passed": True,
+            },
+            {
+                "decode_ok": True,
+                "task_id": payload[1],
+                "layout_id": None,
+                "layout_ids": list(payload[2]),
+            },
         ),
     )
 
-    report = s2.run_s2_validation(tmp_path / "full")
-    assert report["counts"]["cases_total"] == 4 * len(TASKS) == 40
+    report = s2.run_s2_validation(tmp_path / "full", max_workers=1)
+    covered = len(covered_cases())
+    assert covered == 30 < 4 * len(TASKS)
+    assert report["counts"]["cases_total"] == covered
+    assert len(report["skipped_cases"]) == 4 * len(TASKS) - covered
     assert report["automatic_checks_passed"] is True
     assert report["next_stage_allowed"] is False
     assert report["next_stage_blocker"] == "manual multi-view review"
+    assert report["counts"]["case_videos_total"] == covered
+    assert report["counts"]["task_montages_total"] == len(TASKS)
+    assert report["counts"]["videos_total"] == covered + len(TASKS)
+
+
+def test_selecting_an_unrecorded_pair_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="no real-dataset coverage"):
+        s2.run_s2_validation(
+            tmp_path / "uncovered", task_ids=["task5"], layout_ids=[0]
+        )
 
 
 def test_duplicate_case_selection_is_rejected(tmp_path: Path) -> None:
@@ -135,6 +204,15 @@ def test_duplicate_case_selection_is_rejected(tmp_path: Path) -> None:
         s2.run_s2_validation(tmp_path / "tasks", task_ids=["task2", "task2"])
     with pytest.raises(ValueError, match="layout selection contains duplicates"):
         s2.run_s2_validation(tmp_path / "layouts", layout_ids=[1, 1])
+
+
+@pytest.mark.parametrize("max_workers", [0, 41])
+def test_s2_rejects_workers_outside_hard_limit(
+    tmp_path: Path,
+    max_workers: int,
+) -> None:
+    with pytest.raises(ValueError, match="max_workers must be in"):
+        s2.run_s2_validation(tmp_path / f"workers_{max_workers}", max_workers=max_workers)
 
 
 def test_cli_probe_requires_and_forwards_layout(
@@ -165,11 +243,12 @@ def test_cli_s2_forwards_task_and_layout_selection(
 ) -> None:
     captured: dict[str, object] = {}
 
-    def fake_s2(output_dir, *, task_ids, layout_ids):
+    def fake_s2(output_dir, *, task_ids, layout_ids, max_workers):
         captured.update(
             output_dir=output_dir,
             task_ids=task_ids,
             layout_ids=layout_ids,
+            max_workers=max_workers,
         )
         return {
             "selected_checks_passed": True,
@@ -198,4 +277,5 @@ def test_cli_s2_forwards_task_and_layout_selection(
         "output_dir": output,
         "task_ids": ["task2", "task4"],
         "layout_ids": [1, 3],
+        "max_workers": 40,
     }
