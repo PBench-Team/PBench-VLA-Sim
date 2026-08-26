@@ -1,0 +1,185 @@
+{
+  "schema": "microwave_collection_plan_v1",
+  "task": "microwave",
+  "profile": "collection",
+  "total_episodes": 324,
+  "total_max_attempts": 648,
+  "continuous_stratum_bins": 4,
+  "seed": {
+    "base": 1000000,
+    "task_stride": 10000,
+    "retry_formula": "seed_start + plan_slot + retry_index * task_quota"
+  },
+  "path_tempo_cells": [
+    {"path_template": "reference", "tempo_profile": "p10"},
+    {"path_template": "high_clearance", "tempo_profile": "p50"},
+    {"path_template": "wide_standoff", "tempo_profile": "p90"},
+    {"path_template": "reference", "tempo_profile": "p50"},
+    {"path_template": "high_clearance", "tempo_profile": "p90"},
+    {"path_template": "wide_standoff", "tempo_profile": "p10"},
+    {"path_template": "reference", "tempo_profile": "p90"},
+    {"path_template": "high_clearance", "tempo_profile": "p10"},
+    {"path_template": "wide_standoff", "tempo_profile": "p50"}
+  ],
+  "tasks": [
+    {
+      "task_index": 0,
+      "task_id": "open_door",
+      "episodes": 20,
+      "max_attempts": 40,
+      "path_tempo_quotas": [3, 3, 2, 2, 2, 2, 2, 2, 2],
+      "continuous_fields": [
+        "door_hook_x_offset_m",
+        "door_pull_direction_offset_rad",
+        "door_hook_transition_rad",
+        "door_final_angle_rad"
+      ]
+    },
+    {
+      "task_index": 1,
+      "task_id": "close_door",
+      "episodes": 25,
+      "max_attempts": 50,
+      "path_tempo_quotas": [2, 2, 3, 3, 3, 3, 3, 3, 3],
+      "continuous_fields": ["initial_pose.door_angle_rad"]
+    },
+    {
+      "task_index": 2,
+      "task_id": "pull_drawer",
+      "episodes": 22,
+      "max_attempts": 44,
+      "path_tempo_quotas": [2, 2, 3, 3, 3, 3, 2, 2, 2],
+      "continuous_fields": [
+        "initial_pose.door_angle_rad",
+        "drawer_hook_x_offset_m",
+        "drawer_final_extension_m"
+      ]
+    },
+    {
+      "task_index": 3,
+      "task_id": "push_drawer",
+      "episodes": 23,
+      "max_attempts": 46,
+      "path_tempo_quotas": [3, 3, 2, 2, 2, 2, 3, 3, 3],
+      "continuous_fields": [
+        "initial_pose.door_angle_rad",
+        "initial_pose.drawer_extension_m"
+      ]
+    },
+    {
+      "task_index": 4,
+      "task_id": "place_tiramisu_in_drawer",
+      "episodes": 30,
+      "max_attempts": 60,
+      "path_tempo_quotas": [3, 3, 3, 3, 4, 4, 4, 3, 3],
+      "continuous_fields": [
+        "initial_pose.door_angle_rad",
+        "initial_pose.drawer_extension_m",
+        "tiramisu.initial_yaw_rad",
+        "tiramisu.initial_x_norm",
+        "tiramisu.initial_y_norm",
+        "tiramisu.release_x_norm",
+        "tiramisu.release_y_norm"
+      ],
+      "tiramisu": {
+        "side_quotas": {"left": 15, "right": 15},
+        "yaw_bins": 8,
+        "release_x_sign_quotas": {"negative": 15, "positive": 15}
+      }
+    },
+    {
+      "task_index": 5,
+      "task_id": "open_door_then_pull_drawer",
+      "episodes": 24,
+      "max_attempts": 48,
+      "path_tempo_quotas": [3, 3, 3, 3, 2, 2, 2, 3, 3],
+      "continuous_fields": [
+        "door_hook_x_offset_m",
+        "door_pull_direction_offset_rad",
+        "door_hook_transition_rad",
+        "door_final_angle_rad",
+        "drawer_hook_x_offset_m",
+        "drawer_final_extension_m"
+      ]
+    },
+    {
+      "task_index": 6,
+      "task_id": "push_drawer_then_close_door",
+      "episodes": 20,
+      "max_attempts": 40,
+      "path_tempo_quotas": [2, 2, 2, 2, 2, 2, 3, 3, 2],
+      "continuous_fields": [
+        "initial_pose.door_angle_rad",
+        "initial_pose.drawer_extension_m"
+      ]
+    },
+    {
+      "task_index": 7,
+      "task_id": "turn_knob_left_to_right",
+      "episodes": 40,
+      "max_attempts": 80,
+      "path_tempo_quotas": [5, 5, 5, 4, 4, 4, 4, 4, 5],
+      "continuous_fields": [
+        "initial_pose.lever_angle_rad",
+        "knob_final_angle_rad"
+      ]
+    },
+    {
+      "task_index": 8,
+      "task_id": "turn_knob_right_to_left",
+      "episodes": 40,
+      "max_attempts": 80,
+      "path_tempo_quotas": [4, 4, 4, 5, 5, 5, 4, 4, 5],
+      "continuous_fields": [
+        "initial_pose.lever_angle_rad",
+        "knob_final_angle_rad"
+      ]
+    },
+    {
+      "task_index": 9,
+      "task_id": "turn_knob_right_to_left_then_open_door_then_pull_drawer",
+      "episodes": 40,
+      "max_attempts": 80,
+      "path_tempo_quotas": [5, 5, 5, 5, 4, 4, 4, 4, 4],
+      "continuous_fields": [
+        "initial_pose.lever_angle_rad",
+        "knob_final_angle_rad",
+        "door_hook_x_offset_m",
+        "door_pull_direction_offset_rad",
+        "door_hook_transition_rad",
+        "door_final_angle_rad",
+        "drawer_hook_x_offset_m",
+        "drawer_final_extension_m"
+      ]
+    },
+    {
+      "task_index": 10,
+      "task_id": "place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_turn_knob_left_to_right",
+      "episodes": 40,
+      "max_attempts": 80,
+      "path_tempo_quotas": [4, 4, 4, 4, 5, 5, 5, 5, 4],
+      "continuous_fields": [
+        "initial_pose.door_angle_rad",
+        "initial_pose.drawer_extension_m",
+        "initial_pose.lever_angle_rad",
+        "knob_final_angle_rad",
+        "tiramisu.initial_yaw_rad",
+        "tiramisu.initial_x_norm",
+        "tiramisu.initial_y_norm",
+        "tiramisu.release_x_norm",
+        "tiramisu.release_y_norm"
+      ],
+      "tiramisu": {
+        "side_quotas": {"left": 20, "right": 20},
+        "yaw_bins": 8,
+        "release_x_sign_quotas": {"negative": 20, "positive": 20}
+      }
+    }
+  ],
+  "tiramisu_acceptance": {
+    "minimum_distinct_candidate_ids": 8,
+    "minimum_axis_fraction": 0.2,
+    "minimum_fixed_jaw_side_fraction": 0.2,
+    "episode_regrasp_allowed": false
+  }
+}

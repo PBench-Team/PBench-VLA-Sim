@@ -57,6 +57,7 @@ TIRAMISU_MASS_KG = 0.015
 
 DRAWER_OPENING_CENTER_LOCAL_M = (0.034221, -0.074)
 DRAWER_OPENING_HALF_XY_M = (0.055650, 0.070)
+DRAWER_HANDLE_LOCAL_Y_M = -0.146
 DRAWER_FLOOR_TOP_LOCAL_Z_M = -0.064523116
 DRAWER_RIM_LOCAL_Z_M = -0.013523117
 
@@ -204,10 +205,10 @@ def assembly_xml(pose: MicrowavePose = DEFAULT_POSE) -> str:
         {_group_geoms(DRAWER_PARTS, zero)}
         {_group_collision_geoms(DRAWER_PARTS, zero, dynamic=True)}
         <site name="microwave_drawer_handle_site"
-              pos="0.034221000 -0.146000000 -0.040500000" size="0.002"
+              pos="0.034221000 {DRAWER_HANDLE_LOCAL_Y_M:.9f} -0.040500000" size="0.002"
               rgba="0 1 0 0"/>
         <site name="microwave_drawer_handle_top_site"
-              pos="0.034221000 -0.146000000 {DRAWER_RIM_LOCAL_Z_M:.9f}" size="0.002"
+              pos="0.034221000 {DRAWER_HANDLE_LOCAL_Y_M:.9f} {DRAWER_RIM_LOCAL_Z_M:.9f}" size="0.002"
               rgba="0 1 0 0"/>
         <site name="microwave_drawer_interior_site"
               pos="0.034221000 -0.074000000 -0.064523116" size="0.002"
@@ -364,6 +365,7 @@ __all__ = [
     "DRAWER_FLOOR_TOP_LOCAL_Z_M",
     "DRAWER_OPENING_CENTER_LOCAL_M",
     "DRAWER_OPENING_HALF_XY_M",
+    "DRAWER_HANDLE_LOCAL_Y_M",
     "DRAWER_RANGE_M",
     "DRAWER_RIM_LOCAL_Z_M",
     "LEVER_PIVOT_M",

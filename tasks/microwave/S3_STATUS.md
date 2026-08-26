@@ -1,0 +1,79 @@
+# Microwave S3 正式采集状态
+
+本文件记录 Microwave 正式专家数据采集的当前状态。S2 策略结论见
+[`S2_STATUS.md`](S2_STATUS.md)，权威配额见
+[`data/collection_plan.json`](data/collection_plan.json)。
+
+## 当前结论
+
+- 状态：`complete`。87 服务器正式采集、确定性合并、7-worker 全量验证和 33 份三视角人工复核均已通过。
+- 目标：11 个任务共 324 条成功 episode，最多 648 次 attempt；失败 attempt 不进入训练数据。
+- 并行：采集、合并后的 episode 验证均强制使用 7/7 worker，不允许串行生产。
+- 最终数据路径：`artifacts/datasets/sim/microwave/202608252356_real_quota_v1/`。
+- task shard、预检、编排报告与人工复核证据：`artifacts/tasks/microwave/202608252356_s3_collection/`。
+- 本阶段不划分 heldout 数据，不开始训练。
+
+## 正式结果
+
+- 11/11 项 collection-profile 全写盘预检通过；11 个正式 task shard 全部通过，没有跳过任务或硬停止。
+- 325 次 attempt 产出 324 条 accepted episode：324 个 parquet、324 个 expert trace、972 个三路训练视频；
+  仅 task10 `slot19/seed1100019` 出现一次普通语义失败，同槽位 `retry1/seed1100059` 补采成功。
+- 硬失败、禁止接触、桌面压入、非目标机构扰动与接触前旋钮变化均为零；324 条 episode 的语义、
+  动作规范、回位、帧同步、视频解码与 checksum 全部通过。
+- task10 attempt 成功率为 `40/41 = 97.56%`，其余任务为 100%；`high_clearance` 和 P90
+  分别为 `108/109 = 99.08%`，其他路径和节奏为 100%。task10 左侧为 `20/21 = 95.24%`，
+  其他提拉米苏侧别为 100%。
+- task4 覆盖 10 个候选 ID，X/Y 轴 `15/15`、固定爪负/正侧 `16/14`；task10 覆盖 15 个
+  候选 ID，X/Y 轴 `19/21`、固定爪负/正侧 `19/21`。
+- 人工复核从每个任务的 `reference/high_clearance/wide_standoff` 各选一条，共 33 条三视角视频；
+  task4 和 task10 的三条样本均同时覆盖左右区域、X/Y 夹取轴和正/负固定爪侧。结果见
+  `artifacts/tasks/microwave/202608252356_s3_collection/manual_review/manual_review_manifest.json`。
+- 最终 manifest 的 plan、episode configs 和源码快照 SHA-256 分别为
+  `ae8b3de1d7f65c71086022dc51fc99eaacaea6a70bb39b16f6e6860e174b0694`、
+  `e53506f65559fd4c00d1a6ef0e87a29406ef3fcdf075da57f0049ef1d01c4605`、
+  `b80332df652d238527341d448d1f10576ffa5e8ddb2d85b8bf54bc8aeb04ea91`。
+
+正式采集前的定向修复复验保存在
+`artifacts/tasks/microwave/202608252351_s3_tiramisu_clearance_validation/`：70 个 task4/task10
+正式 slot 使用 7 worker 并行执行，安全 `70/70`，task4 成功 `30/30`，task10 成功 `39/40`，
+全部 task/path/side 成功率门禁通过。首轮安全硬停止证据保留在
+`artifacts/tasks/microwave/202608252257_s3_collection/`，该轮未发布数据集。
+
+## 冻结配额
+
+| task | 成功配额 | 最大 attempt |
+| ---: | ---: | ---: |
+| 0 | 20 | 40 |
+| 1 | 25 | 50 |
+| 2 | 22 | 44 |
+| 3 | 23 | 46 |
+| 4 | 30 | 60 |
+| 5 | 24 | 48 |
+| 6 | 20 | 40 |
+| 7 | 40 | 80 |
+| 8 | 40 | 80 |
+| 9 | 40 | 80 |
+| 10 | 40 | 80 |
+
+全数据集九个路径/节奏单元各 36 条；三种路径各 108 条，P10/P50/P90 各 108 条。所有任务
+允许变化的连续字段采用四个等宽层内连续采样。task4 左右各 15 条，task10 左右各 20 条；
+两项提拉米苏任务均覆盖 8 个 yaw 分层、初始/释放位置分层和均衡的释放 X 正负侧。
+
+## 执行与门禁
+
+```bash
+MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
+  --package so101-nexus-mujoco python -m tasks.microwave collect \
+  --dataset-root ../artifacts/datasets/sim/microwave/<timestamp>_real_quota_v1 \
+  --max-workers 7
+```
+
+CLI 先以 7/7 worker 完成 11 项 collection-profile 全写盘预检，再最多同时运行 7 个独立 task
+shard，完成后动态补充剩余任务。硬安全或写盘失败停止派发新任务并保留证据；11 个 shard 全部
+通过后才执行确定性合并和完整数据验证。
+
+完成门禁为：324 个 parquet、324 个 expert trace、972 个三路训练视频及逐 episode checksum
+全部有效；任务、路径、节奏和连续分层配额完全匹配；每个任务/路径/节奏及提拉米苏侧别的 attempt
+成功率不低于 80%；禁止接触与机构扰动为零；至少 33 份任务乘路径的三视角代表视频完成人工验收。
+
+本状态只冻结 S3 正式数据集；heldout 划分和训练属于后续阶段。

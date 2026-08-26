@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from tasks.assets.microwave.model import (
+    DRAWER_HANDLE_LOCAL_Y_M,
     DRAWER_OPENING_CENTER_LOCAL_M,
     DRAWER_OPENING_HALF_XY_M,
     MICROWAVE_ROOT_POSITION_M,
@@ -209,6 +210,21 @@ def test_tiramisu_pose_reset_and_24_local_candidates_follow_yaw() -> None:
                 for axis in (0, 1)
             )
             assert env.data.xpos[body][0] + projected_half_x <= 0.160 + 1e-9
+            projected_half_y = sum(
+                abs(rotation[1, axis]) * TIRAMISU_HALF_SIZE_M[axis]
+                for axis in (0, 1)
+            )
+            drawer_front_y = (
+                MICROWAVE_ROOT_POSITION_M[1]
+                + DRAWER_HANDLE_LOCAL_Y_M
+                - config.initial_pose.drawer_extension_m
+            )
+            assert (
+                env.data.xpos[body][1]
+                + projected_half_y
+                + microwave_config.TIRAMISU_RIGHT_DRAWER_CLEARANCE_M
+                <= drawer_front_y + 1e-9
+            )
         candidates = generate_tiramisu_candidates(env)
         assert len(candidates) == 24
         assert len({candidate.candidate_id for candidate in candidates}) == 24

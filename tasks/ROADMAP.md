@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | `desk01_v2/` | D1–D5 命名布局连续夹取与分拣 | S3：9 个 task、450 条专家数据生产 |
 | `tic_tac_toe/` | 单枚黑/白棋指定格位放置 | S3：验收左右侧随机布局后重新采集 150 条数据 |
-| `microwave/` | 门、抽屉、双向旋钮、提拉米苏放置 | S2：策略与参数范围冻结，待制定 S3 episode 配额 |
+| `microwave/` | 门、抽屉、双向旋钮、提拉米苏放置 | S3：11 个任务、324 条正式专家数据已完成并冻结 |
 | `toaster/` | 面包机装配、面包搬运、滑杆和互锁按钮 | S2：六个原子任务的专家可行性与多视角门禁 |
 
 四类任务共享 SO101、橙色桌面、三相机和 LeRobot v2.1。机械臂控制、相机、记录器及容器无关
@@ -31,6 +31,16 @@
   回位和文件完整性仍是硬门禁。
 
 最新合同见 [`desk01_v2/README.md`](desk01_v2/README.md)。
+
+## Microwave 当前路线
+
+- S2 的 11 个任务、三种路径、三档人类节奏及动作参数范围已经完成自动与三视角人工门禁；
+- S3 权威计划为 `microwave/data/collection_plan.json`：324 条成功 episode、648 次 attempt 上限；
+- 任务允许变化的连续参数按四层连续采样，提拉米苏额外均衡左右区域、8 个 yaw 层和释放 X 侧别；
+- 正式入口固定为 `python -m tasks.microwave collect --dataset-root <path> --max-workers 7`，11 个
+  task shard 动态保持最多 7 个并行，全部通过后再合并并以 7 worker 验证；
+- 87 正式数据集 `artifacts/datasets/sim/microwave/202608252356_real_quota_v1/` 已用 325 次 attempt
+  完成 324 条 accepted episode，自动门禁和 33 条三视角人工复核全部通过；尚未划分 heldout 或训练。
 
 ## 井字棋当前路线
 

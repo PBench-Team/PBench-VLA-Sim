@@ -1,4 +1,4 @@
-# microwave（S2 多样性策略已冻结）
+# microwave（S3 正式数据集已冻结）
 
 场景使用 2026-08-23 最新微波炉 STEP/STL 总装和提拉米苏夹取物，复用 SO101、橙色桌面、
 三相机及 LeRobot v2.1 公共契约。微波炉布局固定在桌面右后方，旋钮中心固定在世界 `x=0`；
@@ -43,7 +43,8 @@ episode 只随机任务允许的状态、动作参数和提拉米苏位姿，不
 | `place_tiramisu_in_drawer` | Microwave 内部独立生成 24 个 Desk01 风格候选，按实时物体位姿变换；在复制状态中检查完整抓取、抬升、运输和释放路径后执行一次抓取 |
 
 `pull_drawer` 不调用开门专家。自动成功只表示完成任务目标，不代表动作规范；当前三相机
-人工验收结论见 [`S2_STATUS.md`](S2_STATUS.md)。
+人工验收结论见 [`S2_STATUS.md`](S2_STATUS.md)，正式采集结果见
+[`S3_STATUS.md`](S3_STATUS.md)。
 
 长任务整条 episode 只初始化一次、最终回位一次。阶段之间保留前一原子的局部主动脱离，直接进入
 下一原子，不允许阶段间回 home。`push_drawer -> close_door` 在抽屉前方完成短距离脱离后，直接经
@@ -82,9 +83,41 @@ episode 只随机任务允许的状态、动作参数和提拉米苏位姿，不
   `wide_standoff` 只在接触前后增加 10 mm 退距。三者共享相同接触和负载段。
 - 节奏只按人类数据 P10/P50/P90 改变控制帧与停留时间，不注入轨迹噪声，不离线扭曲时间轴。
 - 提拉米苏初态按世界 `x<0` / `x>0` 等量分层，yaw 均匀覆盖 `[-pi,pi)`；释放中心在抽屉完整
-  容纳区域内连续采样并保留 5 mm 四周裕量。episode 内禁止重新抓取。
+  容纳区域内连续采样并保留 5 mm 四周裕量。右侧初态 Y 可行上界按实时抽屉伸出量和 yaw 计算，
+  物体包围盒距抽屉前沿至少 10 mm；episode 内禁止重新抓取。
 
-## 并行审核
+## S3 正式采集
+
+权威生产计划为 [`data/collection_plan.json`](data/collection_plan.json)：11 个任务共 324 条成功
+episode，最多 648 次 attempt。task0 至 task10 的成功配额依次为
+`20/25/22/23/30/24/20/40/40/40/40`，每项 attempt 上限均为配额的两倍。
+
+每个任务按冻结的九个路径/节奏单元分配；全数据集每个单元 36 条，因此三种路径和 P10/P50/P90
+三种节奏分别都是 108 条。任务允许变化的连续参数使用四个等宽分层并在层内稳定连续采样；重试
+只改变层内值，不改变槽位的路径、节奏或分层。task4 左右各 15 条，task10 左右各 20 条；两项
+提拉米苏任务均覆盖 8 个 yaw 分层及初始/释放位置分层。
+
+正式采集只允许 7/7 worker。权威命令先并行执行 11 项各一条的全写盘预检；通过后动态调度
+11 个独立 task shard，全部通过后按 task index 和计划槽位合并，并以 7 worker 验证完整 324 条数据：
+
+```bash
+MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
+  --package so101-nexus-mujoco python -m tasks.microwave collect \
+  --dataset-root ../artifacts/datasets/sim/microwave/<timestamp>_real_quota_v1 \
+  --max-workers 7
+```
+
+预检、task shard、失败证据和编排报告自动保留在
+`artifacts/tasks/microwave/<timestamp>_s3_collection/`。安全或写盘硬失败会停止派发新任务；普通
+规划/语义失败保留 trial 并在相同计划槽位内补采。
+
+正式数据集已在 87 冻结为
+`artifacts/datasets/sim/microwave/202608252356_real_quota_v1/`。325 次 attempt 产出 324 条
+accepted episode；324 个 parquet、324 个 expert trace、972 个训练视频、全部 checksum 和分层配额
+均通过验证，硬安全失败为零。33 条任务乘路径三视角代表视频也已通过人工复核；完整统计、SHA-256
+和证据路径见 [`S3_STATUS.md`](S3_STATUS.md)。本阶段不划分 heldout 数据，也不开始训练。
+
+## S2 并行审核
 
 运行冻结的多样性 S2 矩阵；CLI 默认并限制为最大 7 个 worker，本次冻结证据使用 7/7：
 
@@ -105,5 +138,4 @@ MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
 
 代表视频按“每个任务 × 路径模板”及提拉米苏左右区域选择，画面从左到右固定为 `wrist`、
 `left_rear`、`right_rear`。运行目录保存配置、逐次结果、失败分类、视频和冻结报告。冻结结果见
-`S2_STATUS.md`：自动矩阵与 33 个任务/路径三视角代表视频均已通过。本阶段只冻结
-可采集策略与参数范围，不生成正式训练数据，也不分配 episode 配额。
+`S2_STATUS.md`：自动矩阵与 33 个任务/路径三视角代表视频均已通过。

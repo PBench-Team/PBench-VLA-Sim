@@ -236,6 +236,108 @@ def test_cli_all_uses_full_catalog_defaults(
     }
 
 
+def test_collect_cli_requires_and_forwards_the_frozen_parallel_contract(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_collection(dataset_root, *, max_workers):
+        captured.update(dataset_root=dataset_root, max_workers=max_workers)
+        return {"automatic_checks_passed": True}
+
+    monkeypatch.setattr(cli, "_run_formal_collection", fake_collection)
+    dataset_root = tmp_path / "dataset"
+    cli.main(
+        [
+            "collect",
+            "--dataset-root",
+            str(dataset_root),
+            "--max-workers",
+            "7",
+        ]
+    )
+
+    assert captured == {"dataset_root": dataset_root, "max_workers": 7}
+    assert json.loads(capsys.readouterr().out)["automatic_checks_passed"] is True
+
+    with pytest.raises(SystemExit) as missing_workers:
+        cli.main(["collect", "--dataset-root", str(dataset_root)])
+    assert missing_workers.value.code == 2
+    with pytest.raises(SystemExit) as wrong_workers:
+        cli.main(
+            [
+                "collect",
+                "--dataset-root",
+                str(dataset_root),
+                "--max-workers",
+                "6",
+            ]
+        )
+    assert wrong_workers.value.code == 2
+
+
+def test_formal_collection_cli_delegates_to_the_single_runner(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tasks.microwave.collection import runner
+
+    captured: dict[str, object] = {}
+
+    def fake_collect(dataset_root, *, max_workers):
+        captured.update(dataset_root=dataset_root, max_workers=max_workers)
+        return {"automatic_checks_passed": True}
+
+    monkeypatch.setattr(runner, "collect_all_tasks", fake_collect)
+    dataset_root = tmp_path / "202608252300_real_quota_v1"
+
+    result = cli._run_formal_collection(dataset_root, max_workers=7)
+
+    assert result["automatic_checks_passed"] is True
+    assert captured == {"dataset_root": dataset_root, "max_workers": 7}
+
+
+def test_preflight_cli_requires_seven_workers_and_forwards_output(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_preflight(output_dir, *, max_workers):
+        captured.update(output_dir=output_dir, max_workers=max_workers)
+        return {"automatic_checks_passed": True}
+
+    monkeypatch.setattr(cli, "_run_collection_preflight", fake_preflight)
+    output_dir = tmp_path / "preflight"
+    cli.main(
+        [
+            "preflight",
+            "--output-dir",
+            str(output_dir),
+            "--max-workers",
+            "7",
+        ]
+    )
+
+    assert captured == {"output_dir": output_dir, "max_workers": 7}
+    assert json.loads(capsys.readouterr().out)["automatic_checks_passed"] is True
+
+    with pytest.raises(SystemExit) as wrong_workers:
+        cli.main(
+            [
+                "preflight",
+                "--output-dir",
+                str(output_dir),
+                "--max-workers",
+                "6",
+            ]
+        )
+    assert wrong_workers.value.code == 2
+
+
 def test_s2_case_builder_has_frozen_counts_and_balanced_tiramisu() -> None:
     configs, labels = microwave_s2.build_s2_cases()
     categories = Counter(label.split(":", 1)[0] for label in labels)

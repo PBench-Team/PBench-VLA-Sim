@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -422,10 +422,26 @@ class LeRobotV21Writer:
         records: Iterable[StepRecord],
         save_preview: bool,
         task: str,
+        trace_metadata: Mapping[str, Any] | None = None,
     ) -> None:
         """Write one episode while streaming camera frames to the encoders."""
         if not task:
             raise ValueError("task instruction must not be empty")
+        if trace_metadata is not None:
+            reserved_trace_fields = {
+                "frame_index",
+                "stage",
+                "tcp_pos",
+                "target_pos",
+                "env_success",
+                "effective_success",
+            }
+            overlap = reserved_trace_fields.intersection(trace_metadata)
+            if overlap:
+                raise ValueError(
+                    "trace metadata overlaps frame fields: "
+                    + ", ".join(sorted(overlap))
+                )
         if task not in self._task_list:
             self._task_list.append(task)
         task_index = self._task_list.index(task)
@@ -504,6 +520,14 @@ class LeRobotV21Writer:
         frame_count = len(rows)
         if frame_count == 0:
             raise ValueError("episode must contain at least one frame")
+        if trace_metadata is not None:
+            overlap = set(trace[0]).intersection(trace_metadata)
+            if overlap:
+                raise ValueError(
+                    "trace metadata overlaps record metrics: "
+                    + ", ".join(sorted(overlap))
+                )
+            trace[0].update(trace_metadata)
         # Explicit pyarrow schema: fixed-size float32 lists, matching the
         # collect-studio export exactly (pandas would emit list<double>,
         # contradicting the float32 declared in info.json features).
@@ -604,6 +628,7 @@ class LeRobotV21Writer:
         episode_index: int | None = None,
         reject_reason: str | None = None,
         records: list[StepRecord] | None = None,
+        trial_metadata: Mapping[str, Any] | None = None,
     ) -> None:
         final_record = records[-1] if records else None
         row = {
@@ -623,6 +648,14 @@ class LeRobotV21Writer:
                 **({} if final_record is None else final_record.metrics),
             },
         }
+        if trial_metadata is not None:
+            overlap = set(row).intersection(trial_metadata)
+            if overlap:
+                raise ValueError(
+                    "trial metadata overlaps result fields: "
+                    + ", ".join(sorted(overlap))
+                )
+            row.update(trial_metadata)
         with (self.meta_dir / "trials.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row) + "\n")
 

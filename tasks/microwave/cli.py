@@ -1,15 +1,19 @@
-"""Command-line entry points for microwave S2 probes."""
+"""Command-line entry points for Microwave validation and collection."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
+from typing import Any
 
-from tasks.microwave.catalog import TASKS
 from tasks.microwave.batch import DEFAULT_MAX_WORKERS, MAX_PARALLEL_TASKS
+from tasks.microwave.catalog import TASKS
 from tasks.microwave.config import EPISODE_PROFILES
+
+FORMAL_COLLECTION_WORKERS = 7
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -63,9 +67,78 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _build_collect_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m tasks.microwave collect")
+    parser.add_argument("--dataset-root", type=Path, required=True)
+    parser.add_argument(
+        "--max-workers",
+        type=int,
+        choices=(FORMAL_COLLECTION_WORKERS,),
+        required=True,
+        help="formal collection requires seven parallel workers",
+    )
+    return parser
+
+
+def _build_preflight_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m tasks.microwave preflight")
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument(
+        "--max-workers",
+        type=int,
+        choices=(FORMAL_COLLECTION_WORKERS,),
+        required=True,
+        help="collection preflight requires seven parallel workers",
+    )
+    return parser
+
+
+def _run_formal_collection(
+    dataset_root: Path,
+    *,
+    max_workers: int,
+) -> dict[str, Any]:
+    from tasks.microwave.collection.runner import collect_all_tasks
+
+    return collect_all_tasks(dataset_root, max_workers=max_workers)
+
+
+def _run_collection_preflight(
+    output_dir: Path,
+    *,
+    max_workers: int,
+) -> dict[str, Any]:
+    from tasks.microwave.collection.runner import run_collection_preflight
+
+    return run_collection_preflight(output_dir, max_workers=max_workers)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments[:1] == ["collect"]:
+        collect_parser = _build_collect_parser()
+        collect_args = collect_parser.parse_args(arguments[1:])
+        report = _run_formal_collection(
+            collect_args.dataset_root,
+            max_workers=collect_args.max_workers,
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        if report["automatic_checks_passed"] is not True:
+            raise SystemExit(1)
+        return
+    if arguments[:1] == ["preflight"]:
+        preflight_parser = _build_preflight_parser()
+        preflight_args = preflight_parser.parse_args(arguments[1:])
+        report = _run_collection_preflight(
+            preflight_args.output_dir,
+            max_workers=preflight_args.max_workers,
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        if report["automatic_checks_passed"] is not True:
+            raise SystemExit(1)
+        return
     parser = _build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
     task_ids = args.task or []
     if args.cases_per_task < 1:
         parser.error("--cases-per-task must be positive")
@@ -137,4 +210,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         raise SystemExit(1)
 
 
-__all__ = ["_build_parser", "main"]
+__all__ = [
+    "FORMAL_COLLECTION_WORKERS",
+    "_build_collect_parser",
+    "_build_preflight_parser",
+    "_build_parser",
+    "main",
+]

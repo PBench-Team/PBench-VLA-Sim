@@ -2021,6 +2021,9 @@ def execute_expert(
         env.episode_config = episode_config
 
     arm = Arm(env.model, env.data, recorder)
+    bind_arm = getattr(recorder, "bind_arm", None)
+    if bind_arm is not None:
+        bind_arm(arm)
     arm.microwave_tempo_scale = episode_config.tempo_scale
     arm.step_frames(_scaled_frames(arm, SETTLE_FRAMES))
     phases: list[dict[str, Any]] = []

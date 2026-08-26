@@ -10,6 +10,7 @@ from typing import Any, Literal, Mapping
 import numpy as np
 
 from tasks.assets.microwave.model import (
+    DRAWER_HANDLE_LOCAL_Y_M,
     DRAWER_OPENING_CENTER_LOCAL_M,
     DRAWER_OPENING_HALF_XY_M,
     MICROWAVE_ROOT_POSITION_M,
@@ -49,6 +50,8 @@ DRAWER_HOOK_X_COLLECTION_RANGE_M = (-0.005, 0.0)
 TIRAMISU_RELEASE_MARGIN_M = 0.005
 TIRAMISU_RELEASE_CENTER_EXCLUSION_M = 0.006
 TIRAMISU_RIGHT_INITIAL_MAX_OBJECT_X_M = 0.160
+TIRAMISU_RIGHT_INITIAL_Y_RANGE_M = (0.100, 0.150)
+TIRAMISU_RIGHT_DRAWER_CLEARANCE_M = 0.010
 
 # Ratios are P10/P50/P90 episode lengths from the two frozen human exports.
 _TEMPO_SCALE_BY_TASK: Mapping[str, tuple[float, float, float]] = {
@@ -229,6 +232,37 @@ def _choice(
     return values[index]
 
 
+def tiramisu_initial_xy_bounds(
+    pose: MicrowavePose,
+    yaw_rad: float,
+    side: Literal["left", "right"],
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Return the live geometric sampling bounds for a Tiramisu initial pose."""
+
+    c, s = abs(math.cos(yaw_rad)), abs(math.sin(yaw_rad))
+    projected_half_x = c * TIRAMISU_HALF_SIZE_M[0] + s * TIRAMISU_HALF_SIZE_M[1]
+    projected_half_y = s * TIRAMISU_HALF_SIZE_M[0] + c * TIRAMISU_HALF_SIZE_M[1]
+    if side == "left":
+        return (-0.195, -0.070), (0.130, 0.230)
+    drawer_front_y = (
+        MICROWAVE_ROOT_POSITION_M[1]
+        + DRAWER_HANDLE_LOCAL_Y_M
+        - pose.drawer_extension_m
+    )
+    safe_y_max = min(
+        TIRAMISU_RIGHT_INITIAL_Y_RANGE_M[1],
+        drawer_front_y
+        - projected_half_y
+        - TIRAMISU_RIGHT_DRAWER_CLEARANCE_M,
+    )
+    if safe_y_max <= TIRAMISU_RIGHT_INITIAL_Y_RANGE_M[0]:
+        raise ValueError("right Tiramisu region has no drawer-safe Y range")
+    return (
+        (0.075, TIRAMISU_RIGHT_INITIAL_MAX_OBJECT_X_M - projected_half_x),
+        (TIRAMISU_RIGHT_INITIAL_Y_RANGE_M[0], safe_y_max),
+    )
+
+
 def _sample_tiramisu(
     task_id: str,
     seed: int,
@@ -248,18 +282,7 @@ def _sample_tiramisu(
             "tiramisu_initial_yaw",
             (-math.pi, math.pi),
         )
-        c, s = abs(math.cos(yaw)), abs(math.sin(yaw))
-        projected_half_x = (
-            c * TIRAMISU_HALF_SIZE_M[0] + s * TIRAMISU_HALF_SIZE_M[1]
-        )
-        if side == "left":
-            x_bounds, y_bounds = (-0.195, -0.070), (0.130, 0.230)
-        else:
-            x_bounds = (
-                0.075,
-                TIRAMISU_RIGHT_INITIAL_MAX_OBJECT_X_M - projected_half_x,
-            )
-            y_bounds = (0.100, 0.150)
+        x_bounds, y_bounds = tiramisu_initial_xy_bounds(pose, yaw, side)
         center = (
             _uniform(task_id, seed, profile, "tiramisu_initial_x", x_bounds),
             _uniform(task_id, seed, profile, "tiramisu_initial_y", y_bounds),
@@ -520,4 +543,5 @@ __all__ = [
     "TempoProfile",
     "TiramisuEpisodePose",
     "sample_episode_config",
+    "tiramisu_initial_xy_bounds",
 ]

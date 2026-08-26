@@ -13,7 +13,7 @@ tasks/
   tools/                     # 开发工具（相机调参页等），不是库
   desk01_v2/                 # S3：D1–D5 命名布局连续夹取/分拣
   tic_tac_toe/               # S3：单棋子指定格位放置、双层判定与专家采集
-  microwave/                 # S2：多样性策略与可采集参数范围已冻结
+  microwave/                 # S3：324 条正式专家数据已在 87 完成并冻结
   toaster/                   # S2：六个原子任务的专家可行性与多视角门禁
 ```
 
@@ -68,5 +68,5 @@ leader 读数到仿真弧度的换算（`leader_map.py`）。
 | --- | --- | --- |
 | `desk01_v2` | S3 | D1–D5、9 个 task、450 条生产计划已冻结；见 [`desk01_v2/README.md`](desk01_v2/README.md)。 |
 | `tic_tac_toe` | S2 | 完整格内随机场景已通过全量 S2；数据规划已收敛为 v1 前 150 条，等待正式采集。 |
-| `microwave` | S2 | 11 个任务的多样性策略、参数范围和三视角门禁已冻结；待制定 S3 episode 配额。 |
+| `microwave` | S3 | 11 个任务、324 条正式 episode 已通过 7-worker 完整验证和 33 条三视角人工复核；见 [`microwave/S3_STATUS.md`](microwave/S3_STATUS.md)。 |
 | `toaster` | S1 | 四套编号场景布局已建立；等待布局渲染验收后再定义 task0～task9 的初态、布局映射和成功判据。 |
