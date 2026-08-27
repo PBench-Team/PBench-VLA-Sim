@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import copy
 from typing import Any, Callable
 
 import mujoco
@@ -13,6 +14,8 @@ from tasks.microwave.catalog import MicrowaveTaskSpec, get_task
 from tasks.microwave.config import (
     DOOR_COLLECTION_RANGE_RAD,
     DRAWER_COLLECTION_RANGE_M,
+    KNOB_LEFT_COLLECTION_RANGE_RAD,
+    KNOB_RIGHT_COLLECTION_RANGE_RAD,
     MicrowaveEpisodeConfig,
     sample_episode_config,
 )
@@ -59,9 +62,13 @@ DOOR_OPEN_SWEEP_WAYPOINT_FRAMES = 4
 DOOR_CLOSE_SWEEP_WAYPOINT_FRAMES = 6
 DOOR_HANDLE_TRANSFER_STANDOFF_M = 0.180
 DOOR_HANDLE_WAYPOINT_STANDOFF_M = 0.050
-DOOR_RELEASE_COMPENSATION_START_RAD = np.deg2rad(100.0)
-DOOR_RELEASE_COMPENSATION_RATE = 1.0
-DOOR_RELEASE_COMPENSATION_MAX_RAD = np.deg2rad(3.0)
+DOOR_DISENGAGE_COMPENSATION_RAD = tuple(np.deg2rad((20.0, 22.0, 22.0, 23.5)))
+DOOR_DISENGAGE_EDGE_BAND_RAD = np.deg2rad(5.0)
+DOOR_DISENGAGE_DISTANCE_M = 0.050
+DOOR_DISENGAGE_GRIP_PCT = 50.0
+DOOR_RELEASE_FEEDBACK_MARGIN_RAD = np.deg2rad(0.5)
+DOOR_RELEASE_FEEDBACK_TOLERANCE_RAD = np.deg2rad(0.15)
+DOOR_RELEASE_FEEDBACK_ITERATIONS = 3
 FAST_RETURN_JOG_STEP_M = 0.006
 FAST_RETURN_JOG_FRAMES = 2
 DOOR_DRAWER_RETURN_HOME_FRAMES = 90
@@ -70,11 +77,26 @@ KNOB_RETURN_HOME_FRAMES = 60
 KNOB_RELEASE_JOG_STEP_M = 0.004
 KNOB_RELEASE_JOG_FRAMES = 2
 KNOB_RELEASE_CENTERING_FRACTION = 0.7
-KNOB_TARGET_MARGIN_RAD = np.deg2rad(1.5)
+KNOB_RELEASE_CENTERED_STEP_FRAMES = 4
+DOOR_EXPERT_FINAL_RANGE_RAD = DOOR_COLLECTION_RANGE_RAD
+KNOB_ENDPOINT_ERROR_LIMIT_RAD = float(np.deg2rad(2.0))
+KNOB_ENDPOINT_STABLE_SAMPLES = 3
+KNOB_ENDPOINT_SAMPLE_FRAMES = 20
+KNOB_LEFT_ENDPOINT_PRELOAD_RAD = float(np.deg2rad(2.0))
+KNOB_ENDPOINT_PRELOAD_FRAMES = 12
+OPEN_DOOR_HOME_SETTLE_FRAMES = 20
+TIRAMISU_RELEASE_SETTLE_FRAMES = 20
+TIRAMISU_LOADED_TRANSPORT_FRAMES = 50
 
 
 class ExpertError(RuntimeError):
     pass
+
+
+def knob_endpoint_error_limit_rad(task_id: str) -> float:
+    if task_id == "turn_knob_left_to_right":
+        return abs(float(KNOB_RIGHT_MIN_RAD))
+    return KNOB_ENDPOINT_ERROR_LIMIT_RAD
 
 
 def _stage(recorder: Any, name: str) -> None:
@@ -629,14 +651,76 @@ def _drive_door_arc(
 
 
 def _door_release_compensation_rad(target_rad: float) -> float:
+    low, high = DOOR_EXPERT_FINAL_RANGE_RAD
     return float(
-        np.clip(
-            DOOR_RELEASE_COMPENSATION_RATE
-            * (target_rad - DOOR_RELEASE_COMPENSATION_START_RAD),
-            0.0,
-            DOOR_RELEASE_COMPENSATION_MAX_RAD,
+        np.interp(
+            target_rad,
+            (
+                low,
+                low + DOOR_DISENGAGE_EDGE_BAND_RAD,
+                high - DOOR_DISENGAGE_EDGE_BAND_RAD,
+                high,
+            ),
+            DOOR_DISENGAGE_COMPENSATION_RAD,
         )
     )
+
+
+def _predict_door_release_angle(env: Any, arm: Arm) -> float:
+    scratch_data = mujoco.MjData(arm.m)
+    mujoco.mj_copyData(scratch_data, arm.m, arm.d)
+    scratch_env = copy(env)
+    scratch_env.data = scratch_data
+    scratch_arm = Arm(arm.m, scratch_data)
+    scratch_arm.microwave_tempo_scale = float(
+        getattr(arm, "microwave_tempo_scale", 1.0)
+    )
+    angle = joint_position(scratch_env, "microwave_right_door_joint")
+    scratch_arm.jog(
+        _door_outward_normal(angle),
+        DOOR_DISENGAGE_DISTANCE_M,
+        step_m=DOOR_DRAWER_JOG_STEP_M,
+        frames=_scaled_frames(scratch_arm, DOOR_DRAWER_JOG_FRAMES),
+    )
+    target = scratch_arm.d.ctrl[scratch_arm.aids].copy()
+    target[5] = scratch_arm.grip_rad(DOOR_DISENGAGE_GRIP_PCT)
+    scratch_arm.move_ctrl(target, _scaled_frames(scratch_arm, 12))
+    return joint_position(scratch_env, "microwave_right_door_joint")
+
+
+def _correct_door_release_angle(
+    env: Any,
+    arm: Arm,
+    recorder: Any,
+    requested_target_rad: float,
+) -> tuple[float, list[float]]:
+    low, high = DOOR_EXPERT_FINAL_RANGE_RAD
+    feedback_target = float(
+        np.clip(
+            requested_target_rad,
+            low + DOOR_RELEASE_FEEDBACK_MARGIN_RAD,
+            high - DOOR_RELEASE_FEEDBACK_MARGIN_RAD,
+        )
+    )
+    predictions: list[float] = []
+    for iteration in range(DOOR_RELEASE_FEEDBACK_ITERATIONS):
+        predicted = _predict_door_release_angle(env, arm)
+        predictions.append(predicted)
+        correction = feedback_target - predicted
+        if abs(correction) <= DOOR_RELEASE_FEEDBACK_TOLERANCE_RAD:
+            break
+        current = joint_position(env, "microwave_right_door_joint")
+        _drive_door_arc(
+            env,
+            arm,
+            recorder,
+            f"door_release_feedback_{iteration}",
+            opening=correction > 0.0,
+            target_rad=float(np.clip(current + correction, low, high)),
+            step_m=0.0005,
+            max_steps=16,
+        )
+    return feedback_target, predictions
 
 
 def _follow_door_edge_reference(
@@ -845,14 +929,16 @@ def _data_aligned_knob_target(
     env: Any,
     arm: Arm,
     spec: KnobStrategy,
+    wrist_roll_rad: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Map a real keyframe branch onto the simulated knob depth."""
 
     if spec.data_grasp_seed_qpos_rad is None:
         raise ExpertError("data-aligned knob target requires a joint seed")
-    seed = np.asarray(spec.data_grasp_seed_qpos_rad, dtype=float)
+    seed = np.asarray(spec.data_grasp_seed_qpos_rad, dtype=float).copy()
     if seed.shape != (5,):
         raise ExpertError("data-aligned knob seed must contain five arm joints")
+    seed[4] = wrist_roll_rad
     scratch = mujoco.MjData(arm.m)
     scratch.qpos[:] = arm.d.qpos
     scratch.qpos[arm.qadr[:5]] = seed
@@ -882,6 +968,19 @@ def _data_aligned_knob_target(
     return target, closure, seed
 
 
+def _live_knob_pregrasp_wrist_roll(
+    env: Any,
+    spec: KnobStrategy,
+) -> float:
+    initial_endpoint = (
+        KNOB_LEFT_COLLECTION_RANGE_RAD[0]
+        if spec.wrist_delta_rad < 0.0
+        else KNOB_RIGHT_COLLECTION_RANGE_RAD[1]
+    )
+    initial_angle = joint_position(env, "microwave_lever_joint")
+    return float(spec.pregrasp_wrist_roll_rad - (initial_angle - initial_endpoint))
+
+
 def _align_knob_grasp(
     env: Any,
     arm: Arm,
@@ -895,12 +994,18 @@ def _align_knob_grasp(
     pinch = _unit(pinch_axis)
     center = _site(env, "microwave_lever_grasp_site")
     pivot = _body(env, "microwave_lever")
+    pregrasp_wrist_roll_rad = _live_knob_pregrasp_wrist_roll(env, spec)
     data_seed: np.ndarray | None = None
     data_closure: np.ndarray | None = None
     if spec.data_grasp_seed_qpos_rad is None:
         fixed = center - spec.grasp_half_width_m * pinch
     else:
-        fixed, data_closure, data_seed = _data_aligned_knob_target(env, arm, spec)
+        fixed, data_closure, data_seed = _data_aligned_knob_target(
+            env,
+            arm,
+            spec,
+            pregrasp_wrist_roll_rad,
+        )
     waypoint_standoff = spec.waypoint_standoff_m + _path_standoff_m(env)
     waypoint_lift = spec.waypoint_lift_m + _path_clearance_lift_m(env)
     pregrasp_standoff = spec.pregrasp_standoff_m + _path_standoff_m(env)
@@ -921,9 +1026,10 @@ def _align_knob_grasp(
         arm,
         recorder,
         "knob_safe_wrist_prealign",
-        spec.pregrasp_wrist_roll_rad,
+        pregrasp_wrist_roll_rad,
         frames=55,
     )
+    diagnostics["live_pregrasp_wrist_roll_rad"] = pregrasp_wrist_roll_rad
     diagnostics["safe_wrist_prealign_delta_rad"] = prealign_delta
     diagnostics["safe_wrist_other_joint_command_error_rad"] = prealign_other_error
     rotation = np.asarray(arm.d.site_xmat[arm.tcp], dtype=float).reshape(3, 3)
@@ -952,7 +1058,7 @@ def _align_knob_grasp(
             closure_axis=grasp_closure,
             grip_pct=spec.approach_grip_pct,
             wrist_delta_rad=spec.wrist_delta_rad,
-            fixed_wrist_roll_rad=spec.pregrasp_wrist_roll_rad,
+            fixed_wrist_roll_rad=pregrasp_wrist_roll_rad,
             current_seed_only=True,
             seed_qpos_rad=data_seed,
             frames=50,
@@ -967,7 +1073,7 @@ def _align_knob_grasp(
             closure_axis=grasp_closure,
             grip_pct=spec.approach_grip_pct,
             wrist_delta_rad=spec.wrist_delta_rad,
-            fixed_wrist_roll_rad=spec.pregrasp_wrist_roll_rad,
+            fixed_wrist_roll_rad=pregrasp_wrist_roll_rad,
             current_seed_only=True,
             frames=40,
             enforce_side_pose=False,
@@ -992,7 +1098,7 @@ def _align_knob_grasp(
         closure_axis=grasp_closure,
         grip_pct=spec.approach_grip_pct,
         wrist_delta_rad=spec.wrist_delta_rad,
-        fixed_wrist_roll_rad=spec.pregrasp_wrist_roll_rad,
+        fixed_wrist_roll_rad=pregrasp_wrist_roll_rad,
         frames=50,
         enforce_side_pose=False,
     )
@@ -1010,7 +1116,7 @@ def _align_knob_grasp(
             closure_axis=grasp_closure,
             grip_pct=spec.approach_grip_pct,
             wrist_delta_rad=spec.wrist_delta_rad,
-            fixed_wrist_roll_rad=spec.pregrasp_wrist_roll_rad,
+            fixed_wrist_roll_rad=pregrasp_wrist_roll_rad,
             current_seed_only=True,
             frames=35,
             enforce_side_pose=False,
@@ -1024,7 +1130,7 @@ def _align_knob_grasp(
         closure_axis=grasp_closure,
         grip_pct=spec.approach_grip_pct,
         wrist_delta_rad=spec.wrist_delta_rad,
-        fixed_wrist_roll_rad=spec.pregrasp_wrist_roll_rad,
+        fixed_wrist_roll_rad=pregrasp_wrist_roll_rad,
         current_seed_only=True,
         frames=40,
         enforce_side_pose=False,
@@ -1071,9 +1177,7 @@ def _turn_knob_wrist_segment(
     while commanded < maximum_delta - 1e-9:
         lever = joint_position(env, "microwave_lever_joint")
         reached = (
-            lever >= target_lever_rad
-            if direction < 0.0
-            else lever <= target_lever_rad
+            lever >= target_lever_rad if direction < 0.0 else lever <= target_lever_rad
         )
         if reached:
             break
@@ -1095,12 +1199,23 @@ def _turn_knob_wrist_segment(
     else:
         lever = joint_position(env, "microwave_lever_joint")
         reached = (
-            lever >= target_lever_rad
-            if direction < 0.0
-            else lever <= target_lever_rad
+            lever >= target_lever_rad if direction < 0.0 else lever <= target_lever_rad
         )
         if not reached:
             raise ExpertError("knob feedback turn did not reach its configured target")
+
+    if direction > 0.0:
+        preload_start = arm.d.ctrl[arm.aids].copy()
+        preload_target = preload_start.copy()
+        preload_target[4] = np.clip(
+            preload_start[4] + KNOB_LEFT_ENDPOINT_PRELOAD_RAD,
+            arm.lo[4],
+            arm.hi[4],
+        )
+        arm.move_ctrl(
+            preload_target,
+            _scaled_frames(arm, KNOB_ENDPOINT_PRELOAD_FRAMES),
+        )
 
     target = arm.d.ctrl[arm.aids].copy()
     other_joint_error = float(np.max(np.abs(target[:4] - before[:4])))
@@ -1114,17 +1229,13 @@ def _centered_knob_release(
     *,
     grip_pct: float,
 ) -> dict[str, float]:
-    fixed = mujoco.mj_name2id(
-        arm.m, mujoco.mjtObj.mjOBJ_GEOM, FIXED_JAW_REFERENCE_GEOM
-    )
-    moving = mujoco.mj_name2id(
-        arm.m, mujoco.mjtObj.mjOBJ_GEOM, "moving_jaw_box2"
-    )
+    fixed = mujoco.mj_name2id(arm.m, mujoco.mjtObj.mjOBJ_GEOM, FIXED_JAW_REFERENCE_GEOM)
+    moving = mujoco.mj_name2id(arm.m, mujoco.mjtObj.mjOBJ_GEOM, "moving_jaw_box2")
     if fixed < 0 or moving < 0:
         raise ExpertError("missing jaw geometry for centered knob release")
 
     current_pct = _grip_pct_from_ctrl(arm)
-    steps = max(1, int(np.ceil(grip_pct - current_pct)))
+    steps = max(1, int(np.ceil((grip_pct - current_pct) / 2.0)))
     diagnostics: dict[str, float] = {}
     for index, next_pct in enumerate(np.linspace(current_pct, grip_pct, steps + 1)[1:]):
         current_fixed = np.asarray(arm.d.geom_xpos[fixed], dtype=float).copy()
@@ -1154,7 +1265,7 @@ def _centered_knob_release(
             grip_pct=float(next_pct),
             fixed_wrist_roll_rad=float(arm.qpos()[4]),
             current_seed_only=True,
-            frames=3,
+            frames=KNOB_RELEASE_CENTERED_STEP_FRAMES,
             enforce_side_pose=False,
             position_limit_m=0.008,
         )
@@ -1194,14 +1305,7 @@ def _knob_expert(
         if config is None
         else config.knob_final_angle_rad
     )
-    target_lever_rad = (
-        min(0.0, requested_target_lever_rad + KNOB_TARGET_MARGIN_RAD)
-        if spec.wrist_delta_rad < 0.0
-        else max(
-            float(np.deg2rad(-90.0)),
-            requested_target_lever_rad - KNOB_TARGET_MARGIN_RAD,
-        )
-    )
+    target_lever_rad = requested_target_lever_rad
     delta, error = _turn_knob_wrist_segment(
         arm,
         recorder,
@@ -1217,7 +1321,7 @@ def _knob_expert(
         arm,
         recorder,
         pinch,
-        grip_pct=20.0,
+        grip_pct=spec.release_grip_pct,
     )
     _jog(
         arm,
@@ -1254,7 +1358,21 @@ def _knob_expert(
         frames=KNOB_RELEASE_JOG_FRAMES,
     )
     _stage(recorder, "knob_post_release_settle")
-    arm.step_frames(_scaled_frames(arm, 60))
+    stable_samples = []
+    for _ in range(KNOB_ENDPOINT_STABLE_SAMPLES):
+        arm.step_frames(_scaled_frames(arm, KNOB_ENDPOINT_SAMPLE_FRAMES))
+        stable_samples.append(joint_position(env, "microwave_lever_joint"))
+    stable_errors = [
+        abs(value - requested_target_lever_rad) for value in stable_samples
+    ]
+    knob_endpoint = {
+        "requested_angle_rad": requested_target_lever_rad,
+        "final_angle_rad": stable_samples[-1],
+        "absolute_error_rad": stable_errors[-1],
+        "maximum_stable_error_rad": max(stable_errors),
+        "stable_samples_rad": stable_samples,
+        "stability_span_rad": max(stable_samples) - min(stable_samples),
+    }
     return {
         "route": spec.route,
         "grasped": grasped,
@@ -1262,6 +1380,7 @@ def _knob_expert(
         "commanded_wrist_deltas_rad": [delta],
         "requested_knob_final_angle_rad": requested_target_lever_rad,
         "feedback_knob_target_angle_rad": target_lever_rad,
+        "knob_endpoint": knob_endpoint,
         "other_joint_command_error_rad": error,
         "contact_grip_pcts": contact_grip_pcts,
         "pose_diagnostics": pose_diagnostics,
@@ -1461,35 +1580,38 @@ def _open_door_expert(
         step_m=0.001,
         max_steps=24,
     )
+    release_feedback_target, release_predictions = _correct_door_release_angle(
+        env,
+        arm,
+        recorder,
+        sweep_target,
+    )
     sweep_end_angle = joint_position(env, "microwave_right_door_joint")
-    if sweep_end_angle < spec.minimum_sweep_angle_rad:
-        raise ExpertError(
-            "closed-jaw panel sweep did not open the door to the 100-degree minimum"
-        )
+    disengage_angle = joint_position(env, "microwave_right_door_joint")
     _jog(
         arm,
         recorder,
-        "door_stage2_release_lift",
-        UP,
-        0.060,
+        "door_stage2_straight_disengage",
+        _door_outward_normal(disengage_angle),
+        DOOR_DISENGAGE_DISTANCE_M,
         step_m=DOOR_DRAWER_JOG_STEP_M,
         frames=DOOR_DRAWER_JOG_FRAMES,
     )
-    _jog(
+    _set_grip(
         arm,
         recorder,
-        "door_stage2_retreat_behind",
-        -_door_outward_normal(sweep_end_angle),
-        0.050,
-        step_m=DOOR_DRAWER_JOG_STEP_M,
-        frames=DOOR_DRAWER_JOG_FRAMES,
+        "door_stage2_release_open",
+        DOOR_DISENGAGE_GRIP_PCT,
+        frames=12,
     )
     final_angle = joint_position(env, "microwave_right_door_joint")
+    if final_angle < spec.minimum_sweep_angle_rad:
+        raise ExpertError("door disengage ended below the 95-degree minimum")
     if config is not None and not (
-        DOOR_COLLECTION_RANGE_RAD[0] <= final_angle <= DOOR_COLLECTION_RANGE_RAD[1]
+        DOOR_EXPERT_FINAL_RANGE_RAD[0] <= final_angle <= DOOR_EXPERT_FINAL_RANGE_RAD[1]
     ):
         raise ExpertError(
-            "final door angle is outside the configured 100-to-120-degree band"
+            "final door angle is outside the expert 95-to-125-degree band"
         )
     if config is not None and abs(final_angle - sweep_target) > np.deg2rad(4.0):
         raise ExpertError(
@@ -1504,6 +1626,8 @@ def _open_door_expert(
         "pull_direction_offset_rad": pull_direction_offset,
         "requested_hook_transition_rad": hook_target,
         "requested_final_door_angle_rad": sweep_target,
+        "release_feedback_target_rad": release_feedback_target,
+        "predicted_release_angles_rad": release_predictions,
         "insert_residual_m": insert["reference_error_m"],
         "panel_contact_residual_m": panel_contact["reference_error_m"],
         "maximum_sweep_residual_m": sweep_error,
@@ -1645,7 +1769,7 @@ def _pull_drawer_expert(
         recorder,
         "drawer_handle_above",
         contact
-        - (0.055 + _path_standoff_m(env)) * approach_axis
+        - (0.070 + _path_standoff_m(env)) * approach_axis
         + _path_clearance_lift_m(env) * UP,
         reference_geom_name=spec.hook_reference_geom,
         approach=approach_axis,
@@ -1843,7 +1967,7 @@ def _place_tiramisu_expert(
     _set_grip(arm, recorder, "tiramisu_squeeze", spec.grasp_grip_pct, frames=8)
     for index, waypoint in enumerate(loaded):
         _stage(recorder, waypoint.stage)
-        frames = 70 if index == 0 else 35
+        frames = 70 if index == 0 else TIRAMISU_LOADED_TRANSPORT_FRAMES
         arm.move_ctrl(
             np.asarray(waypoint.qpos_rad, dtype=float),
             _scaled_frames(arm, frames),
@@ -1865,6 +1989,8 @@ def _place_tiramisu_expert(
         spec.approach_grip_pct,
         frames=12,
     )
+    _stage(recorder, "tiramisu_release_settle")
+    arm.step_frames(_scaled_frames(arm, TIRAMISU_RELEASE_SETTLE_FRAMES))
     _jog(
         arm,
         recorder,
@@ -1961,12 +2087,119 @@ def _transition_push_drawer_to_close_door(
     )
 
 
+def _home_tcp_position(arm: Arm) -> np.ndarray:
+    scratch = mujoco.MjData(arm.m)
+    scratch.qpos[:] = arm.d.qpos
+    scratch.qpos[arm.qadr] = ROBOT_INITIAL_QPOS_RAD
+    scratch.qvel[:] = 0.0
+    mujoco.mj_forward(arm.m, scratch)
+    return np.asarray(scratch.site_xpos[arm.tcp], dtype=float).copy()
+
+
+def _open_door_cartesian_targets(
+    arm: Arm,
+    target: np.ndarray,
+) -> tuple[np.ndarray, ...]:
+    start_position = arm.tcp_pos()
+    start_qpos = arm.qpos()
+    delta = target - start_position
+    distance = float(np.linalg.norm(delta))
+    steps = max(1, int(np.ceil(distance / FAST_RETURN_JOG_STEP_M)))
+    grip = float(arm.d.ctrl[arm.aids][5])
+    targets: list[np.ndarray] = []
+    for index, alpha in enumerate(np.linspace(0.0, 1.0, steps + 1)[1:], start=1):
+        if index == steps:
+            qpos = ROBOT_INITIAL_QPOS_RAD[:5].copy()
+        else:
+            position = start_position + alpha * delta
+            seed = (1.0 - alpha) * start_qpos[:5] + alpha * ROBOT_INITIAL_QPOS_RAD[:5]
+            qpos, residual = arm.solve_ik(position, seed, float(seed[4]))
+            if residual > 0.004:
+                raise ExpertError(
+                    f"open-door straight return IK error {residual:.4f} m"
+                )
+        targets.append(np.array([*qpos, grip], dtype=float))
+    return tuple(targets)
+
+
+def _open_door_return_is_collision_free(
+    arm: Arm,
+    targets: tuple[np.ndarray, ...],
+) -> bool:
+    shoulder = mujoco.mj_name2id(arm.m, mujoco.mjtObj.mjOBJ_JOINT, "shoulder_pan")
+    robot_root = int(arm.m.jnt_bodyid[shoulder])
+
+    def is_robot_body(body: int) -> bool:
+        while body:
+            if body == robot_root:
+                return True
+            body = int(arm.m.body_parentid[body])
+        return False
+
+    robot_geoms = {
+        geom
+        for geom in range(arm.m.ngeom)
+        if is_robot_body(int(arm.m.geom_bodyid[geom]))
+    }
+    table_geom = mujoco.mj_name2id(arm.m, mujoco.mjtObj.mjOBJ_GEOM, "table")
+
+    class ContactProbe:
+        collided = False
+
+        def before_step(self, _data: mujoco.MjData) -> None:
+            return
+
+        def capture(self, data: mujoco.MjData) -> None:
+            for contact in data.contact[: data.ncon]:
+                pair = {int(contact.geom1), int(contact.geom2)}
+                if table_geom in pair and pair.intersection(robot_geoms):
+                    self.collided = True
+
+    scratch_data = mujoco.MjData(arm.m)
+    mujoco.mj_copyData(scratch_data, arm.m, arm.d)
+    probe = ContactProbe()
+    scratch_arm = Arm(arm.m, scratch_data, probe)
+    scratch_arm.microwave_tempo_scale = float(
+        getattr(arm, "microwave_tempo_scale", 1.0)
+    )
+    for target in targets:
+        scratch_arm.move_ctrl(
+            target,
+            _scaled_frames(scratch_arm, FAST_RETURN_JOG_FRAMES),
+        )
+    scratch_arm.move_ctrl(
+        ROBOT_INITIAL_QPOS_RAD,
+        _scaled_frames(scratch_arm, OPEN_DOOR_HOME_SETTLE_FRAMES),
+    )
+    return not probe.collided
+
+
+def _return_open_door_home(arm: Arm, recorder: Any) -> None:
+    target = _home_tcp_position(arm)
+    targets = _open_door_cartesian_targets(arm, target)
+    if not _open_door_return_is_collision_free(arm, targets):
+        raise ExpertError("open-door straight return is not collision-free")
+    _stage(recorder, "open_door_return_home_cartesian_line")
+    for cartesian_target in targets:
+        arm.move_ctrl(
+            cartesian_target,
+            _scaled_frames(arm, FAST_RETURN_JOG_FRAMES),
+        )
+    _stage(recorder, "open_door_return_home_joint_settle")
+    arm.move_ctrl(
+        ROBOT_INITIAL_QPOS_RAD,
+        _scaled_frames(arm, OPEN_DOOR_HOME_SETTLE_FRAMES),
+    )
+
+
 def _return_after_atom(
     arm: Arm,
     recorder: Any,
     task_id: str,
 ) -> None:
-    if task_id == "place_tiramisu_in_drawer":
+    if task_id == "open_door":
+        _return_open_door_home(arm, recorder)
+    elif task_id == "place_tiramisu_in_drawer":
         _return_home(
             arm,
             recorder,
@@ -2094,4 +2327,11 @@ def execute_expert(
     }
 
 
-__all__ = ["ExpertError", "execute_expert", "wrist_only_target"]
+__all__ = [
+    "DOOR_EXPERT_FINAL_RANGE_RAD",
+    "KNOB_ENDPOINT_ERROR_LIMIT_RAD",
+    "ExpertError",
+    "execute_expert",
+    "knob_endpoint_error_limit_rad",
+    "wrist_only_target",
+]

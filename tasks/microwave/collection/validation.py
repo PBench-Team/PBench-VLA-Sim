@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -14,16 +15,37 @@ import pyarrow.parquet as pq
 from tasks.common.recorder import VIDEO_KEYS, validate_episode_files
 from tasks.microwave.catalog import TASKS
 from tasks.microwave.collection_plan import (
+    CONTINUOUS_STRATUM_BINS,
+    INITIAL_KNOB,
+    KNOB_INITIAL_MODE,
+    PLAN_SCHEMA,
     TASK_MAX_ATTEMPTS,
     TOTAL_EPISODES,
     TOTAL_MAX_ATTEMPTS,
+    config_for_attempt,
     load_collection_plan,
     validate_plan_assignments,
 )
 from tasks.microwave.config import MicrowaveEpisodeConfig
+from tasks.microwave.expert import knob_endpoint_error_limit_rad
 
 MAX_VALIDATION_WORKERS = 7
-VALIDATION_SCHEMA = "microwave_collection_validation_v1"
+VALIDATION_SCHEMA = "microwave_collection_validation_v2"
+MERGED_MANIFEST_SCHEMA = "microwave_collection_manifest_v2"
+REQUIRED_SOURCE_SNAPSHOT_PATHS = (
+    "tasks/assets/microwave/model.py",
+    "tasks/microwave/cli.py",
+    "tasks/microwave/collection/merge.py",
+    "tasks/microwave/collection/recording.py",
+    "tasks/microwave/collection/runner.py",
+    "tasks/microwave/collection/validation.py",
+    "tasks/microwave/collection_plan.py",
+    "tasks/microwave/config.py",
+    "tasks/microwave/data/collection_plan.json",
+    "tasks/microwave/environment.py",
+    "tasks/microwave/expert.py",
+    "tasks/microwave/probe.py",
+)
 PLANNED_METADATA_FIELDS = (
     "task_index",
     "task_id",
@@ -36,6 +58,97 @@ PLANNED_METADATA_FIELDS = (
     "strata",
     "episode_config",
 )
+
+
+def _task_knob_count(task_index: int) -> int:
+    return sum(step.startswith("turn_knob_") for step in TASKS[task_index].steps)
+
+
+def _knob_endpoint_errors(
+    row: Mapping[str, Any],
+    *,
+    task_index: int,
+    label: str,
+) -> list[str]:
+    expected = _task_knob_count(task_index)
+    endpoints = row.get("knob_endpoints")
+    if expected == 0:
+        return (
+            []
+            if endpoints in (None, [])
+            else [f"{label} has unexpected knob_endpoints"]
+        )
+    if not isinstance(endpoints, list) or len(endpoints) != expected:
+        return [f"{label} must contain {expected} knob endpoint record(s)"]
+    errors: list[str] = []
+    endpoint_error_limit_rad = knob_endpoint_error_limit_rad(TASKS[task_index].task_id)
+    required = {
+        "requested_angle_rad",
+        "final_angle_rad",
+        "absolute_error_rad",
+        "maximum_stable_error_rad",
+        "stable_samples_rad",
+        "stability_span_rad",
+    }
+    for index, endpoint in enumerate(endpoints):
+        endpoint_label = f"{label} knob endpoint {index}"
+        if not isinstance(endpoint, Mapping) or not required.issubset(endpoint):
+            errors.append(f"{endpoint_label} is missing stable endpoint evidence")
+            continue
+        try:
+            maximum_error = float(endpoint["maximum_stable_error_rad"])
+            samples = [float(value) for value in endpoint["stable_samples_rad"]]
+            values = [
+                maximum_error,
+                float(endpoint["requested_angle_rad"]),
+                float(endpoint["final_angle_rad"]),
+                float(endpoint["absolute_error_rad"]),
+                float(endpoint["stability_span_rad"]),
+                *samples,
+            ]
+        except (TypeError, ValueError):
+            errors.append(f"{endpoint_label} contains non-numeric evidence")
+            continue
+        config = row.get("episode_config")
+        try:
+            expected_target = float(config["knob_final_angle_rad"])
+        except (KeyError, TypeError, ValueError):
+            errors.append(f"{endpoint_label} has no planned final target")
+            continue
+        requested = float(endpoint["requested_angle_rad"])
+        computed_errors = [abs(value - requested) for value in samples]
+        if len(samples) != 3:
+            errors.append(f"{endpoint_label} must contain three stable samples")
+        if not all(math.isfinite(value) for value in values):
+            errors.append(f"{endpoint_label} contains non-finite evidence")
+        if maximum_error > endpoint_error_limit_rad:
+            errors.append(
+                f"{endpoint_label} error {maximum_error:.6f} rad exceeds "
+                f"{math.degrees(endpoint_error_limit_rad):g} degrees"
+            )
+        if not math.isclose(requested, expected_target, abs_tol=1e-9):
+            errors.append(f"{endpoint_label} requested target does not match config")
+        if samples and not math.isclose(
+            float(endpoint["final_angle_rad"]), samples[-1], abs_tol=1e-9
+        ):
+            errors.append(f"{endpoint_label} final angle does not match samples")
+        if samples and not math.isclose(
+            float(endpoint["absolute_error_rad"]),
+            computed_errors[-1],
+            abs_tol=1e-9,
+        ):
+            errors.append(f"{endpoint_label} absolute error is inconsistent")
+        if computed_errors and not math.isclose(
+            maximum_error, max(computed_errors), abs_tol=1e-9
+        ):
+            errors.append(f"{endpoint_label} maximum error is inconsistent")
+        if samples and not math.isclose(
+            float(endpoint["stability_span_rad"]),
+            max(samples) - min(samples),
+            abs_tol=1e-9,
+        ):
+            errors.append(f"{endpoint_label} stability span is inconsistent")
+    return errors
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -176,6 +289,16 @@ def _validate_episode(
                 errors.append(f"trace first frame is missing {field}")
             elif first[field] != selected[field]:
                 errors.append(f"trace first-frame {field} mismatch")
+        if _task_knob_count(expected_task_index):
+            if first.get("knob_endpoints") != selected.get("knob_endpoints"):
+                errors.append("trace first-frame knob_endpoints mismatch")
+            errors.extend(
+                _knob_endpoint_errors(
+                    first,
+                    task_index=expected_task_index,
+                    label="trace first frame",
+                )
+            )
         config = MicrowaveEpisodeConfig.from_dict(first["episode_config"])
         if config.task_id != expected_task.task_id:
             errors.append("trace episode_config task_id mismatch")
@@ -225,6 +348,7 @@ def _rate_errors(
         "path_template": {},
         "tempo_profile": {},
         "tiramisu_side": {},
+        "knob_initial_mode": {},
     }
     for row in trials:
         config = row.get("episode_config")
@@ -240,6 +364,11 @@ def _rate_errors(
         if isinstance(tiramisu, dict):
             values["tiramisu_side"] = (
                 f"{config.get('task_id')}:{tiramisu.get('requested_side')}"
+            )
+        strata = row.get("strata")
+        if isinstance(strata, Mapping) and strata.get(KNOB_INITIAL_MODE) is not None:
+            values["knob_initial_mode"] = (
+                f"{config.get('task_id')}:{strata[KNOB_INITIAL_MODE]}"
             )
         for group, value in values.items():
             if value is not None:
@@ -262,6 +391,84 @@ def _rate_errors(
                 errors.append(
                     f"{group} {value!r} attempt success rate {rate:.3f} is below 0.8"
                 )
+    return errors, summary
+
+
+def _knob_distribution_errors(
+    selected_rows: Sequence[Mapping[str, Any]],
+) -> tuple[list[str], dict[str, Any]]:
+    errors: list[str] = []
+    summary: dict[str, Any] = {}
+    plan = load_collection_plan()
+
+    def row_strata(row: Mapping[str, Any]) -> Mapping[str, Any]:
+        value = row.get("strata")
+        return value if isinstance(value, Mapping) else {}
+
+    for task_plan in plan.tasks:
+        quotas = dict(task_plan.knob_initial_mode_quotas)
+        if not quotas:
+            continue
+        rows = [
+            row
+            for row in selected_rows
+            if row.get("task_index") == task_plan.task_index
+        ]
+        mode_counts = Counter(
+            str(row_strata(row).get(KNOB_INITIAL_MODE)) for row in rows
+        )
+        varied_bins: Counter[int] = Counter()
+        for row in rows:
+            strata = row_strata(row)
+            if strata.get(KNOB_INITIAL_MODE) != "varied" or INITIAL_KNOB not in strata:
+                continue
+            try:
+                varied_bins[int(strata[INITIAL_KNOB])] += 1
+            except (TypeError, ValueError):
+                errors.append(f"{task_plan.task_id} has a non-integer varied knob bin")
+        summary[task_plan.task_id] = {
+            "mode_counts": dict(sorted(mode_counts.items())),
+            "varied_initial_bins": dict(sorted(varied_bins.items())),
+        }
+        if dict(mode_counts) != quotas:
+            errors.append(
+                f"{task_plan.task_id} knob initial modes are {dict(mode_counts)}, "
+                f"expected {quotas}"
+            )
+        exact_with_bins = [
+            row
+            for row in rows
+            if row_strata(row).get(KNOB_INITIAL_MODE) == "exact"
+            and INITIAL_KNOB in row_strata(row)
+        ]
+        if exact_with_bins:
+            errors.append(f"{task_plan.task_id} exact knob slots must not have bins")
+        varied_missing_bins = [
+            row
+            for row in rows
+            if row_strata(row).get(KNOB_INITIAL_MODE) == "varied"
+            and INITIAL_KNOB not in row_strata(row)
+        ]
+        if varied_missing_bins:
+            errors.append(f"{task_plan.task_id} varied knob slots are missing bins")
+        varied_quota = int(quotas.get("varied", 0))
+        expected_per_bin = varied_quota // CONTINUOUS_STRATUM_BINS
+        expected_bins = {
+            index: expected_per_bin for index in range(CONTINUOUS_STRATUM_BINS)
+        }
+        if varied_quota % CONTINUOUS_STRATUM_BINS or dict(varied_bins) != expected_bins:
+            errors.append(
+                f"{task_plan.task_id} varied knob bins are {dict(varied_bins)}, "
+                f"expected {expected_bins}"
+            )
+        for row in rows:
+            errors.extend(
+                _knob_endpoint_errors(
+                    row,
+                    task_index=task_plan.task_index,
+                    label=(f"{task_plan.task_id} plan_slot {row.get('plan_slot')}"),
+                )
+            )
     return errors, summary
 
 
@@ -361,6 +568,17 @@ def validate_collection_dataset(
         metadata_errors.append(
             "tasks.jsonl does not match the canonical Microwave catalog"
         )
+    if manifest.get("schema") != MERGED_MANIFEST_SCHEMA:
+        metadata_errors.append(
+            f"collection manifest schema is not {MERGED_MANIFEST_SCHEMA}"
+        )
+    for field, expected in (
+        ("requested_episodes", TOTAL_EPISODES),
+        ("successful_episodes", TOTAL_EPISODES),
+        ("max_attempts", TOTAL_MAX_ATTEMPTS),
+    ):
+        if int(manifest.get(field, -1)) != expected:
+            metadata_errors.append(f"manifest {field} is not {expected}")
     if int(info.get("total_episodes", -1)) != TOTAL_EPISODES:
         metadata_errors.append("info.json total_episodes is not 324")
     if int(info.get("total_videos", -1)) != TOTAL_EPISODES * len(VIDEO_KEYS):
@@ -388,6 +606,8 @@ def validate_collection_dataset(
     try:
         plan_payload = _read_json(root / "meta" / "collection_plan.json")
         expected_plan_hash = _canonical_sha256(plan_payload)
+        if plan_payload.get("schema") != PLAN_SCHEMA:
+            metadata_errors.append(f"collection plan schema is not {PLAN_SCHEMA}")
         if plan_payload != load_collection_plan().to_dict():
             metadata_errors.append("collection_plan.json is not the frozen plan")
         if manifest.get("collection_plan_sha256") != expected_plan_hash:
@@ -401,6 +621,27 @@ def validate_collection_dataset(
             metadata_errors.append("source_snapshot.json self hash mismatch")
         if manifest.get("source_snapshot_sha256") != source_hash:
             metadata_errors.append("manifest source_snapshot_sha256 mismatch")
+        source_files = source_payload.get("files_sha256")
+        if not isinstance(source_files, dict):
+            metadata_errors.append("source snapshot is missing files_sha256")
+        else:
+            missing_sources = sorted(
+                set(REQUIRED_SOURCE_SNAPSHOT_PATHS) - set(source_files)
+            )
+            if missing_sources:
+                metadata_errors.append(
+                    f"source snapshot is missing required files: {missing_sources}"
+                )
+            invalid_source_hashes = sorted(
+                path
+                for path in REQUIRED_SOURCE_SNAPSHOT_PATHS
+                if not isinstance(source_files.get(path), str)
+                or len(source_files[path]) != 64
+            )
+            if invalid_source_hashes:
+                metadata_errors.append(
+                    f"source snapshot has invalid file hashes: {invalid_source_hashes}"
+                )
     except Exception as error:  # noqa: BLE001 - hash failures are validation results
         metadata_errors.append(f"collection metadata hash validation failed: {error}")
 
@@ -443,6 +684,67 @@ def validate_collection_dataset(
         missing = sorted(required_trial_fields - set(row))
         if missing:
             metadata_errors.append(f"trial row {offset} is missing {missing}")
+            continue
+        try:
+            expected = config_for_attempt(
+                str(row["task_id"]),
+                int(row["plan_slot"]),
+                int(row["retry_index"]),
+            ).to_dict()
+            for field in PLANNED_METADATA_FIELDS:
+                if row.get(field) != expected[field]:
+                    metadata_errors.append(
+                        f"trial row {offset} {field} does not match the plan"
+                    )
+        except Exception as error:  # noqa: BLE001 - malformed trials are reported
+            metadata_errors.append(
+                f"trial row {offset} plan validation failed: {error}"
+            )
+        accepted = row.get("episode_index") is not None
+        if row.get("success") is not accepted:
+            metadata_errors.append(
+                f"trial row {offset} success does not match episode acceptance"
+            )
+        trial = row.get("trial")
+        if not isinstance(trial, Mapping):
+            metadata_errors.append(f"trial row {offset} is missing trial diagnostics")
+            continue
+        safety = trial.get("safety")
+        if not isinstance(safety, Mapping):
+            metadata_errors.append(f"trial row {offset} is missing safety diagnostics")
+            continue
+        if not accepted:
+            continue
+        if safety.get("passed") is not True:
+            metadata_errors.append(
+                f"accepted trial row {offset} safety gate did not pass"
+            )
+        action_norms = trial.get("action_norms")
+        expert = trial.get("expert")
+        evaluation = expert.get("evaluation") if isinstance(expert, Mapping) else None
+        final_metrics = row.get("final_metrics")
+        if (
+            not isinstance(action_norms, Mapping)
+            or action_norms.get("passed") is not True
+        ):
+            metadata_errors.append(
+                f"accepted trial row {offset} action-norm gate did not pass"
+            )
+        if not isinstance(evaluation, Mapping) or evaluation.get("success") is not True:
+            metadata_errors.append(
+                f"accepted trial row {offset} semantic evaluation did not pass"
+            )
+        if row.get("reject_reason") is not None:
+            metadata_errors.append(
+                f"accepted trial row {offset} unexpectedly has a reject reason"
+            )
+        if not isinstance(final_metrics, Mapping) or any(
+            final_metrics.get(field) is not True
+            for field in ("env_success", "effective_success")
+        ):
+            metadata_errors.append(
+                f"accepted trial row {offset} final metrics did not pass"
+            )
     trials_by_attempt: dict[int, dict[str, Any]] = {}
     for row in trial_rows:
         attempt_index = int(row.get("attempt_index", -1))
@@ -465,6 +767,13 @@ def validate_collection_dataset(
                 metadata_errors.append(
                     f"selected episode {row.get('episode_index')} trial {field} mismatch"
                 )
+        task_index = int(row.get("task_index", -1))
+        if 0 <= task_index < len(TASKS) and _task_knob_count(task_index):
+            if trial.get("knob_endpoints") != row.get("knob_endpoints"):
+                metadata_errors.append(
+                    f"selected episode {row.get('episode_index')} trial "
+                    "knob_endpoints mismatch"
+                )
     expected_config_rows = [
         {
             "episode_index": row["episode_index"],
@@ -482,6 +791,8 @@ def validate_collection_dataset(
             )
     rate_errors, attempt_rates = _rate_errors(trial_rows)
     distribution_errors.extend(rate_errors)
+    knob_errors, knob_summary = _knob_distribution_errors(selected_rows)
+    distribution_errors.extend(knob_errors)
     candidate_errors, candidate_summary = _tiramisu_candidate_errors(selected_rows)
     distribution_errors.extend(candidate_errors)
 
@@ -560,6 +871,7 @@ def validate_collection_dataset(
         },
         "task_counts": dict(sorted(task_counts.items())),
         "attempt_success_rates": attempt_rates,
+        "knob_initial_mode_distribution": knob_summary,
         "tiramisu_candidate_coverage": candidate_summary,
         "metadata_errors": metadata_errors,
         "distribution_errors": distribution_errors,

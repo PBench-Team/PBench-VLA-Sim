@@ -130,6 +130,27 @@ def test_explicit_multi_case_suite_uses_unique_video_paths(tmp_path: Path) -> No
     assert len(paths) == len(set(paths)) == 3
 
 
+def test_path_tempo_video_tasks_select_and_gate_all_nine_cells(tmp_path: Path) -> None:
+    configs = [
+        sample_episode_config("open_door", seed, "collection") for seed in range(100)
+    ]
+    cells = {(config.path_template, config.tempo_profile): config for config in configs}
+    assert len(cells) == 9
+
+    payloads, _ = batch._make_payloads(
+        tmp_path,
+        ("open_door",),
+        profile="collection",
+        seed_start=0,
+        cases_per_task=1,
+        episode_configs=list(cells.values()),
+        case_labels=["cell"] * len(cells),
+        video_path_tempo_task_ids=("open_door",),
+    )
+
+    assert len([payload for payload in payloads if payload.video_path is not None]) == 9
+
+
 def test_parallel_selection_resolves_benchmark_task_aliases() -> None:
     assert batch._selected_task_ids(["task5", "task6", "task9", "task10"]) == (
         "open_door_then_pull_drawer",
@@ -243,8 +264,17 @@ def test_collect_cli_requires_and_forwards_the_frozen_parallel_contract(
 ) -> None:
     captured: dict[str, object] = {}
 
-    def fake_collection(dataset_root, *, max_workers):
-        captured.update(dataset_root=dataset_root, max_workers=max_workers)
+    def fake_collection(
+        dataset_root,
+        *,
+        max_workers,
+        allow_failed_strategy_validation,
+    ):
+        captured.update(
+            dataset_root=dataset_root,
+            max_workers=max_workers,
+            allow_failed_strategy_validation=allow_failed_strategy_validation,
+        )
         return {"automatic_checks_passed": True}
 
     monkeypatch.setattr(cli, "_run_formal_collection", fake_collection)
@@ -256,10 +286,15 @@ def test_collect_cli_requires_and_forwards_the_frozen_parallel_contract(
             str(dataset_root),
             "--max-workers",
             "7",
+            "--allow-failed-strategy-validation",
         ]
     )
 
-    assert captured == {"dataset_root": dataset_root, "max_workers": 7}
+    assert captured == {
+        "dataset_root": dataset_root,
+        "max_workers": 7,
+        "allow_failed_strategy_validation": True,
+    }
     assert json.loads(capsys.readouterr().out)["automatic_checks_passed"] is True
 
     with pytest.raises(SystemExit) as missing_workers:
@@ -286,17 +321,30 @@ def test_formal_collection_cli_delegates_to_the_single_runner(
 
     captured: dict[str, object] = {}
 
-    def fake_collect(dataset_root, *, max_workers):
-        captured.update(dataset_root=dataset_root, max_workers=max_workers)
+    def fake_collect(
+        dataset_root,
+        *,
+        max_workers,
+        allow_failed_strategy_validation,
+    ):
+        captured.update(
+            dataset_root=dataset_root,
+            max_workers=max_workers,
+            allow_failed_strategy_validation=allow_failed_strategy_validation,
+        )
         return {"automatic_checks_passed": True}
 
     monkeypatch.setattr(runner, "collect_all_tasks", fake_collect)
-    dataset_root = tmp_path / "202608252300_real_quota_v1"
+    dataset_root = tmp_path / "202608252300_real_quota_v2"
 
     result = cli._run_formal_collection(dataset_root, max_workers=7)
 
     assert result["automatic_checks_passed"] is True
-    assert captured == {"dataset_root": dataset_root, "max_workers": 7}
+    assert captured == {
+        "dataset_root": dataset_root,
+        "max_workers": 7,
+        "allow_failed_strategy_validation": False,
+    }
 
 
 def test_preflight_cli_requires_seven_workers_and_forwards_output(
@@ -329,6 +377,44 @@ def test_preflight_cli_requires_seven_workers_and_forwards_output(
         cli.main(
             [
                 "preflight",
+                "--output-dir",
+                str(output_dir),
+                "--max-workers",
+                "6",
+            ]
+        )
+    assert wrong_workers.value.code == 2
+
+
+def test_validate_v2_cli_requires_seven_workers_and_delegates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_validate(output_dir, *, max_workers):
+        captured.update(output_dir=output_dir, max_workers=max_workers)
+        return {"automatic_checks_passed": True}
+
+    monkeypatch.setattr(cli, "_run_s3_v2_validation", fake_validate)
+    output_dir = tmp_path / "202608260100_diversity_s3_v2"
+    cli.main(
+        [
+            "validate-v2",
+            "--output-dir",
+            str(output_dir),
+            "--max-workers",
+            "7",
+        ]
+    )
+
+    assert captured == {"output_dir": output_dir, "max_workers": 7}
+    assert json.loads(capsys.readouterr().out)["automatic_checks_passed"] is True
+    with pytest.raises(SystemExit) as wrong_workers:
+        cli.main(
+            [
+                "validate-v2",
                 "--output-dir",
                 str(output_dir),
                 "--max-workers",

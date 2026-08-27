@@ -78,7 +78,11 @@ def make_env(
         if tiramisu_pose is not None and tiramisu_pose != episode_config.tiramisu:
             raise ValueError("tiramisu_pose and episode_config.tiramisu disagree")
         tiramisu_pose = episode_config.tiramisu
-    model = compile_model("microwave", pose)
+    model = compile_model(
+        "microwave",
+        pose,
+        include_tiramisu=tiramisu_pose is not None,
+    )
     env = MicrowaveEnv(
         model=model,
         data=mujoco.MjData(model),

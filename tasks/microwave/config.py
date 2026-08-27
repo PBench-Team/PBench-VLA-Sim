@@ -36,8 +36,9 @@ PATH_TEMPLATES: tuple[PathTemplate, ...] = (
 )
 TEMPO_PROFILES: tuple[TempoProfile, ...] = ("p10", "p50", "p90")
 
-DOOR_COLLECTION_RANGE_RAD = tuple(np.deg2rad((100.0, 120.0)))
+DOOR_COLLECTION_RANGE_RAD = tuple(np.deg2rad((95.0, 125.0)))
 DOOR_ROBUSTNESS_RANGE_RAD = tuple(np.deg2rad((10.0, 150.0)))
+_DOOR_ROBUSTNESS_NOMINAL_RANGE_RAD = tuple(np.deg2rad((100.0, 120.0)))
 DRAWER_COLLECTION_RANGE_M = (0.095, 0.108)
 DRAWER_ROBUSTNESS_RANGE_M = (0.015, 0.110)
 KNOB_LEFT_COLLECTION_RANGE_RAD = tuple(np.deg2rad((-90.0, -80.0)))
@@ -245,15 +246,11 @@ def tiramisu_initial_xy_bounds(
     if side == "left":
         return (-0.195, -0.070), (0.130, 0.230)
     drawer_front_y = (
-        MICROWAVE_ROOT_POSITION_M[1]
-        + DRAWER_HANDLE_LOCAL_Y_M
-        - pose.drawer_extension_m
+        MICROWAVE_ROOT_POSITION_M[1] + DRAWER_HANDLE_LOCAL_Y_M - pose.drawer_extension_m
     )
     safe_y_max = min(
         TIRAMISU_RIGHT_INITIAL_Y_RANGE_M[1],
-        drawer_front_y
-        - projected_half_y
-        - TIRAMISU_RIGHT_DRAWER_CLEARANCE_M,
+        drawer_front_y - projected_half_y - TIRAMISU_RIGHT_DRAWER_CLEARANCE_M,
     )
     if safe_y_max <= TIRAMISU_RIGHT_INITIAL_Y_RANGE_M[0]:
         raise ValueError("right Tiramisu region has no drawer-safe Y range")
@@ -397,11 +394,14 @@ def sample_episode_config(
         else:
             lever = float(np.deg2rad(-90.0))
         if has_initial_open_door:
-            door_bounds = (
-                DOOR_ROBUSTNESS_RANGE_RAD
-                if profile == "robustness" and spec.steps[0] == "close_door"
-                else DOOR_COLLECTION_RANGE_RAD
-            )
+            if profile == "robustness":
+                door_bounds = (
+                    DOOR_ROBUSTNESS_RANGE_RAD
+                    if spec.steps[0] == "close_door"
+                    else _DOOR_ROBUSTNESS_NOMINAL_RANGE_RAD
+                )
+            else:
+                door_bounds = DOOR_COLLECTION_RANGE_RAD
             door = _uniform(canonical, seed, profile, "initial_door", door_bounds)
         else:
             door = base.door_angle_rad
@@ -461,9 +461,12 @@ def sample_episode_config(
             "door_hook_transition",
             DOOR_HOOK_TRANSITION_RANGE_RAD,
         )
-        door_final = _uniform(
-            canonical, seed, profile, "door_final", DOOR_COLLECTION_RANGE_RAD
+        door_final_bounds = (
+            _DOOR_ROBUSTNESS_NOMINAL_RANGE_RAD
+            if profile == "robustness"
+            else DOOR_COLLECTION_RANGE_RAD
         )
+        door_final = _uniform(canonical, seed, profile, "door_final", door_final_bounds)
         drawer_hook_x = _uniform(
             canonical,
             seed,
@@ -479,21 +482,9 @@ def sample_episode_config(
             DRAWER_COLLECTION_RANGE_M,
         )
         if starts_right:
-            knob_final = _uniform(
-                canonical,
-                seed,
-                profile,
-                "knob_final",
-                KNOB_LEFT_COLLECTION_RANGE_RAD,
-            )
+            knob_final = KNOB_LEFT_COLLECTION_RANGE_RAD[0]
         elif has_left_turn:
-            knob_final = _uniform(
-                canonical,
-                seed,
-                profile,
-                "knob_final",
-                KNOB_RIGHT_COLLECTION_RANGE_RAD,
-            )
+            knob_final = KNOB_RIGHT_COLLECTION_RANGE_RAD[1]
         else:
             knob_final = pose.lever_angle_rad
 

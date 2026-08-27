@@ -41,7 +41,7 @@ from tasks.microwave.config import (
 )
 
 PLAN_PATH = Path(__file__).resolve().parent / "data" / "collection_plan.json"
-PLAN_SCHEMA = "microwave_collection_plan_v1"
+PLAN_SCHEMA = "microwave_collection_plan_v2"
 TOTAL_EPISODES = 324
 TOTAL_MAX_ATTEMPTS = 648
 CONTINUOUS_STRATUM_BINS = 4
@@ -86,13 +86,13 @@ PATH_TEMPO_QUOTAS: Mapping[str, tuple[int, ...]] = MappingProxyType(
 INITIAL_DOOR = "initial_pose.door_angle_rad"
 INITIAL_DRAWER = "initial_pose.drawer_extension_m"
 INITIAL_KNOB = "initial_pose.lever_angle_rad"
+KNOB_INITIAL_MODE = "knob_initial_mode"
 DOOR_HOOK_X = "door_hook_x_offset_m"
 DOOR_PULL_DIRECTION = "door_pull_direction_offset_rad"
 DOOR_TRANSITION = "door_hook_transition_rad"
 DOOR_FINAL = "door_final_angle_rad"
 DRAWER_HOOK_X = "drawer_hook_x_offset_m"
 DRAWER_FINAL = "drawer_final_extension_m"
-KNOB_FINAL = "knob_final_angle_rad"
 TIRAMISU_YAW = "tiramisu.initial_yaw_rad"
 TIRAMISU_INITIAL_X = "tiramisu.initial_x_norm"
 TIRAMISU_INITIAL_Y = "tiramisu.initial_y_norm"
@@ -100,6 +100,11 @@ TIRAMISU_RELEASE_X = "tiramisu.release_x_norm"
 TIRAMISU_RELEASE_Y = "tiramisu.release_y_norm"
 TIRAMISU_SIDE = "tiramisu.requested_side"
 TIRAMISU_RELEASE_X_SIGN = "tiramisu.release_x_sign"
+
+KNOB_INITIAL_MODE_QUOTAS: Mapping[str, int] = MappingProxyType(
+    {"exact": 24, "varied": 16}
+)
+_KNOB_TASK_INDEXES = frozenset((7, 8, 9, 10))
 
 _EXPECTED_CONTINUOUS_FIELDS = (
     (DOOR_HOOK_X, DOOR_PULL_DIRECTION, DOOR_TRANSITION, DOOR_FINAL),
@@ -124,11 +129,10 @@ _EXPECTED_CONTINUOUS_FIELDS = (
         DRAWER_FINAL,
     ),
     (INITIAL_DOOR, INITIAL_DRAWER),
-    (INITIAL_KNOB, KNOB_FINAL),
-    (INITIAL_KNOB, KNOB_FINAL),
+    (INITIAL_KNOB,),
+    (INITIAL_KNOB,),
     (
         INITIAL_KNOB,
-        KNOB_FINAL,
         DOOR_HOOK_X,
         DOOR_PULL_DIRECTION,
         DOOR_TRANSITION,
@@ -140,7 +144,6 @@ _EXPECTED_CONTINUOUS_FIELDS = (
         INITIAL_DOOR,
         INITIAL_DRAWER,
         INITIAL_KNOB,
-        KNOB_FINAL,
         TIRAMISU_YAW,
         TIRAMISU_INITIAL_X,
         TIRAMISU_INITIAL_Y,
@@ -160,6 +163,7 @@ class MicrowaveCollectionTaskPlan:
     seed_start: int
     path_tempo_quotas: tuple[int, ...]
     continuous_fields: tuple[str, ...]
+    knob_initial_mode_quotas: Mapping[str, int]
     tiramisu_side_quotas: Mapping[str, int]
     tiramisu_yaw_bins: int | None
     tiramisu_release_x_sign_quotas: Mapping[str, int]
@@ -173,6 +177,8 @@ class MicrowaveCollectionTaskPlan:
             "path_tempo_quotas": list(self.path_tempo_quotas),
             "continuous_fields": list(self.continuous_fields),
         }
+        if self.knob_initial_mode_quotas:
+            result["knob_initial_mode_quotas"] = dict(self.knob_initial_mode_quotas)
         if self.tiramisu_side_quotas:
             result["tiramisu"] = {
                 "side_quotas": dict(self.tiramisu_side_quotas),
@@ -285,7 +291,7 @@ def _validate_raw_plan(raw: Mapping[str, Any]) -> list[str]:
         "retry_formula": "seed_start + plan_slot + retry_index * task_quota",
     }
     if seed != expected_seed:
-        errors.append("seed contract does not match microwave_collection_plan_v1")
+        errors.append(f"seed contract does not match {PLAN_SCHEMA}")
 
     cells = raw.get("path_tempo_cells")
     actual_cells = (
@@ -325,6 +331,15 @@ def _validate_raw_plan(raw: Mapping[str, Any]) -> list[str]:
             != _EXPECTED_CONTINUOUS_FIELDS[task.task_index]
         ):
             errors.append(f"{tag}: continuous_fields do not match task semantics")
+        expected_knob_modes = (
+            dict(KNOB_INITIAL_MODE_QUOTAS)
+            if task.task_index in _KNOB_TASK_INDEXES
+            else None
+        )
+        if row.get("knob_initial_mode_quotas") != expected_knob_modes:
+            errors.append(
+                f"{tag}: knob initial mode quotas do not match the frozen plan"
+            )
         tiramisu = row.get("tiramisu")
         if task.task_index in (4, 10):
             half = expected_quota // 2
@@ -372,6 +387,14 @@ def load_collection_plan(path: Path = PLAN_PATH) -> MicrowaveCollectionPlan:
                 ),
                 continuous_fields=tuple(
                     str(value) for value in row["continuous_fields"]
+                ),
+                knob_initial_mode_quotas=MappingProxyType(
+                    {
+                        str(key): int(value)
+                        for key, value in row.get(
+                            "knob_initial_mode_quotas", {}
+                        ).items()
+                    }
                 ),
                 tiramisu_side_quotas=MappingProxyType(
                     {
@@ -459,6 +482,71 @@ def _category_for_slot(
     raise RuntimeError(f"{task.task_id}: categorical quotas do not cover all slots")
 
 
+def _knob_assignments_for_slots(
+    task: MicrowaveCollectionTaskPlan,
+) -> dict[int, tuple[str, int | None]]:
+    if not task.knob_initial_mode_quotas:
+        return {}
+    exact_quota = task.knob_initial_mode_quotas["exact"]
+    varied_quota = task.knob_initial_mode_quotas["varied"]
+    if exact_quota + varied_quota != task.episodes:
+        raise RuntimeError(f"{task.task_id}: knob mode quotas do not cover all slots")
+    if (
+        not len(task.path_tempo_quotas)
+        <= varied_quota
+        <= sum(quota - 1 for quota in task.path_tempo_quotas)
+    ):
+        raise RuntimeError(
+            f"{task.task_id}: knob modes cannot cover every path/tempo cell"
+        )
+
+    varied_per_cell = [1] * len(task.path_tempo_quotas)
+    extra_varied = varied_quota - len(varied_per_cell)
+    balanced_cell_order = sorted(
+        range(len(task.path_tempo_quotas)),
+        key=lambda cell_index: (
+            -task.path_tempo_quotas[cell_index],
+            _entropy(PLAN_SCHEMA, task.task_id, KNOB_INITIAL_MODE, cell_index),
+        ),
+    )
+    for cell_index in balanced_cell_order[:extra_varied]:
+        varied_per_cell[cell_index] += 1
+
+    assignments: dict[int, tuple[str, int | None]] = {}
+    cursor = 0
+    for cell_index, (cell_quota, cell_varied) in enumerate(
+        zip(task.path_tempo_quotas, varied_per_cell, strict=True)
+    ):
+        cell_slots = range(cursor, cursor + cell_quota)
+        varied_slots = set(
+            sorted(
+                cell_slots,
+                key=lambda plan_slot: _entropy(
+                    PLAN_SCHEMA,
+                    task.task_id,
+                    KNOB_INITIAL_MODE,
+                    cell_index,
+                    plan_slot,
+                ),
+            )[:cell_varied]
+        )
+        for plan_slot in cell_slots:
+            assignments[plan_slot] = (
+                ("varied", None) if plan_slot in varied_slots else ("exact", None)
+            )
+        cursor += cell_quota
+
+    varied_slots = sorted(
+        (plan_slot for plan_slot, (mode, _) in assignments.items() if mode == "varied"),
+        key=lambda plan_slot: _entropy(
+            PLAN_SCHEMA, task.task_id, INITIAL_KNOB, plan_slot
+        ),
+    )
+    for rank, plan_slot in enumerate(varied_slots):
+        assignments[plan_slot] = ("varied", rank % CONTINUOUS_STRATUM_BINS)
+    return assignments
+
+
 def iter_task_slots(
     task_id: str | int,
     plan: MicrowaveCollectionPlan | None = None,
@@ -471,10 +559,23 @@ def iter_task_slots(
     cell_by_slot: list[int] = []
     for cell_index, quota in enumerate(task.path_tempo_quotas):
         cell_by_slot.extend([cell_index] * quota)
+    knob_assignments = _knob_assignments_for_slots(task)
     slots = []
     for plan_slot, cell_index in enumerate(cell_by_slot):
         strata: dict[str, int | str] = {}
+        knob_mode, knob_stratum = knob_assignments.get(plan_slot, ("", None))
+        if knob_mode:
+            strata[KNOB_INITIAL_MODE] = knob_mode
         for field in task.continuous_fields:
+            if field == INITIAL_KNOB:
+                if knob_mode == "exact":
+                    continue
+                if knob_stratum is None:
+                    raise RuntimeError(
+                        f"{task.task_id}: varied knob slot is missing a stratum"
+                    )
+                strata[field] = knob_stratum
+                continue
             bins = (
                 task.tiramisu_yaw_bins
                 if field == TIRAMISU_YAW
@@ -532,6 +633,14 @@ def _validate_slot_distributions(plan: MicrowaveCollectionPlan) -> list[str]:
             errors.append(f"{task.task_id}: path/tempo distribution is invalid")
         aggregate_cells.update(actual_cells)
         for field in task.continuous_fields:
+            if field == INITIAL_KNOB and task.knob_initial_mode_quotas:
+                slots_with_field = [slot for slot in slots if field in slot.strata]
+                counts = Counter(int(slot.strata[field]) for slot in slots_with_field)
+                if counts != Counter({0: 4, 1: 4, 2: 4, 3: 4}):
+                    errors.append(
+                        f"{task.task_id}: varied knob strata must contain four per bin"
+                    )
+                continue
             bins = (
                 task.tiramisu_yaw_bins
                 if field == TIRAMISU_YAW
@@ -542,6 +651,22 @@ def _validate_slot_distributions(plan: MicrowaveCollectionPlan) -> list[str]:
                 errors.append(f"{task.task_id}: {field} does not cover every stratum")
             elif max(counts.values()) - min(counts.values()) > 1:
                 errors.append(f"{task.task_id}: {field} strata differ by more than one")
+        if task.knob_initial_mode_quotas:
+            mode_counts = Counter(str(slot.strata[KNOB_INITIAL_MODE]) for slot in slots)
+            if mode_counts != task.knob_initial_mode_quotas:
+                errors.append(f"{task.task_id}: knob initial mode quotas are invalid")
+            for cell in PATH_TEMPO_CELLS:
+                cell_modes = Counter(
+                    str(slot.strata[KNOB_INITIAL_MODE])
+                    for slot in slots
+                    if (slot.path_template, slot.tempo_profile) == cell
+                )
+                if not (
+                    cell_modes["exact"] in (2, 3) and cell_modes["varied"] in (1, 2)
+                ):
+                    errors.append(
+                        f"{task.task_id}: knob modes are not balanced in {cell}"
+                    )
         for field, quotas in (
             (TIRAMISU_SIDE, task.tiramisu_side_quotas),
             (TIRAMISU_RELEASE_X_SIGN, task.tiramisu_release_x_sign_quotas),
@@ -582,12 +707,6 @@ def _field_bounds(task_id: str, field: str) -> tuple[float, float]:
             KNOB_RIGHT_COLLECTION_RANGE_RAD
             if starts_right
             else KNOB_LEFT_COLLECTION_RANGE_RAD
-        )
-    if field == KNOB_FINAL:
-        return (
-            KNOB_LEFT_COLLECTION_RANGE_RAD
-            if starts_right
-            else KNOB_RIGHT_COLLECTION_RANGE_RAD
         )
     if field == DOOR_HOOK_X:
         return (DOOR_HOOK_X_FROZEN_SCREEN_M[0], DOOR_HOOK_X_FROZEN_SCREEN_M[-1])
@@ -732,6 +851,8 @@ def config_for_attempt(
     for field in task.continuous_fields:
         if field.startswith("tiramisu."):
             continue
+        if field == INITIAL_KNOB and slot.strata[KNOB_INITIAL_MODE] == "exact":
+            continue
         value = _sample_stratum(
             task.task_id,
             seed,
@@ -851,6 +972,8 @@ def validate_plan_assignments(
 
 __all__ = [
     "CONTINUOUS_STRATUM_BINS",
+    "KNOB_INITIAL_MODE",
+    "KNOB_INITIAL_MODE_QUOTAS",
     "PATH_TEMPO_CELLS",
     "PATH_TEMPO_QUOTAS",
     "PLAN_PATH",

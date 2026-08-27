@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+from copy import deepcopy
 from pathlib import Path
 
 import pyarrow as pa
@@ -15,10 +17,17 @@ from tasks.microwave.collection import validation as validation_module
 from tasks.microwave.collection.merge import merge_shards
 from tasks.microwave.collection.validation import validate_collection_dataset
 from tasks.microwave.collection_plan import (
+    KNOB_INITIAL_MODE,
+    PLAN_SCHEMA,
     TOTAL_EPISODES,
+    TOTAL_MAX_ATTEMPTS,
     config_for_attempt,
     iter_task_slots,
     load_collection_plan,
+)
+from tasks.microwave.collection.validation import (
+    MERGED_MANIFEST_SCHEMA,
+    REQUIRED_SOURCE_SNAPSHOT_PATHS,
 )
 
 PLANNED_FIELDS = (
@@ -41,6 +50,10 @@ def _write_json(path: Path, value: object) -> None:
 
 def _write_jsonl(path: Path, rows: list[dict]) -> None:
     path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+
+def _read_jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text().splitlines() if line]
 
 
 def _constant_stats(value: int) -> dict:
@@ -70,6 +83,32 @@ def _candidate(plan_slot: int) -> dict:
         "candidate_id": f"{axis}_candidate_{plan_slot % 8}",
         "fixed_jaw_side": fixed_side,
     }
+
+
+def _knob_endpoint(selected: dict, error_rad: float = 0.01) -> list[dict]:
+    target = float(selected["episode_config"]["knob_final_angle_rad"])
+    samples = [target - error_rad, target, target + error_rad]
+    return [
+        {
+            "requested_angle_rad": target,
+            "final_angle_rad": samples[-1],
+            "absolute_error_rad": error_rad,
+            "maximum_stable_error_rad": error_rad,
+            "stable_samples_rad": samples,
+            "stability_span_rad": 2.0 * error_rad,
+        }
+    ]
+
+
+def _source_snapshot() -> dict:
+    payload = {
+        "git_head": "test",
+        "files_sha256": {path: "0" * 64 for path in REQUIRED_SOURCE_SNAPSHOT_PATHS},
+    }
+    source_hash = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    return {**payload, "snapshot_sha256": source_hash}
 
 
 def _parquet(path: Path, *, episode: int, index: int, task: int) -> None:
@@ -104,6 +143,8 @@ def _selected_row(task_index: int, plan_slot: int, episode_index: int) -> dict:
     }
     if task_index in (4, 10):
         row["tiramisu_candidate"] = _candidate(plan_slot)
+    if task_index in (7, 8, 9, 10):
+        row["knob_endpoints"] = _knob_endpoint(row)
     return row
 
 
@@ -133,6 +174,11 @@ def _write_episode_files(
             {
                 "frame_index": 0,
                 **{field: selected[field] for field in PLANNED_FIELDS},
+                **(
+                    {"knob_endpoints": selected["knob_endpoints"]}
+                    if "knob_endpoints" in selected
+                    else {}
+                ),
             }
         ],
     )
@@ -172,7 +218,23 @@ def _write_formal_dataset(root: Path) -> None:
                 {
                     "attempt_index": episode_index + 1,
                     "episode_index": episode_index,
+                    "success": True,
+                    "reject_reason": None,
+                    "trial": {
+                        "safety": {"passed": True},
+                        "action_norms": {"passed": True},
+                        "expert": {"evaluation": {"success": True}},
+                    },
+                    "final_metrics": {
+                        "env_success": True,
+                        "effective_success": True,
+                    },
                     **{field: selected[field] for field in PLANNED_FIELDS},
+                    **(
+                        {"knob_endpoints": selected["knob_endpoints"]}
+                        if "knob_endpoints" in selected
+                        else {}
+                    ),
                 }
             )
     _write_jsonl(root / "meta/episodes.jsonl", episode_rows)
@@ -194,14 +256,9 @@ def _write_formal_dataset(root: Path) -> None:
     _write_json(root / "meta/modality.json", {})
     plan_payload = load_collection_plan().to_dict()
     _write_json(root / "meta/collection_plan.json", plan_payload)
-    source_payload = {"git_head": "test", "files_sha256": {}}
-    source_hash = hashlib.sha256(
-        json.dumps(source_payload, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
-    _write_json(
-        root / "meta/source_snapshot.json",
-        {**source_payload, "snapshot_sha256": source_hash},
-    )
+    source_payload = _source_snapshot()
+    source_hash = source_payload["snapshot_sha256"]
+    _write_json(root / "meta/source_snapshot.json", source_payload)
     _write_json(
         root / "meta/info.json",
         {
@@ -215,7 +272,11 @@ def _write_formal_dataset(root: Path) -> None:
     _write_json(
         root / "meta/collection_manifest.json",
         {
+            "schema": MERGED_MANIFEST_SCHEMA,
+            "requested_episodes": TOTAL_EPISODES,
+            "successful_episodes": TOTAL_EPISODES,
             "attempts": TOTAL_EPISODES,
+            "max_attempts": TOTAL_MAX_ATTEMPTS,
             "hard_failures": [],
             "collection_plan_sha256": hashlib.sha256(
                 json.dumps(plan_payload, sort_keys=True, separators=(",", ":")).encode()
@@ -265,6 +326,11 @@ def _write_shard(root: Path, task_index: int) -> None:
                 "attempt_index": local_episode + 1,
                 "episode_index": local_episode,
                 **{field: selected[field] for field in PLANNED_FIELDS},
+                **(
+                    {"knob_endpoints": selected["knob_endpoints"]}
+                    if "knob_endpoints" in selected
+                    else {}
+                ),
             }
         )
     _write_jsonl(root / "meta/episodes.jsonl", episode_rows)
@@ -275,14 +341,9 @@ def _write_shard(root: Path, task_index: int) -> None:
         root / "meta/tasks.jsonl", [{"task_index": 0, "task": task.instruction}]
     )
     _write_json(root / "meta/modality.json", {"contract": "test"})
-    source_payload = {"git_head": "test", "files_sha256": {}}
-    source_hash = hashlib.sha256(
-        json.dumps(source_payload, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
-    _write_json(
-        root / "meta/source_snapshot.json",
-        {**source_payload, "snapshot_sha256": source_hash},
-    )
+    source_payload = _source_snapshot()
+    source_hash = source_payload["snapshot_sha256"]
+    _write_json(root / "meta/source_snapshot.json", source_payload)
     plan_payload = load_collection_plan().to_dict()
     _write_json(root / "meta/collection_plan.json", plan_payload)
     _write_json(
@@ -302,7 +363,7 @@ def _write_shard(root: Path, task_index: int) -> None:
     _write_json(
         root / "meta/collection_manifest.json",
         {
-            "schema": "microwave_collection_shard_v1",
+            "schema": PLAN_SCHEMA,
             "task": "microwave",
             "task_index": task_index,
             "task_id": task.task_id,
@@ -342,6 +403,15 @@ def test_full_validator_uses_seven_workers_and_checks_trace_config(
     assert report["actual_workers"] == 7
     assert len(calls) == TOTAL_EPISODES
     assert report["counts"]["training_videos"] == 972
+    for task_id in (
+        "turn_knob_left_to_right",
+        "turn_knob_right_to_left",
+        "turn_knob_right_to_left_then_open_door_then_pull_drawer",
+        "place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_turn_knob_left_to_right",
+    ):
+        distribution = report["knob_initial_mode_distribution"][task_id]
+        assert distribution["mode_counts"] == {"exact": 24, "varied": 16}
+        assert distribution["varied_initial_bins"] == {0: 4, 1: 4, 2: 4, 3: 4}
 
     trace = root / "meta/expert_traces/episode_000000.json"
     frames = json.loads(trace.read_text())
@@ -351,6 +421,177 @@ def test_full_validator_uses_seven_workers_and_checks_trace_config(
     assert report["passed"] is False
     assert report["failed_episode_count"] == 1
     assert "missing episode_config" in " ".join(report["episode_reports"][0]["errors"])
+
+
+def test_knob_endpoint_validator_relaxes_only_atomic_task7() -> None:
+    error = math.radians(3.0)
+    row = {
+        "episode_config": {"knob_final_angle_rad": 0.0},
+        "knob_endpoints": [
+            {
+                "requested_angle_rad": 0.0,
+                "final_angle_rad": -error,
+                "absolute_error_rad": error,
+                "maximum_stable_error_rad": error,
+                "stable_samples_rad": [-error, -error, -error],
+                "stability_span_rad": 0.0,
+            }
+        ],
+    }
+
+    assert (
+        validation_module._knob_endpoint_errors(row, task_index=7, label="task7") == []
+    )
+    assert "exceeds 2 degrees" in " ".join(
+        validation_module._knob_endpoint_errors(row, task_index=10, label="task10")
+    )
+
+
+def test_validator_rejects_unstable_knob_endpoint_and_exact_rate_below_80_percent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "dataset"
+    _write_formal_dataset(root)
+    monkeypatch.setattr(validation_module, "validate_episode_files", lambda *_: {})
+
+    manifest_path = root / "meta/collection_manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    selected = next(
+        row for row in manifest["selected_episodes"] if row["task_index"] == 8
+    )
+    target = float(selected["episode_config"]["knob_final_angle_rad"])
+    endpoint = {
+        "requested_angle_rad": target,
+        "final_angle_rad": target + 0.04,
+        "absolute_error_rad": 0.04,
+        "maximum_stable_error_rad": 0.04,
+        "stable_samples_rad": [target + 0.03, target + 0.035, target + 0.04],
+        "stability_span_rad": 0.01,
+    }
+    selected["knob_endpoints"] = [endpoint]
+    _write_json(manifest_path, manifest)
+    trials_path = root / "meta/trials.jsonl"
+    trials = _read_jsonl(trials_path)
+    matching_trial = next(
+        row for row in trials if row["attempt_index"] == selected["attempt_index"]
+    )
+    matching_trial["knob_endpoints"] = [endpoint]
+    trace_path = (
+        root / "meta/expert_traces" / f"episode_{selected['episode_index']:06d}.json"
+    )
+    trace = json.loads(trace_path.read_text())
+    trace[0]["knob_endpoints"] = [endpoint]
+    _write_json(trace_path, trace)
+
+    report = validate_collection_dataset(root)
+    assert report["passed"] is False
+    assert "exceeds 2 degrees" in " ".join(report["distribution_errors"])
+
+    _write_formal_dataset(root := tmp_path / "rate_dataset")
+    trials_path = root / "meta/trials.jsonl"
+    trials = _read_jsonl(trials_path)
+    exact = next(
+        row
+        for row in trials
+        if row["task_index"] == 7 and row["strata"][KNOB_INITIAL_MODE] == "exact"
+    )
+    for retry_index in range(1, 8):
+        planned = config_for_attempt(7, exact["plan_slot"], retry_index).to_dict()
+        trials.append(
+            {
+                "attempt_index": TOTAL_EPISODES + retry_index,
+                "episode_index": None,
+                "success": False,
+                **planned,
+            }
+        )
+    _write_jsonl(trials_path, trials)
+    manifest_path = root / "meta/collection_manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["attempts"] = len(trials)
+    _write_json(manifest_path, manifest)
+
+    report = validate_collection_dataset(root)
+    assert report["passed"] is False
+    assert (
+        report["attempt_success_rates"]["knob_initial_mode"][
+            "turn_knob_left_to_right:exact"
+        ]["rate"]
+        < 0.8
+    )
+    assert "knob_initial_mode" in " ".join(report["distribution_errors"])
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    (
+        ("safety", "safety gate did not pass"),
+        ("action_norms", "action-norm gate did not pass"),
+        ("semantic", "semantic evaluation did not pass"),
+        ("final_metrics", "final metrics did not pass"),
+    ),
+)
+def test_validator_rechecks_accepted_trial_gates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mutation: str,
+    message: str,
+) -> None:
+    root = tmp_path / mutation
+    _write_formal_dataset(root)
+    monkeypatch.setattr(validation_module, "validate_episode_files", lambda *_: {})
+    trials_path = root / "meta/trials.jsonl"
+    trials = _read_jsonl(trials_path)
+    if mutation == "safety":
+        trials[0]["trial"]["safety"]["passed"] = False
+    elif mutation == "action_norms":
+        trials[0]["trial"]["action_norms"]["passed"] = False
+    elif mutation == "semantic":
+        trials[0]["trial"]["expert"]["evaluation"]["success"] = False
+    else:
+        trials[0]["final_metrics"]["effective_success"] = False
+    _write_jsonl(trials_path, trials)
+
+    report = validate_collection_dataset(root)
+
+    assert report["passed"] is False
+    assert message in " ".join(report["metadata_errors"])
+
+
+def test_validator_allows_rejected_safety_trial_without_episode(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "rejected_safety"
+    _write_formal_dataset(root)
+    monkeypatch.setattr(validation_module, "validate_episode_files", lambda *_: {})
+    trials_path = root / "meta/trials.jsonl"
+    trials = _read_jsonl(trials_path)
+    rejected = deepcopy(trials[0])
+    planned = config_for_attempt(0, 0, 1).to_dict()
+    rejected.update(
+        attempt_index=TOTAL_EPISODES + 1,
+        episode_index=None,
+        success=False,
+        reject_reason="safety_gate",
+        final_metrics={"env_success": False, "effective_success": False},
+    )
+    rejected.update({field: planned[field] for field in PLANNED_FIELDS})
+    rejected["trial"]["safety"]["passed"] = False
+    rejected["trial"]["action_norms"]["passed"] = False
+    rejected["trial"]["expert"]["evaluation"]["success"] = False
+    trials.append(rejected)
+    _write_jsonl(trials_path, trials)
+    manifest_path = root / "meta/collection_manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["attempts"] = len(trials)
+    _write_json(manifest_path, manifest)
+
+    report = validate_collection_dataset(root)
+
+    assert report["passed"] is True
+    assert report["metadata_errors"] == []
 
 
 def test_merge_reorders_shards_and_rewrites_all_canonical_indices(

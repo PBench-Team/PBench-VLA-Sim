@@ -45,6 +45,18 @@ def test_execute_expert_covers_every_atomic_task_id() -> None:
     assert set(JOINT_BY_TASK) == set(ATOMIC_TASK_IDS) - {"place_tiramisu_in_drawer"}
 
 
+def test_knob_endpoint_limit_relaxes_only_atomic_task7() -> None:
+    assert microwave_expert.knob_endpoint_error_limit_rad(
+        "turn_knob_left_to_right"
+    ) == pytest.approx(np.deg2rad(10.0))
+    assert microwave_expert.knob_endpoint_error_limit_rad(
+        "turn_knob_right_to_left"
+    ) == pytest.approx(np.deg2rad(2.0))
+    assert microwave_expert.knob_endpoint_error_limit_rad(
+        "place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_turn_knob_left_to_right"
+    ) == pytest.approx(np.deg2rad(2.0))
+
+
 def test_execute_expert_rejects_unknown_task(monkeypatch: pytest.MonkeyPatch) -> None:
     spec = get_task("open_door")
 
@@ -89,6 +101,168 @@ def test_safety_audit_rejects_precontact_handle_collision() -> None:
 
     assert safety["passed"] is False
     assert safety["checks"]["approach_stages_contact_free"] is False
+
+
+def _task10_knob_drawer_drift_diagnostics(
+    contact_target: str,
+) -> dict[str, object]:
+    baseline = {
+        "microwave_right_door_joint": 0.0,
+        "microwave_drawer_joint": 0.001,
+        "microwave_lever_joint": np.deg2rad(-90.0),
+    }
+    return {
+        "maximum_robot_table_force_n": 0.0,
+        "maximum_robot_table_penetration_m": 0.0,
+        "maximum_forbidden_robot_microwave_force_n": 0.0,
+        "maximum_forbidden_robot_microwave_penetration_m": 0.0,
+        "maximum_premature_static_jaw_tiramisu_force_n": 0.0,
+        "maximum_premature_static_jaw_tiramisu_penetration_m": 0.0,
+        "stage_changes": [
+            {"stage": "before_knob"},
+            {"stage": "phase_3_turn_knob_left_to_right"},
+            {"stage": "knob_wrist_turn"},
+        ],
+        "stage_terminal_joint_positions": {"before_knob": baseline},
+        "stage_joint_extrema": {
+            "knob_wrist_turn": {
+                "microwave_right_door_joint": {"minimum": 0.0, "maximum": 0.0},
+                "microwave_drawer_joint": {
+                    "minimum": 0.001,
+                    "maximum": 0.0028,
+                },
+                "microwave_lever_joint": {
+                    "minimum": np.deg2rad(-90.0),
+                    "maximum": 0.0,
+                },
+            }
+        },
+        "contact_diagnostics": {
+            "knob_wrist_turn": {
+                "pairs": {
+                    f"moving_jaw_box2|{contact_target}": {
+                        "maximum_force_n": 1.0,
+                        "maximum_penetration_m": 0.0,
+                    }
+                }
+            }
+        },
+    }
+
+
+def test_task10_waives_passive_drawer_drift_during_contact_clean_knob_phase() -> None:
+    diagnostics = _task10_knob_drawer_drift_diagnostics(
+        "microwave_lever_part_001_collision"
+    )
+
+    safety = microwave_probe._safety_evaluation(
+        "place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_turn_knob_left_to_right",
+        diagnostics,
+    )
+
+    key = "phase_3_turn_knob_left_to_right_microwave_drawer_joint_deviation"
+    assert safety["passed"] is True
+    assert safety["metrics"][key] == pytest.approx(0.0018)
+    assert safety["metrics"][f"{key}_passive_drift_waived"] is True
+    assert safety["checks"][f"{key}_within_limit"] is True
+
+
+def test_task10_does_not_waive_drawer_drift_with_direct_robot_contact() -> None:
+    diagnostics = _task10_knob_drawer_drift_diagnostics(
+        "microwave_drawer_part_001_collision"
+    )
+
+    safety = microwave_probe._safety_evaluation(
+        "place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_turn_knob_left_to_right",
+        diagnostics,
+    )
+
+    key = "phase_3_turn_knob_left_to_right_microwave_drawer_joint_deviation"
+    assert safety["passed"] is False
+    assert safety["metrics"][f"{key}_passive_drift_waived"] is False
+    assert safety["checks"][f"{key}_within_limit"] is False
+    assert (
+        safety["checks"]["phase_3_turn_knob_left_to_right_target_only_contact"] is False
+    )
+
+
+def _task10_close_door_drawer_drift_diagnostics(
+    contact_target: str,
+) -> dict[str, object]:
+    diagnostics = _task10_knob_drawer_drift_diagnostics(
+        "microwave_lever_part_001_collision"
+    )
+    baseline = {
+        "microwave_right_door_joint": np.deg2rad(95.0),
+        "microwave_drawer_joint": 0.007,
+        "microwave_lever_joint": np.deg2rad(-90.0),
+    }
+    diagnostics["stage_changes"] = [
+        {"stage": "before_close"},
+        {"stage": "phase_2_close_door"},
+        {"stage": "close_door_sweep"},
+    ]
+    diagnostics["stage_terminal_joint_positions"] = {"before_close": baseline}
+    diagnostics["stage_joint_extrema"] = {
+        "close_door_sweep": {
+            "microwave_right_door_joint": {
+                "minimum": 0.0,
+                "maximum": np.deg2rad(95.0),
+            },
+            "microwave_drawer_joint": {
+                "minimum": 0.007,
+                "maximum": 0.0082,
+            },
+            "microwave_lever_joint": {
+                "minimum": np.deg2rad(-90.0),
+                "maximum": np.deg2rad(-90.0),
+            },
+        }
+    }
+    diagnostics["contact_diagnostics"] = {
+        "close_door_sweep": {
+            "pairs": {
+                f"fixed_jaw_box2|{contact_target}": {
+                    "maximum_force_n": 1.0,
+                    "maximum_penetration_m": 0.0,
+                }
+            }
+        }
+    }
+    return diagnostics
+
+
+def test_task10_waives_passive_drawer_drift_during_contact_clean_door_phase() -> None:
+    diagnostics = _task10_close_door_drawer_drift_diagnostics(
+        "microwave_door_part_001_collision"
+    )
+
+    safety = microwave_probe._safety_evaluation(
+        "place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_turn_knob_left_to_right",
+        diagnostics,
+    )
+
+    key = "phase_2_close_door_microwave_drawer_joint_deviation"
+    assert safety["passed"] is True
+    assert safety["metrics"][key] == pytest.approx(0.0012)
+    assert safety["metrics"][f"{key}_passive_drift_waived"] is True
+    assert safety["checks"][f"{key}_within_limit"] is True
+
+
+def test_task10_does_not_waive_door_phase_drift_with_drawer_contact() -> None:
+    diagnostics = _task10_close_door_drawer_drift_diagnostics(
+        "microwave_drawer_part_001_collision"
+    )
+
+    safety = microwave_probe._safety_evaluation(
+        "place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_turn_knob_left_to_right",
+        diagnostics,
+    )
+
+    key = "phase_2_close_door_microwave_drawer_joint_deviation"
+    assert safety["passed"] is False
+    assert safety["metrics"][f"{key}_passive_drift_waived"] is False
+    assert safety["checks"][f"{key}_within_limit"] is False
 
 
 class _ContactGuardArm:
@@ -187,6 +361,16 @@ def test_open_door_changes_contact_before_closing(
         ),
     )
     monkeypatch.setattr(microwave_expert, "_drive_door_arc", fake_drive)
+    monkeypatch.setattr(
+        microwave_expert,
+        "_door_release_compensation_rad",
+        lambda _target: 0.0,
+    )
+    monkeypatch.setattr(
+        microwave_expert,
+        "_correct_door_release_angle",
+        lambda _env, _arm, _recorder, target: (target, [target]),
+    )
 
     def fake_follow_edge(
         fake_env: FakeEnv,
@@ -250,9 +434,27 @@ def test_open_door_changes_contact_before_closing(
     sweep = next(
         i for i, event in enumerate(events) if event[1] == "door_closed_jaw_panel_sweep"
     )
-    assert (
-        transfer < waypoint < hook < lift < close < reposition < panel_contact < sweep
+    disengage = next(
+        i
+        for i, event in enumerate(events)
+        if event[1] == "door_stage2_straight_disengage"
     )
+    release = next(
+        i for i, event in enumerate(events) if event[1] == "door_stage2_release_open"
+    )
+    assert (
+        transfer
+        < waypoint
+        < hook
+        < lift
+        < close
+        < reposition
+        < panel_contact
+        < sweep
+        < disengage
+        < release
+    )
+    assert not any(event[1] == "door_stage2_release_lift" for event in events)
     hook_contact = next(
         event for event in events if event[1] == "door_moving_jaw_hook_contact"
     )
@@ -319,6 +521,16 @@ def test_knob_expert_turns_once_and_never_opens_past_30_percent(
             ("jog", stage, None)
         ),
     )
+    target = (
+        microwave_expert.KNOB_RIGHT_MIN_RAD
+        if strategy.wrist_delta_rad < 0.0
+        else microwave_expert.KNOB_LEFT_MAX_RAD
+    )
+    monkeypatch.setattr(
+        microwave_expert,
+        "joint_position",
+        lambda *_args, **_kwargs: target,
+    )
 
     result = microwave_expert._knob_expert(
         object(),
@@ -334,6 +546,136 @@ def test_knob_expert_turns_once_and_never_opens_past_30_percent(
     assert not any("regrasp" in event[1] for event in events)
     assert result["regrasped"] is False
     assert result["commanded_wrist_deltas_rad"] == [strategy.wrist_delta_rad]
+    assert result["feedback_knob_target_angle_rad"] == target
+    assert result["knob_endpoint"]["stable_samples_rad"] == [target] * 3
+
+
+@pytest.mark.parametrize(
+    ("strategy", "initial_angle_rad", "expected_offset_rad"),
+    [
+        (STRATEGY.knob_left_to_right, np.deg2rad(-90.0), 0.0),
+        (STRATEGY.knob_left_to_right, np.deg2rad(-84.0), np.deg2rad(-6.0)),
+        (STRATEGY.knob_right_to_left, 0.0, 0.0),
+        (STRATEGY.knob_right_to_left, np.deg2rad(-6.0), np.deg2rad(6.0)),
+    ],
+)
+def test_knob_pregrasp_wrist_tracks_the_live_initial_angle(
+    monkeypatch: pytest.MonkeyPatch,
+    strategy: object,
+    initial_angle_rad: float,
+    expected_offset_rad: float,
+) -> None:
+    monkeypatch.setattr(
+        microwave_expert,
+        "joint_position",
+        lambda *_args, **_kwargs: initial_angle_rad,
+    )
+
+    wrist_roll = microwave_expert._live_knob_pregrasp_wrist_roll(
+        object(),
+        strategy,  # type: ignore[arg-type]
+    )
+
+    assert wrist_roll == pytest.approx(
+        strategy.pregrasp_wrist_roll_rad + expected_offset_rad  # type: ignore[union-attr]
+    )
+
+
+def test_open_door_return_is_one_cartesian_line_then_short_joint_settle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    current = np.array([0.14, -0.03, 0.21])
+    target = np.array([-0.04, 0.08, 0.31])
+
+    class FakeArm:
+        microwave_tempo_scale = 1.0
+
+        def __init__(self) -> None:
+            self.moves: list[tuple[np.ndarray, int]] = []
+
+        def tcp_pos(self) -> np.ndarray:
+            return current.copy()
+
+        def move_ctrl(self, qpos: np.ndarray, frames: int) -> None:
+            self.moves.append((qpos.copy(), frames))
+
+    class FakeRecorder:
+        def __init__(self) -> None:
+            self.stages: list[str] = []
+
+        def set_stage(self, stage: str) -> None:
+            self.stages.append(stage)
+
+    arm = FakeArm()
+    recorder = FakeRecorder()
+    cartesian_targets = (
+        np.array([0.1, -0.2, 0.3, -0.4, 0.0, 0.2]),
+        np.array([*microwave_expert.ROBOT_INITIAL_QPOS_RAD[:5], 0.2]),
+    )
+    monkeypatch.setattr(microwave_expert, "_home_tcp_position", lambda _arm: target)
+    monkeypatch.setattr(
+        microwave_expert,
+        "_open_door_cartesian_targets",
+        lambda _arm, _target: cartesian_targets,
+    )
+    monkeypatch.setattr(
+        microwave_expert,
+        "_open_door_return_is_collision_free",
+        lambda _arm, _targets: True,
+    )
+
+    microwave_expert._return_open_door_home(arm, recorder)  # type: ignore[arg-type]
+
+    assert recorder.stages == [
+        "open_door_return_home_cartesian_line",
+        "open_door_return_home_joint_settle",
+    ]
+    assert len(arm.moves) == 3
+    assert arm.moves[0][0] == pytest.approx(cartesian_targets[0])
+    assert arm.moves[1][0] == pytest.approx(cartesian_targets[1])
+    assert arm.moves[0][1] == microwave_expert.FAST_RETURN_JOG_FRAMES
+    assert arm.moves[1][1] == microwave_expert.FAST_RETURN_JOG_FRAMES
+    assert arm.moves[2][0] == pytest.approx(microwave_expert.ROBOT_INITIAL_QPOS_RAD)
+    assert arm.moves[2][1] == microwave_expert.OPEN_DOOR_HOME_SETTLE_FRAMES
+
+
+def test_open_door_return_rejects_collision_before_motion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeArm:
+        def tcp_pos(self) -> np.ndarray:
+            return np.zeros(3)
+
+        def jog(self, *_args: object, **_kwargs: object) -> None:
+            pytest.fail("collision rejection must happen before Cartesian motion")
+
+        def move_ctrl(self, *_args: object, **_kwargs: object) -> None:
+            pytest.fail("collision rejection must happen before joint settle")
+
+    monkeypatch.setattr(
+        microwave_expert,
+        "_home_tcp_position",
+        lambda _arm: np.ones(3),
+    )
+    monkeypatch.setattr(
+        microwave_expert,
+        "_open_door_cartesian_targets",
+        lambda _arm, _target: (np.ones(6),),
+    )
+    monkeypatch.setattr(
+        microwave_expert,
+        "_open_door_return_is_collision_free",
+        lambda _arm, _targets: False,
+    )
+
+    with pytest.raises(
+        microwave_expert.ExpertError,
+        match="straight return is not collision-free",
+    ):
+        microwave_expert._return_open_door_home(  # type: ignore[arg-type]
+            FakeArm(),
+            object(),
+        )
 
 
 def test_knob_feedback_turn_is_monotonic_and_wrist_only(
@@ -391,6 +733,63 @@ def test_knob_feedback_turn_is_monotonic_and_wrist_only(
     assert other_error == 0.0
 
 
+def test_knob_feedback_turn_preloads_left_endpoint_with_wrist_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeEnv:
+        lever = 0.0
+
+    class FakeData:
+        ctrl = np.zeros(6, dtype=float)
+
+    class FakeArm:
+        d = FakeData()
+        aids = np.arange(6)
+        lo = np.full(6, -np.pi)
+        hi = np.full(6, np.pi)
+        microwave_tempo_scale = 1.0
+
+        def __init__(self, env: FakeEnv) -> None:
+            self.env = env
+            self.commands: list[np.ndarray] = []
+
+        def move_ctrl(self, target: np.ndarray, _frames: int) -> None:
+            command = np.asarray(target, dtype=float).copy()
+            self.commands.append(command)
+            self.d.ctrl[:] = command
+            self.env.lever = -command[4]
+
+    env = FakeEnv()
+    arm = FakeArm(env)
+    monkeypatch.setattr(
+        microwave_expert,
+        "joint_position",
+        lambda *_args: env.lever,
+    )
+
+    delta, other_error = microwave_expert._turn_knob_wrist_segment(
+        arm,  # type: ignore[arg-type]
+        object(),
+        "knob_wrist_turn",
+        np.deg2rad(98.0),
+        frames=140,
+        env=env,
+        target_lever_rad=np.deg2rad(-90.0),
+    )
+
+    wrist_commands = [command[4] for command in arm.commands]
+    assert all(
+        current > previous
+        for previous, current in zip(wrist_commands, wrist_commands[1:])
+    )
+    assert all(command[:4] == pytest.approx(np.zeros(4)) for command in arm.commands)
+    assert wrist_commands[-1] - wrist_commands[-2] == pytest.approx(
+        microwave_expert.KNOB_LEFT_ENDPOINT_PRELOAD_RAD
+    )
+    assert delta == pytest.approx(np.deg2rad(92.0))
+    assert other_error == 0.0
+
+
 @pytest.mark.parametrize(
     "task_id",
     ["turn_knob_left_to_right", "turn_knob_right_to_left"],
@@ -409,6 +808,31 @@ def test_knob_probe_enforces_action_norms(task_id: str) -> None:
     assert metrics["maximum_knob_gripper_command_pct"] <= 30.0
     assert metrics["maximum_knob_gripper_measured_pct"] <= 30.0
     assert metrics["load_non_wrist_joint_drift_rad"] <= np.deg2rad(5.0)
+    assert (
+        result["expert"]["feedback_knob_target_angle_rad"]
+        == result["expert"]["requested_knob_final_angle_rad"]
+    )
+    endpoint = result["expert"]["knob_endpoint"]
+    endpoint_limit_deg = 10.0 if task_id == "turn_knob_left_to_right" else 2.0
+    assert len(endpoint["stable_samples_rad"]) == 3
+    assert endpoint["maximum_stable_error_rad"] <= np.deg2rad(endpoint_limit_deg)
+    assert metrics["knob_endpoint_error_rad"] <= np.deg2rad(endpoint_limit_deg)
+    assert metrics["final_settle_knob_endpoint_error_rad"] <= np.deg2rad(
+        endpoint_limit_deg
+    )
+    bad_diagnostics = deepcopy(result["diagnostics"])
+    error_sign = -1.0 if task_id == "turn_knob_left_to_right" else 1.0
+    bad_diagnostics["stage_terminal_joint_positions"]["final_settle"][
+        "microwave_lever_joint"
+    ] = result["expert"]["requested_knob_final_angle_rad"] + error_sign * np.deg2rad(
+        endpoint_limit_deg + 0.1
+    )
+    rejected = microwave_probe._action_norm_evaluation(
+        task_id,
+        result["expert"],
+        bad_diagnostics,
+    )
+    assert rejected["checks"]["final_settle_knob_endpoint_error_within_limit"] is False
     assert result["diagnostics"]["control_frame_count"] <= 750
 
 
@@ -437,7 +861,37 @@ def test_door_and_drawer_probes_enforce_vertical_action_norms(task_id: str) -> N
     }
     assert result["diagnostics"]["control_frame_count"] <= maximum_frames[task_id]
     if task_id == "open_door":
-        assert result["expert"]["sweep_end_angle_rad"] >= np.deg2rad(100.0)
+        assert np.deg2rad(95.0) <= result["expert"]["final_door_angle_rad"]
+        assert result["expert"]["final_door_angle_rad"] <= np.deg2rad(125.0)
+        assert np.deg2rad(95.0) <= metrics["final_settle_door_angle_rad"]
+        assert metrics["final_settle_door_angle_rad"] <= np.deg2rad(125.0)
+        assert metrics["final_settle_door_target_error_rad"] <= np.deg2rad(4.0)
+        stages = [change["stage"] for change in result["diagnostics"]["stage_changes"]]
+        disengage = stages.index("door_stage2_straight_disengage")
+        assert "door_stage2_release_lift" not in stages
+        assert "door_stage2_retreat_behind" not in stages
+        assert stages[disengage + 1 : disengage + 5] == [
+            "door_stage2_release_open",
+            "open_door_return_home_cartesian_line",
+            "open_door_return_home_joint_settle",
+            "final_settle",
+        ]
+        assert "return_home_lift" not in stages
+        assert "return_home_retract" not in stages
+        assert "return_home" not in stages
+        bad_diagnostics = deepcopy(result["diagnostics"])
+        bad_diagnostics["stage_terminal_joint_positions"]["final_settle"][
+            "microwave_right_door_joint"
+        ] = np.deg2rad(94.9)
+        rejected = microwave_probe._action_norm_evaluation(
+            task_id,
+            result["expert"],
+            bad_diagnostics,
+        )
+        assert (
+            rejected["checks"]["final_settle_door_angle_in_95_to_125_degree_band"]
+            is False
+        )
     if task_id in {"pull_drawer", "push_drawer"}:
         stages = [change["stage"] for change in result["diagnostics"]["stage_changes"]]
         assert "return_home" in stages
@@ -445,6 +899,24 @@ def test_door_and_drawer_probes_enforce_vertical_action_norms(task_id: str) -> N
             stage.startswith(("drawer_safe_return", "return_home_clearance"))
             for stage in stages
         )
+
+
+@pytest.mark.parametrize("target_deg", [95.0, 125.0])
+def test_open_door_probe_preserves_final_collection_band_endpoints(
+    target_deg: float,
+) -> None:
+    config = replace(
+        sample_episode_config("open_door", 0, "baseline"),
+        door_final_angle_rad=np.deg2rad(target_deg),
+    )
+
+    result = run_task_probe("open_door", episode_config=config)
+
+    assert result["success"] is True, result.get("error")
+    assert result["action_norms"]["passed"] is True
+    final_angle = result["expert"]["evaluation"]["final_position"]
+    assert np.deg2rad(95.0) <= final_angle <= np.deg2rad(125.0)
+    assert abs(final_angle - config.door_final_angle_rad) <= np.deg2rad(4.0)
 
 
 @pytest.mark.parametrize(
@@ -532,6 +1004,21 @@ def test_long_horizon_task_executes_all_atoms_in_order(task_index: int) -> None:
     )
     assert all(not stage.startswith("return_home") for stage in stages[:last_phase])
     assert "transition_push_drawer_to_close_door" not in stages
+    if task_index in {5, 9}:
+        open_index = spec.steps.index("open_door")
+        pull_index = spec.steps.index("pull_drawer")
+        disengage = stages.index("door_stage2_straight_disengage")
+        pull_phase = stages.index(f"phase_{pull_index}_pull_drawer")
+        assert stages[disengage + 1 : disengage + 3] == [
+            "door_stage2_release_open",
+            f"phase_{pull_index}_pull_drawer",
+        ]
+        assert not any(
+            stage.startswith("open_door_return_home")
+            for stage in stages[
+                stages.index(f"phase_{open_index}_open_door") : pull_phase
+            ]
+        )
     if task_index in {6, 10}:
         assert (
             result["action_norms"]["checks"]["drawer_to_door_transition_contact_free"]

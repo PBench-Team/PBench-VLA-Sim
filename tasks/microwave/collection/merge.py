@@ -17,17 +17,17 @@ from tasks.common.recorder import VIDEO_KEYS
 from tasks.microwave.catalog import TASKS
 from tasks.microwave.collection.validation import (
     MAX_VALIDATION_WORKERS,
+    MERGED_MANIFEST_SCHEMA,
     validate_collection_dataset,
 )
 from tasks.microwave.collection_plan import (
+    PLAN_SCHEMA,
     TOTAL_EPISODES,
     TOTAL_MAX_ATTEMPTS,
     load_collection_plan,
     validate_plan_assignments,
 )
 from tasks.microwave.config import MicrowaveEpisodeConfig
-
-MERGED_MANIFEST_SCHEMA = "microwave_collection_manifest_v1"
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -190,6 +190,8 @@ def _load_shards(shards: Sequence[Path]) -> list[dict[str, Any]]:
         missing = sorted(required - set(manifest))
         if missing:
             raise ValueError(f"shard {shard} manifest is missing {missing}")
+        if manifest["schema"] != PLAN_SCHEMA:
+            raise ValueError(f"shard {shard} schema is not the required {PLAN_SCHEMA}")
         task_index = int(manifest["task_index"])
         if not 0 <= task_index < len(TASKS):
             raise ValueError(f"shard {shard} has invalid task_index {task_index}")
@@ -200,6 +202,7 @@ def _load_shards(shards: Sequence[Path]) -> list[dict[str, Any]]:
             raise ValueError(f"duplicate Microwave task shard {task_index}")
         seen_task_indices.add(task_index)
         quota = quotas[spec.task_id]
+        task_plan = load_collection_plan().tasks[task_index]
         requested = _manifest_count(manifest, "requested_episodes")
         successful = _manifest_count(manifest, "successful_episodes")
         attempts = _manifest_count(manifest, "attempts")
@@ -210,6 +213,8 @@ def _load_shards(shards: Sequence[Path]) -> list[dict[str, Any]]:
             )
         if attempts > max_attempts:
             raise ValueError(f"task{task_index} shard exceeded its attempt limit")
+        if max_attempts != task_plan.max_attempts:
+            raise ValueError(f"task{task_index} shard attempt limit mismatch")
         if not manifest["automatic_checks_passed"]:
             raise ValueError(f"task{task_index} shard automatic checks did not pass")
         if int(info.get("total_episodes", -1)) != successful:
@@ -294,7 +299,7 @@ def _record_merge_failure(incomplete: Path, error: BaseException) -> None:
     _write_json(
         meta / "merge_failure.json",
         {
-            "schema": "microwave_merge_failure_v1",
+            "schema": "microwave_merge_failure_v2",
             "error_type": type(error).__name__,
             "error": str(error),
             "traceback": traceback.format_exc(),
@@ -330,6 +335,10 @@ def merge_shards(
         raise ValueError(
             "all shards must contain collection_plan and source_snapshot metadata"
         )
+    if plan_snapshot.get("schema") != PLAN_SCHEMA:
+        raise ValueError(f"collection plan schema is not {PLAN_SCHEMA}")
+    if plan_snapshot != load_collection_plan().to_dict():
+        raise ValueError("shards do not contain the frozen S3 v2 collection plan")
     expected_plan_hash = _canonical_sha256(plan_snapshot)
     expected_source_hash = source_snapshot.get("snapshot_sha256")
     for item in loaded:
@@ -597,7 +606,7 @@ def merge_shards(
         _write_json(
             meta_dir / "collection_config.json",
             {
-                "schema": "microwave_merged_collection_config_v1",
+                "schema": "microwave_merged_collection_config_v2",
                 "ordering": ["task_index", "plan_slot"],
                 "merged_shards": len(loaded),
                 "validation_workers": max_workers,

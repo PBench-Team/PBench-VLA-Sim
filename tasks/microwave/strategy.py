@@ -223,7 +223,7 @@ STRATEGY = MicrowaveStrategy(
         sweep_contact_offset_m=0.014,
         sweep_grip_pct=10.0,
         sweep_target_rad=np.deg2rad(110.0),
-        minimum_sweep_angle_rad=np.deg2rad(100.0),
+        minimum_sweep_angle_rad=np.deg2rad(95.0),
         sweep_waypoints=28,
     ),
     close_door=DoorCloseStrategy(

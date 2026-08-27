@@ -93,6 +93,8 @@ def test_random_fields_use_independent_named_substreams(
 
 
 def test_collection_and_robustness_state_ranges_are_task_scoped() -> None:
+    assert DOOR_COLLECTION_RANGE_RAD == pytest.approx(np.deg2rad((95.0, 125.0)))
+    assert DOOR_ROBUSTNESS_RANGE_RAD == pytest.approx(np.deg2rad((10.0, 150.0)))
     non_knob_tasks = [
         task
         for task in TASKS
@@ -123,11 +125,14 @@ def test_collection_and_robustness_state_ranges_are_task_scoped() -> None:
         left_turn = sample_episode_config("task10", seed, "collection")
         assert np.deg2rad(-90.0) <= left_turn.initial_pose.lever_angle_rad
         assert left_turn.initial_pose.lever_angle_rad <= np.deg2rad(-80.0)
-        assert np.deg2rad(-10.0) <= left_turn.knob_final_angle_rad <= 0.0
+        assert left_turn.knob_final_angle_rad == pytest.approx(0.0)
         right_turn = sample_episode_config("task9", seed, "collection")
         assert np.deg2rad(-10.0) <= right_turn.initial_pose.lever_angle_rad <= 0.0
-        assert np.deg2rad(-90.0) <= right_turn.knob_final_angle_rad
-        assert right_turn.knob_final_angle_rad <= np.deg2rad(-80.0)
+        assert right_turn.knob_final_angle_rad == pytest.approx(np.deg2rad(-90.0))
+
+        robust_open = sample_episode_config("open_door", seed, "robustness")
+        assert np.deg2rad(100.0) <= robust_open.door_final_angle_rad
+        assert robust_open.door_final_angle_rad <= np.deg2rad(120.0)
 
 
 def test_door_hook_offset_is_door_local_x_and_tangent_is_live() -> None:
@@ -206,13 +211,11 @@ def test_tiramisu_pose_reset_and_24_local_candidates_follow_yaw() -> None:
         if config.tiramisu.requested_side == "right":
             rotation = np.asarray(env.data.xmat[body]).reshape(3, 3)
             projected_half_x = sum(
-                abs(rotation[0, axis]) * TIRAMISU_HALF_SIZE_M[axis]
-                for axis in (0, 1)
+                abs(rotation[0, axis]) * TIRAMISU_HALF_SIZE_M[axis] for axis in (0, 1)
             )
             assert env.data.xpos[body][0] + projected_half_x <= 0.160 + 1e-9
             projected_half_y = sum(
-                abs(rotation[1, axis]) * TIRAMISU_HALF_SIZE_M[axis]
-                for axis in (0, 1)
+                abs(rotation[1, axis]) * TIRAMISU_HALF_SIZE_M[axis] for axis in (0, 1)
             )
             drawer_front_y = (
                 MICROWAVE_ROOT_POSITION_M[1]
@@ -253,6 +256,37 @@ def test_tiramisu_pose_reset_and_24_local_candidates_follow_yaw() -> None:
             assert candidate.world_pinch_axis[2] == pytest.approx(0.0)
     finally:
         env.close()
+
+
+def test_task_environment_only_includes_tiramisu_when_requested() -> None:
+    plain = sample_episode_config("open_door", 0, "baseline")
+    with_tiramisu = sample_episode_config("place_tiramisu_in_drawer", 0, "baseline")
+    assert with_tiramisu.tiramisu is not None
+
+    plain_env = make_env(episode_config=plain)
+    configured_env = make_env(episode_config=with_tiramisu)
+    explicit_env = make_env(tiramisu_pose=with_tiramisu.tiramisu)
+    try:
+        assert (
+            mujoco.mj_name2id(plain_env.model, mujoco.mjtObj.mjOBJ_BODY, "tiramisu")
+            == -1
+        )
+        for env in (configured_env, explicit_env):
+            assert (
+                mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_BODY, "tiramisu") >= 0
+            )
+    finally:
+        plain_env.close()
+        configured_env.close()
+        explicit_env.close()
+
+    with pytest.raises(
+        ValueError, match="tiramisu_pose and episode_config.tiramisu disagree"
+    ):
+        make_env(
+            episode_config=plain,
+            tiramisu_pose=with_tiramisu.tiramisu,
+        )
 
 
 def test_tiramisu_release_sampling_keeps_five_millimeter_margin() -> None:

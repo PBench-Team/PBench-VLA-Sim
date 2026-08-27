@@ -16,6 +16,7 @@ from tasks.microwave.catalog import TASKS, get_task
 from tasks.microwave.config import (
     EPISODE_PROFILES,
     PATH_TEMPLATES,
+    TEMPO_PROFILES,
     EpisodeProfile,
     MicrowaveEpisodeConfig,
     sample_episode_config,
@@ -304,6 +305,7 @@ def _make_payloads(
     cases_per_task: int,
     episode_configs: Sequence[MicrowaveEpisodeConfig] | None = None,
     case_labels: Sequence[str] | None = None,
+    video_path_tempo_task_ids: Sequence[str] = (),
 ) -> tuple[list[_CasePayload], list[dict[str, Any]]]:
     configs = (
         [
@@ -317,11 +319,16 @@ def _make_payloads(
     labels = ["sampled" for _ in configs] if case_labels is None else list(case_labels)
     if len(labels) != len(configs):
         raise ValueError("case_labels must align with episode_configs")
+    path_tempo_tasks = set(video_path_tempo_task_ids)
     representative_indices: set[int] = set()
-    represented_paths: set[tuple[str, str]] = set()
+    represented_paths: set[tuple[str, str, str | None]] = set()
     represented_sides: set[tuple[str, str]] = set()
     for index, config in enumerate(configs):
-        path_key = (config.task_id, config.path_template)
+        path_key = (
+            config.task_id,
+            config.path_template,
+            config.tempo_profile if config.task_id in path_tempo_tasks else None,
+        )
         tiramisu_side = (
             None if config.tiramisu is None else config.tiramisu.requested_side
         )
@@ -376,6 +383,8 @@ def run_parallel_probes(
     episode_configs: Sequence[MicrowaveEpisodeConfig] | None = None,
     case_labels: Sequence[str] | None = None,
     expected_path_templates: Sequence[str] | None = None,
+    video_path_tempo_task_ids: Sequence[str] = (),
+    stage: str = "diversity_s2",
 ) -> dict[str, Any]:
     """Run deterministic diversity cases in isolated worker processes."""
 
@@ -391,6 +400,8 @@ def run_parallel_probes(
         raise TypeError("cases_per_task must be an integer")
     if cases_per_task < 1:
         raise ValueError("cases_per_task must be positive")
+    if not stage:
+        raise ValueError("stage must be non-empty")
     if episode_configs is None:
         selected = _selected_task_ids(task_ids)
     else:
@@ -402,6 +413,13 @@ def run_parallel_probes(
         selected = configured_tasks
         if task_ids is not None and _selected_task_ids(task_ids) != selected:
             raise ValueError("task_ids and episode_configs select different tasks")
+    path_tempo_video_tasks = tuple(
+        dict.fromkeys(
+            get_task(task_id).task_id for task_id in video_path_tempo_task_ids
+        )
+    )
+    if any(task_id not in selected for task_id in path_tempo_video_tasks):
+        raise ValueError("video_path_tempo_task_ids must be selected tasks")
     destination = default_output_dir() if output_dir is None else Path(output_dir)
     if destination.exists() and (
         not destination.is_dir() or any(destination.iterdir())
@@ -417,6 +435,7 @@ def run_parallel_probes(
         cases_per_task=cases_per_task,
         episode_configs=episode_configs,
         case_labels=case_labels,
+        video_path_tempo_task_ids=path_tempo_video_tasks,
     )
     actual_workers = min(max_workers, len(payloads))
     expected_templates = (
@@ -429,7 +448,7 @@ def run_parallel_probes(
         destination / "config_snapshot.json",
         {
             "task": "microwave",
-            "stage": "diversity_s2",
+            "stage": stage,
             "profile": profile,
             "seed_start": seed_start,
             "cases_per_task": cases_per_task,
@@ -444,6 +463,7 @@ def run_parallel_probes(
             "video_contract": {
                 "camera_roles_left_to_right": list(CAMERA_ROLES),
                 "selection": "first case per task/path and tiramisu side",
+                "path_tempo_task_ids": list(path_tempo_video_tasks),
             },
         },
     )
@@ -498,6 +518,25 @@ def run_parallel_probes(
         group["passed"] for group in (*task_groups, *path_groups, *tiramisu_groups)
     )
     video_rows = [row for row in rows if row["video"]["required"]]
+    observed_video_cells = {
+        (
+            row["task_id"],
+            row["episode_config"]["path_template"],
+            row["episode_config"]["tempo_profile"],
+        )
+        for row in video_rows
+    }
+    missing_video_path_tempo_coverage = [
+        {
+            "task_id": task_id,
+            "path_template": template,
+            "tempo_profile": tempo,
+        }
+        for task_id in path_tempo_video_tasks
+        for template in expected_templates
+        for tempo in TEMPO_PROFILES
+        if (task_id, template, tempo) not in observed_video_cells
+    ]
     videos_passed = all(row["video"]["decode_ok"] for row in video_rows)
     automatic_checks_passed = bool(
         rows
@@ -505,6 +544,7 @@ def run_parallel_probes(
         and rates_passed
         and videos_passed
         and not missing_path_coverage
+        and not missing_video_path_tempo_coverage
     )
     failure_summary = {
         "categories": dict(sorted(failures.items())),
@@ -523,7 +563,7 @@ def run_parallel_probes(
     _write_json(destination / "failure_summary.json", failure_summary)
     report = {
         "task": "microwave",
-        "stage": "diversity_s2",
+        "stage": stage,
         "profile": profile,
         "seed_start": seed_start,
         "cases_per_task": cases_per_task,
@@ -556,6 +596,7 @@ def run_parallel_probes(
             "tiramisu_sides": tiramisu_groups,
         },
         "missing_path_coverage": missing_path_coverage,
+        "missing_video_path_tempo_coverage": missing_video_path_tempo_coverage,
         "videos": {str(row["case_index"]): row["video"]["path"] for row in video_rows},
         "failure_categories": failure_summary["categories"],
         "failed_cases": failure_summary["failed_cases"],

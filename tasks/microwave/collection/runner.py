@@ -5,7 +5,9 @@ from __future__ import annotations
 import gc
 import hashlib
 import json
+import math
 import os
+import re
 import subprocess
 from collections import Counter, defaultdict
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
@@ -26,6 +28,8 @@ from tasks.microwave.collection.recording import (
     materialize_step_records,
 )
 from tasks.microwave.collection_plan import (
+    KNOB_INITIAL_MODE,
+    PLAN_SCHEMA,
     MicrowaveCollectionPlan,
     PlannedEpisodeConfig,
     config_for_attempt,
@@ -34,16 +38,18 @@ from tasks.microwave.collection_plan import (
     load_collection_plan,
 )
 from tasks.microwave.environment import make_env
-from tasks.microwave.expert import execute_expert
+from tasks.microwave.expert import execute_expert, knob_endpoint_error_limit_rad
 from tasks.microwave.probe import (
     _action_norm_evaluation,
     _composite_action_norm_evaluation,
     _safety_evaluation,
 )
 
-COLLECTION_SCHEMA = "microwave_collection_plan_v1"
+COLLECTION_SCHEMA = PLAN_SCHEMA
 MINIMUM_SUCCESS_RATE = 0.80
 MAX_PARALLEL_TASKS = 7
+S3_V2_SUITE_CASE_COUNT = 1131
+FORMAL_DATASET_NAME_PATTERN = re.compile(r"(?P<timestamp>\d{12})_real_quota_v2")
 
 
 @dataclass(frozen=True)
@@ -79,6 +85,7 @@ class MicrowaveCollectionTrial:
     diagnostics: dict[str, Any] | None = None
     safety: dict[str, Any] | None = None
     action_norms: dict[str, Any] | None = None
+    knob_endpoints: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
     tiramisu_candidate: dict[str, Any] | None = None
     timings_s: dict[str, float] = field(default_factory=dict)
@@ -90,6 +97,7 @@ class MicrowaveCollectionTrial:
             "diagnostics": self.diagnostics,
             "safety": self.safety,
             "action_norms": self.action_norms,
+            "knob_endpoints": list(self.knob_endpoints),
             "error": self.error,
             "tiramisu_candidate": self.tiramisu_candidate,
             "recording_mode": RECORDING_MODE,
@@ -112,6 +120,7 @@ def _planned_metadata(
     planned: PlannedEpisodeConfig,
     *,
     tiramisu_candidate: dict[str, Any] | None = None,
+    knob_endpoints: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     metadata = {
         "task_index": planned.task_index,
@@ -127,7 +136,94 @@ def _planned_metadata(
     }
     if tiramisu_candidate is not None:
         metadata["tiramisu_candidate"] = dict(tiramisu_candidate)
+    if knob_endpoints:
+        metadata["knob_endpoints"] = list(knob_endpoints)
     return metadata
+
+
+def _knob_endpoints(
+    spec: MicrowaveTaskSpec,
+    expert: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    if expert is None:
+        return []
+    if spec.is_long_horizon:
+        phases = expert.get("phases", ())
+        return [
+            dict(phase["knob_endpoint"])
+            for phase in phases
+            if str(phase.get("task_id", "")).startswith("turn_knob_")
+            and isinstance(phase.get("knob_endpoint"), dict)
+        ]
+    endpoint = expert.get("knob_endpoint")
+    return [dict(endpoint)] if isinstance(endpoint, dict) else []
+
+
+def _knob_endpoint_gate(
+    spec: MicrowaveTaskSpec,
+    endpoints: list[dict[str, Any]],
+    *,
+    expected_target_rad: float,
+) -> bool:
+    expected = sum(step.startswith("turn_knob_") for step in spec.steps)
+    if expected == 0:
+        return not endpoints
+    if len(endpoints) != expected:
+        return False
+    required_fields = {
+        "requested_angle_rad",
+        "final_angle_rad",
+        "absolute_error_rad",
+        "maximum_stable_error_rad",
+        "stable_samples_rad",
+        "stability_span_rad",
+    }
+    endpoint_error_limit_rad = knob_endpoint_error_limit_rad(spec.task_id)
+    for endpoint in endpoints:
+        if not required_fields.issubset(endpoint):
+            return False
+        try:
+            maximum_error = float(endpoint["maximum_stable_error_rad"])
+            samples = [float(value) for value in endpoint["stable_samples_rad"]]
+            scalars = [
+                maximum_error,
+                float(endpoint["requested_angle_rad"]),
+                float(endpoint["final_angle_rad"]),
+                float(endpoint["absolute_error_rad"]),
+                float(endpoint["stability_span_rad"]),
+                *samples,
+            ]
+        except (TypeError, ValueError):
+            return False
+        computed_errors = [
+            abs(value - float(endpoint["requested_angle_rad"])) for value in samples
+        ]
+        if (
+            len(samples) != 3
+            or not all(math.isfinite(value) for value in scalars)
+            or maximum_error > endpoint_error_limit_rad
+            or not math.isclose(
+                float(endpoint["requested_angle_rad"]),
+                expected_target_rad,
+                abs_tol=1e-9,
+            )
+            or not math.isclose(
+                float(endpoint["final_angle_rad"]), samples[-1], abs_tol=1e-9
+            )
+            or not math.isclose(
+                float(endpoint["absolute_error_rad"]),
+                computed_errors[-1],
+                abs_tol=1e-9,
+            )
+            or not math.isclose(maximum_error, max(computed_errors), abs_tol=1e-9)
+            or not math.isclose(
+                float(endpoint["stability_span_rad"]),
+                max(samples) - min(samples),
+                abs_tol=1e-9,
+            )
+        ):
+            return False
+    return True
 
 
 def _tiramisu_candidate(
@@ -178,7 +274,11 @@ def _execute_attempt(
         trial.safety = _safety_evaluation(spec.task_id, trial.diagnostics)
         if trial.expert is not None:
             trial.action_norms = (
-                _composite_action_norm_evaluation(trial.expert, trial.diagnostics)
+                _composite_action_norm_evaluation(
+                    trial.expert,
+                    trial.diagnostics,
+                    episode_task_id=spec.task_id,
+                )
                 if spec.is_long_horizon
                 else _action_norm_evaluation(
                     spec.task_id,
@@ -186,6 +286,7 @@ def _execute_attempt(
                     trial.diagnostics,
                 )
             )
+        trial.knob_endpoints = _knob_endpoints(spec, trial.expert)
         expert_success = bool(
             trial.expert is not None
             and trial.expert["evaluation"].get("success") is True
@@ -194,7 +295,17 @@ def _execute_attempt(
             trial.action_norms is not None and trial.action_norms["passed"] is True
         )
         safety_passed = bool(trial.safety["passed"] is True)
-        accepted = bool(expert_success and action_norms_passed and safety_passed)
+        knob_endpoint_passed = _knob_endpoint_gate(
+            spec,
+            trial.knob_endpoints,
+            expected_target_rad=config.knob_final_angle_rad,
+        )
+        accepted = bool(
+            expert_success
+            and action_norms_passed
+            and safety_passed
+            and knob_endpoint_passed
+        )
         recorder.finalize(success=accepted)
         trial.tiramisu_candidate = _tiramisu_candidate(spec, trial.expert)
         if not safety_passed:
@@ -203,6 +314,8 @@ def _execute_attempt(
             reject_reason = "expert_exception"
         elif not expert_success:
             reject_reason = "semantic_failure"
+        elif not knob_endpoint_passed:
+            reject_reason = "knob_endpoint_gate"
         elif not action_norms_passed:
             reject_reason = "action_norm_gate"
         else:
@@ -211,7 +324,7 @@ def _execute_attempt(
             trial=trial,
             snapshots=list(recorder.records),
             accepted=accepted,
-            hard_failure=not safety_passed,
+            hard_failure=False,
             reject_reason=reject_reason,
         )
     finally:
@@ -238,7 +351,10 @@ def _plan_payload(plan: MicrowaveCollectionPlan) -> dict[str, Any]:
     to_dict = getattr(plan, "to_dict", None)
     if to_dict is None:
         raise TypeError("microwave collection plan must provide to_dict()")
-    return dict(to_dict())
+    payload = dict(to_dict())
+    if payload.get("schema") != PLAN_SCHEMA:
+        raise ValueError(f"Microwave formal collection requires schema {PLAN_SCHEMA}")
+    return payload
 
 
 def _write_source_snapshot(writer: LeRobotV21Writer) -> dict[str, Any]:
@@ -292,6 +408,7 @@ def _group_success_rates(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "path_templates": defaultdict(list),
         "tempo_profiles": defaultdict(list),
         "tiramisu_sides": defaultdict(list),
+        "knob_initial_modes": defaultdict(list),
     }
     for row in rows:
         success = bool(row["success"])
@@ -300,6 +417,9 @@ def _group_success_rates(rows: list[dict[str, Any]]) -> dict[str, Any]:
         side = row.get("tiramisu_side")
         if side is not None:
             groups["tiramisu_sides"][side].append(success)
+        knob_mode = row.get("knob_initial_mode")
+        if knob_mode is not None:
+            groups["knob_initial_modes"][knob_mode].append(success)
     result: dict[str, Any] = {}
     for family, members in groups.items():
         result[family] = {
@@ -407,6 +527,7 @@ def collect_task_shard(
             metadata = _planned_metadata(
                 planned,
                 tiramisu_candidate=trial.tiramisu_candidate,
+                knob_endpoints=trial.knob_endpoints,
             )
             records: list[StepRecord] = []
             success = execution.accepted
@@ -478,6 +599,7 @@ def collect_task_shard(
                     if planned.episode_config.tiramisu is None
                     else planned.episode_config.tiramisu.requested_side
                 ),
+                "knob_initial_mode": planned.strata.get(KNOB_INITIAL_MODE),
                 "success": success,
                 "reject_reason": reject_reason,
             }
@@ -545,6 +667,8 @@ def collect_task_shard(
             )
 
     success_rates = _group_success_rates(attempt_rows)
+    expected_knob_modes = set(getattr(task_plan, "knob_initial_mode_quotas", {}))
+    actual_knob_modes = set(success_rates["knob_initial_modes"])
     rate_checks = {
         "task": bool(
             attempt_rows and len(selected) / len(attempt_rows) >= MINIMUM_SUCCESS_RATE
@@ -555,6 +679,12 @@ def collect_task_shard(
         ),
         "tiramisu_sides": all(
             row["passed"] for row in success_rates["tiramisu_sides"].values()
+        ),
+        "knob_initial_modes": bool(
+            actual_knob_modes == expected_knob_modes
+            and all(
+                row["passed"] for row in success_rates["knob_initial_modes"].values()
+            )
         ),
     }
     candidate_coverage = _candidate_coverage(selected)
@@ -577,6 +707,9 @@ def collect_task_shard(
         "max_attempts": task_plan.max_attempts,
         "minimum_success_rate": MINIMUM_SUCCESS_RATE,
         "path_tempo_quotas": list(task_plan.path_tempo_quotas),
+        "knob_initial_mode_quotas": dict(
+            getattr(task_plan, "knob_initial_mode_quotas", {})
+        ),
         "success_rates": success_rates,
         "rate_checks": rate_checks,
         "tiramisu_candidate_coverage": candidate_coverage,
@@ -646,6 +779,7 @@ def run_preflight_task(request: PreflightTaskRequest) -> dict[str, Any]:
     metadata = _planned_metadata(
         planned,
         tiramisu_candidate=trial.tiramisu_candidate,
+        knob_endpoints=trial.knob_endpoints,
     )
     records: list[StepRecord] = []
     success = execution.accepted
@@ -698,7 +832,7 @@ def run_preflight_task(request: PreflightTaskRequest) -> dict[str, Any]:
             reject_reason = f"data_integrity:metadata_write:{type(error).__name__}"
 
     report = {
-        "schema": "microwave_s3_collection_preflight_v1",
+        "schema": "microwave_s3_collection_preflight_v2",
         "task": "microwave",
         "task_index": spec.task_index,
         "task_id": spec.task_id,
@@ -732,12 +866,19 @@ def _read_worker_failure(output_dir: Path) -> dict[str, Any]:
 
 
 def _is_hard_worker_failure(report: dict[str, Any]) -> bool:
-    if report.get("hard_failure") is True:
+    reasons = [
+        str(report.get("stop_reason") or report.get("reject_reason") or ""),
+        *[
+            str(row.get("reject_reason") or "")
+            for row in report.get("hard_failures", ())
+            if isinstance(row, dict)
+        ],
+    ]
+    if any(reason.startswith("data_integrity:") for reason in reasons):
         return True
-    if report.get("hard_failures"):
-        return True
-    stop_reason = str(report.get("stop_reason") or report.get("reject_reason") or "")
-    return stop_reason.startswith(("safety_gate", "data_integrity:"))
+    if any(reason == "safety_gate" for reason in reasons):
+        return False
+    return bool(report.get("hard_failure") is True or report.get("hard_failures"))
 
 
 def _run_bounded_tasks(
@@ -813,16 +954,125 @@ def _prepare_parallel_root(root: Path) -> None:
 
 
 def _collection_evidence_root(dataset_root: Path) -> Path:
-    timestamp = dataset_root.name.split("_", 1)[0]
-    iteration = (
-        f"{timestamp}_s3_collection"
-        if len(timestamp) == 12 and timestamp.isdigit()
-        else f"{dataset_root.name}_s3_collection"
+    dataset_root = Path(dataset_root)
+    match = FORMAL_DATASET_NAME_PATTERN.fullmatch(dataset_root.name)
+    if match is None:
+        raise ValueError(
+            "Microwave S3 v2 dataset must be named <timestamp>_real_quota_v2"
+        )
+    artifacts_root = next(
+        (
+            parent
+            for parent in (dataset_root.parent, *dataset_root.parents)
+            if parent.name == "artifacts"
+        ),
+        None,
     )
-    for parent in (dataset_root, *dataset_root.parents):
-        if parent.name == "artifacts":
-            return parent / "tasks" / "microwave" / iteration
-    return dataset_root.parent / f".{iteration}"
+    if artifacts_root is None:
+        raise ValueError("Microwave S3 v2 dataset must be under artifacts/")
+    expected_parent = artifacts_root / "datasets" / "sim" / "microwave"
+    if dataset_root.parent != expected_parent:
+        raise ValueError(f"Microwave S3 v2 dataset must be under {expected_parent}")
+    timestamp = match.group("timestamp")
+    return artifacts_root / "tasks" / "microwave" / f"{timestamp}_diversity_s3_v2"
+
+
+def _validated_evidence_root(
+    dataset_root: Path,
+    *,
+    allow_failed_checks: bool = False,
+) -> tuple[Path, dict[str, Any]]:
+    evidence_root = _collection_evidence_root(dataset_root)
+    if not evidence_root.is_dir():
+        raise FileNotFoundError(
+            "Microwave collection requires same-timestamp validate-v2 evidence at "
+            f"{evidence_root}"
+        )
+    report_path = evidence_root / "validation_report.json"
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(
+            f"invalid or missing validate-v2 report: {report_path}"
+        ) from error
+    if not isinstance(report, dict):
+        raise ValueError(f"validate-v2 report must be an object: {report_path}")
+    if report.get("plan_schema") != PLAN_SCHEMA:
+        raise ValueError(f"validate-v2 report plan_schema must be {PLAN_SCHEMA}")
+    automatic_checks_passed = report.get("automatic_checks_passed")
+    if not isinstance(automatic_checks_passed, bool):
+        raise ValueError("validate-v2 automatic_checks_passed must be boolean")
+    if automatic_checks_passed is not True and not allow_failed_checks:
+        raise RuntimeError("validate-v2 automatic checks have not passed")
+    if report.get("stage") != "diversity_s3_v2":
+        raise ValueError("validate-v2 report stage must be diversity_s3_v2")
+    if report.get("suite_case_count") != S3_V2_SUITE_CASE_COUNT:
+        raise ValueError(
+            f"validate-v2 suite_case_count must be {S3_V2_SUITE_CASE_COUNT}"
+        )
+    for check_name in (
+        "label_checks_passed",
+        "safety_checks_passed",
+        "execution_checks_passed",
+    ):
+        check_passed = report.get(check_name)
+        if not isinstance(check_passed, bool):
+            raise ValueError(f"validate-v2 {check_name} must be boolean")
+        if check_passed is not True and not allow_failed_checks:
+            raise RuntimeError(f"validate-v2 {check_name} is not true")
+    parallelism = report.get("parallelism")
+    if not isinstance(parallelism, dict) or any(
+        parallelism.get(field) != MAX_PARALLEL_TASKS
+        for field in ("requested_max_workers", "actual_workers")
+    ):
+        raise ValueError("validate-v2 report must record requested/actual workers as 7")
+
+    manifest_path = evidence_root / "suite_manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(
+            f"invalid or missing validate-v2 suite manifest: {manifest_path}"
+        ) from error
+    if not isinstance(manifest, dict):
+        raise ValueError(
+            f"validate-v2 suite manifest must be an object: {manifest_path}"
+        )
+    expected_manifest = {
+        "plan_schema": PLAN_SCHEMA,
+        "case_count": S3_V2_SUITE_CASE_COUNT,
+        "parallel_workers": MAX_PARALLEL_TASKS,
+    }
+    for check_name, expected in expected_manifest.items():
+        if manifest.get(check_name) != expected:
+            raise ValueError(
+                f"validate-v2 suite manifest {check_name} must be {expected!r}"
+            )
+
+    results_path = evidence_root / "results.jsonl"
+    try:
+        result_lines = [
+            line
+            for line in results_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+    except OSError as error:
+        raise ValueError(f"missing validate-v2 results: {results_path}") from error
+    if len(result_lines) != S3_V2_SUITE_CASE_COUNT:
+        raise ValueError(
+            "validate-v2 results must contain exactly "
+            f"{S3_V2_SUITE_CASE_COUNT} non-empty rows"
+        )
+    for index, line in enumerate(result_lines):
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise ValueError(
+                f"validate-v2 result row {index} is invalid JSON"
+            ) from error
+        if not isinstance(row, dict):
+            raise ValueError(f"validate-v2 result row {index} must be an object")
+    return evidence_root, report
 
 
 def run_collection_preflight(
@@ -852,7 +1102,7 @@ def run_collection_preflight(
         max_workers=max_workers,
     )
     report.update(
-        gate="microwave_s3_collection_preflight",
+        gate="microwave_s3_v2_collection_preflight",
         automatic_checks_passed=bool(
             not report["failures"]
             and not report["skipped_task_ids"]
@@ -872,6 +1122,7 @@ def collect_all_tasks(
     *,
     max_workers: int = MAX_PARALLEL_TASKS,
     save_preview: bool = True,
+    allow_failed_strategy_validation: bool = False,
 ) -> dict[str, Any]:
     """Collect eleven isolated shards in parallel, then deterministically merge."""
     if max_workers != MAX_PARALLEL_TASKS:
@@ -879,13 +1130,20 @@ def collect_all_tasks(
             f"Microwave collection requires max_workers={MAX_PARALLEL_TASKS}"
         )
     destination = Path(dataset_root)
-    evidence_root = _collection_evidence_root(destination)
-    shard_root = evidence_root / "shards"
     if destination.exists():
         raise FileExistsError(f"{destination} already exists")
-    _prepare_parallel_root(evidence_root)
+    evidence_root, validation_report = _validated_evidence_root(
+        destination,
+        allow_failed_checks=allow_failed_strategy_validation,
+    )
+    preflight_root = evidence_root / "preflight"
+    shard_root = evidence_root / "shards"
+    collection_report_path = evidence_root / "parallel_collection_report.json"
+    for path in (preflight_root, shard_root, collection_report_path):
+        if path.exists():
+            raise FileExistsError(f"collection evidence already exists: {path}")
     preflight = run_collection_preflight(
-        evidence_root / "preflight",
+        preflight_root,
         max_workers=max_workers,
         save_preview=save_preview,
     )
@@ -903,12 +1161,25 @@ def collect_all_tasks(
         run_task_shard,
         max_workers=max_workers,
     )
+    strategy_validation = {
+        "path": str(evidence_root / "validation_report.json"),
+        "plan_schema": validation_report["plan_schema"],
+        "automatic_checks_passed": validation_report["automatic_checks_passed"],
+    }
+    if allow_failed_strategy_validation:
+        strategy_validation.update(
+            failed_checks_override=True,
+            label_checks_passed=validation_report["label_checks_passed"],
+            safety_checks_passed=validation_report["safety_checks_passed"],
+            execution_checks_passed=validation_report["execution_checks_passed"],
+        )
     report.update(
-        gate="microwave_s3_parallel_collection",
+        gate="microwave_s3_v2_parallel_collection",
         preflight=preflight,
         evidence_root=str(evidence_root),
         shard_root=str(shard_root),
         dataset_root=str(destination),
+        strategy_validation=strategy_validation,
     )
     all_shards_passed = bool(
         not report["failures"]
@@ -931,7 +1202,7 @@ def collect_all_tasks(
         all_shards_passed
         and report.get("merge", {}).get("automatic_checks_passed") is True
     )
-    _write_json(evidence_root / "parallel_collection_report.json", report)
+    _write_json(collection_report_path, report)
     if not report["automatic_checks_passed"]:
         raise RuntimeError(
             f"Microwave parallel collection failed; evidence retained at {shard_root}"

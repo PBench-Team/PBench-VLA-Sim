@@ -6,6 +6,7 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
+import pytest
 
 from tasks.assets.microwave.model import (
     ASSEMBLY_BOUNDS_M,
@@ -24,6 +25,7 @@ from tasks.assets.microwave.model import (
     set_initial_joint_positions,
 )
 from tasks.microwave.environment import make_env
+from tasks.microwave.probe import ProbeRecorder
 
 ASSET_DIR = Path("tasks/assets/microwave")
 
@@ -147,6 +149,14 @@ def test_microwave_scene_compiles_with_latest_articulation_and_tiramisu() -> Non
         assert np.allclose(model.jnt_range[joint], expected)
         assert model.body_mass[model.jnt_bodyid[joint]] > 0.0
 
+    drawer = mujoco.mj_name2id(
+        model, mujoco.mjtObj.mjOBJ_JOINT, "microwave_drawer_joint"
+    )
+    lever = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "microwave_lever_joint")
+    assert model.dof_frictionloss[model.jnt_dofadr[drawer]] == pytest.approx(0.20)
+    assert model.dof_frictionloss[model.jnt_dofadr[lever]] == pytest.approx(0.02)
+    assert model.dof_damping[model.jnt_dofadr[lever]] == pytest.approx(0.064)
+
     for entry in json.loads((ASSET_DIR / "manifest.json").read_text(encoding="utf-8"))[
         "files"
     ]:
@@ -170,6 +180,20 @@ def test_microwave_scene_compiles_with_latest_articulation_and_tiramisu() -> Non
     tiramisu = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "tiramisu_collision")
     assert model.geom_type[tiramisu] == mujoco.mjtGeom.mjGEOM_BOX
     assert mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "tiramisu_free") >= 0
+
+
+def test_task_scene_can_omit_tiramisu_and_probe_handles_missing_geom() -> None:
+    model = compile_model(include_tiramisu=False)
+
+    assert mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "tiramisu") == -1
+    assert (
+        mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "tiramisu_collision") == -1
+    )
+    assert mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "tiramisu_free") == -1
+
+    recorder = ProbeRecorder(model, None)
+    assert recorder.tiramisu_geom is None
+    recorder.close()
 
 
 def test_fixed_layout_places_knob_center_on_world_x_zero_at_rear_right() -> None:

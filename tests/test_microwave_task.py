@@ -6,6 +6,7 @@ import pytest
 
 from tasks.assets.microwave.model import LEVER_RANGE_RAD
 from tasks.microwave.catalog import TASKS, get_task
+from tasks.microwave.config import sample_episode_config
 from tasks.microwave.environment import make_env
 from tasks.microwave.success import (
     drawer_interior_bounds,
@@ -232,7 +233,7 @@ def _place_tiramisu_at_drawer_center(env: object) -> None:
 
 def test_tiramisu_success_requires_stable_released_drawer_support() -> None:
     spec = get_task("place_tiramisu_in_drawer")
-    env = make_env(spec.initial_pose)
+    env = make_env(episode_config=sample_episode_config(spec.task_id, 0, "baseline"))
     try:
         for _ in range(100):
             mujoco.mj_step(env.model, env.data)

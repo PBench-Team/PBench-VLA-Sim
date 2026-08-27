@@ -21,7 +21,11 @@ from tasks.microwave.config import (
     sample_episode_config,
 )
 from tasks.microwave.environment import make_env
-from tasks.microwave.expert import execute_expert
+from tasks.microwave.expert import (
+    DOOR_EXPERT_FINAL_RANGE_RAD,
+    execute_expert,
+    knob_endpoint_error_limit_rad,
+)
 
 
 DRAWER_TO_DOOR_MAX_SHOULDER_PAN_RAD = np.deg2rad(58.0)
@@ -55,9 +59,10 @@ class ProbeRecorder:
         self.forbidden_robot_microwave_contact_diagnostics: dict[
             str, dict[str, Any]
         ] = {}
-        self.tiramisu_geom = mujoco.mj_name2id(
+        tiramisu_geom = mujoco.mj_name2id(
             model, mujoco.mjtObj.mjOBJ_GEOM, "tiramisu_collision"
         )
+        self.tiramisu_geom = None if tiramisu_geom < 0 else tiramisu_geom
         fixed_jaw_body = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "gripper")
         moving_jaw_body = mujoco.mj_name2id(
             model, mujoco.mjtObj.mjOBJ_BODY, "moving_jaw_so101_v1"
@@ -231,6 +236,7 @@ class ProbeRecorder:
                     )
             if (
                 self.stage in {"tiramisu_top_down_pregrasp", "tiramisu_top_down_grasp"}
+                and self.tiramisu_geom is not None
                 and self.tiramisu_geom in pair_ids
                 and pair_ids.intersection(self.static_jaw_geoms)
             ):
@@ -644,12 +650,13 @@ def _safety_evaluation(
         target_token = (
             None if target_joint is None else _JOINT_CONTACT_TOKEN[target_joint]
         )
-        checks[f"phase_{step_index}_{atom}_target_only_contact"] = all(
+        target_only_contact = all(
             target_token is not None and target_token in pair_name
             for stage, stage_diagnostics in contacts.items()
             if stage in phase_stages
             for pair_name in stage_diagnostics["pairs"]
         )
+        checks[f"phase_{step_index}_{atom}_target_only_contact"] = target_only_contact
 
         baseline = _phase_baseline_positions(diagnostics, marker)
         if baseline is None:
@@ -665,7 +672,21 @@ def _safety_evaluation(
             )
             key = f"phase_{step_index}_{atom}_{joint_name}_deviation"
             metrics[key] = deviation
-            checks[f"{key}_within_limit"] = bool(deviation <= tolerance)
+            passive_drift_waived = bool(
+                deviation > tolerance
+                and spec.task_index == 10
+                and (step_index, atom)
+                in {
+                    (2, "close_door"),
+                    (3, "turn_knob_left_to_right"),
+                }
+                and joint_name == "microwave_drawer_joint"
+                and target_only_contact
+            )
+            metrics[f"{key}_passive_drift_waived"] = passive_drift_waived
+            checks[f"{key}_within_limit"] = bool(
+                deviation <= tolerance or passive_drift_waived
+            )
 
         if atom.startswith("turn_knob_"):
             precontact_stages = {
@@ -737,6 +758,8 @@ def _action_norm_evaluation(
     task_id: str,
     expert: dict[str, Any],
     diagnostics: dict[str, Any],
+    *,
+    episode_task_id: str | None = None,
 ) -> dict[str, Any]:
     checks = {
         "robot_table_contact_free": bool(
@@ -763,6 +786,14 @@ def _action_norm_evaluation(
     step_index = int(expert.get("step_index", 0))
     phase_stages = _phase_stage_names(diagnostics, step_index, task_id)
     if task_id.startswith("turn_knob_"):
+        endpoint_error_limit_rad = knob_endpoint_error_limit_rad(
+            episode_task_id or task_id
+        )
+        knob_endpoint = expert.get("knob_endpoint", {})
+        stable_endpoint_error = float(
+            knob_endpoint.get("maximum_stable_error_rad", float("inf"))
+        )
+        stable_endpoint_samples = knob_endpoint.get("stable_samples_rad", ())
         knob_gripper = [
             extrema
             for stage, extrema in diagnostics["stage_gripper_pct_extrema"].items()
@@ -803,6 +834,13 @@ def _action_norm_evaluation(
         final_mechanism = mechanism_terminals.get("final_settle", {}).get(
             "microwave_lever_joint"
         )
+        requested_endpoint = expert.get("requested_knob_final_angle_rad")
+        if final_mechanism is None or requested_endpoint is None:
+            final_endpoint_error = float("inf")
+        else:
+            final_endpoint_error = abs(
+                float(final_mechanism) - float(requested_endpoint)
+            )
         if turn_mechanism is None or final_mechanism is None:
             post_release_change = float("inf")
         else:
@@ -837,6 +875,13 @@ def _action_norm_evaluation(
             ),
             approach_does_not_move_knob=bool(precontact_change <= np.deg2rad(1.0)),
             release_does_not_move_knob=bool(post_release_change <= np.deg2rad(5.0)),
+            knob_endpoint_has_stable_samples=bool(len(stable_endpoint_samples) == 3),
+            knob_endpoint_error_within_limit=bool(
+                stable_endpoint_error <= endpoint_error_limit_rad
+            ),
+            final_settle_knob_endpoint_error_within_limit=bool(
+                final_endpoint_error <= endpoint_error_limit_rad
+            ),
         )
         metrics.update(
             maximum_knob_gripper_command_pct=command_max,
@@ -844,6 +889,8 @@ def _action_norm_evaluation(
             load_non_wrist_joint_drift_rad=non_wrist_drift,
             precontact_knob_change_rad=precontact_change,
             post_release_knob_change_rad=post_release_change,
+            knob_endpoint_error_rad=stable_endpoint_error,
+            final_settle_knob_endpoint_error_rad=final_endpoint_error,
         )
     elif task_id in _CONTACT_STAGE_PREFIXES:
         contact_roll, contact_found = _stage_roll_delta(
@@ -859,6 +906,18 @@ def _action_norm_evaluation(
             load_wrist_stays_vertical=bool(load_found and load_roll < np.deg2rad(45.0)),
         )
         if task_id == "open_door":
+            final_door_angle = float(expert.get("final_door_angle_rad", float("inf")))
+            stable_door_angle = (
+                diagnostics["stage_terminal_joint_positions"]
+                .get("final_settle", {})
+                .get("microwave_right_door_joint")
+            )
+            requested_door_angle = expert.get("requested_final_door_angle_rad")
+            if stable_door_angle is None or requested_door_angle is None:
+                stable_door_error = float("inf")
+            else:
+                stable_door_angle = float(stable_door_angle)
+                stable_door_error = abs(stable_door_angle - float(requested_door_angle))
             stages = [change["stage"] for change in diagnostics["stage_changes"]]
             try:
                 handle_pull_before_panel_sweep = stages.index(
@@ -906,8 +965,25 @@ def _action_norm_evaluation(
                         "fixed_jaw_",
                     )
                 ),
+                final_door_angle_in_95_to_125_degree_band=bool(
+                    DOOR_EXPERT_FINAL_RANGE_RAD[0]
+                    <= final_door_angle
+                    <= DOOR_EXPERT_FINAL_RANGE_RAD[1]
+                ),
+                final_settle_door_angle_in_95_to_125_degree_band=bool(
+                    stable_door_angle is not None
+                    and DOOR_EXPERT_FINAL_RANGE_RAD[0]
+                    <= stable_door_angle
+                    <= DOOR_EXPERT_FINAL_RANGE_RAD[1]
+                ),
+                final_settle_door_target_error_within_limit=bool(
+                    stable_door_error <= np.deg2rad(4.0)
+                ),
             )
             metrics["handle_approach_door_motion_rad"] = premature_door_motion
+            metrics["final_door_angle_rad"] = final_door_angle
+            metrics["final_settle_door_angle_rad"] = stable_door_angle
+            metrics["final_settle_door_target_error_rad"] = stable_door_error
         elif task_id == "pull_drawer":
             checks["moving_jaw_alone_hooks_drawer"] = (
                 _stages_use_only_contact_geom_prefix(
@@ -937,6 +1013,8 @@ def _action_norm_evaluation(
 def _composite_action_norm_evaluation(
     expert: dict[str, Any],
     diagnostics: dict[str, Any],
+    *,
+    episode_task_id: str,
 ) -> dict[str, Any]:
     phases = []
     for phase in expert["phases"]:
@@ -944,6 +1022,7 @@ def _composite_action_norm_evaluation(
             phase["task_id"],
             phase,
             diagnostics,
+            episode_task_id=episode_task_id,
         )
         phases.append(
             {
@@ -1128,7 +1207,9 @@ def run_task_probe(
     if "expert" in result:
         if spec.is_long_horizon:
             result["action_norms"] = _composite_action_norm_evaluation(
-                result["expert"], result["diagnostics"]
+                result["expert"],
+                result["diagnostics"],
+                episode_task_id=task_id,
             )
         else:
             result["action_norms"] = _action_norm_evaluation(

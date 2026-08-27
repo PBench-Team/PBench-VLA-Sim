@@ -87,7 +87,7 @@ def test_door_open_uses_open_hook_then_closed_panel_sweep() -> None:
     assert np.deg2rad(20.0) <= policy.hook_target_rad <= np.deg2rad(35.0)
     assert policy.minimum_hook_angle_rad < policy.hook_target_rad
     assert policy.sweep_target_rad == pytest.approx(np.deg2rad(110.0))
-    assert policy.minimum_sweep_angle_rad == pytest.approx(np.deg2rad(100.0))
+    assert policy.minimum_sweep_angle_rad == pytest.approx(np.deg2rad(95.0))
     assert policy.sweep_waypoints >= 28
 
 

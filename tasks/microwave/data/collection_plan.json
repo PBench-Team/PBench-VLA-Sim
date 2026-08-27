@@ -1,5 +1,5 @@
 {
-  "schema": "microwave_collection_plan_v1",
+  "schema": "microwave_collection_plan_v2",
   "task": "microwave",
   "profile": "collection",
   "total_episodes": 324,
@@ -119,10 +119,8 @@
       "episodes": 40,
       "max_attempts": 80,
       "path_tempo_quotas": [5, 5, 5, 4, 4, 4, 4, 4, 5],
-      "continuous_fields": [
-        "initial_pose.lever_angle_rad",
-        "knob_final_angle_rad"
-      ]
+      "continuous_fields": ["initial_pose.lever_angle_rad"],
+      "knob_initial_mode_quotas": {"exact": 24, "varied": 16}
     },
     {
       "task_index": 8,
@@ -130,10 +128,8 @@
       "episodes": 40,
       "max_attempts": 80,
       "path_tempo_quotas": [4, 4, 4, 5, 5, 5, 4, 4, 5],
-      "continuous_fields": [
-        "initial_pose.lever_angle_rad",
-        "knob_final_angle_rad"
-      ]
+      "continuous_fields": ["initial_pose.lever_angle_rad"],
+      "knob_initial_mode_quotas": {"exact": 24, "varied": 16}
     },
     {
       "task_index": 9,
@@ -143,14 +139,14 @@
       "path_tempo_quotas": [5, 5, 5, 5, 4, 4, 4, 4, 4],
       "continuous_fields": [
         "initial_pose.lever_angle_rad",
-        "knob_final_angle_rad",
         "door_hook_x_offset_m",
         "door_pull_direction_offset_rad",
         "door_hook_transition_rad",
         "door_final_angle_rad",
         "drawer_hook_x_offset_m",
         "drawer_final_extension_m"
-      ]
+      ],
+      "knob_initial_mode_quotas": {"exact": 24, "varied": 16}
     },
     {
       "task_index": 10,
@@ -162,13 +158,13 @@
         "initial_pose.door_angle_rad",
         "initial_pose.drawer_extension_m",
         "initial_pose.lever_angle_rad",
-        "knob_final_angle_rad",
         "tiramisu.initial_yaw_rad",
         "tiramisu.initial_x_norm",
         "tiramisu.initial_y_norm",
         "tiramisu.release_x_norm",
         "tiramisu.release_y_norm"
       ],
+      "knob_initial_mode_quotas": {"exact": 24, "varied": 16},
       "tiramisu": {
         "side_quotas": {"left": 20, "right": 20},
         "yaw_bins": 8,

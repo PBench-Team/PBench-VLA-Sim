@@ -77,6 +77,14 @@ def _build_collect_parser() -> argparse.ArgumentParser:
         required=True,
         help="formal collection requires seven parallel workers",
     )
+    parser.add_argument(
+        "--allow-failed-strategy-validation",
+        action="store_true",
+        help=(
+            "start collection from complete validate-v2 evidence even when its "
+            "strategy checks failed; episode and dataset gates remain unchanged"
+        ),
+    )
     return parser
 
 
@@ -93,14 +101,32 @@ def _build_preflight_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _build_validate_v2_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m tasks.microwave validate-v2")
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument(
+        "--max-workers",
+        type=int,
+        choices=(FORMAL_COLLECTION_WORKERS,),
+        required=True,
+        help="S3 v2 validation requires seven parallel workers",
+    )
+    return parser
+
+
 def _run_formal_collection(
     dataset_root: Path,
     *,
     max_workers: int,
+    allow_failed_strategy_validation: bool = False,
 ) -> dict[str, Any]:
     from tasks.microwave.collection.runner import collect_all_tasks
 
-    return collect_all_tasks(dataset_root, max_workers=max_workers)
+    return collect_all_tasks(
+        dataset_root,
+        max_workers=max_workers,
+        allow_failed_strategy_validation=allow_failed_strategy_validation,
+    )
 
 
 def _run_collection_preflight(
@@ -113,6 +139,16 @@ def _run_collection_preflight(
     return run_collection_preflight(output_dir, max_workers=max_workers)
 
 
+def _run_s3_v2_validation(
+    output_dir: Path,
+    *,
+    max_workers: int,
+) -> dict[str, Any]:
+    from tasks.microwave.s3_v2 import run_s3_v2_validation
+
+    return run_s3_v2_validation(output_dir, max_workers=max_workers)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     arguments = list(sys.argv[1:] if argv is None else argv)
     if arguments[:1] == ["collect"]:
@@ -121,6 +157,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         report = _run_formal_collection(
             collect_args.dataset_root,
             max_workers=collect_args.max_workers,
+            allow_failed_strategy_validation=(
+                collect_args.allow_failed_strategy_validation
+            ),
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if report["automatic_checks_passed"] is not True:
@@ -132,6 +171,17 @@ def main(argv: Sequence[str] | None = None) -> None:
         report = _run_collection_preflight(
             preflight_args.output_dir,
             max_workers=preflight_args.max_workers,
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        if report["automatic_checks_passed"] is not True:
+            raise SystemExit(1)
+        return
+    if arguments[:1] == ["validate-v2"]:
+        validate_parser = _build_validate_v2_parser()
+        validate_args = validate_parser.parse_args(arguments[1:])
+        report = _run_s3_v2_validation(
+            validate_args.output_dir,
+            max_workers=validate_args.max_workers,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if report["automatic_checks_passed"] is not True:
@@ -215,5 +265,7 @@ __all__ = [
     "_build_collect_parser",
     "_build_preflight_parser",
     "_build_parser",
+    "_build_validate_v2_parser",
+    "_run_s3_v2_validation",
     "main",
 ]

@@ -18,6 +18,7 @@ from tasks.assets.microwave.model import (
 from tasks.microwave import config as microwave_config
 from tasks.microwave.catalog import TASKS
 from tasks.microwave.collection_plan import (
+    KNOB_INITIAL_MODE,
     PATH_TEMPO_CELLS,
     PATH_TEMPO_QUOTAS,
     PLAN_PATH,
@@ -67,7 +68,7 @@ def test_frozen_plan_has_exact_real_quota_contract() -> None:
     plan = load_collection_plan()
     raw = json.loads(PLAN_PATH.read_text(encoding="utf-8"))
 
-    assert plan.schema == "microwave_collection_plan_v1"
+    assert plan.schema == "microwave_collection_plan_v2"
     assert plan.to_dict() == raw
     assert plan.total_episodes == TOTAL_EPISODES == sum(EXPECTED_QUOTAS) == 324
     assert (
@@ -160,12 +161,18 @@ def test_all_continuous_fields_cover_balanced_strata_and_stay_in_bin() -> None:
         ]
         for field in task.continuous_fields:
             bins = 8 if field == "tiramisu.initial_yaw_rad" else 4
-            counts = Counter(int(attempt.strata[field]) for attempt in attempts)
+            field_attempts = [
+                attempt for attempt in attempts if field in attempt.strata
+            ]
+            counts = Counter(int(attempt.strata[field]) for attempt in field_attempts)
             assert set(counts) == set(range(bins))
             assert max(counts.values()) - min(counts.values()) <= 1
+            if field == "initial_pose.lever_angle_rad":
+                assert len(field_attempts) == 16
+                assert counts == {0: 4, 1: 4, 2: 4, 3: 4}
             if field.startswith("tiramisu."):
                 continue
-            for attempt in attempts:
+            for attempt in field_attempts:
                 config = attempt.episode_config
                 if field.startswith("initial_pose."):
                     value = getattr(
@@ -179,15 +186,87 @@ def test_all_continuous_fields_cover_balanced_strata_and_stay_in_bin() -> None:
                         if task.task_index in (8, 9)
                         else KNOB_LEFT_COLLECTION_RANGE_RAD
                     )
-                elif field == "knob_final_angle_rad":
-                    bounds = (
-                        KNOB_LEFT_COLLECTION_RANGE_RAD
-                        if task.task_index in (8, 9)
-                        else KNOB_RIGHT_COLLECTION_RANGE_RAD
-                    )
                 else:
                     bounds = scalar_bounds[field]
                 assert _bin_for(value, bounds) == attempt.strata[field]
+
+
+@pytest.mark.parametrize("task_index", [7, 8, 9, 10])
+def test_knob_initial_modes_are_exactly_balanced_and_retry_stable(
+    task_index: int,
+) -> None:
+    plan = load_collection_plan()
+    task = plan.tasks[task_index]
+    slots = iter_task_slots(task.task_id, plan)
+
+    assert task.knob_initial_mode_quotas == {"exact": 24, "varied": 16}
+    assert Counter(slot.strata[KNOB_INITIAL_MODE] for slot in slots) == {
+        "exact": 24,
+        "varied": 16,
+    }
+    varied_slots = [
+        slot for slot in slots if slot.strata[KNOB_INITIAL_MODE] == "varied"
+    ]
+    assert Counter(
+        slot.strata["initial_pose.lever_angle_rad"] for slot in varied_slots
+    ) == {0: 4, 1: 4, 2: 4, 3: 4}
+
+    for cell in PATH_TEMPO_CELLS:
+        modes = Counter(
+            slot.strata[KNOB_INITIAL_MODE]
+            for slot in slots
+            if (slot.path_template, slot.tempo_profile) == cell
+        )
+        assert modes["exact"] in (2, 3)
+        assert modes["varied"] in (1, 2)
+
+    starts_right = task_index in (8, 9)
+    initial_endpoint = 0.0 if starts_right else -np.pi / 2.0
+    final_endpoint = -np.pi / 2.0 if starts_right else 0.0
+    varied_bounds = (
+        KNOB_RIGHT_COLLECTION_RANGE_RAD
+        if starts_right
+        else KNOB_LEFT_COLLECTION_RANGE_RAD
+    )
+    for slot in slots:
+        first = config_for_attempt(task.task_id, slot.plan_slot, 0, plan)
+        retry = config_for_attempt(task.task_id, slot.plan_slot, 1, plan)
+        assert retry.strata == first.strata
+        assert first.episode_config.knob_final_angle_rad == pytest.approx(
+            final_endpoint
+        )
+        assert retry.episode_config.knob_final_angle_rad == pytest.approx(
+            final_endpoint
+        )
+        if slot.strata[KNOB_INITIAL_MODE] == "exact":
+            assert "initial_pose.lever_angle_rad" not in slot.strata
+            assert first.episode_config.initial_pose.lever_angle_rad == pytest.approx(
+                initial_endpoint
+            )
+            assert retry.episode_config.initial_pose.lever_angle_rad == pytest.approx(
+                initial_endpoint
+            )
+        else:
+            stratum = int(slot.strata["initial_pose.lever_angle_rad"])
+            assert (
+                _bin_for(
+                    first.episode_config.initial_pose.lever_angle_rad,
+                    varied_bounds,
+                )
+                == stratum
+            )
+            assert (
+                _bin_for(
+                    retry.episode_config.initial_pose.lever_angle_rad,
+                    varied_bounds,
+                )
+                == stratum
+            )
+            assert (
+                retry.episode_config.initial_pose.lever_angle_rad
+                != first.episode_config.initial_pose.lever_angle_rad
+            )
+        assert KNOB_INITIAL_MODE not in first.episode_config.to_dict()
 
 
 def test_inactive_scene_and_action_fields_remain_at_baseline() -> None:
@@ -331,6 +410,16 @@ def test_plan_loader_rejects_a_quota_change(tmp_path: Path) -> None:
     changed.write_text(json.dumps(raw), encoding="utf-8")
 
     with pytest.raises(ValueError, match="max_attempts must be 40"):
+        load_collection_plan(changed)
+
+
+def test_plan_loader_rejects_a_knob_mode_quota_change(tmp_path: Path) -> None:
+    raw = json.loads(PLAN_PATH.read_text(encoding="utf-8"))
+    raw["tasks"][7]["knob_initial_mode_quotas"] = {"exact": 23, "varied": 17}
+    changed = tmp_path / "changed.json"
+    changed.write_text(json.dumps(raw), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="knob initial mode quotas"):
         load_collection_plan(changed)
 
 

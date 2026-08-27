@@ -200,7 +200,7 @@ def assembly_xml(pose: MicrowavePose = DEFAULT_POSE) -> str:
       <body name="microwave_drawer">
         <joint name="microwave_drawer_joint" type="slide" axis="0 -1 0"
                range="{DRAWER_RANGE_M[0]} {DRAWER_RANGE_M[1]}" limited="true"
-               damping="0.3" frictionloss="0.15"
+               damping="0.3" frictionloss="0.20"
                solreflimit="0.001 1" solimplimit="0.9999 0.99999 0.001"/>
         {_group_geoms(DRAWER_PARTS, zero)}
         {_group_collision_geoms(DRAWER_PARTS, zero, dynamic=True)}
@@ -231,7 +231,7 @@ def assembly_xml(pose: MicrowavePose = DEFAULT_POSE) -> str:
       <body name="microwave_lever" pos="{_vector(LEVER_PIVOT_M)}">
         <joint name="microwave_lever_joint" type="hinge" axis="0 1 0"
                range="{LEVER_RANGE_RAD[0]} {LEVER_RANGE_RAD[1]}" limited="true"
-               damping="0.008" frictionloss="0.005"
+               damping="0.064" frictionloss="0.02"
                solreflimit="0.001 1" solimplimit="0.9999 0.99999 0.001"/>
         {_group_geoms(LEVER_PARTS, lever_mesh)}
         {_group_collision_geoms(LEVER_PARTS, lever_mesh, dynamic=True)}
@@ -263,7 +263,10 @@ def tiramisu_xml() -> str:
 def scene_xml(
     model_name: str = "microwave_asset_preview",
     pose: MicrowavePose = DEFAULT_POSE,
+    *,
+    include_tiramisu: bool = True,
 ) -> str:
+    tiramisu = tiramisu_xml() if include_tiramisu else ""
     return f"""
 <mujoco model="{model_name}">
   <option timestep="{PHYSICS_TIMESTEP_S}" gravity="0 0 -9.81"
@@ -284,7 +287,7 @@ def scene_xml(
 {rig_worldbody_xml()}
 {table_geom_xml()}
 {assembly_xml(pose)}
-{tiramisu_xml()}
+{tiramisu}
   </worldbody>
   <contact>
     <exclude body1="microwave" body2="microwave_drawer"/>
@@ -330,11 +333,13 @@ def set_initial_joint_positions(
 def compile_model(
     model_name: str = "microwave_asset_preview",
     pose: MicrowavePose = DEFAULT_POSE,
+    *,
+    include_tiramisu: bool = True,
 ) -> mujoco.MjModel:
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".xml", dir=ROBOT_XML.parent, delete=False
     ) as file:
-        file.write(scene_xml(model_name, pose))
+        file.write(scene_xml(model_name, pose, include_tiramisu=include_tiramisu))
         path = Path(file.name)
     try:
         model = mujoco.MjModel.from_xml_path(str(path))
@@ -346,7 +351,8 @@ def compile_model(
             geom = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, geom_name)
             model.geom_friction[geom, 0] = 1.5
     tiramisu = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "tiramisu_collision")
-    model.geom_friction[tiramisu, 0] = 1.2
+    if tiramisu >= 0:
+        model.geom_friction[tiramisu, 0] = 1.2
     _validate_pose(model, pose)
     model.opt.timestep = PHYSICS_TIMESTEP_S
     return model

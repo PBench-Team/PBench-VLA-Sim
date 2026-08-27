@@ -1,4 +1,4 @@
-# microwave（S3 正式数据集已冻结）
+# microwave（S3 v2 正式数据自动验证通过，人工复核待完成）
 
 场景使用 2026-08-23 最新微波炉 STEP/STL 总装和提拉米苏夹取物，复用 SO101、橙色桌面、
 三相机及 LeRobot v2.1 公共契约。微波炉布局固定在桌面右后方，旋钮中心固定在世界 `x=0`；
@@ -11,20 +11,22 @@ episode 只随机任务允许的状态、动作参数和提拉米苏位姿，不
 
 | index | task_id | 初态 | 有序步骤与成功条件 |
 | ---: | --- | --- | --- |
-| 0 | `open_door` | 门关、旋钮精确左端 | 开门；专家终态按配置连续覆盖 100–120° |
-| 1 | `close_door` | 门开 110°、旋钮精确左端 | 关门；采集初态 100–120°，策略验证覆盖 10–150°，终态 ≤5° |
+| 0 | `open_door` | 门关、旋钮精确左端 | 开门；专家终态按配置连续覆盖 95–125°，直线退出并回缩 |
+| 1 | `close_door` | 门开 110°、旋钮精确左端 | 关门；采集初态 95–125°，策略验证覆盖 10–150°，终态 ≤5° |
 | 2 | `pull_drawer` | 门开 110°、抽屉收回、旋钮精确左端 | 拉抽屉；反馈终态连续覆盖 95–108 mm，门保持开启 |
 | 3 | `push_drawer` | 门开 110°、抽屉伸出 100 mm、旋钮精确左端 | 关抽屉；采集初态 95–108 mm，策略验证覆盖 15–110 mm，终态 ≤10 mm |
 | 4 | `place_tiramisu_in_drawer` | 门开 110°、抽屉伸出 100 mm、旋钮精确左端、提拉米苏在桌面 | 从左右可行区抓取并放入；双侧接触、抬升保持、完整落入抽屉 |
 | 5 | `open_door_then_pull_drawer` | 门关、抽屉收回 | 严格按开门 -> 拉抽屉；终态门 ≥70°、抽屉 ≥90 mm |
 | 6 | `push_drawer_then_close_door` | 门开 110°、抽屉伸出 100 mm、旋钮精确左端 | 严格按关抽屉 -> 关门；终态抽屉 ≤10 mm、门 ≤5° |
-| 7 | `turn_knob_left_to_right` | 基准 `-90°`，采集 `[-90,-80]°` | 单调腕滚到右端 `[-10,0]°`；成功阈值 ≥`-10°` |
-| 8 | `turn_knob_right_to_left` | 基准 `0°`，采集 `[-10,0]°` | 单调腕滚到左端 `[-90,-80]°`；成功阈值 ≤`-80°` |
+| 7 | `turn_knob_left_to_right` | 60% 精确 `-90°`，40% 在 `[-90,-80]°` | 单调腕滚到 `0°` 目标；稳定终态落入右端 `[-10,0]°` 区间 |
+| 8 | `turn_knob_right_to_left` | 60% 精确 `0°`，40% 在 `[-10,0]°` | 单调腕滚到精确 `-90°` 目标；稳定终态误差 ≤2° |
 | 9 | `turn_knob_right_to_left_then_open_door_then_pull_drawer` | 旋钮右端、门关、抽屉收回 | 严格按旋钮右到左 -> 开门 -> 拉抽屉；三个终态同时保持 |
-| 10 | `place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_turn_knob_left_to_right` | 提拉米苏在桌面、抽屉伸出 100 mm、门开 110°、旋钮左端带内 | 严格按放置 -> 关抽屉 -> 关门 -> 旋钮左到右；物体仍稳定包含，三个机构同时到目标端点 |
+| 10 | `place_tiramisu_in_drawer_then_push_drawer_then_close_door_then_turn_knob_left_to_right` | 提拉米苏在桌面、抽屉伸出 100 mm、门开 110°、旋钮左端带内 | 严格按放置 -> 关抽屉 -> 关门 -> 旋钮左到右；物体仍稳定包含，三个机构同时到目标端点；关门和旋钮阶段无机器人直接接触抽屉时只记录其被动漂移 |
 
 旋钮 STEP 网格本身对应右端点；关节范围固定为 `[-90°, 0°]`，中点 `-45°` 时长端
 竖直，所以整个行程内长端与 `+Z` 的夹角始终为 `0–45°`，左右对称。
+旋钮铰链阻尼冻结为 `0.064`，用于抑制夹爪对称释放后的惯性漂移；摩擦损失仍为 `0.02`，避免
+通过过大静摩擦改变旋钮任务语义。
 
 ## 策略
 
@@ -35,8 +37,8 @@ episode 只随机任务允许的状态、动作参数和提拉米苏位姿，不
 
 | 原子 | 路线 |
 | --- | --- |
-| `turn_knob_left_to_right` / `turn_knob_right_to_left` | 以不超过 30% 开度垂直旋杆居中双侧夹持；冻结其余关节，以实时旋钮角反馈执行单调腕滚；张爪时补偿活动爪位移，使两侧同时脱离 |
-| `open_door` | `moving_jaw_box2` 从以 `-Z` 为主、略带 `+Y` 的方向落钩；接触点只沿门局部 X 变化，随后按实时切向拉出、换段并拨到 100–120° |
+| `turn_knob_left_to_right` / `turn_knob_right_to_left` | 以不超过 30% 开度垂直旋杆居中双侧夹持；冻结其余关节，以实时旋钮角反馈执行单调腕滚；右转左命中左端后在同一腕滚段增加 2° 预载；张爪时补偿活动爪位移，使两侧同时脱离 |
+| `open_door` | `moving_jaw_box2` 从以 `-Z` 为主、略带 `+Y` 的方向落钩；接触点只沿门局部 X 变化，随后按实时切向拉出、换段并拨到 95–125°，沿实时门外法向退出 50 mm |
 | `close_door` | 闭爪保持上下、腕滚近初态，以向下端部从外侧沿反向圆弧推合 |
 | `pull_drawer` | 张爪保持上下、腕滚近初态，活动爪从上方落入前缘内侧；钩点只沿把手局部 X 变化，并以位移反馈拉到目标 |
 | `push_drawer` | 闭爪保持上下、腕滚近初态，只用向下端部沿导轨推前板收回 |
@@ -55,21 +57,27 @@ episode 只随机任务允许的状态、动作参数和提拉米苏位姿，不
 回到中性通道。task9 的开门额外强制检查接近把手期间零接触且门不提前移动，随后必须先由活动爪
 拉把手，再由闭合夹爪拨动门上沿。
 
-门和抽屉使用较短的控制插值与回位预算以提高整体动作速度；旋钮夹持和单腕转动保持不变，仅加速
-完成后的释放退避与回到初态。
+开门第二段完成后不再抬高或经 joint-home 横向摆动：先沿实时门外法向直线退出 50 mm，再原位
+张爪至 50%；task0 随后沿当前 TCP 到初始 TCP 的单一直线回缩并短程关节 settle，task5/task9
+则直接进入抽屉阶段。扫门控制会预补偿退出过程的可重复门角变化，退出后的稳定角仍必须命中配置
+目标。
+门和抽屉使用较短的控制插值与回位预算；旋钮夹持和单腕转动保持不变。
 抽屉任务完成后只保留脱钩/离开前板所需的局部退避，随后直接回初态，不再执行高位横移绕行。
 
-关门圆弧和门前过渡点均根据实时门角旋转，关抽屉按实时位移闭环停止。门角 `10–99°` 和抽屉
+关门圆弧和门前过渡点均根据实时门角旋转，关抽屉按实时位移闭环停止。门角 `10–94°`、
+`126–150°` 和抽屉
 伸出量在采集带外的 `15–110 mm` 只用于鲁棒性验证，不进入正式采集；Benchmark 基准初态分别
 固定为 110° 和 100 mm。
 关抽屉到位后先短暂保持，再向上脱离前板，避免法向后撤把抽屉重新带出。
 
 ## Episode 多样性配置
 
-`config.py::sample_episode_config(task_id, seed, profile)` 是策略多样性的唯一采样入口。
-`baseline`、`collection`、`robustness` 的每个字段使用稳定独立随机子流；新增或调整一个字段不会
-扰动其他字段。`MicrowaveEpisodeConfig` 可 JSON 往返，记录 seed、状态预设、路径模板、P10/P50/P90
-节奏、门/抽屉/旋钮目标与钩点参数，以及提拉米苏初末位姿。S2 将配置写入
+`config.py::sample_episode_config(task_id, seed, profile)` 提供通用 profile 与 S2 配置采样；正式
+S3 v2 必须通过 `collection_plan.py::config_for_attempt(task_id, slot_index, retry_index)` 物化冻结
+槽位，不能绕过路径/节奏、连续分层和旋钮初态模式。`baseline`、`collection`、`robustness` 的每个
+字段使用稳定独立随机子流；新增或调整一个字段不会扰动其他字段。`MicrowaveEpisodeConfig` 可 JSON
+往返，记录 seed、状态预设、路径模板、P10/P50/P90 节奏、门/抽屉/旋钮目标与钩点参数，以及
+提拉米苏初末位姿。S2 将配置写入
 `episode_configs.jsonl`、每个 `results.jsonl` trial 行及 expert 结果；正式采集写盘时同一配置
 必须进入 `meta/trials.jsonl` 和 expert trace。LeRobot parquet 列与模态合同不变。
 
@@ -85,17 +93,31 @@ episode 只随机任务允许的状态、动作参数和提拉米苏位姿，不
 - 提拉米苏初态按世界 `x<0` / `x>0` 等量分层，yaw 均匀覆盖 `[-pi,pi)`；释放中心在抽屉完整
   容纳区域内连续采样并保留 5 mm 四周裕量。右侧初态 Y 可行上界按实时抽屉伸出量和 yaw 计算，
   物体包围盒距抽屉前沿至少 10 mm；episode 内禁止重新抓取。
+- 只有 task4、task10 编译提拉米苏；其他任务的 MuJoCo 模型中不包含该 body、joint 或 geom。
+- task7–10 各有 24 条精确旋钮初态和 16 条带内变化初态；变化四层各 4 条，最终目标始终固定为
+  方向对应的 `0°` 或 `-90°`。
 
-## S3 正式采集
+## S3 v2 正式采集
 
-权威生产计划为 [`data/collection_plan.json`](data/collection_plan.json)：11 个任务共 324 条成功
+权威生产计划为 `microwave_collection_plan_v2`，保存在
+[`data/collection_plan.json`](data/collection_plan.json)：11 个任务共 324 条成功
 episode，最多 648 次 attempt。task0 至 task10 的成功配额依次为
 `20/25/22/23/30/24/20/40/40/40/40`，每项 attempt 上限均为配额的两倍。
 
 每个任务按冻结的九个路径/节奏单元分配；全数据集每个单元 36 条，因此三种路径和 P10/P50/P90
 三种节奏分别都是 108 条。任务允许变化的连续参数使用四个等宽分层并在层内稳定连续采样；重试
 只改变层内值，不改变槽位的路径、节奏或分层。task4 左右各 15 条，task10 左右各 20 条；两项
-提拉米苏任务均覆盖 8 个 yaw 分层及初始/释放位置分层。
+提拉米苏任务均覆盖 8 个 yaw 分层及初始/释放位置分层。v1 数据和证据保持只读历史版本，不与
+v2 episode 混合。
+
+正式采集前先在 87 使用 7/7 worker 执行 1131 项 v2 策略矩阵：
+
+```bash
+MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
+  --package so101-nexus-mujoco python -m tasks.microwave validate-v2 \
+  --output-dir ../artifacts/tasks/microwave/<timestamp>_diversity_s3_v2 \
+  --max-workers 7
+```
 
 正式采集只允许 7/7 worker。权威命令先并行执行 11 项各一条的全写盘预检；通过后动态调度
 11 个独立 task shard，全部通过后按 task index 和计划槽位合并，并以 7 worker 验证完整 324 条数据：
@@ -103,19 +125,30 @@ episode，最多 648 次 attempt。task0 至 task10 的成功配额依次为
 ```bash
 MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
   --package so101-nexus-mujoco python -m tasks.microwave collect \
-  --dataset-root ../artifacts/datasets/sim/microwave/<timestamp>_real_quota_v1 \
+  --dataset-root ../artifacts/datasets/sim/microwave/<timestamp>_real_quota_v2 \
   --max-workers 7
 ```
 
-预检、task shard、失败证据和编排报告自动保留在
-`artifacts/tasks/microwave/<timestamp>_s3_collection/`。安全或写盘硬失败会停止派发新任务；普通
-规划/语义失败保留 trial 并在相同计划槽位内补采。
+两条命令中的 `<timestamp>` 必须相同。`collect` 会在任何 preflight 或 shard 写入前，交叉检查同一
+证据目录中的 v2 validation report、suite manifest 和 1131 条结果，拒绝缺失、未通过或损坏的
+前置验证。
 
-正式数据集已在 87 冻结为
+预检、task shard、失败证据和编排报告自动保留在
+`artifacts/tasks/microwave/<timestamp>_diversity_s3_v2/`。规划、语义、安全或端点失败保留 trial
+并在相同计划槽位内补采；只有渲染、parquet、trace、视频或 metadata 等数据完整性错误会停止
+派发新任务。
+
+v2 正式数据已在 87 合并为
+`artifacts/datasets/sim/microwave/202608261740_real_quota_v2/`。328 次 attempt 产出 324 条
+accepted episode；324 个 parquet、324 个 expert trace、972 个训练视频、全部 checksum、索引、
+配额和分层通过 7-worker 完整验证。4 个 rejected attempts 仅保留在 trials 中。人工三视角抽检
+完成前，S3 v2 状态仍为 `manual_review_pending`。
+
+历史 v1 数据集已在 87 冻结为
 `artifacts/datasets/sim/microwave/202608252356_real_quota_v1/`。325 次 attempt 产出 324 条
 accepted episode；324 个 parquet、324 个 expert trace、972 个训练视频、全部 checksum 和分层配额
-均通过验证，硬安全失败为零。33 条任务乘路径三视角代表视频也已通过人工复核；完整统计、SHA-256
-和证据路径见 [`S3_STATUS.md`](S3_STATUS.md)。本阶段不划分 heldout 数据，也不开始训练。
+均通过验证，硬安全失败为零。v2 与 v1 保持独立；当前结果和待完成人工复核见
+[`S3_STATUS.md`](S3_STATUS.md)。本阶段不划分 heldout 数据，也不开始训练。
 
 ## S2 并行审核
 
