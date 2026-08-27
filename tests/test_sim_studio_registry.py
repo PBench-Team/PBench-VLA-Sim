@@ -62,7 +62,7 @@ def test_toaster_select_applies_the_catalog_instance():
     """切任务后场景里的面包位姿必须等于该任务 profile 的初态。"""
     world = open_world("toaster")
     try:
-        for task_id in ("press_black", "bread_to_toaster"):
+        for task_id in ("task2", "task0"):
             world.select(task_id)
             instance = instance_for_task(task_id)
             for bread, pose in instance.bread_poses.items():

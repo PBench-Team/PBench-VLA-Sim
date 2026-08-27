@@ -12,7 +12,7 @@ anchors are measured and
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -41,6 +41,14 @@ class RealClip:
     anchors: tuple[Anchor, ...]
     joints_rad: np.ndarray
     bias_m: dict[str, np.ndarray]
+    # Presses and slider strokes are the one interaction with no anchor of its
+    # own: the exporter can only locate an object where the jaws pinned it, so a
+    # mechanism step's offset is whatever the neighbouring grasp interpolates
+    # to.  This is that step's own calibration, keyed the way the replay names
+    # mechanism steps ("press_switch:white"), and scanned like the rest.  A
+    # press and a slider stroke in one clip want different offsets, so they get
+    # one each.
+    mechanism_bias_m: dict[str, np.ndarray] = field(default_factory=dict)
     grip_bias_rad: float = 0.0
 
     @property
@@ -70,6 +78,10 @@ def _from_dict(payload: dict) -> RealClip:
         ),
         joints_rad=np.asarray(payload["joints_rad"], dtype=float),
         bias_m=bias,
+        mechanism_bias_m={
+            step: np.asarray(shift, dtype=float) / 1000.0
+            for step, shift in payload.get("mechanism_bias_mm", {}).items()
+        },
         grip_bias_rad=float(payload.get("grip_bias_rad", 0.0)),
     )
 

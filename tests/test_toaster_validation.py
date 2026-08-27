@@ -35,9 +35,17 @@ def test_all_six_lifecycle_profiles_survive_the_full_settle_gate() -> None:
     json.dumps(suite.to_dict(), allow_nan=False, sort_keys=True)
 
 
-@pytest.mark.parametrize("task_id", ["task1", "task0"])
-def test_frozen_twenty_degree_sources_are_stable_and_face_robot(
-    task_id: str,
+@pytest.mark.parametrize(
+    ("task_id", "expected_lean_deg"),
+    [
+        # A slot holds both slices at the same angle; the box's two compartments
+        # lean their slices over walls of different heights (ACTION_SPEC 1.2.1).
+        ("task1", {"left": 20.0, "right": 20.0}),
+        ("task0", {"left": 39.144, "right": 35.444}),
+    ],
+)
+def test_frozen_seat_poses_are_stable_and_face_robot(
+    task_id: str, expected_lean_deg: dict[str, float]
 ) -> None:
     report = validate_task(task_id)
 
@@ -48,8 +56,10 @@ def test_frozen_twenty_degree_sources_are_stable_and_face_robot(
         report.maximum_initial_bread_penetration_m
         <= MAX_BREAD_PENETRATION_M
     )
-    for bread in report.bread.values():
-        assert bread.initial_inclination_deg == pytest.approx(20.0)
+    for name, bread in report.bread.items():
+        assert bread.initial_inclination_deg == pytest.approx(
+            expected_lean_deg[name], abs=0.01
+        )
         assert bread.initial_top_axis_robot_alignment is not None
         assert (
             bread.initial_top_axis_robot_alignment

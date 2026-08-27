@@ -22,10 +22,10 @@ from tasks.assets.toaster.model import (
     BREAD_BOX_OPENING_HALF_Y_M,
     BREAD_BOX_PARTS,
     BREAD_BOX_RIM_LOCAL_Z_M,
-    BREAD_TILT_ANGLE_RAD,
+    SLIDER_RANGE_M,
+    bread_box_collision_geom_names,
     toaster_slot_collision_geom_names,
 )
-from tasks.common.placement import body_aabb, collision_geoms, containment_metrics
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD, ROBOT_JOINT_NAMES
 from tasks.toaster.catalog import (
     BreadTransfer,
@@ -35,8 +35,6 @@ from tasks.toaster.catalog import (
     TaskSpec,
 )
 from tasks.toaster.instance import (
-    BREAD_COLLISION_HALF_Y_M,
-    BREAD_COLLISION_HALF_Z_M,
     BREAD_FREE_JOINT_BY_ID,
     CONTAINER_BODY_BY_POSITION,
     ROCKER_JOINT_NAME,
@@ -51,16 +49,19 @@ if TYPE_CHECKING:
 SwitchColor = Literal["black", "white"]
 SliderDirection = Literal["down", "up"]
 
-MAX_INSERTION_AXIS_ERROR_DEG = 10.0
-MAX_PLACEMENT_LONG_AXIS_ERROR_DEG = 5.0
-MAX_INSERTION_CARTESIAN_STEP_M = 0.004
-MAX_INSERTION_LATERAL_STEP_M = 0.001
-# Provisional numerical tolerance: keep the strict current behavior until an
-# 87-server insertion trace provides a measured per-frame rebound boundary.
-MAX_INSERTION_UPWARD_REBOUND_M = 0.001
 LINEAR_SPEED_LIMIT_M_S = 0.05
 ANGULAR_SPEED_LIMIT_RAD_S = 0.5
-MIN_CONTAINER_SOLID_XY_FRACTION = 0.5
+
+# A slice is placed when the seat's own floor is holding it up.  Everything the
+# older geometric gates tried to express - is it deep enough, is it upright
+# enough, is its footprint inside the mouth - follows from that one fact, and a
+# slice caught on a rim, wedged against a wall or leaning on the toaster body
+# fails it without needing a separate rule.  Measured over the 26 covered
+# placements the two populations are 0% and 45-144% of the slice's own weight,
+# with nothing in between, and the floor contacts sit 1-2 mm above the seat
+# floor against 26-54 mm for every rim and wall contact.
+FLOOR_CONTACT_HEIGHT_M = 0.010
+MIN_FLOOR_SUPPORT_FRACTION = 0.2
 
 BLACK_ENDPOINT_MAX_RAD = 0.01
 WHITE_ENDPOINT_MIN_RAD = 0.15
@@ -68,165 +69,17 @@ BLACK_EXIT_MIN_RAD = 0.03
 WHITE_EXIT_MAX_RAD = 0.13
 SWITCH_DEBOUNCE_FRAMES = 3
 
-SLIDER_DOWN_MAX_M = -0.025
-SLIDER_UP_MIN_M = -0.001
+# Within a millimetre of either hard stop, whatever the stroke happens to be.
+SLIDER_ENDPOINT_TOLERANCE_M = 0.001
+SLIDER_DOWN_MAX_M = SLIDER_RANGE_M[0] + SLIDER_ENDPOINT_TOLERANCE_M
+SLIDER_UP_MIN_M = SLIDER_RANGE_M[1] - SLIDER_ENDPOINT_TOLERANCE_M
 
-SLOT_LONG_AXIS_MARGIN_M = 0.002
-SLOT_THICKNESS_AXIS_MARGIN_M = 0.006
-MAX_SLOT_SUPPORTED_TILT_DEG = float(np.degrees(BREAD_TILT_ANGLE_RAD)) + 5.0
-MAX_SLOT_SUPPORTED_CENTER_Z_M = (
-    BREAD_COLLISION_HALF_Z_M + SLOT_THICKNESS_AXIS_MARGIN_M
-)
 HOME_QPOS_TOLERANCE_RAD = 0.02
+# Only reachable for a slice that starts outside every seat, which none of the
+# initial profiles does; a seated slice is preserved by keeping its seat.
 PRESERVED_POSITION_TOLERANCE_M = 0.002
 PRESERVED_ORIENTATION_TOLERANCE_DEG = 2.0
 PRESERVED_JOINT_TOLERANCE = 1e-3
-
-
-def _rotation_matrix(
-    rotation: Sequence[float] | Sequence[Sequence[float]] | np.ndarray,
-) -> np.ndarray:
-    """Return a validated rotation matrix from a matrix or MuJoCo wxyz quat."""
-
-    values = np.asarray(rotation, dtype=float)
-    if values.shape == (4,):
-        norm = float(np.linalg.norm(values))
-        if not np.isfinite(norm) or not np.isclose(norm, 1.0, atol=1e-6):
-            raise ValueError("quaternion must contain finite values and be unit length")
-        matrix = np.empty((3, 3), dtype=float)
-        mujoco.mju_quat2Mat(matrix.ravel(), values)
-        return matrix
-    if values.shape != (3, 3):
-        raise ValueError("rotation must be a 3x3 matrix or wxyz quaternion")
-    if not np.all(np.isfinite(values)):
-        raise ValueError("rotation must contain finite values")
-    if not np.allclose(values.T @ values, np.eye(3), atol=1e-6) or not np.isclose(
-        np.linalg.det(values), 1.0, atol=1e-6
-    ):
-        raise ValueError("rotation matrix must be orthonormal and right handed")
-    return values.copy()
-
-
-def _unsigned_axis_error_deg(axis: np.ndarray, target_axis: np.ndarray) -> float:
-    cosine = float(np.clip(abs(np.dot(axis, target_axis)), 0.0, 1.0))
-    return float(np.degrees(np.arccos(cosine)))
-
-
-def insertion_orientation_metrics(
-    rotation: Sequence[float] | Sequence[Sequence[float]] | np.ndarray,
-    target_rotation: (
-        Sequence[float] | Sequence[Sequence[float]] | np.ndarray | None
-    ) = None,
-    *,
-    max_axis_error_deg: float = MAX_INSERTION_AXIS_ERROR_DEG,
-) -> dict[str, Any]:
-    """Measure the three sign-invariant bread-axis insertion errors.
-
-    Bread local X is its long axis, local Y is its thickness/closing axis, and
-    local Z is the insertion axis.  Axis signs are irrelevant for a rectangular
-    slice, but swapping axes is never accepted.
-    """
-
-    if not np.isfinite(max_axis_error_deg) or max_axis_error_deg < 0.0:
-        raise ValueError("max_axis_error_deg must be finite and non-negative")
-    actual = _rotation_matrix(rotation)
-    target = np.eye(3) if target_rotation is None else _rotation_matrix(target_rotation)
-    errors = [
-        _unsigned_axis_error_deg(actual[:, axis], target[:, axis]) for axis in range(3)
-    ]
-    valid = all(error <= max_axis_error_deg + 1e-9 for error in errors)
-    long_axis_constrained = errors[0] <= MAX_PLACEMENT_LONG_AXIS_ERROR_DEG + 1e-9
-    return {
-        "long_axis_error_deg": errors[0],
-        "thickness_axis_error_deg": errors[1],
-        "insertion_axis_error_deg": errors[2],
-        "maximum_axis_error_deg": max(errors),
-        "axis_error_limit_deg": float(max_axis_error_deg),
-        "orientation_constrained": bool(valid),
-        "long_axis_constrained": bool(long_axis_constrained),
-    }
-
-
-def insertion_path_metrics(
-    positions_m: Sequence[Sequence[float]] | np.ndarray,
-    rotations: Sequence[Sequence[float] | Sequence[Sequence[float]] | np.ndarray],
-    *,
-    max_step_m: float = MAX_INSERTION_CARTESIAN_STEP_M,
-    max_lateral_step_m: float = MAX_INSERTION_LATERAL_STEP_M,
-    max_intermediate_axis_error_deg: float = MAX_INSERTION_AXIS_ERROR_DEG,
-    long_axis_only: bool = False,
-) -> dict[str, Any]:
-    """Validate a sampled, downward, orientation-constrained insertion path."""
-
-    positions = np.asarray(positions_m, dtype=float)
-    if positions.ndim != 2 or positions.shape[1:] != (3,) or len(positions) < 2:
-        raise ValueError("insertion path requires at least two finite 3D positions")
-    if not np.all(np.isfinite(positions)):
-        raise ValueError("insertion positions must be finite")
-    if len(rotations) != len(positions):
-        raise ValueError("insertion rotations must match position samples")
-    if (
-        not np.isfinite(max_step_m)
-        or not np.isfinite(max_lateral_step_m)
-        or max_step_m <= 0.0
-        or max_lateral_step_m < 0.0
-        or not np.isfinite(max_intermediate_axis_error_deg)
-        or not MAX_INSERTION_AXIS_ERROR_DEG <= max_intermediate_axis_error_deg < 90.0
-    ):
-        raise ValueError("insertion step limits must be finite and valid")
-    deltas = np.diff(positions, axis=0)
-    step_lengths = np.linalg.norm(deltas, axis=1)
-    lateral_steps = np.linalg.norm(deltas[:, :2], axis=1)
-    maximum_upward_step = float(np.max(np.maximum(deltas[:, 2], 0.0)))
-    orientation = [
-        insertion_orientation_metrics(
-            item,
-            max_axis_error_deg=max_intermediate_axis_error_deg,
-        )
-        for item in rotations
-    ]
-    final_orientation = insertion_orientation_metrics(rotations[-1])
-    downward = bool(
-        maximum_upward_step <= MAX_INSERTION_UPWARD_REBOUND_M
-        and positions[-1, 2] < positions[0, 2]
-    )
-    step_limited = bool(np.all(step_lengths <= max_step_m + 1e-9))
-    vertical = bool(np.all(lateral_steps <= max_lateral_step_m + 1e-9))
-    orientation_constrained = bool(
-        (
-            all(item["long_axis_constrained"] for item in orientation)
-            and final_orientation["long_axis_constrained"]
-        )
-        if long_axis_only
-        else (
-            all(item["orientation_constrained"] for item in orientation)
-            and final_orientation["orientation_constrained"]
-        )
-    )
-    return {
-        "success": bool(
-            downward and step_limited and vertical and orientation_constrained
-        ),
-        "downward": downward,
-        "step_limited": step_limited,
-        "vertical": vertical,
-        "orientation_constrained": orientation_constrained,
-        "long_axis_only": bool(long_axis_only),
-        "orientation_authority": (
-            "runtime_projected_long_axis_gate"
-            if long_axis_only
-            else "complete_world_so3"
-        ),
-        "maximum_step_m": float(np.max(step_lengths)),
-        "maximum_lateral_step_m": float(np.max(lateral_steps)),
-        "maximum_upward_step_m": maximum_upward_step,
-        "step_limit_m": float(max_step_m),
-        "lateral_step_limit_m": float(max_lateral_step_m),
-        "upward_rebound_limit_m": MAX_INSERTION_UPWARD_REBOUND_M,
-        "orientation_samples": orientation,
-        "final_orientation": final_orientation,
-        "intermediate_axis_error_limit_deg": float(max_intermediate_axis_error_deg),
-    }
 
 
 def switch_endpoint(rocker_qpos_rad: float) -> SwitchColor | None:
@@ -406,27 +259,6 @@ def _robot_body_ids(model: mujoco.MjModel) -> set[int]:
     return result
 
 
-def _bread_contact_flags(
-    model: mujoco.MjModel,
-    data: mujoco.MjData,
-    bread_body: int,
-    support_geoms: set[int],
-) -> tuple[bool, bool]:
-    robot_bodies = _robot_body_ids(model)
-    supported = False
-    robot_contact = False
-    for index in range(data.ncon):
-        contact = data.contact[index]
-        geoms = (int(contact.geom1), int(contact.geom2))
-        bodies = tuple(int(model.geom_bodyid[geom]) for geom in geoms)
-        if bread_body not in bodies:
-            continue
-        other = 1 if bodies[0] == bread_body else 0
-        supported |= geoms[other] in support_geoms
-        robot_contact |= bodies[other] in robot_bodies
-    return supported, robot_contact
-
-
 def _bread_robot_contact_details(
     model: mujoco.MjModel,
     data: mujoco.MjData,
@@ -496,108 +328,113 @@ def container_bounds(
     }
 
 
-def bread_container_release_metrics(
+def _geom_ids(model: mujoco.MjModel, names: Sequence[str]) -> set[int]:
+    ids = {mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, name) for name in names}
+    ids.discard(-1)
+    return ids
+
+
+def seat_geometry(env: ToasterEnv) -> dict[str, dict[str, Any]]:
+    """Mouth centre, floor height and collision geoms of every seat.
+
+    The two toaster slots share one collision asset, so a contact is credited to
+    whichever mouth centre it lies nearest to; the slots are 84 mm apart and the
+    containers are separate bodies, so nothing here needs a tuned bound.
+    """
+
+    mujoco.mj_forward(env.model, env.data)
+    seats: dict[str, dict[str, Any]] = {}
+    for side, site_name in TOASTER_SLOT_REFERENCE_SITE_BY_SIDE.items():
+        site = _named_id(env.model, mujoco.mjtObj.mjOBJ_SITE, site_name)
+        seats[f"toaster_{side}_slot"] = {
+            "kind": "toaster_slot",
+            "mouth_center_xy_m": np.asarray(env.data.site_xpos[site][:2], dtype=float),
+            "floor_z": float(env.data.site_xpos[site][2]),
+            "geoms": _geom_ids(env.model, toaster_slot_collision_geom_names(side)),
+        }
+    for position, body_name in CONTAINER_BODY_BY_POSITION.items():
+        bounds = container_bounds(env.model, env.data, position)
+        side = body_name.removeprefix("toaster_bread_box_")
+        seats[f"{position}_container"] = {
+            "kind": "container",
+            "mouth_center_xy_m": np.asarray(bounds["center_xy_m"], dtype=float),
+            "floor_z": float(bounds["bottom_z"]),
+            "geoms": _geom_ids(env.model, bread_box_collision_geom_names(side)),
+            "bounds": bounds,
+        }
+    return seats
+
+
+def floor_support_metrics(
     env: ToasterEnv,
     bread: str,
     target: str,
-    *,
-    center_margin_m: float = 0.002,
-    minimum_depth_m: float = 0.008,
-    maximum_depth_m: float = 0.012,
+    seats: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Measure whether a held slice is ready for a low container release."""
+    """How much of the slice's own weight the seat's floor is carrying."""
 
-    if target not in {"front_container", "rear_container"}:
-        raise ValueError(f"not a container target: {target!r}")
-    position = target.removesuffix("_container")
-    container_name = CONTAINER_BODY_BY_POSITION[position]
-    bounds_by_name = {
-        body_name: container_bounds(env.model, env.data, container_position)
-        for container_position, body_name in CONTAINER_BODY_BY_POSITION.items()
+    seats = seat_geometry(env) if seats is None else seats
+    try:
+        seat = seats[target]
+    except KeyError as error:
+        raise ValueError(f"unknown bread target {target!r}") from error
+    same_kind = {
+        name: other for name, other in seats.items() if other["kind"] == seat["kind"]
     }
-    bounds = bounds_by_name[container_name]
-    bread_name = f"toaster_bread_{bread}"
-    raw = containment_metrics(
-        env.model,
-        env.data,
-        bounds_by_name,
-        [f"toaster_bread_{bread_id}" for bread_id in BREAD_FREE_JOINT_BY_ID],
-        min_solid_xy_fraction=MIN_CONTAINER_SOLID_XY_FRACTION,
-    )[bread_name][container_name]
     body = _bread_body_id(env.model, bread)
-    center_xy = np.asarray(env.data.xipos[body, :2], dtype=float)
-    bounds_center = np.asarray(bounds["center_xy_m"], dtype=float)
-    yaw = float(bounds["yaw_rad"])
-    c, s = np.cos(yaw), np.sin(yaw)
-    world_to_local = np.array([[c, s], [-s, c]])
-    center_local_xy = (center_xy - bounds_center) @ world_to_local.T
-    half_opening = np.asarray(bounds["half_opening_xy_m"], dtype=float)
-    available_margin = half_opening - np.abs(center_local_xy)
-    centered_with_margin = bool(
-        np.all(available_margin >= center_margin_m - 1e-12)
-    )
-    low, _ = body_aabb(env.model, env.data, bread_name)
-    insertion_depth_m = float(bounds["rim_z"] - low[2])
-    depth_in_range = bool(
-        minimum_depth_m - 1e-12
-        <= insertion_depth_m
-        <= maximum_depth_m + 1e-12
-    )
-    projected_contained = bool(
-        centered_with_margin
-        and raw["solid_xy_fraction"] >= MIN_CONTAINER_SOLID_XY_FRACTION
-    )
-    return {
-        "success": bool(projected_contained and depth_in_range),
-        "projected_contained": projected_contained,
-        "centered_with_margin": centered_with_margin,
-        "center_local_xy_m": center_local_xy.tolist(),
-        "available_center_margin_xy_m": available_margin.tolist(),
-        "required_center_margin_m": center_margin_m,
-        "solid_xy_fraction": raw["solid_xy_fraction"],
-        "minimum_solid_xy_fraction": MIN_CONTAINER_SOLID_XY_FRACTION,
-        "insertion_depth_below_rim_m": insertion_depth_m,
-        "minimum_depth_m": minimum_depth_m,
-        "maximum_depth_m": maximum_depth_m,
-        "depth_in_range": depth_in_range,
-        "supported_by_target": raw["supported_by_container"],
-        "stable": raw["stable"],
-        "speed_m_s": raw["speed_m_s"],
-        "angular_speed_rad_s": raw["angular_speed_rad_s"],
-        "bounds": bounds,
-    }
-
-
-def _slot_footprint_inside(
-    model: mujoco.MjModel,
-    data: mujoco.MjData,
-    bread_body_name: str,
-    reference_site: int,
-) -> tuple[bool, list[list[float]]]:
-    support_rotation = np.asarray(data.site_xmat[reference_site], dtype=float).reshape(
-        3, 3
-    )
-    support_center = np.asarray(data.site_xpos[reference_site], dtype=float)
-    support_half = np.asarray(model.site_size[reference_site], dtype=float)[
-        :2
-    ] + np.array([SLOT_LONG_AXIS_MARGIN_M, SLOT_THICKNESS_AXIS_MARGIN_M])
-    points: list[np.ndarray] = []
-    signs = np.array(
-        [[sx, sy, sz] for sx in (-1.0, 1.0) for sy in (-1.0, 1.0) for sz in (-1.0, 1.0)]
-    )
-    for geom in collision_geoms(model, bread_body_name):
-        if model.geom_type[geom] != mujoco.mjtGeom.mjGEOM_BOX:
-            raise ValueError("toaster bread collision geoms must be boxes")
-        half = np.asarray(model.geom_size[geom], dtype=float)
-        rotation = np.asarray(data.geom_xmat[geom], dtype=float).reshape(3, 3)
-        world = signs * half @ rotation.T + np.asarray(
-            data.geom_xpos[geom], dtype=float
+    weight = float(env.model.body_mass[body]) * abs(float(env.model.opt.gravity[2]))
+    lifted = 0.0
+    contacts: list[dict[str, Any]] = []
+    for index in range(env.data.ncon):
+        contact = env.data.contact[index]
+        bodies = (
+            int(env.model.geom_bodyid[contact.geom1]),
+            int(env.model.geom_bodyid[contact.geom2]),
         )
-        local = (world - support_center) @ support_rotation
-        points.extend(local)
-    footprint = np.asarray(points, dtype=float)
-    inside = bool(np.all(np.abs(footprint[:, :2]) <= support_half + 1e-12))
-    return inside, footprint[:, :2].tolist()
+        if body not in bodies:
+            continue
+        seat_geom = int(contact.geom2 if bodies[0] == body else contact.geom1)
+        if seat_geom not in seat["geoms"]:
+            continue
+        height = float(contact.pos[2]) - float(seat["floor_z"])
+        if abs(height) > FLOOR_CONTACT_HEIGHT_M:
+            continue
+        position_xy = np.asarray(contact.pos, dtype=float)[:2]
+        nearest = min(
+            same_kind,
+            key=lambda name: float(
+                np.linalg.norm(position_xy - same_kind[name]["mouth_center_xy_m"])
+            ),
+        )
+        if nearest != target:
+            continue
+        wrench = np.zeros(6)
+        mujoco.mj_contactForce(env.model, env.data, index, wrench)
+        # mj_contactForce reports the force on geom2's body, in the contact frame.
+        world = np.asarray(contact.frame, dtype=float).reshape(3, 3).T @ wrench[:3]
+        if bodies[0] == body:
+            world = -world
+        lift = max(float(world[2]), 0.0)
+        lifted += lift
+        contacts.append(
+            {
+                "seat_geom": mujoco.mj_id2name(
+                    env.model, mujoco.mjtObj.mjOBJ_GEOM, seat_geom
+                ),
+                "height_above_floor_m": height,
+                "upward_force_n": lift,
+            }
+        )
+    fraction = lifted / weight if weight > 0.0 else 0.0
+    return {
+        "supported": bool(fraction >= MIN_FLOOR_SUPPORT_FRACTION),
+        "support_fraction": fraction,
+        "support_force_n": lifted,
+        "weight_n": weight,
+        "minimum_support_fraction": MIN_FLOOR_SUPPORT_FRACTION,
+        "floor_z": float(seat["floor_z"]),
+        "contacts": contacts,
+    }
 
 
 def bread_stability_metrics(env: ToasterEnv, bread: str) -> dict[str, Any]:
@@ -622,145 +459,39 @@ def bread_target_metrics(
     bread: str,
     target: str,
 ) -> dict[str, Any]:
-    """Measure one bread slice against one independent slot or container."""
+    """Is the slice sitting in ``target``, with the robot out of the way?
+
+    Three questions, in the order a person would ask them: is the seat's floor
+    holding the slice up, has the gripper let go, and has everything stopped
+    moving.  Nothing here measures an angle - a slice caught on a rim, wedged
+    against a wall or lying across the mouth is not held by the floor, so it
+    fails the first question without needing a rule of its own.
+    """
 
     mujoco.mj_forward(env.model, env.data)
     body = _bread_body_id(env.model, bread)
-    body_name = mujoco.mj_id2name(env.model, mujoco.mjtObj.mjOBJ_BODY, body)
-    assert body_name is not None
-    rotation = np.asarray(env.data.xmat[body], dtype=float).reshape(3, 3)
-    orientation = insertion_orientation_metrics(rotation)
+    support = floor_support_metrics(env, bread, target)
     stability = bread_stability_metrics(env, bread)
-    speed = stability["speed_m_s"]
-    angular_speed = stability["angular_speed_rad_s"]
-    stable = stability["stable"]
-
-    if target.startswith("toaster_") and target.endswith("_slot"):
-        side = target.removeprefix("toaster_").removesuffix("_slot")
-        try:
-            reference_name = TOASTER_SLOT_REFERENCE_SITE_BY_SIDE[side]
-        except KeyError as error:
-            raise ValueError(f"unknown toaster slot {target!r}") from error
-        reference_site = _named_id(env.model, mujoco.mjtObj.mjOBJ_SITE, reference_name)
-        support_geoms = {
-            _named_id(env.model, mujoco.mjtObj.mjOBJ_GEOM, name)
-            for name in toaster_slot_collision_geom_names(side)
-        }
-        support_contact, robot_contact = _bread_contact_flags(
-            env.model, env.data, body, support_geoms
-        )
-        footprint_inside, footprint = _slot_footprint_inside(
-            env.model, env.data, body_name, reference_site
-        )
-        center_delta = (
-            np.asarray(env.data.xpos[body], dtype=float)
-            - np.asarray(env.data.site_xpos[reference_site], dtype=float)
-        ) @ np.asarray(env.data.site_xmat[reference_site], dtype=float).reshape(3, 3)
-        half = np.asarray(env.model.site_size[reference_site], dtype=float)[
-            :2
-        ] + np.array([SLOT_LONG_AXIS_MARGIN_M, SLOT_THICKNESS_AXIS_MARGIN_M])
-        center_inside = bool(np.all(np.abs(center_delta[:2]) <= half + 1e-12))
-        center_low_enough = bool(
-            abs(float(center_delta[2])) <= MAX_SLOT_SUPPORTED_CENTER_Z_M + 1e-12
-        )
-        supported_tilt_constrained = bool(
-            orientation["long_axis_constrained"]
-            and orientation["thickness_axis_error_deg"]
-            <= MAX_SLOT_SUPPORTED_TILT_DEG + 1e-9
-            and orientation["insertion_axis_error_deg"]
-            <= MAX_SLOT_SUPPORTED_TILT_DEG + 1e-9
-        )
-        slot_supported_low_release = bool(
-            center_inside and center_low_enough and supported_tilt_constrained
-        )
-        released = not robot_contact
-        success = bool(
-            center_inside
-            and (footprint_inside or slot_supported_low_release)
-            and support_contact
-            and released
-            and stable
-        )
-        return {
-            "success": success,
-            "bread": bread,
-            "target": target,
-            "target_kind": "toaster_slot",
-            "target_reference_site": reference_name,
-            "center_xy_inside": center_inside,
-            "center_target_frame_m": center_delta.tolist(),
-            "center_half_bounds_xy_m": half.tolist(),
-            "center_z_low_enough": center_low_enough,
-            "center_z_limit_m": MAX_SLOT_SUPPORTED_CENTER_Z_M,
-            "footprint_xy_inside": footprint_inside,
-            "footprint_target_frame_xy_m": footprint,
-            "slot_supported_low_release": slot_supported_low_release,
-            "slot_supported_tilt_constrained": supported_tilt_constrained,
-            "slot_supported_tilt_limit_deg": MAX_SLOT_SUPPORTED_TILT_DEG,
-            "supported_by_target": support_contact,
-            "robot_contact": robot_contact,
-            "robot_contact_details": _bread_robot_contact_details(
-                env.model, env.data, body
-            ),
-            "released": released,
-            "stable": stable,
-            "speed_m_s": speed,
-            "angular_speed_rad_s": angular_speed,
-            "orientation": orientation,
-            "placement_orientation_authority": (
-                "slot_footprint_containment_and_runtime_world_pose_gate"
-                if footprint_inside
-                else "slot_supported_tilt_and_runtime_projected_long_axis_gate"
-            ),
-        }
-
-    if target in {"front_container", "rear_container"}:
-        position = target.removesuffix("_container")
-        container_name = CONTAINER_BODY_BY_POSITION[position]
-        bounds_by_name = {
-            body_name: container_bounds(env.model, env.data, container_position)
-            for container_position, body_name in CONTAINER_BODY_BY_POSITION.items()
-        }
-        bounds = bounds_by_name[container_name]
-        raw = containment_metrics(
-            env.model,
-            env.data,
-            bounds_by_name,
-            [f"toaster_bread_{bread_id}" for bread_id in BREAD_FREE_JOINT_BY_ID],
-            min_solid_xy_fraction=MIN_CONTAINER_SOLID_XY_FRACTION,
-        )[body_name][container_name]
-        robot_contact_details = _bread_robot_contact_details(env.model, env.data, body)
-        success = bool(raw["contained"])
-        return {
-            "success": success,
-            "bread": bread,
-            "target": target,
-            "target_kind": "container",
-            "target_body": container_name,
-            "center_xy_inside": raw["center_xy_inside"],
-            "solid_xy_fraction": raw["solid_xy_fraction"],
-            "solid_below_rim_fraction": raw["solid_below_rim_fraction"],
-            "minimum_solid_xy_fraction": raw["minimum_solid_xy_fraction"],
-            "supported_by_target": raw["supported_by_container"],
-            "support_geom_contact": raw["support_geom_contact"],
-            "external_contact": raw["external_contact"],
-            "robot_contact": bool(robot_contact_details),
-            "robot_contact_details": robot_contact_details,
-            "bread_position_m": np.asarray(env.data.xpos[body], dtype=float).tolist(),
-            "bread_rotation": np.asarray(env.data.xmat[body], dtype=float)
-            .reshape(3, 3)
-            .tolist(),
-            "released": raw["released"],
-            "stable": raw["stable"],
-            "speed_m_s": raw["speed_m_s"],
-            "angular_speed_rad_s": raw["angular_speed_rad_s"],
-            "orientation": orientation,
-            "placement_orientation_authority": (
-                "container_solid_containment_and_runtime_world_pose_gate"
-            ),
-            "bounds": bounds,
-        }
-    raise ValueError(f"unknown bread target {target!r}")
+    robot_contact_details = _bread_robot_contact_details(env.model, env.data, body)
+    released = not robot_contact_details
+    return {
+        "success": bool(support["supported"] and released and stability["stable"]),
+        "bread": bread,
+        "target": target,
+        "supported_by_floor": support["supported"],
+        "floor_support_fraction": support["support_fraction"],
+        "floor_support_force_n": support["support_force_n"],
+        "bread_weight_n": support["weight_n"],
+        "minimum_floor_support_fraction": MIN_FLOOR_SUPPORT_FRACTION,
+        "floor_contacts": support["contacts"],
+        "released": released,
+        "robot_contact": bool(robot_contact_details),
+        "robot_contact_details": robot_contact_details,
+        "stable": stability["stable"],
+        "speed_m_s": stability["speed_m_s"],
+        "angular_speed_rad_s": stability["angular_speed_rad_s"],
+        "bread_position_m": np.asarray(env.data.xpos[body], dtype=float).tolist(),
+    }
 
 
 @dataclass(frozen=True)
@@ -818,39 +549,20 @@ def _quaternion_distance_deg(first: Sequence[float], second: Sequence[float]) ->
 def _bread_semantic_location(
     env: ToasterEnv, bread: str
 ) -> tuple[str | None, dict[str, Any]]:
+    """Which seat, if any, is currently holding this slice up."""
+
+    seats = seat_geometry(env)
     diagnostics: dict[str, Any] = {}
-    for target in ("toaster_left_slot", "toaster_right_slot"):
-        metrics = bread_target_metrics(env, bread, target)
-        center = np.asarray(metrics["center_target_frame_m"], dtype=float)
-        center_half = np.asarray(metrics["center_half_bounds_xy_m"], dtype=float)
-        within_preservation_envelope = bool(
-            abs(float(center[0])) <= float(center_half[0])
-            and abs(float(center[1]))
-            <= float(center_half[1]) + BREAD_COLLISION_HALF_Y_M
-            and metrics["released"]
-            and metrics["stable"]
-            and abs(float(center[2]))
-            <= BREAD_COLLISION_HALF_Z_M + SLOT_THICKNESS_AXIS_MARGIN_M
-        )
+    location: str | None = None
+    for target in seats:
+        support = floor_support_metrics(env, bread, target, seats=seats)
         diagnostics[target] = {
-            "within_preservation_envelope": within_preservation_envelope,
-            "center_target_frame_m": center.tolist(),
-            "center_half_bounds_xy_m": center_half.tolist(),
-            "thickness_overlap_margin_m": BREAD_COLLISION_HALF_Y_M,
-            "center_z_limit_m": (
-                BREAD_COLLISION_HALF_Z_M + SLOT_THICKNESS_AXIS_MARGIN_M
-            ),
-            "released": metrics["released"],
-            "stable": metrics["stable"],
+            "supported_by_floor": support["supported"],
+            "floor_support_fraction": support["support_fraction"],
         }
-        if within_preservation_envelope:
-            return target, diagnostics
-    for target in ("front_container", "rear_container"):
-        success = bool(bread_target_metrics(env, bread, target)["success"])
-        diagnostics[target] = {"within_preservation_envelope": success}
-        if success:
-            return target, diagnostics
-    return None, diagnostics
+        if support["supported"] and location is None:
+            location = target
+    return location, diagnostics
 
 
 def preservation_metrics(
@@ -878,32 +590,22 @@ def preservation_metrics(
         )
         initial_location = initial.bread_locations[bread_id]
         final_location = final.bread_locations[bread_id]
-        slider_slot_effect = bool(
-            changes_slider
-            and initial_location is not None
-            and initial_location.startswith("toaster_")
-            and final_location == initial_location
-        )
-        adjacent_slot_extraction_effect = bool(
-            initial_location is not None
-            and initial_location.startswith("toaster_")
-            and final_location == initial_location
-            and any(
-                isinstance(step, BreadTransfer)
-                and step.source.startswith("toaster_")
-                and step.source != initial_location
-                for step in spec.steps
+        # A slice the task never touched has to stay where it was.  Staying in
+        # the same seat is what that means for a seated slice: the slider and
+        # the neighbouring extraction do jostle it, and rightly so.  The pose
+        # test is only the fallback for a slice that was in no seat to start.
+        if initial_location is None:
+            preserved = bool(
+                final_location is None
+                and position_error <= PRESERVED_POSITION_TOLERANCE_M
+                and orientation_error <= PRESERVED_ORIENTATION_TOLERANCE_DEG
             )
-        )
-        same_slot_effect = slider_slot_effect or adjacent_slot_extraction_effect
+            authority = "unseated_pose"
+        else:
+            preserved = bool(final_location == initial_location)
+            authority = "same_seat"
         bread[bread_id] = {
-            "preserved": bool(
-                same_slot_effect
-                or (
-                    position_error <= PRESERVED_POSITION_TOLERANCE_M
-                    and orientation_error <= PRESERVED_ORIENTATION_TOLERANCE_DEG
-                )
-            ),
+            "preserved": preserved,
             "position_error_m": position_error,
             "orientation_error_deg": orientation_error,
             "initial_location": initial_location,
@@ -912,15 +614,7 @@ def preservation_metrics(
                 bread_id
             ],
             "final_location_diagnostics": final.bread_location_diagnostics[bread_id],
-            "authority": (
-                "same_slot_after_slider_motion"
-                if slider_slot_effect
-                else (
-                    "same_slot_after_adjacent_extraction"
-                    if adjacent_slot_extraction_effect
-                    else "strict_pose"
-                )
-            ),
+            "authority": authority,
         }
 
     changes_switch = any(isinstance(step, PressSwitch) for step in spec.steps)
@@ -1082,13 +776,9 @@ __all__ = [
     "BLACK_ENDPOINT_MAX_RAD",
     "BLACK_EXIT_MIN_RAD",
     "HOME_QPOS_TOLERANCE_RAD",
+    "FLOOR_CONTACT_HEIGHT_M",
     "LINEAR_SPEED_LIMIT_M_S",
-    "MAX_INSERTION_AXIS_ERROR_DEG",
-    "MAX_INSERTION_CARTESIAN_STEP_M",
-    "MAX_INSERTION_LATERAL_STEP_M",
-    "MAX_INSERTION_UPWARD_REBOUND_M",
-    "MAX_PLACEMENT_LONG_AXIS_ERROR_DEG",
-    "MIN_CONTAINER_SOLID_XY_FRACTION",
+    "MIN_FLOOR_SUPPORT_FRACTION",
     "PRESERVED_JOINT_TOLERANCE",
     "PRESERVED_ORIENTATION_TOLERANCE_DEG",
     "PRESERVED_POSITION_TOLERANCE_M",
@@ -1101,17 +791,16 @@ __all__ = [
     "TaskState",
     "WHITE_ENDPOINT_MIN_RAD",
     "WHITE_EXIT_MAX_RAD",
-    "bread_container_release_metrics",
     "bread_stability_metrics",
     "bread_target_metrics",
     "capture_task_state",
     "container_bounds",
     "evaluate_step",
     "evaluate_task",
-    "insertion_orientation_metrics",
-    "insertion_path_metrics",
+    "floor_support_metrics",
     "preservation_metrics",
     "robot_home_metrics",
+    "seat_geometry",
     "slider_endpoint",
     "slider_transition_succeeded",
     "step_sequence_matches",

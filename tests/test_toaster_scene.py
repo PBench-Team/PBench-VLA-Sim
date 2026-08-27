@@ -6,6 +6,7 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
+import pytest
 
 from tasks.assets.toaster.model import (
     BREAD_TILT_ANGLE_RAD,
@@ -14,6 +15,7 @@ from tasks.assets.toaster.model import (
     MUJOCO_ARENA_MEMORY,
     ROCKER_RANGE_RAD,
     SLIDER_RANGE_M,
+    SLIDER_RECESS_Z_M,
     TOASTER_STATIC_COLLISION_ASSETS,
     TOASTER_UPPER_ASSEMBLY_OFFSET_Z_M,
     TILTED_TOASTER_BREAD_Z_M,
@@ -159,6 +161,38 @@ def test_toaster_scene_compiles_with_operable_mechanisms() -> None:
             joint = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_JOINT, name)
             actual_robot_qpos.append(env.data.qpos[env.model.jnt_qposadr[joint]])
         assert np.allclose(actual_robot_qpos, ROBOT_INITIAL_QPOS_RAD)
+    finally:
+        env.close()
+
+
+def test_the_slider_travels_exactly_the_rail_recess_the_shoe_does_not_fill() -> None:
+    """Both endpoints are hard stops in the printed rail, not chosen numbers."""
+
+    env = make_env()
+    try:
+        joint = mujoco.mj_name2id(
+            env.model, mujoco.mjtObj.mjOBJ_JOINT, "toaster_slider_joint"
+        )
+        address = int(env.model.jnt_qposadr[joint])
+        geom = mujoco.mj_name2id(
+            env.model, mujoco.mjtObj.mjOBJ_GEOM, "toaster_slider_shoe_visual"
+        )
+        mesh = int(env.model.geom_dataid[geom])
+        start = int(env.model.mesh_vertadr[mesh])
+        vertices = env.model.mesh_vert[start : start + int(env.model.mesh_vertnum[mesh])]
+
+        def shoe_span_z() -> tuple[float, float]:
+            mujoco.mj_forward(env.model, env.data)
+            rotation = np.asarray(env.data.geom_xmat[geom]).reshape(3, 3)
+            world = vertices @ rotation.T + env.data.geom_xpos[geom]
+            return float(world[:, 2].min()), float(world[:, 2].max())
+
+        # At home the shoe is against the top of the recess; at the down
+        # endpoint it is against the bottom.  Nothing is left over at either end.
+        env.data.qpos[address] = SLIDER_RANGE_M[1]
+        assert shoe_span_z()[1] == pytest.approx(SLIDER_RECESS_Z_M[1], abs=1e-6)
+        env.data.qpos[address] = SLIDER_RANGE_M[0]
+        assert shoe_span_z()[0] == pytest.approx(SLIDER_RECESS_Z_M[0], abs=1e-6)
     finally:
         env.close()
 

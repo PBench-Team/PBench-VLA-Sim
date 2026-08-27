@@ -19,7 +19,8 @@ SO101 面包机任务只维护四个编号布局和 `task0`～`task9`。专家�
 | `environment.py` | 编译模型、reset、相机 |
 | `replay/clips.py` | 读 `tasks/assets/toaster/real_clips/` 的 baked 真机 clip |
 | `replay/retarget.py` | 物体位移补偿 + 5 自由度 IK，产出控制率关节目标 |
-| `replay/runner.py` | 执行并用 `success.evaluate_task` 判定 |
+| `replay/correction.py` | 在仿真里量出每个失败步骤自己的局部修正量 |
+| `replay/runner.py` | 执行、按需修正，并用 `success.evaluate_task` 判定 |
 | `expert/probe.py` | 单案例探针，负责三视角录像 |
 | `success.py` | 成功判据与保持/回位检查 |
 | `validation.py` | 静态初态验证 |
@@ -80,7 +81,7 @@ S2 的 `config_snapshot.json` 从编译后模型逐关节读取实际值，不�
 `(布局, 任务)` 保存一段 `toaster_v21` 的 episode：follower 实测的 30 Hz 六维关节序列，
 外加若干**锚点**——手臂真正接触到物体的那些帧，以及那一帧物体在仿真世界系里的位置。
 
-`tasks/toaster/replay/` 只做三件事：
+`tasks/toaster/replay/` 做这几件事：
 
 1. `retarget.py` 按锚点算出每帧的平移量：抓取/释放帧上等于该物体的仿真位置减去真机位置，
    两端衰减到零，因此起止仍是真机自己的休息姿态。
@@ -89,11 +90,22 @@ S2 的 `config_snapshot.json` 从编译后模型逐关节读取实际值，不�
    实测 8/75 对 37/75。
 3. `runner.py` 在 home 与轨迹之间加一段限速插值，按 50 Hz 下发，最后用
    `success.evaluate_task` 判定。
+4. 有步骤没做成时，`correction.py` 从这一趟的仿真状态里量出该步骤自己的偏差，写成一个
+   独立的修正结点，只在这一步的行程上生效；`runner.py` 用新轨迹重跑（见
+   [`ACTION_SPEC.md`](ACTION_SPEC.md) 3.7）。
+5. 同一模块还量三件终态说不出来的事，逐案例写进 S2 报告：`mechanism_drive`（手推机构的力有
+   多少沿着行程走，3.7.2）、`seat_impact`（面包在松手前撞座位多重、撞在多高，3.7.3）和
+   `grasp_disturbance`（夹上之前面包被推了多远，3.7.4）。它们是选片判据和人工审片的对照量，
+   不是成功判据。
 
 单条 episode 只能测到物体的深度（面包中平面必须夹在两个指垫之间）和大致横向位置，
-因此每段 clip 还带三个标定量：`toaster_bias_mm`、`container_bias_mm` 和 `grip_bias_rad`。
-它们由 `artifacts/tasks/toaster/202608261620_real_retarget/select_clips.py` 离线扫描选出，
-量级在 8 mm 和 0.12 rad 以内。`grip_bias_rad` 补的是刚性面包的挤压：位置控制的夹爪按真机
+因此每段 clip 还带几个标定量：`toaster_bias_mm`、`container_bias_mm`、`grip_bias_rad`，以及
+逐机构步骤的 `mechanism_bias_mm`——按键和滑杆没有锚点，是唯一没有自己标定的动作，见
+[`ACTION_SPEC.md`](ACTION_SPEC.md) 3.4.1。
+它们由离线扫描选出（选片 `202608261620_real_retarget/select_clips.py`，重扫标定
+`202608271600_contact_realism/rescan.py`），量级在 10 mm 和 0.12 rad 以内。
+扫描搜 `x/y/z` 三个分量——配准误差是三维的——并且在都通过的候选里挑**沿行程推**得最干净的
+那个（`diagnostics.mechanism_drive`，见 [`ACTION_SPEC.md`](ACTION_SPEC.md) 3.7.2）。`grip_bias_rad` 补的是刚性面包的挤压：位置控制的夹爪按真机
 指令闭到面包厚度时几乎不产生法向力，面包会在指垫间打转。
 
 每格用的是**本布局自己的**真机 episode；没有本布局 episode 的组合直接不实现（见上文

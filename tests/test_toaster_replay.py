@@ -13,8 +13,11 @@ from tasks.toaster.instance import instance_for_task
 from tasks.toaster.layout import LAYOUT_IDS, scene_for_layout
 from tasks.toaster.replay.clips import Anchor, RealClip, available_clips, clip_for
 from tasks.toaster.replay.retarget import (
+    CONTROL_HZ,
     ToolRetargeter,
     object_centers_m,
+    resample,
+    retarget_clip,
     warp_schedule,
 )
 from tasks.toaster.replay.runner import build_targets
@@ -169,10 +172,39 @@ def test_targets_start_and_end_at_the_home_pose():
     scene = scene_for_layout(0)
     env = make_env(scene, instance=instance_for_task("task2", scene=scene))
     try:
-        targets, diagnostics = build_targets(clip_for(0, "task2"), env)
+        targets, diagnostics, lead = build_targets(clip_for(0, "task2"), env)
+        assert lead > 0
         assert targets[0] == pytest.approx(ROBOT_INITIAL_QPOS_RAD, abs=0.02)
         assert targets[-1] == pytest.approx(ROBOT_INITIAL_QPOS_RAD, abs=0.02)
         assert np.max(np.abs(np.diff(targets, axis=0))) <= 0.05
         assert diagnostics["worst_position_error_mm"] < 5.0
+    finally:
+        env.close()
+
+
+def _mean_jerk(traj: np.ndarray) -> float:
+    """Mean per-frame second difference over the arm joints."""
+
+    return float(np.linalg.norm(np.diff(traj[:, :5], n=2, axis=0), axis=1).mean())
+
+
+@pytest.mark.parametrize("layout_id,task_id", [(0, "task1"), (2, "task5")])
+def test_the_retarget_adds_no_tremor_the_real_arm_did_not_have(layout_id, task_id):
+    scene = scene_for_layout(layout_id)
+    env = make_env(scene, instance=instance_for_task(task_id, scene=scene))
+    try:
+        clip = clip_for(layout_id, task_id)
+        limits = ToolRetargeter(env.model, env.data).limits
+        reference = resample(
+            np.clip(clip.joints_rad, limits[:, 0], limits[:, 1]),
+            clip.fps,
+            CONTROL_HZ,
+        )
+        targets, _ = retarget_clip(clip, scene, env.model, env.data)
+
+        # Solving each frame from its own reference pose lands neighbouring
+        # frames on different branches; that measured 3.4x here and 3.9x on
+        # layout2 task5.  Seeding from the previous frame holds one branch.
+        assert _mean_jerk(targets) < 1.15 * _mean_jerk(reference)
     finally:
         env.close()

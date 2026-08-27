@@ -6,6 +6,13 @@ import math
 import pytest
 
 from tasks.assets.toaster.model import (
+    BREAD_BOX_FLOOR_TOP_LOCAL_Z_M,
+    BREAD_BOX_REST_PANEL_NORMAL,
+    BREAD_COLLISION_HALF_Y_M,
+    BREAD_COLLISION_HALF_Z_M,
+    BREAD_COLLISION_LOCAL_Z_M,
+    CONTAINER_BREAD_LEAN_RAD,
+    container_initial_bread_pose,
     toaster_initial_bread_pose,
     toaster_slot_center_m,
 )
@@ -15,8 +22,6 @@ from tasks.toaster.instance import (
     BREAD_TILT_ANGLE_RAD,
     BREAD_TILT_SELECTION_STATUS,
     CONTAINER_BODY_BY_POSITION,
-    CONTAINER_TILTED_X_OFFSET_BY_POSITION,
-    CONTAINER_TILTED_Y_OFFSET_BY_POSITION,
     SWITCH_JOINT_BY_COLOR,
     TOASTER_TILTED_Y_OFFSET_M,
     BreadPose,
@@ -76,23 +81,42 @@ def test_bread_transfer_initial_locations_match_the_frozen_order() -> None:
         )
 
     in_instance = instance_for_task("task0", scene=scene)
-    front = scene.bread_box_left_center_m
-    rear = scene.bread_box_right_center_m
-    assert in_instance.bread_poses["left"].position_m[:2] == pytest.approx(
-        (
-            front[0]
-            + CONTAINER_TILTED_X_OFFSET_BY_POSITION["front"],
-            front[1]
-            + CONTAINER_TILTED_Y_OFFSET_BY_POSITION["front"],
+    for bread, side in (("left", "left"), ("right", "right")):
+        position, quaternion = container_initial_bread_pose(scene, side)
+        assert in_instance.bread_poses[bread].position_m == pytest.approx(position)
+        assert in_instance.bread_poses[bread].quaternion_wxyz == pytest.approx(
+            quaternion
         )
+
+
+@pytest.mark.parametrize("layout_id", LAYOUT_IDS)
+@pytest.mark.parametrize("side", ("left", "right"))
+def test_a_slice_in_a_compartment_sits_on_its_own_floor(layout_id, side) -> None:
+    """Leaning back is what holds it up; it still has to reach the floor."""
+
+    scene = scene_for_layout(layout_id)
+    position, _ = container_initial_bread_pose(scene, side)
+    lean = CONTAINER_BREAD_LEAN_RAD[side]
+    # Lowest corner of the collision box, which the body origin sits below.
+    drop = (
+        math.cos(lean) * BREAD_COLLISION_LOCAL_Z_M
+        - math.sin(lean) * BREAD_COLLISION_HALF_Y_M
+        - math.cos(lean) * BREAD_COLLISION_HALF_Z_M
     )
-    assert in_instance.bread_poses["right"].position_m[:2] == pytest.approx(
-        (
-            rear[0]
-            + CONTAINER_TILTED_X_OFFSET_BY_POSITION["rear"],
-            rear[1]
-            + CONTAINER_TILTED_Y_OFFSET_BY_POSITION["rear"],
-        )
+    floor = scene.bread_box_center_m[2] + BREAD_BOX_FLOOR_TOP_LOCAL_Z_M
+    assert position[2] + drop == pytest.approx(floor, abs=1e-9)
+
+
+def test_the_front_slice_lies_flat_on_its_rest_panel() -> None:
+    """Nothing is in its way, so it lies back as far as the panel takes it."""
+
+    assert CONTAINER_BREAD_LEAN_RAD["left"] == pytest.approx(
+        math.acos(BREAD_BOX_REST_PANEL_NORMAL[0])
+    )
+    # The rear one meets the taller divider between the compartments first.
+    assert CONTAINER_BREAD_LEAN_RAD["right"] < CONTAINER_BREAD_LEAN_RAD["left"]
+    assert math.degrees(CONTAINER_BREAD_LEAN_RAD["right"]) == pytest.approx(
+        35.44, abs=0.01
     )
 
 

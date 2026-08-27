@@ -17,6 +17,8 @@ transfers against 37/75 for plain replay.
 
 from __future__ import annotations
 
+from typing import Mapping, Sequence
+
 import mujoco
 import numpy as np
 
@@ -32,9 +34,14 @@ STATIC_PADS = ("fixed_jaw_box4", "fixed_jaw_box5")
 MOVING_PADS = ("moving_jaw_box2", "moving_jaw_box3")
 CONTROL_HZ = 1000.0 / SUBSTEPS
 ROT_SCALE_M = 0.05          # one radian of wrist error counts as 50 mm
+JOINT_SCALE_M = 0.05        # and so does one radian of drift off the seed
 MAX_STEP_RAD = 0.15         # keep Gauss-Newton away from wrist singularities
 PLATEAU_LEAD_FRAMES = 25    # hold the offset flat from ~0.8 s before an anchor
 PLATEAU_TRAIL_FRAMES = 12
+# A correction is held flat across its whole step, not just the instant it was
+# measured at, and rides in and out on its own ramp so it touches nothing else.
+CORRECTION_PLATEAU_FRAMES = 25
+CORRECTION_RAMP_FRAMES = 25
 # Every simulated seat - slot and container alike - holds a slice at +20 deg.
 # The real container agrees to within 1.4 deg, but the real toaster slot leans
 # its slices at about +49 deg: the 20 deg slot seat was picked to make the
@@ -61,43 +68,96 @@ def _smoothstep(u: np.ndarray) -> np.ndarray:
     return u * u * (3.0 - 2.0 * u)
 
 
-def warp_schedule(clip: RealClip, scene: ToasterScene) -> np.ndarray:
-    """Per-frame tool shift, flat across every anchor and zero at both ends.
+def _interpolate(frames: int, points: Sequence[tuple[int, np.ndarray]]) -> np.ndarray:
+    """Smoothstep through ordered knots, holding the end values outside them."""
 
-    Fading to zero at both ends keeps the arm leaving and returning to its real
-    rest posture, so the retarget only ever bends the middle of the motion.
-    """
+    times: list[int] = []
+    for index, (time, _) in enumerate(points):
+        times.append(time if index == 0 else max(time, times[-1] + 1))
+
+    out = np.zeros((frames, 3))
+    for index in range(len(points) - 1):
+        start, end = times[index], times[index + 1]
+        low, high = max(start, 0), min(end, frames - 1)
+        if high < low:
+            continue
+        blend = _smoothstep((np.arange(low, high + 1) - start) / max(end - start, 1))
+        out[low : high + 1] = (
+            points[index][1] + blend[:, None] * (points[index + 1][1] - points[index][1])
+        )
+    out[: max(times[0], 0)] = points[0][1]
+    if times[-1] < frames - 1:
+        out[times[-1] :] = points[-1][1]
+    return out
+
+
+def anchor_schedule(clip: RealClip, scene: ToasterScene) -> np.ndarray:
+    """The object offset alone, flat across every anchor and zero at both ends."""
 
     centers = object_centers_m(scene)
-    knots: list[tuple[int, np.ndarray]] = [(0, np.zeros(3))]
+    points: list[tuple[int, np.ndarray]] = [(0, np.zeros(3))]
     for anchor in clip.anchors:
         warp = (
             centers[anchor.owner]
             - np.array([*anchor.object_xy_m, 0.0])
             + clip.bias_m[anchor.owner]
         )
-        knots.append((anchor.frame - PLATEAU_LEAD_FRAMES, warp))
-        knots.append((anchor.frame + PLATEAU_TRAIL_FRAMES, warp))
-    knots.append((clip.frame_count - 1, np.zeros(3)))
+        points.append((anchor.frame - PLATEAU_LEAD_FRAMES, warp))
+        points.append((anchor.frame + PLATEAU_TRAIL_FRAMES, warp))
+    points.append((clip.frame_count - 1, np.zeros(3)))
+    return _interpolate(clip.frame_count, points)
 
-    times: list[int] = []
-    for index, (time, _) in enumerate(knots):
-        times.append(time if index == 0 else max(time, times[-1] + 1))
 
-    out = np.zeros((clip.frame_count, 3))
-    for index in range(len(knots) - 1):
-        start, end = times[index], times[index + 1]
-        low, high = max(start, 0), min(end, clip.frame_count - 1)
-        if high < low:
+def correction_schedule(
+    frames: int, corrections: Mapping[int, np.ndarray]
+) -> np.ndarray:
+    """One local bump per correction: zero, up, flat across the step, back to zero.
+
+    Each bump returns to zero on its own instead of running into the next knot.
+    Two steps of one task are corrected for unrelated reasons - a placement that
+    sat too high has nothing to say about the press before it - and letting one
+    decay into the other put a slider stroke 8 mm out of line with a press
+    correction it had no business seeing.
+    """
+
+    out = np.zeros((frames, 3))
+    for frame, value in corrections.items():
+        shift = np.asarray(value, dtype=float)
+        if not np.any(shift):
             continue
-        blend = _smoothstep((np.arange(low, high + 1) - start) / max(end - start, 1))
-        out[low : high + 1] = (
-            knots[index][1] + blend[:, None] * (knots[index + 1][1] - knots[index][1])
+        out += _interpolate(
+            frames,
+            [
+                (frame - CORRECTION_PLATEAU_FRAMES - CORRECTION_RAMP_FRAMES, np.zeros(3)),
+                (frame - CORRECTION_PLATEAU_FRAMES, shift),
+                (frame + CORRECTION_PLATEAU_FRAMES, shift),
+                (frame + CORRECTION_PLATEAU_FRAMES + CORRECTION_RAMP_FRAMES, np.zeros(3)),
+            ],
         )
-    out[: max(times[0], 0)] = knots[0][1]
-    if times[-1] < clip.frame_count - 1:
-        out[times[-1] :] = knots[-1][1]
     return out
+
+
+def warp_schedule(
+    clip: RealClip,
+    scene: ToasterScene,
+    corrections: Mapping[int, np.ndarray] | None = None,
+) -> np.ndarray:
+    """Per-frame tool shift, flat across every anchor and zero at both ends.
+
+    Fading to zero at both ends keeps the arm leaving and returning to its real
+    rest posture, so the retarget only ever bends the middle of the motion.
+
+    ``corrections`` adds a second, independent schedule keyed by frame and
+    measured in the simulator rather than off the real scene - see
+    ``replay.correction``.  Summing two schedules is what makes an empty
+    correction reproduce the open-loop trajectory exactly, and lets one placement
+    be moved without disturbing another into the same object.
+    """
+
+    schedule = anchor_schedule(clip, scene)
+    if corrections:
+        schedule = schedule + correction_schedule(clip.frame_count, corrections)
+    return schedule
 
 
 def _rotation_error(target: np.ndarray, current: np.ndarray) -> np.ndarray:
@@ -129,11 +189,32 @@ class ToolRetargeter:
         base = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "base")
         self.base_xy = model.body_pos[base][:2].copy()
 
-    def tool_pose(self, q6: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Jaw-pad midpoint, gripper orientation, and the midpoint in body frame."""
+    def _pose(self, q6: np.ndarray) -> None:
+        """Put the arm at ``q6``; the caller owns what the Jacobian is built on.
+
+        ``mj_jac`` reads ``cdof`` and ``subtree_com``, and ``mj_kinematics`` does
+        not touch either, so the Jacobian here is the one left by the last full
+        step of whatever ran before - the solve is exact in position (0.15 mm)
+        but the *path* it takes there depends on that state.  Two consequences,
+        both measured:
+
+        * the caller must reset before solving, or a second replay in the same
+          process aims somewhere slightly different and lands a placed slice
+          75 mm away;
+        * adding ``mj_comPos`` here is the real fix and is deliberately *not*
+          done in this change.  Every clip's millimetre bias was scanned against
+          this solve, and swapping in the exact Jacobian takes S2 from 29/30 to
+          23/30 until they are rescanned - the same coupling that made the
+          continuity fix drop 25/30 to 16/30 before its own rescan.
+        """
 
         self.data.qpos[self.qpos_adr] = q6
         mujoco.mj_kinematics(self.model, self.data)
+
+    def tool_pose(self, q6: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Jaw-pad midpoint, gripper orientation, and the midpoint in body frame."""
+
+        self._pose(q6)
         static = np.mean([self.data.geom_xpos[self.pads[n]] for n in STATIC_PADS], axis=0)
         moving = np.mean([self.data.geom_xpos[self.pads[n]] for n in MOVING_PADS], axis=0)
         rotation = self.data.xmat[self.body].reshape(3, 3).copy()
@@ -142,25 +223,51 @@ class ToolRetargeter:
         return midpoint, rotation, local
 
     def _residual(
-        self, q6: np.ndarray, goal_p: np.ndarray, goal_r: np.ndarray, local: np.ndarray
+        self,
+        q6: np.ndarray,
+        goal_p: np.ndarray,
+        goal_r: np.ndarray,
+        local: np.ndarray,
+        seed: np.ndarray,
+        weight: float,
     ) -> tuple[np.ndarray, np.ndarray, float, float]:
-        self.data.qpos[self.qpos_adr] = q6
-        mujoco.mj_kinematics(self.model, self.data)
+        self._pose(q6)
         rotation = self.data.xmat[self.body].reshape(3, 3)
         point = self.data.xpos[self.body] + rotation @ local
         position_error = goal_p - point
         wrist_error = _rotation_error(goal_r, rotation)
         return (
-            np.concatenate([position_error, ROT_SCALE_M * wrist_error]),
+            np.concatenate(
+                [
+                    position_error,
+                    ROT_SCALE_M * wrist_error,
+                    weight * (seed[:5] - q6[:5]),
+                ]
+            ),
             point,
             float(np.linalg.norm(position_error)),
             float(np.linalg.norm(wrist_error)),
         )
 
     def solve(
-        self, q6: np.ndarray, warp: np.ndarray, iterations: int = 30
+        self,
+        q6: np.ndarray,
+        warp: np.ndarray,
+        *,
+        seed: np.ndarray | None = None,
+        iterations: int = 30,
     ) -> tuple[np.ndarray, float, float]:
-        """Levenberg-Marquardt onto the warped pose; never worse than the seed."""
+        """Levenberg-Marquardt onto the warped pose; never worse than the seed.
+
+        Without ``seed`` every frame is solved from its own reference pose, and
+        neighbouring frames settle on different branches of an over-determined
+        6-D task.  That shows up as tremor the real arm never had: 1.4x to 3.9x
+        the reference's per-frame second difference, and up to 7x through the
+        slow contact phases the operator spent the most time in.  Seeding from
+        the previous frame and paying for drift off that seed holds one branch
+        for the whole clip - the injected tremor falls to 1.0x and the worst
+        tracking error falls with it (24 mm to 4 mm on layout2 task5).
+        """
 
         midpoint, rotation, local = self.tool_pose(q6)
         goal_p = midpoint + warp
@@ -171,9 +278,20 @@ class ToolRetargeter:
         cos, sin = np.cos(azimuth), np.sin(azimuth)
         goal_r = np.array([[cos, -sin, 0.0], [sin, cos, 0.0], [0.0, 0.0, 1.0]]) @ rotation
 
-        q = q6.copy()
-        q[0] = np.clip(q[0] + azimuth, self.limits[0, 0], self.limits[0, 1])
-        error, point, position_error, wrist_error = self._residual(q, goal_p, goal_r, local)
+        if seed is None:
+            # The first frame has nothing to stay continuous with, so it is
+            # solved free of the seed term.
+            seed = q6.copy()
+            seed[0] = np.clip(seed[0] + azimuth, self.limits[0, 0], self.limits[0, 1])
+            weight = 0.0
+        else:
+            # The jaw is never solved for, so the seed keeps the real command.
+            seed = np.concatenate([np.clip(seed[:5], *self.limits[:5].T), q6[5:]])
+            weight = JOINT_SCALE_M
+        q = seed.copy()
+        error, point, position_error, wrist_error = self._residual(
+            q, goal_p, goal_r, local, seed, weight
+        )
         cost = float(error @ error)
         best = (cost, q.copy(), position_error, wrist_error)
         jacp = np.zeros((3, self.model.nv))
@@ -184,7 +302,11 @@ class ToolRetargeter:
                 break
             mujoco.mj_jac(self.model, self.data, jacp, jacr, point, self.body)
             jacobian = np.vstack(
-                [jacp[:, self.dof_adr], ROT_SCALE_M * jacr[:, self.dof_adr]]
+                [
+                    jacp[:, self.dof_adr],
+                    ROT_SCALE_M * jacr[:, self.dof_adr],
+                    weight * np.eye(5),
+                ]
             )
             step = np.linalg.solve(
                 jacobian.T @ jacobian + damping * np.eye(5), jacobian.T @ error
@@ -194,7 +316,7 @@ class ToolRetargeter:
                 step *= MAX_STEP_RAD / norm
             trial = q.copy()
             trial[:5] = np.clip(q[:5] + step, self.limits[:5, 0], self.limits[:5, 1])
-            candidate = self._residual(trial, goal_p, goal_r, local)
+            candidate = self._residual(trial, goal_p, goal_r, local, seed, weight)
             trial_cost = float(candidate[0] @ candidate[0])
             if trial_cost < cost:
                 q, error, point = trial, candidate[0], candidate[1]
@@ -206,7 +328,7 @@ class ToolRetargeter:
                 damping *= 6.0
                 if damping > 1e3:
                     break
-                self._residual(q, goal_p, goal_r, local)
+                self._residual(q, goal_p, goal_r, local, seed, weight)
         return best[1], best[2], best[3]
 
 
@@ -220,7 +342,11 @@ def resample(traj: np.ndarray, fps_in: float, fps_out: float) -> np.ndarray:
 
 
 def retarget_clip(
-    clip: RealClip, scene: ToasterScene, model: mujoco.MjModel, data: mujoco.MjData
+    clip: RealClip,
+    scene: ToasterScene,
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    corrections: Mapping[int, np.ndarray] | None = None,
 ) -> tuple[np.ndarray, dict[str, float]]:
     """Return control-rate joint targets plus the worst residual of the solve."""
 
@@ -229,11 +355,16 @@ def retarget_clip(
     # reaches -1.87 rad against a -1.75 rad limit).  Clamp the reference pose so
     # the retarget aims at something the simulated arm can actually hold.
     reference = np.clip(clip.joints_rad, solver.limits[:, 0], solver.limits[:, 1])
-    warps = warp_schedule(clip, scene)
+    warps = warp_schedule(clip, scene, corrections)
     solved = np.empty_like(reference)
     worst_position = worst_wrist = 0.0
+    previous: np.ndarray | None = None
     for index, (q6, warp) in enumerate(zip(reference, warps)):
-        solved[index], position_error, wrist_error = solver.solve(q6, warp)
+        # Carry the last solve forward by the reference's own joint increment,
+        # so each frame starts on the branch the previous one ended on.
+        seed = None if previous is None else previous + (q6 - reference[index - 1])
+        solved[index], position_error, wrist_error = solver.solve(q6, warp, seed=seed)
+        previous = solved[index]
         worst_position = max(worst_position, position_error)
         worst_wrist = max(worst_wrist, wrist_error)
     # A rigid 11 mm bread held by a position-controlled jaw commanded to exactly
@@ -255,9 +386,12 @@ def retarget_clip(
 __all__ = [
     "ARM_JOINTS",
     "CONTROL_HZ",
-    "ToolRetargeter",
-    "object_centers_m",
+    "JOINT_SCALE_M",
     "REAL_SLOT_SEAT_TILT_DEG",
+    "ToolRetargeter",
+    "anchor_schedule",
+    "correction_schedule",
+    "object_centers_m",
     "resample",
     "retarget_clip",
     "warp_schedule",

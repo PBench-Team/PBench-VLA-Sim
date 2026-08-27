@@ -18,10 +18,12 @@ from tasks.assets.toaster.model import (
     BREAD_COLLISION_HALF_Z_M,
     BREAD_COLLISION_LOCAL_Z_M,
     BREAD_TILT_ANGLE_RAD,
+    CONTAINER_BREAD_LEAN_RAD,
     TILTED_TOASTER_BREAD_Z_M,
     TOASTER_TILTED_Y_OFFSET_M,
     TOASTER_TILTED_Z_OFFSET_M,
     ToasterScene,
+    container_initial_bread_pose,
     toaster_initial_bread_pose,
     toaster_slot_center_m,
 )
@@ -85,42 +87,13 @@ TOASTER_SLOT_REFERENCE_SITE_BY_SIDE: Mapping[str, str] = MappingProxyType(
     }
 )
 
+SLIDER_GEOM_NAME = "toaster_slider_handle_collision"
 SLIDER_JOINT_NAME = "toaster_slider_joint"
 ROCKER_JOINT_NAME = "toaster_interlock_rocker_joint"
 
 # The ordered S2 scan rejected 30 and 25 degrees and accepted 20 degrees.
 BREAD_TILT_CANDIDATES_DEG = (30, 25, 20, 15)
 BREAD_TILT_SELECTION_STATUS = "frozen"
-CONTAINER_FLOOR_TOP_Z_M = 0.004
-CONTAINER_TILTED_X_OFFSET_BY_POSITION: Mapping[str, float] = MappingProxyType(
-    {"front": 0.0005, "rear": 0.0}
-)
-CONTAINER_TILTED_Y_OFFSET_BY_POSITION: Mapping[str, float] = MappingProxyType(
-    {"front": 0.0035, "rear": 0.005}
-)
-CONTAINER_TILTED_Z_CLEARANCE_BY_POSITION: Mapping[str, float] = MappingProxyType(
-    {"front": 0.002, "rear": 0.002}
-)
-
-
-def _tilted_body_z(support_top_z_m: float) -> float:
-    angle = BREAD_TILT_ANGLE_RAD
-    return support_top_z_m + (
-        math.sin(angle) * BREAD_COLLISION_HALF_Y_M
-        + math.cos(angle) * (BREAD_COLLISION_HALF_Z_M - BREAD_COLLISION_LOCAL_Z_M)
-    )
-
-
-TILTED_CONTAINER_BREAD_Z_M = _tilted_body_z(
-    CONTAINER_FLOOR_TOP_Z_M
-    + max(CONTAINER_TILTED_Z_CLEARANCE_BY_POSITION.values())
-)
-TILTED_BREAD_QUATERNION_WXYZ = (
-    math.cos(BREAD_TILT_ANGLE_RAD / 2.0),
-    math.sin(BREAD_TILT_ANGLE_RAD / 2.0),
-    0.0,
-    0.0,
-)
 VERTICAL_BREAD_QUATERNION_WXYZ = (1.0, 0.0, 0.0, 0.0)
 
 
@@ -274,13 +247,6 @@ class ToasterInstance:
         )
 
 
-def _tilted_pose(center_xy: tuple[float, float], support_top_z_m: float) -> BreadPose:
-    return BreadPose(
-        position_m=(*center_xy, _tilted_body_z(support_top_z_m)),
-        quaternion_wxyz=TILTED_BREAD_QUATERNION_WXYZ,
-    )
-
-
 def _toaster_poses(
     scene: ToasterScene, *, tilted: bool
 ) -> dict[BreadId, BreadPose]:
@@ -307,30 +273,39 @@ def _toaster_poses(
 def _container_poses(scene: ToasterScene) -> dict[BreadId, BreadPose]:
     # Identity is tied to the destination slot: the front-source slice goes to
     # the left slot first, and the rear-source slice goes to the right slot.
-    front_center = scene.bread_box_left_center_m
-    rear_center = scene.bread_box_right_center_m
-    return {
-        "left": _tilted_pose(
-            (
-                front_center[0]
-                + CONTAINER_TILTED_X_OFFSET_BY_POSITION["front"],
-                front_center[1]
-                + CONTAINER_TILTED_Y_OFFSET_BY_POSITION["front"],
-            ),
-            CONTAINER_FLOOR_TOP_Z_M
-            + CONTAINER_TILTED_Z_CLEARANCE_BY_POSITION["front"],
-        ),
-        "right": _tilted_pose(
-            (
-                rear_center[0]
-                + CONTAINER_TILTED_X_OFFSET_BY_POSITION["rear"],
-                rear_center[1]
-                + CONTAINER_TILTED_Y_OFFSET_BY_POSITION["rear"],
-            ),
-            CONTAINER_FLOOR_TOP_Z_M
-            + CONTAINER_TILTED_Z_CLEARANCE_BY_POSITION["rear"],
-        ),
+    poses: dict[BreadId, BreadPose] = {}
+    for side in ("left", "right"):
+        position, quaternion = container_initial_bread_pose(scene, side)
+        poses[cast(BreadId, side)] = BreadPose(
+            position_m=position, quaternion_wxyz=quaternion
+        )
+    return poses
+
+
+SEAT_POSE_SOURCE: Mapping[str, tuple[str, str]] = MappingProxyType(
+    {
+        "toaster_left_slot": ("toaster", "left"),
+        "toaster_right_slot": ("toaster", "right"),
+        "front_container": ("container", "left"),
+        "rear_container": ("container", "right"),
     }
+)
+
+
+def seated_bread_pose(scene: ToasterScene, location: str) -> BreadPose:
+    """Where a slice comes to rest in one seat, whichever slice it is.
+
+    This is the pose the layout itself uses to lay a slice out, so it doubles as
+    the pose a placement is aiming for.
+    """
+
+    try:
+        owner, side = SEAT_POSE_SOURCE[location]
+    except KeyError as error:
+        raise ValueError(f"unknown bread location {location!r}") from error
+    if owner == "toaster":
+        return _toaster_poses(scene, tilted=True)[cast(BreadId, side)]
+    return _container_poses(scene)[cast(BreadId, side)]
 
 
 _PROFILE_STATE: Mapping[
@@ -436,6 +411,7 @@ def initial_state_config() -> dict[str, Any]:
         },
         "bread_tilt_angle_rad": BREAD_TILT_ANGLE_RAD,
         "bread_tilt_candidates_deg": list(BREAD_TILT_CANDIDATES_DEG),
+        "container_bread_lean_rad": dict(CONTAINER_BREAD_LEAN_RAD),
         "toaster_tilted_y_offset_m": TOASTER_TILTED_Y_OFFSET_M,
         "toaster_tilted_z_offset_m": TOASTER_TILTED_Z_OFFSET_M,
     }
@@ -501,19 +477,16 @@ __all__ = [
     "BREAD_TILT_CANDIDATES_DEG",
     "BREAD_TILT_SELECTION_STATUS",
     "CONTAINER_BODY_BY_POSITION",
-    "CONTAINER_FLOOR_TOP_Z_M",
-    "CONTAINER_TILTED_Y_OFFSET_BY_POSITION",
-    "CONTAINER_TILTED_X_OFFSET_BY_POSITION",
-    "CONTAINER_TILTED_Z_CLEARANCE_BY_POSITION",
+    "CONTAINER_BREAD_LEAN_RAD",
     "ROCKER_JOINT_NAME",
+    "SEAT_POSE_SOURCE",
+    "SLIDER_GEOM_NAME",
     "SLIDER_JOINT_NAME",
     "SWITCH_BODY_BY_COLOR",
     "SWITCH_GEOM_BY_COLOR",
     "SWITCH_JOINT_BY_COLOR",
     "SliderState",
     "SwitchState",
-    "TILTED_BREAD_QUATERNION_WXYZ",
-    "TILTED_CONTAINER_BREAD_Z_M",
     "TILTED_TOASTER_BREAD_Z_M",
     "TOASTER_TILTED_Y_OFFSET_M",
     "TOASTER_TILTED_Z_OFFSET_M",
@@ -526,4 +499,5 @@ __all__ = [
     "instance_for_task",
     "instance_from_profile",
     "instantiate_task",
+    "seated_bread_pose",
 ]

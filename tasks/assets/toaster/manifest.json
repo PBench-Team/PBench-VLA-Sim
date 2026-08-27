@@ -30,7 +30,10 @@
   },
   "runtime_alignment": {
     "upper_assembly_z_offset_m": 0.03,
-    "stationary_parts": ["base_plate", "bread_box_part_1", "bread_box_part_2"]
+    "stationary_parts": ["base_plate", "bread_box_part_1", "bread_box_part_2"],
+    "slider_home_lift_m": 0.00695,
+    "slider_stroke_m": 0.01385,
+    "slider_stops_source": "toaster.step: rail recess z 60.10-105.95 mm and shoe z 67.00-99.00 mm, table-relative; the CAD models the slider mid-stroke"
   },
   "files": [
     {
