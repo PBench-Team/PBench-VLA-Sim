@@ -13,8 +13,8 @@ tasks/
   tools/                     # 开发工具（相机调参页等），不是库
   desk01_v2/                 # S3：D1–D5 命名布局连续夹取/分拣
   tic_tac_toe/               # S3：单棋子指定格位放置、双层判定与专家采集
-  microwave/                 # S3：324 条正式专家数据已在 87 完成并冻结
-  toaster/                   # S2：六个原子任务的专家可行性与多视角门禁
+  microwave/                 # S3：v1 已归档，v2 正式数据自动验证通过、人工复核待完成
+  toaster/                   # S2：四布局 × 十任务，专家回放真机轨迹
 ```
 
 四个任务族的边界、随机布局定义和门禁见 [`ROADMAP.md`](ROADMAP.md)。
@@ -56,7 +56,8 @@ leader 读数到仿真弧度的换算（`leader_map.py`）。
   `artifacts/tasks/<task>/YYYYMMDDHHmm_<description>/`；`<task>` 必须与本目录下的任务名一致，
   `<description>` 使用小写 ASCII 英文、数字和下划线。不得将新迭代目录直接放在
   `artifacts/` 顶层。
-- 任务迭代过程需要保留完整的策略视频(包含失败的部分)，采集过程中遇到失败则应该提前停止。
+- 任务迭代过程需要保留完整的策略视频（包含失败部分）；失败 attempt 不进入训练数据并按计划补采，
+  数据完整性错误才停止采集。
 - 数据集产物保存到 `artifacts/datasets/sim/<task_name>/YYYYMMDDHHmm_<description>/`
 
 - 数据集、权重、MP4 与其他生成产物不进 Git；任务 README、NOTES、结论性 JSON 与代码进 Git。
@@ -68,5 +69,5 @@ leader 读数到仿真弧度的换算（`leader_map.py`）。
 | --- | --- | --- |
 | `desk01_v2` | S3 | D1–D5、9 个 task、450 条生产计划已冻结；见 [`desk01_v2/README.md`](desk01_v2/README.md)。 |
 | `tic_tac_toe` | S2 | 完整格内随机场景已通过全量 S2；数据规划已收敛为 v1 前 150 条，等待正式采集。 |
-| `microwave` | S3 | 11 个任务、324 条正式 episode 已通过 7-worker 完整验证和 33 条三视角人工复核；见 [`microwave/S3_STATUS.md`](microwave/S3_STATUS.md)。 |
-| `toaster` | S1 | 四套编号场景布局已建立；等待布局渲染验收后再定义 task0～task9 的初态、布局映射和成功判据。 |
+| `microwave` | S3 | v1 的 324 条保留为历史版本；v2 的 324 条已通过 7-worker 自动验证，等待人工三视角复核；见 [`microwave/S3_STATUS.md`](microwave/S3_STATUS.md)。 |
+| `toaster` | S2 | 专家改为回放 `toaster_v21` 真机轨迹（`toaster/replay/`）；范围收敛为真机采过的 30 个 `(布局, 任务)` 组合，动态 25/30、静态 30/30，剩余阻碍见 [`toaster/S2_STATUS.md`](toaster/S2_STATUS.md)。 |
