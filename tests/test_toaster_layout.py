@@ -7,13 +7,18 @@ import pytest
 from tasks.assets.toaster.model import (
     BREAD_BOX_PART_LOCAL_CENTER_X_M,
     BREAD_BOX_PARTS,
+    ToasterScene,
     toaster_initial_bread_pose,
 )
 from tasks.toaster.environment import make_env
 from tasks.toaster.layout import (
     LAYOUT_IDS,
+    LAYOUT_MATCH_TOLERANCE_M,
+    MAX_OBJECT_SHIFT_M,
     layout_id_for_scene,
+    sample_scene,
     scene_for_layout,
+    shifted_scene,
 )
 
 
@@ -107,3 +112,65 @@ def test_bread_box_halves_keep_the_cad_interlock_overlap() -> None:
 def test_unknown_layout_ids_are_rejected(layout_id: object) -> None:
     with pytest.raises(KeyError, match="unknown toaster layout"):
         scene_for_layout(layout_id)  # type: ignore[arg-type]
+
+
+def test_a_shifted_scene_moves_only_what_it_was_asked_to():
+    base = scene_for_layout(1)
+    scene = shifted_scene(
+        1, toaster_shift_m=(0.010, -0.004), container_shift_m=(-0.016, 0.016)
+    )
+    assert scene.toaster_center_xy_m == pytest.approx(
+        (base.toaster_center_xy_m[0] + 0.010, base.toaster_center_xy_m[1] - 0.004)
+    )
+    assert scene.bread_box_center_m == pytest.approx(
+        (
+            base.bread_box_center_m[0] - 0.016,
+            base.bread_box_center_m[1] + 0.016,
+            base.bread_box_center_m[2],
+        )
+    )
+    # translation only: the warp carries no object rotation, and the table
+    # height is not a perturbation axis
+    assert scene.toaster_yaw_rad == base.toaster_yaw_rad
+    assert scene.bread_box_yaw_rad == base.bread_box_yaw_rad
+
+
+@pytest.mark.parametrize("layout_id", LAYOUT_IDS)
+def test_a_sampled_scene_stays_inside_its_window_and_keeps_its_layout(layout_id):
+    rng = np.random.default_rng(20260828)
+    base = scene_for_layout(layout_id)
+    for _ in range(64):
+        scene, shifts = sample_scene(layout_id, rng)
+        for axis in (0, 1):
+            assert abs(shifts["toaster"][axis]) <= MAX_OBJECT_SHIFT_M
+            assert abs(shifts["container"][axis]) <= MAX_OBJECT_SHIFT_M
+            assert scene.toaster_center_xy_m[axis] == pytest.approx(
+                base.toaster_center_xy_m[axis] + shifts["toaster"][axis]
+            )
+            assert scene.bread_box_center_m[axis] == pytest.approx(
+                base.bread_box_center_m[axis] + shifts["container"][axis]
+            )
+        assert layout_id_for_scene(scene) == layout_id
+
+
+def test_sampling_can_hold_one_object_still():
+    rng = np.random.default_rng(7)
+    scene, shifts = sample_scene(2, rng, objects=("container",))
+    assert shifts["toaster"] == (0.0, 0.0)
+    assert scene.toaster_center_xy_m == scene_for_layout(2).toaster_center_xy_m
+    assert shifts["container"] != (0.0, 0.0)
+    with pytest.raises(ValueError, match="unknown toaster scene objects"):
+        sample_scene(2, rng, objects=("bread",))
+
+
+def test_a_scene_too_far_from_every_anchor_is_still_rejected():
+    far = shifted_scene(0, toaster_shift_m=(0.0, LAYOUT_MATCH_TOLERANCE_M + 0.001))
+    with pytest.raises(KeyError, match="over the"):
+        layout_id_for_scene(far)
+    turned = ToasterScene(
+        toaster_center_xy_m=scene_for_layout(0).toaster_center_xy_m,
+        toaster_yaw_rad=0.05,
+        bread_box_center_m=scene_for_layout(0).bread_box_center_m,
+    )
+    with pytest.raises(KeyError):
+        layout_id_for_scene(turned)

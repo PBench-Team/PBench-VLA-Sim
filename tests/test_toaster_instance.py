@@ -222,3 +222,53 @@ def test_unknown_profile_and_task_are_rejected() -> None:
         instance_from_profile("unknown")
     with pytest.raises(KeyError, match="unknown toaster task"):
         instance_for_task("unknown")
+
+
+def test_slice_jitter_moves_the_slice_in_its_own_frame():
+    """A seat is not equally free in every direction, so the nudge is local."""
+
+    import numpy
+
+    from tasks.toaster.instance import (
+        SLICE_JITTER_WINDOW_M,
+        instance_for_task,
+        sample_slice_jitter,
+        seat_kind_for_profile,
+    )
+
+    scene = scene_for_layout(1)
+    base = instance_for_task("task0", scene=scene)
+    moved = instance_for_task(
+        "task0", scene=scene, slice_jitter={"left": (0.007, -0.002)}
+    )
+    left, right = "left", "right"
+    before = numpy.asarray(base.bread_poses[left].position_m)
+    after = numpy.asarray(moved.bread_poses[left].position_m)
+    # the magnitude is what was asked for, and it is spent along the slice's own
+    # axes rather than the world's
+    assert float(numpy.linalg.norm(after - before)) == pytest.approx(
+        float(numpy.hypot(0.007, 0.002)), abs=1e-9
+    )
+    assert after[2] != pytest.approx(before[2])  # the seat leans, so sliding lifts
+    assert moved.bread_poses[left].quaternion_wxyz == base.bread_poses[left].quaternion_wxyz
+    assert moved.bread_poses[right] == base.bread_poses[right]
+
+    # the window follows the seat: a slice wedged in a slot gets less sideways
+    # room than one lying in a container
+    assert seat_kind_for_profile("containers_tilted_white_up") == "container"
+    assert seat_kind_for_profile("toaster_tilted_white_up") == "slot"
+    assert (
+        SLICE_JITTER_WINDOW_M["container"][0] > SLICE_JITTER_WINDOW_M["slot"][0]
+    )
+    rng = numpy.random.default_rng(11)
+    for profile in ("containers_tilted_white_up", "toaster_tilted_white_up"):
+        along_max, across_max = SLICE_JITTER_WINDOW_M[seat_kind_for_profile(profile)]
+        for _ in range(32):
+            drawn = sample_slice_jitter(rng, profile)
+            assert set(drawn) == {"left", "right"}
+            for along, across in drawn.values():
+                assert abs(along) <= along_max
+                assert abs(across) <= across_max
+
+    with pytest.raises(ValueError, match="unknown bread ids"):
+        instance_for_task("task0", scene=scene, slice_jitter={"middle": (0.0, 0.0)})

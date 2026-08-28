@@ -25,6 +25,9 @@ from tasks.toaster.replay.correction import (
     ReplayTrace,
     StepCorrection,
     StepPhase,
+    arm_collisions,
+    bystander_contacts,
+    carry_drops,
     correction_knots,
     grasp_disturbances,
     local_corrections,
@@ -65,7 +68,7 @@ def _trace(env, clip, frames: int) -> ReplayTrace:
         for name in trace.mechanism_bodies:
             trace.hand_force_n[name].append(np.zeros(3))
         for name in trace.bread_bodies:
-            trace.seat_hit[name].append((0.0, "", 0.0))
+            trace.seat_hit[name].append({})
             trace.hand_hit[name].append(0.0)
         for name in trace.controls:
             trace.control_gap_m[name].append(1.0)
@@ -213,7 +216,17 @@ def test_a_placement_that_touched_nothing_on_the_way_in_reports_no_impact(env):
     spec = get_task("task7")
     trace = _trace(env, clip, 1400)
     impacts = seat_impacts(env.model, env.data, spec, clip, trace)
-    assert impacts == {"left->rear_container": {"peak_n": 0.0, "height_mm": 0.0}}
+    assert impacts == {
+        "left->rear_container": {
+            "peak_n": 0.0,
+            "height_mm": 0.0,
+            "rim_n": 0.0,
+            "rim_height_mm": 0.0,
+            "stray_n": 0.0,
+            "stray_seat": "",
+            "stray_height_mm": 0.0,
+        }
+    }
 
 
 def test_a_placement_that_caught_the_rim_reports_how_hard_and_how_high(env):
@@ -225,19 +238,144 @@ def test_a_placement_that_caught_the_rim_reports_how_hard_and_how_high(env):
     grasp = next(a for a in clip.anchors if a.kind == "grasp").frame
     release = next(a for a in clip.anchors if a.kind == "release").frame
     floor = seat_floor_heights(env.model, env.data)["rear_container"]
-    trace.seat_hit["left"][trace.control_index(grasp) + 5] = (
-        4.0, "rear_container", floor + 0.045
-    )
-    trace.seat_hit["left"][trace.control_index(release)] = (
-        21.0, "rear_container", floor + 0.001
-    )
+    trace.seat_hit["left"][trace.control_index(grasp) + 5] = {
+        "rear_container": (4.0, floor + 0.045)
+    }
+    trace.seat_hit["left"][trace.control_index(release)] = {
+        "rear_container": (21.0, floor + 0.001)
+    }
     # A contact on another seat on the way past is not this placement's.
-    trace.seat_hit["left"][trace.control_index(grasp) + 6] = (
-        99.0, "front_container", floor + 0.045
-    )
+    trace.seat_hit["left"][trace.control_index(grasp) + 6] = {
+        "front_container": (99.0, floor + 0.045)
+    }
     impacts = seat_impacts(env.model, env.data, spec, clip, trace)
     assert impacts["left->rear_container"]["peak_n"] == pytest.approx(21.0)
     assert impacts["left->rear_container"]["height_mm"] == pytest.approx(1.0, abs=0.1)
+    # The landing is the harder of the two, so the rim strike only survives
+    # because it is measured on its own.
+    assert impacts["left->rear_container"]["rim_n"] == pytest.approx(4.0)
+    assert impacts["left->rear_container"]["rim_height_mm"] == pytest.approx(
+        45.0, abs=0.1
+    )
+    assert impacts["left->rear_container"]["stray_n"] == pytest.approx(99.0)
+    assert impacts["left->rear_container"]["stray_seat"] == "front_container"
+
+
+def test_a_slice_still_resting_in_its_source_is_not_grazing_the_seat_next_door(env):
+    """The divider a settled slice leans on belongs to the pocket next door."""
+
+    clip = clip_for(0, "task7")
+    spec = get_task("task7")
+    trace = _trace(env, clip, 1400)
+    grasp = next(a for a in clip.anchors if a.kind == "grasp").frame
+    floor = seat_floor_heights(env.model, env.data)["rear_container"]
+    index = trace.control_index(grasp) + 5
+    trace.seat_hit["left"][index] = {
+        "toaster_left_slot": (0.3, floor + 0.001),
+        "front_container": (31.0, floor + 0.052),
+    }
+    impacts = seat_impacts(env.model, env.data, spec, clip, trace)["left->rear_container"]
+    assert impacts["stray_n"] == 0.0
+
+    # The same contact once it is clear of the slot is a real graze.
+    trace.seat_hit["left"][index] = {"front_container": (31.0, floor + 0.052)}
+    impacts = seat_impacts(env.model, env.data, spec, clip, trace)["left->rear_container"]
+    assert impacts["stray_n"] == pytest.approx(31.0)
+    assert impacts["stray_height_mm"] == pytest.approx(52.0, abs=0.1)
+
+
+def test_a_rim_strike_survives_a_harder_landing_in_the_same_frame(env):
+    """Two seats in one frame: neither hides the other."""
+
+    clip = clip_for(0, "task7")
+    spec = get_task("task7")
+    trace = _trace(env, clip, 1400)
+    grasp = next(a for a in clip.anchors if a.kind == "grasp").frame
+    floor = seat_floor_heights(env.model, env.data)["rear_container"]
+    trace.seat_hit["left"][trace.control_index(grasp) + 5] = {
+        "rear_container": (7.0, floor + 0.040),
+        "front_container": (50.0, floor + 0.040),
+    }
+    impacts = seat_impacts(env.model, env.data, spec, clip, trace)["left->rear_container"]
+    assert impacts["rim_n"] == pytest.approx(7.0)
+    assert impacts["stray_n"] == pytest.approx(50.0)
+
+
+def test_only_the_arm_outside_the_hand_counts_as_a_collision(env):
+    """The jaws are meant to reach in; the camera bracket is not."""
+
+    trace = _trace(env, clip_for(0, "task7"), 10)
+    trace.body_hit[("camera_box2", "toaster")] = [62.5, 292.0, 108.0]
+    trace.body_hit[("camera_box2", "toaster_bread_box_left")] = [110.3, 476.0, 128.0]
+    collisions = arm_collisions(trace)
+    assert list(collisions) == [
+        "camera_box2->toaster_bread_box_left",
+        "camera_box2->toaster",
+    ]
+    assert collisions["camera_box2->toaster"] == {
+        "peak_n": 62.5,
+        "frame": 292,
+        "frames": 108,
+    }
+
+
+def test_the_slice_that_is_not_being_picked_up_is_watched_too(env):
+    """A jaw that swings wide into the other slice is not a grasp disturbance."""
+
+    clip = clip_for(0, "task0")
+    spec = get_task("task0")
+    trace = _trace(env, clip, 1400)
+    grasp = clip.anchors[0].frame
+    trace.hand_hit["right"][trace.control_index(grasp) - 20] = 13.0
+    for index in range(trace.control_index(grasp), 1400):
+        trace.bread_center_m["right"][index] = np.array([0.0, 0.0014, 0.0])
+
+    contact = bystander_contacts(spec, clip, trace)
+    key = next(k for k in contact if k.startswith("right@left"))
+    assert contact[key]["peak_n"] == pytest.approx(13.0)
+    assert contact[key]["moved_mm"] == pytest.approx(1.4, abs=0.05)
+
+
+def test_a_slice_that_leaves_the_jaws_mid_carry_is_reported(env):
+    """A drop that lands in the right seat still passes every terminal check."""
+
+    clip = clip_for(0, "task7")
+    spec = get_task("task7")
+    trace = _trace(env, clip, 1400)
+    grasp = next(a for a in clip.anchors if a.kind == "grasp").frame
+    release = next(a for a in clip.anchors if a.kind == "release").frame
+    escape = trace.control_index(grasp) + 40
+    for index in range(escape, trace.control_index(release) + 1):
+        trace.bread_center_m["left"][index] = np.array([0.0, 0.0, 0.170])
+    trace.bread_center_m["left"][trace.control_index(release)] = np.array(
+        [0.0, 0.0, 0.050]
+    )
+
+    drop = carry_drops(spec, clip, trace)["left->rear_container"]
+    assert drop["frame"] == escape
+    assert drop["gap_mm"] == pytest.approx(170.0, abs=0.1)
+    assert drop["fall_mm"] == pytest.approx(120.0, abs=0.1)
+    assert drop["frames_early"] == trace.control_index(release) - escape
+
+
+def test_a_slice_that_stays_in_the_jaws_reports_no_drop(env):
+    clip = clip_for(0, "task7")
+    spec = get_task("task7")
+    trace = _trace(env, clip, 1400)
+    assert carry_drops(spec, clip, trace) == {}
+
+
+def test_letting_go_at_the_release_frame_is_not_a_drop(env):
+    """Every placement separates from the tool; only a drop does it early."""
+
+    clip = clip_for(0, "task7")
+    spec = get_task("task7")
+    trace = _trace(env, clip, 1400)
+    release = next(a for a in clip.anchors if a.kind == "release").frame
+    index = trace.control_index(release)
+    for offset in range(3):
+        trace.bread_center_m["left"][index - offset] = np.array([0.0, 0.0, 0.065])
+    assert carry_drops(spec, clip, trace) == {}
 
 
 def test_every_seat_reports_its_own_floor(env):

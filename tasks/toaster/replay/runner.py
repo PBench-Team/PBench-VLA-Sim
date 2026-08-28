@@ -15,6 +15,9 @@ from tasks.toaster.replay.correction import (
     MAX_CORRECTION_PASSES,
     ReplayTrace,
     StepCorrection,
+    arm_collisions,
+    bystander_contacts,
+    carry_drops,
     correction_knots,
     grasp_disturbances,
     local_corrections,
@@ -23,7 +26,7 @@ from tasks.toaster.replay.correction import (
     resolve_phases,
     seat_impacts,
 )
-from tasks.toaster.replay.retarget import retarget_clip
+from tasks.toaster.replay.retarget import grasp_slice_offsets, retarget_clip
 from tasks.toaster.success import capture_task_state, evaluate_task
 
 if TYPE_CHECKING:
@@ -72,6 +75,7 @@ def build_targets(
     clip: RealClip,
     env: "ToasterEnv",
     corrections: Mapping[int, np.ndarray] | None = None,
+    spec: TaskSpec | None = None,
 ) -> tuple[np.ndarray, dict[str, float], int]:
     """Home -> real clip -> home, at the simulator's control rate.
 
@@ -79,8 +83,13 @@ def build_targets(
     targets, which is what maps an anchor frame onto a recorded control frame.
     """
 
+    slice_offsets = (
+        grasp_slice_offsets(clip, spec, env.scene, env.instance)
+        if spec is not None
+        else None
+    )
     targets, diagnostics = retarget_clip(
-        clip, env.scene, env.model, env.data, corrections
+        clip, env.scene, env.model, env.data, corrections, slice_offsets
     )
     home = np.asarray(env.initial_qpos(), dtype=float)
     lead = _ramp(home, targets[0])
@@ -129,7 +138,7 @@ def _run_pass(
     knots = correction_knots(corrections)
     for frame, shift in (seed or {}).items():
         knots[frame] = knots.get(frame, np.zeros(3)) + shift
-    targets, diagnostics, lead = build_targets(clip, env, knots)
+    targets, diagnostics, lead = build_targets(clip, env, knots, spec)
     targets = np.clip(targets, control_range[:, 0], control_range[:, 1])
     trace = ReplayTrace(model, clip, lead)
 
@@ -193,6 +202,9 @@ def _result(
         env.model, env.data, spec, clip, outcome.trace
     )
     diagnostics["grasp_disturbance"] = grasp_disturbances(spec, clip, outcome.trace)
+    diagnostics["bystander_contact"] = bystander_contacts(spec, clip, outcome.trace)
+    diagnostics["carry_drop"] = carry_drops(spec, clip, outcome.trace)
+    diagnostics["arm_collision"] = arm_collisions(outcome.trace)
     diagnostics["mechanism_bias_mm"] = {
         step: np.round(np.asarray(shift) * 1000.0, 2).tolist()
         for step, shift in clip.mechanism_bias_m.items()

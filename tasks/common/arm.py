@@ -43,6 +43,7 @@ class Arm:
             raise ValueError("action_hold_frames must be positive")
         self.m, self.d, self.rec = model, data, recorder
         self.action_hold_frames = int(action_hold_frames)
+        self.last_close_diagnostics = {}
         self.jids = np.array([mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, n)
                               for n in JOINTS])
         self.aids = np.array([mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, n)
@@ -377,6 +378,10 @@ class Arm:
         pinch_axis=None,
         minimum_contact_force_n=0.05,
         minimum_normal_alignment=0.0,
+        arm_target_qpos=None,
+        arm_target_grip_pct=None,
+        close_step_pct=None,
+        contact_confirm_frames=6,
     ):
         tgeoms = set()
         for b in target_bodies:
@@ -399,6 +404,50 @@ class Arm:
         cur_pct = (cur - self.lo[5]) / (self.hi[5] - self.lo[5]) * 100
         if start_pct is None:
             start_pct = cur_pct
+        start_arm_qpos = self.qpos()[:5]
+        target_arm_qpos = None
+        if arm_target_qpos is not None:
+            target_arm_qpos = np.asarray(arm_target_qpos, dtype=float)
+            if target_arm_qpos.shape != (5,) or not np.all(
+                np.isfinite(target_arm_qpos)
+            ):
+                raise ValueError("arm_target_qpos must contain five finite joints")
+            target_arm_qpos = np.clip(
+                target_arm_qpos,
+                self.lo[:5],
+                self.hi[:5],
+            )
+        elif arm_target_grip_pct is not None:
+            raise ValueError("arm_target_grip_pct requires arm_target_qpos")
+        target_grip_pct = (
+            float(min_pct)
+            if arm_target_grip_pct is None
+            else float(arm_target_grip_pct)
+        )
+        close_range_pct = float(start_pct - target_grip_pct)
+        if target_arm_qpos is not None and (
+            not np.isfinite(target_grip_pct)
+            or target_grip_pct < min_pct
+            or close_range_pct <= 0.0
+        ):
+            raise ValueError(
+                "arm_target_grip_pct must be finite and within "
+                "[min_pct, start_pct)"
+            )
+
+        def command_close(close_pct):
+            if target_arm_qpos is not None:
+                progress = np.clip(
+                    (float(start_pct) - float(close_pct)) / close_range_pct,
+                    0.0,
+                    1.0,
+                )
+                self.d.ctrl[self.aids[:5]] = (
+                    (1.0 - progress) * start_arm_qpos
+                    + progress * target_arm_qpos
+                )
+            self.d.ctrl[self.aids[5]] = self.grip_rad(close_pct)
+
         pct = start_pct
         fbuf = np.zeros(6)
         hold = getattr(self, "action_hold_frames", 1)
@@ -406,7 +455,16 @@ class Arm:
             raise ValueError(
                 "max_frames must be a positive multiple of action_hold_frames"
             )
-        for _ in range(0, max_frames, hold):
+        if close_step_pct is None:
+            close_step_pct = 1.2 * hold
+        if not np.isfinite(close_step_pct) or close_step_pct <= 0.0:
+            raise ValueError("close_step_pct must be finite and positive")
+        if contact_confirm_frames < 1 or contact_confirm_frames % hold:
+            raise ValueError(
+                "contact_confirm_frames must be a positive multiple of "
+                "action_hold_frames"
+            )
+        def both_pads_contact():
             hit_s = hit_m = False
             for i in range(self.d.ncon):
                 c = self.d.contact[i]
@@ -426,16 +484,55 @@ class Arm:
                     hit_s = True
                 if pair & moving_geoms:
                     hit_m = True
-            if hit_s and hit_m:
-                pct = max(pct - squeeze_pct, min_pct)
-                self.d.ctrl[self.aids[5]] = self.grip_rad(pct)
-                self.step_frames(6)
-                return True
-            pct = max(pct - 1.2 * hold, min_pct)
-            self.d.ctrl[self.aids[5]] = self.grip_rad(pct)
+            return hit_s and hit_m
+
+        confirm_ticks = contact_confirm_frames // hold
+        consecutive_contact_ticks = 0
+        squeeze_applied = False
+        first_contact_tick = None
+        self.last_close_diagnostics = {
+            "success": False,
+            "maximum_ticks": max_frames // hold,
+            "ticks_used": 0,
+            "first_contact_tick": None,
+            "required_consecutive_contact_ticks": confirm_ticks,
+            "confirmed_contact_ticks": 0,
+        }
+        for tick_index in range(max_frames // hold):
+            if both_pads_contact():
+                if first_contact_tick is None:
+                    first_contact_tick = tick_index
+                if not squeeze_applied:
+                    pct = max(pct - squeeze_pct, min_pct)
+                    command_close(pct)
+                    squeeze_applied = True
+                self.step_frames(hold)
+                if both_pads_contact():
+                    consecutive_contact_ticks += 1
+                    if consecutive_contact_ticks >= confirm_ticks:
+                        self.last_close_diagnostics = {
+                            "success": True,
+                            "maximum_ticks": max_frames // hold,
+                            "ticks_used": tick_index + 1,
+                            "first_contact_tick": first_contact_tick,
+                            "required_consecutive_contact_ticks": confirm_ticks,
+                            "confirmed_contact_ticks": consecutive_contact_ticks,
+                        }
+                        return True
+                else:
+                    consecutive_contact_ticks = 0
+                    squeeze_applied = False
+                continue
+            consecutive_contact_ticks = 0
+            squeeze_applied = False
+            pct = max(pct - close_step_pct, min_pct)
+            command_close(pct)
             self.step_frames(hold)
-            if pct <= min_pct:
-                break
+        self.last_close_diagnostics["ticks_used"] = max_frames // hold
+        self.last_close_diagnostics["first_contact_tick"] = first_contact_tick
+        self.last_close_diagnostics["confirmed_contact_ticks"] = (
+            consecutive_contact_ticks
+        )
         return False
 
     def init_rest(self, settle=30, pose=None):

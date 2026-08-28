@@ -7,13 +7,22 @@ import pytest
 
 from tasks.assets.toaster.model import ToasterScene
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
-from tasks.toaster.catalog import REAL_DATASET_LAYOUTS, TASKS, covered_cases
+from tasks.toaster.catalog import (
+    DERIVED_LAYOUTS,
+    REAL_DATASET_LAYOUTS,
+    TASKS,
+    covered_cases,
+    get_task,
+    layouts_for_task,
+)
 from tasks.toaster.environment import make_env
 from tasks.toaster.instance import instance_for_task
 from tasks.toaster.layout import LAYOUT_IDS, scene_for_layout
 from tasks.toaster.replay.clips import Anchor, RealClip, available_clips, clip_for
 from tasks.toaster.replay.retarget import (
     CONTROL_HZ,
+    anchor_schedule,
+    grasp_slice_offsets,
     ToolRetargeter,
     object_centers_m,
     resample,
@@ -50,12 +59,38 @@ def test_uncovered_cases_are_not_implemented():
         (layout_id, task_id)
         for layout_id in LAYOUT_IDS
         for task_id in TASK_IDS
-        if layout_id not in REAL_DATASET_LAYOUTS[task_id]
+        if layout_id not in layouts_for_task(task_id)
     ]
-    assert len(uncovered) == 10
+    assert len(uncovered) == 8
     for layout_id, task_id in uncovered:
         with pytest.raises(KeyError):
             clip_for(layout_id, task_id)
+
+
+def test_derived_cells_are_a_prefix_of_this_layouts_own_episode():
+    """A derived cell borrows across tasks, never across layouts."""
+
+    assert DERIVED_LAYOUTS == {"task8": (0, 2)}
+    for task_id, layout_ids in DERIVED_LAYOUTS.items():
+        for layout_id in layout_ids:
+            assert layout_id not in REAL_DATASET_LAYOUTS[task_id]
+            clip = clip_for(layout_id, task_id)
+            source = clip_for(layout_id, clip.derived_from.task)
+            assert clip.derived_from.task in TASK_IDS
+            assert layout_id in REAL_DATASET_LAYOUTS[clip.derived_from.task]
+            assert clip.episode == source.episode
+            assert clip.layout == layout_id
+            # the prefix is the source's own frames and anchors, cut short
+            assert clip.frame_count == clip.derived_from.cut_frame + 1
+            assert clip.frame_count < source.frame_count
+            np.testing.assert_allclose(
+                clip.joints_rad, source.joints_rad[: clip.frame_count]
+            )
+            steps = len(get_task(task_id).steps)
+            assert clip.derived_from.steps == steps
+            assert len(clip.anchors) == 2 * steps
+            assert clip.anchors == source.anchors[: len(clip.anchors)]
+            assert clip.anchors[-1].frame < clip.frame_count
 
 
 @pytest.mark.parametrize(("task_id", "layout_id"), COVERED)
@@ -208,3 +243,55 @@ def test_the_retarget_adds_no_tremor_the_real_arm_did_not_have(layout_id, task_i
         assert _mean_jerk(targets) < 1.15 * _mean_jerk(reference)
     finally:
         env.close()
+
+
+@pytest.mark.parametrize(("task_id", "layout_id"), COVERED)
+def test_a_slice_on_its_seat_leaves_the_warp_exactly_as_it_was(task_id, layout_id):
+    """The calibrated thirty must not move; jitter is a strict generalisation."""
+
+    from tasks.toaster.instance import instance_for_task
+
+    scene = scene_for_layout(layout_id)
+    spec = get_task(task_id)
+    clip = clip_for(layout_id, task_id)
+    instance = instance_for_task(spec, scene=scene)
+    assert grasp_slice_offsets(clip, spec, scene, instance) == {}
+    plain = anchor_schedule(clip, scene)
+    with_offsets = anchor_schedule(clip, scene, {})
+    assert np.array_equal(plain, with_offsets)
+
+
+def test_a_nudged_slice_moves_its_grasp_and_leaves_its_placement_alone():
+    from tasks.toaster.instance import instance_for_task
+
+    scene = scene_for_layout(0)
+    spec = get_task("task0")
+    clip = clip_for(0, "task0")
+    from tasks.toaster.instance import seated_bread_pose
+
+    jitter = {"left": (0.006, -0.002)}
+    instance = instance_for_task(spec, scene=scene, slice_jitter=jitter)
+    offsets = grasp_slice_offsets(clip, spec, scene, instance)
+
+    # task0 is front box -> left slot, then rear box -> right slot; anchors run
+    # grasp, release, grasp, release, so the left slice owns anchor 0 only
+    assert set(offsets) == {0}
+    expected = np.asarray(
+        instance.bread_poses["left"].position_m
+    ) - np.asarray(seated_bread_pose(scene, "front_container").position_m)
+    np.testing.assert_allclose(offsets[0], expected, atol=1e-12)
+    assert np.linalg.norm(expected) == pytest.approx(np.hypot(0.006, 0.002), abs=1e-9)
+
+    plain = anchor_schedule(clip, scene)
+    moved = anchor_schedule(clip, scene, offsets)
+    grasp, release = clip.anchors[0].frame, clip.anchors[1].frame
+    np.testing.assert_allclose(moved[grasp] - plain[grasp], expected, atol=1e-9)
+    np.testing.assert_allclose(moved[release], plain[release], atol=1e-9)
+    # and the ends still return to the operator's own rest posture
+    np.testing.assert_allclose(moved[0], plain[0], atol=1e-9)
+    np.testing.assert_allclose(moved[-1], plain[-1], atol=1e-9)
+
+
+def test_offsets_need_an_instance_to_read():
+    scene = scene_for_layout(0)
+    assert grasp_slice_offsets(clip_for(0, "task0"), get_task("task0"), scene, None) == {}

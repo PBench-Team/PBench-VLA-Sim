@@ -1,0 +1,23 @@
+{
+ "episode": 208,
+ "layout": 2,
+ "task": "task8",
+ "task_index": 3,
+ "fps": 30,
+ "derived_from": {
+  "task": "task0",
+  "steps": 1,
+  "cut_frame": 334
+ },
+ "toaster_bias_mm": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "container_bias_mm": [
+  -8.0,
+  -4.0,
+  0.0
+ ],
+ "grip_bias_rad": 0.18
+}

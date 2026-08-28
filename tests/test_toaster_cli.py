@@ -181,7 +181,7 @@ def test_full_matrix_covers_only_the_recorded_layout_task_pairs(
 
     report = s2.run_s2_validation(tmp_path / "full", max_workers=1)
     covered = len(covered_cases())
-    assert covered == 30 < 4 * len(TASKS)
+    assert covered == 32 < 4 * len(TASKS)
     assert report["counts"]["cases_total"] == covered
     assert len(report["skipped_cases"]) == 4 * len(TASKS) - covered
     assert report["automatic_checks_passed"] is True

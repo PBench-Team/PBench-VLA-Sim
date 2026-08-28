@@ -28,6 +28,7 @@ from tasks.assets.toaster.model import (
     toaster_slot_center_m,
 )
 from tasks.toaster.catalog import (
+    BREAD_IDS,
     INITIAL_PROFILES,
     BreadId,
     TaskSpec,
@@ -351,12 +352,113 @@ _PROFILE_STATE: Mapping[
 )
 
 
+# How far a slice may be nudged off its seat.  The toaster and the containers
+# are bolted down and only ever sit at the four registered layouts, but the
+# slices are what the operator puts there by hand and they land somewhere
+# slightly different every time - the real dataset's own grasps scatter by
+# millimetres for exactly this reason.  So this, not the scene, is the toaster
+# task's spatial-diversity axis.
+#
+# The replay follows a nudged slice: ``retarget.grasp_slice_offsets`` moves the
+# grasp anchor by the same shift, so this is a compensated perturbation like the
+# object offset, not a tracking error the grip has to absorb.
+# The jitter is expressed in the *slice's own* frame, not the world's, because
+# a seat is not equally free in every direction:
+#
+#   along  - the slice's long horizontal axis (width, half-extent 25 mm):
+#            sliding sideways inside the seat, which is where the room is.
+#   across - the slice's face normal (thickness, half-extent 5.5 mm): the slot's
+#            funnel is 21 mm at the bottom against an 11 mm slice, so there are
+#            only a couple of millimetres a side here.
+#
+# A world-frame nudge mixes the two and drives the slice into the seat wall: at
+# 8 mm only 11/30 container samples stayed put and MuJoCo reported unstable
+# QACC.  That was geometry, not a tolerance.
+#
+# The windows below are where the slice still settles on its own and the replay
+# still comes out clean; the slice-frame sweep that set them (6 samples x 32
+# cells x 2 axes x 2/4/8/12 mm) reads:
+#
+#   seat       axis      2mm   4mm   8mm  12mm   (settled / clean)
+#   container  along    100/73 100/83 100/73 100/83
+#   container  across    93/56  70/26  33/16  16/0
+#   slot       along    100/86 100/79  66/53  29/25
+#   slot       across    76/66  69/59  51/48  41/34
+#
+# Container "along" never found its limit inside the sweep; it is held at 12 mm
+# because that is as far as the measurement goes, not because it failed there.
+# "across" is the tight axis in both seats - it is the direction the seat walls
+# are in - so both are held at 1 mm.  The room is on "along", which is also the
+# axis a human placement actually varies.
+SLICE_JITTER_WINDOW_M = MappingProxyType(
+    {
+        "container": (0.012, 0.001),
+        "slot": (0.004, 0.001),
+    }
+)
+SLICE_JITTER_AXES = ("along", "across")
+
+
+def _rotate(quaternion_wxyz: tuple[float, float, float, float],
+            vector: tuple[float, float, float]) -> tuple[float, float, float]:
+    """Rotate a vector by a wxyz quaternion, without pulling in MuJoCo."""
+
+    w, x, y, z = quaternion_wxyz
+    vx, vy, vz = vector
+    tx, ty, tz = 2.0 * (y * vz - z * vy), 2.0 * (z * vx - x * vz), 2.0 * (x * vy - y * vx)
+    return (
+        vx + w * tx + (y * tz - z * ty),
+        vy + w * ty + (z * tx - x * tz),
+        vz + w * tz + (x * ty - y * tx),
+    )
+
+
+def seat_kind_for_profile(initial_profile: str) -> str:
+    """Whether a profile seats its slices in the containers or in the slots."""
+
+    try:
+        bread_layout, _, _ = _PROFILE_STATE[initial_profile]
+    except (KeyError, TypeError) as error:
+        raise KeyError(
+            f"unknown toaster initial profile {initial_profile!r}"
+        ) from error
+    return "container" if bread_layout == "containers_tilted" else "slot"
+
+
+def sample_slice_jitter(
+    rng, initial_profile: str, *, scale: float = 1.0
+) -> dict[BreadId, tuple[float, float]]:
+    """Draw one ``(along, across)`` nudge per slice, in the slice's own frame.
+
+    The window comes from the seat the profile uses, so a caller cannot spend the
+    containers' sideways room on a slice wedged in a slot.
+    """
+
+    if scale < 0.0:
+        raise ValueError("scale must not be negative")
+    along, across = SLICE_JITTER_WINDOW_M[seat_kind_for_profile(initial_profile)]
+    along, across = along * scale, across * scale
+    return {
+        bread: (
+            float(rng.uniform(-along, along)),
+            float(rng.uniform(-across, across)),
+        )
+        for bread in BREAD_IDS
+    }
+
+
 def instance_from_profile(
     initial_profile: str,
     *,
     scene: ToasterScene = scene_for_layout(DEFAULT_LAYOUT_ID),
+    slice_jitter: Mapping[str, tuple[float, float]] | None = None,
 ) -> ToasterInstance:
-    """Materialize one stable profile key in the selected scene."""
+    """Materialize one stable profile key in the selected scene.
+
+    ``slice_jitter`` nudges each slice off the seat the profile puts it on, as
+    ``(along, across)`` in the slice's own frame.  With no jitter this is the
+    exact pose every calibrated clip was scanned against.
+    """
 
     try:
         bread_layout, switch_state, slider_state = _PROFILE_STATE[initial_profile]
@@ -371,6 +473,26 @@ def instance_from_profile(
             scene,
             tilted=bread_layout == "toaster_tilted",
         )
+    if slice_jitter:
+        unknown = sorted(set(slice_jitter) - set(BREAD_IDS))
+        if unknown:
+            raise ValueError(f"unknown bread ids in slice_jitter: {unknown!r}")
+        moved = {}
+        for bread, pose in bread_poses.items():
+            if bread not in slice_jitter:
+                moved[bread] = pose
+                continue
+            along, across = (float(value) for value in slice_jitter[bread])
+            shift = _rotate(pose.quaternion_wxyz, (along, across, 0.0))
+            moved[bread] = BreadPose(
+                position_m=(
+                    pose.position_m[0] + shift[0],
+                    pose.position_m[1] + shift[1],
+                    pose.position_m[2] + shift[2],
+                ),
+                quaternion_wxyz=pose.quaternion_wxyz,
+            )
+        bread_poses = moved
     return ToasterInstance(
         bread_poses=bread_poses,
         switch_state=switch_state,
@@ -382,13 +504,16 @@ def instance_for_task(
     task: str | TaskSpec,
     *,
     scene: ToasterScene = scene_for_layout(DEFAULT_LAYOUT_ID),
+    slice_jitter: Mapping[str, tuple[float, float]] | None = None,
 ) -> ToasterInstance:
     """Return a new independent instance for a catalog task or task id."""
 
     spec = get_task(task) if isinstance(task, str) else task
     if not isinstance(spec, TaskSpec):
         raise TypeError("task must be a toaster task id or TaskSpec")
-    return instance_from_profile(spec.initial_profile, scene=scene)
+    return instance_from_profile(
+        spec.initial_profile, scene=scene, slice_jitter=slice_jitter
+    )
 
 
 # The inspection/planning terminology uses this spelling; keep it as a direct
@@ -468,6 +593,8 @@ def apply_instance(
 
 __all__ = [
     "BREAD_COLLISION_HALF_X_M",
+    "SLICE_JITTER_AXES",
+    "SLICE_JITTER_WINDOW_M",
     "BREAD_COLLISION_HALF_Y_M",
     "BREAD_COLLISION_HALF_Z_M",
     "BREAD_COLLISION_LOCAL_Z_M",
@@ -497,6 +624,8 @@ __all__ = [
     "apply_instance",
     "initial_state_config",
     "instance_for_task",
+    "sample_slice_jitter",
+    "seat_kind_for_profile",
     "instance_from_profile",
     "instantiate_task",
     "seated_bread_pose",

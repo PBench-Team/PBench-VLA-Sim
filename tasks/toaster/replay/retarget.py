@@ -17,7 +17,7 @@ transfers against 37/75 for plain replay.
 
 from __future__ import annotations
 
-from typing import Mapping, Sequence
+from typing import TYPE_CHECKING, Mapping, Sequence
 
 import mujoco
 import numpy as np
@@ -25,6 +25,10 @@ import numpy as np
 from tasks.assets.toaster.model import ToasterScene
 from tasks.common.arm import JOINTS, SUBSTEPS
 from tasks.toaster.replay.clips import RealClip
+
+if TYPE_CHECKING:
+    from tasks.toaster.catalog import TaskSpec
+    from tasks.toaster.instance import ToasterInstance
 
 ARM_JOINTS = JOINTS[:5]
 # Only box4/box5 face box2/box3.  box6/box7 sit higher on the fixed finger with
@@ -42,9 +46,10 @@ PLATEAU_TRAIL_FRAMES = 12
 # measured at, and rides in and out on its own ramp so it touches nothing else.
 CORRECTION_PLATEAU_FRAMES = 25
 CORRECTION_RAMP_FRAMES = 25
-# Every simulated seat - slot and container alike - holds a slice at +20 deg.
-# The real container agrees to within 1.4 deg, but the real toaster slot leans
-# its slices at about +49 deg: the 20 deg slot seat was picked to make the
+# The simulated toaster slot holds a slice at +20 deg; the container seats it
+# against its own printed wedge instead, at +39.1 deg in the front pocket and
+# +35.4 deg in the rear (ACTION_SPEC 1.2.1).  The real toaster slot leans its
+# slices at about +49 deg: the 20 deg slot seat was picked to make the
 # simulated grasp easy, never measured.  The clips record that angle per anchor
 # but the warp deliberately does not correct it: turning the tool about the
 # bread's long axis asks a 5-DoF arm for a tool yaw it cannot produce, and
@@ -91,21 +96,70 @@ def _interpolate(frames: int, points: Sequence[tuple[int, np.ndarray]]) -> np.nd
     return out
 
 
-def anchor_schedule(clip: RealClip, scene: ToasterScene) -> np.ndarray:
-    """The object offset alone, flat across every anchor and zero at both ends."""
+def anchor_schedule(
+    clip: RealClip,
+    scene: ToasterScene,
+    slice_offsets: Mapping[int, np.ndarray] | None = None,
+) -> np.ndarray:
+    """The object offset alone, flat across every anchor and zero at both ends.
+
+    ``slice_offsets`` moves individual anchors off that owner-derived value, keyed
+    by anchor index.  It exists because the two ends of a transfer follow
+    different things: you reach for the slice where the slice actually *is*, but
+    you let go over the *seat*, which is bolted to its owner.  With every slice
+    on its nominal seat the offsets are all zero and this is exactly the
+    owner-only schedule the thirty calibrated clips were scanned against.
+    """
 
     centers = object_centers_m(scene)
     points: list[tuple[int, np.ndarray]] = [(0, np.zeros(3))]
-    for anchor in clip.anchors:
+    for index, anchor in enumerate(clip.anchors):
         warp = (
             centers[anchor.owner]
             - np.array([*anchor.object_xy_m, 0.0])
             + clip.bias_m[anchor.owner]
         )
+        if slice_offsets is not None:
+            warp = warp + np.asarray(slice_offsets.get(index, 0.0), dtype=float)
         points.append((anchor.frame - PLATEAU_LEAD_FRAMES, warp))
         points.append((anchor.frame + PLATEAU_TRAIL_FRAMES, warp))
     points.append((clip.frame_count - 1, np.zeros(3)))
     return _interpolate(clip.frame_count, points)
+
+
+def grasp_slice_offsets(
+    clip: RealClip,
+    spec: "TaskSpec",
+    scene: ToasterScene,
+    instance: "ToasterInstance | None",
+) -> dict[int, np.ndarray]:
+    """How far each grasped slice sits from the seat the clip aimed at.
+
+    Only grasps move.  A release is aimed at a seat, and a seat does not drift
+    off its own owner, so a jittered slice must not drag the placement with it -
+    the point of the placement is to put the slice back where the seat is.
+    """
+
+    from tasks.toaster.catalog import BreadTransfer
+    from tasks.toaster.instance import seated_bread_pose
+    from tasks.toaster.replay.correction import transfer_anchor_pairs
+
+    if instance is None:
+        return {}
+    transfers = [step for step in spec.steps if isinstance(step, BreadTransfer)]
+    pairs = transfer_anchor_pairs(clip)
+    offsets: dict[int, np.ndarray] = {}
+    for step, (grasp_index, _) in zip(transfers, pairs):
+        pose = instance.bread_poses.get(step.bread)
+        if pose is None:
+            continue
+        seated = np.asarray(
+            seated_bread_pose(scene, step.source).position_m, dtype=float
+        )
+        shift = np.asarray(pose.position_m, dtype=float) - seated
+        if np.any(shift):
+            offsets[grasp_index] = shift
+    return offsets
 
 
 def correction_schedule(
@@ -141,6 +195,7 @@ def warp_schedule(
     clip: RealClip,
     scene: ToasterScene,
     corrections: Mapping[int, np.ndarray] | None = None,
+    slice_offsets: Mapping[int, np.ndarray] | None = None,
 ) -> np.ndarray:
     """Per-frame tool shift, flat across every anchor and zero at both ends.
 
@@ -154,7 +209,7 @@ def warp_schedule(
     be moved without disturbing another into the same object.
     """
 
-    schedule = anchor_schedule(clip, scene)
+    schedule = anchor_schedule(clip, scene, slice_offsets)
     if corrections:
         schedule = schedule + correction_schedule(clip.frame_count, corrections)
     return schedule
@@ -347,6 +402,7 @@ def retarget_clip(
     model: mujoco.MjModel,
     data: mujoco.MjData,
     corrections: Mapping[int, np.ndarray] | None = None,
+    slice_offsets: Mapping[int, np.ndarray] | None = None,
 ) -> tuple[np.ndarray, dict[str, float]]:
     """Return control-rate joint targets plus the worst residual of the solve."""
 
@@ -355,7 +411,7 @@ def retarget_clip(
     # reaches -1.87 rad against a -1.75 rad limit).  Clamp the reference pose so
     # the retarget aims at something the simulated arm can actually hold.
     reference = np.clip(clip.joints_rad, solver.limits[:, 0], solver.limits[:, 1])
-    warps = warp_schedule(clip, scene, corrections)
+    warps = warp_schedule(clip, scene, corrections, slice_offsets)
     solved = np.empty_like(reference)
     worst_position = worst_wrist = 0.0
     previous: np.ndarray | None = None
@@ -390,6 +446,7 @@ __all__ = [
     "REAL_SLOT_SEAT_TILT_DEG",
     "ToolRetargeter",
     "anchor_schedule",
+    "grasp_slice_offsets",
     "correction_schedule",
     "object_centers_m",
     "resample",

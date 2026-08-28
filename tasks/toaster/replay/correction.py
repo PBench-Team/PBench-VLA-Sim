@@ -41,6 +41,7 @@ from tasks.assets.toaster.model import (
 from tasks.toaster.catalog import BreadTransfer, MoveSlider, PressSwitch, TaskSpec
 from tasks.toaster.instance import (
     BREAD_FREE_JOINT_BY_ID,
+    BREAD_GEOM_BY_ID,
     ROCKER_JOINT_NAME,
     SLIDER_GEOM_NAME,
     SLIDER_JOINT_NAME,
@@ -76,6 +77,9 @@ MAX_LOCAL_SHIFT_M = 0.040
 # only drops it somewhere else.  The jaw pads span 25 mm either side of the
 # point, and a gripped slice measures within 20 mm of it.
 HELD_SLICE_RADIUS_M = 0.060
+# Every release opens that gap; only a drop opens it and holds it open.  At
+# 50 Hz control this is 0.2 s - measured, releases run 0 to 3 frames early.
+MIN_ESCAPE_FRAMES = 10
 # Both mechanism endpoints are hard stops, so a little past is free.
 MECHANISM_OVERSHOOT_M = 0.002
 # Below this a joint counts as never having moved, and the step is located by
@@ -83,6 +87,12 @@ MECHANISM_OVERSHOOT_M = 0.002
 MECHANISM_MOTION_EPSILON = 1e-4
 SLIDER_BODY_NAME = "toaster_slider"
 MECHANISM_BODY_NAMES = (*SWITCH_BODY_BY_COLOR.values(), SLIDER_BODY_NAME)
+# The hand is the only part of the arm the task ever asks to touch anything.
+HAND_BODY_NAMES = ("gripper", "moving_jaw_so101_v1")
+# A slice this far above its seat's floor has not arrived yet: a contact up
+# there is the rim or a wall, not the seat taking the weight.  Same line the
+# success criterion draws, and the same one 3.7.3 splits impacts on.
+RIM_HEIGHT_M = 0.010
 
 # Which collision set each seat owns.  The two slots share one asset, so a
 # contact belongs to whichever mouth it is nearest - the same rule the success
@@ -255,6 +265,15 @@ def seat_impacts(
     way; one that catches the rim first shows up here, and the height says which
     it was - a rim is tens of millimetres above the seat floor, a slice that has
     already reached the bottom is on it.
+
+    ``peak_n`` alone is not enough to tell the two apart, because a slice that
+    catches the rim *and then* drops to the floor reports only the floor: the
+    landing is the harder of the two.  layout3 ``task1`` reads 31 N at 3 mm -
+    a clean bottom landing - while the video shows it hit the rim at 16 N on the
+    way in.  ``rim_n`` is therefore measured on its own, over contacts above
+    ``RIM_HEIGHT_M`` only, and ``stray_n`` covers the seat next door: on layout3
+    ``task9`` the slice bound for the rear pocket scrapes the front pocket's rim
+    at 16 N without ever touching its own seat early.
     """
 
     floors = seat_floor_heights(model, data)
@@ -269,15 +288,166 @@ def seat_impacts(
         window = trace.seat_hit[step.bread][
             trace.control_index(grasp) : trace.control_index(release) + 1
         ]
-        hits = [hit for hit in window if hit[1] == step.target]
-        peak = max(hits, default=(0.0, step.target, 0.0))
+        peak = (0.0, 0.0)
+        rim = (0.0, 0.0)
+        stray = (0.0, "", 0.0)
+        for hits in window:
+            # A slice still settled in its source seat leans on the divider it
+            # shares with the pocket next door, which is 30 N of resting contact
+            # attributed to a seat this transfer is not aiming at.  Only what it
+            # touches once it is clear of the source counts as a stray hit.
+            resting = step.source in hits
+            for seat, (force, height) in hits.items():
+                above = height - floors[seat]
+                if seat != step.target:
+                    if not resting and force > stray[0]:
+                        stray = (force, seat, above)
+                    continue
+                if force > peak[0]:
+                    peak = (force, above)
+                if above > RIM_HEIGHT_M and force > rim[0]:
+                    rim = (force, above)
         impacts[f"{step.bread}->{step.target}"] = {
             "peak_n": round(peak[0], 2),
-            "height_mm": round((peak[2] - floors[step.target]) * 1000.0, 1)
-            if peak[0] > 0.0
-            else 0.0,
+            "height_mm": round(peak[1] * 1000.0, 1) if peak[0] > 0.0 else 0.0,
+            "rim_n": round(rim[0], 2),
+            "rim_height_mm": round(rim[1] * 1000.0, 1) if rim[0] > 0.0 else 0.0,
+            "stray_n": round(stray[0], 2),
+            "stray_seat": stray[1],
+            "stray_height_mm": round(stray[2] * 1000.0, 1) if stray[0] > 0.0 else 0.0,
         }
     return impacts
+
+
+def arm_collisions(trace: ReplayTrace) -> dict[str, dict[str, float]]:
+    """Where the arm - other than the hand - ran into the scene.
+
+    The jaws are meant to reach into a slot and the fixed jaw rests on the table
+    at home, so the hand is excluded.  Nothing else on the arm is ever asked to
+    touch anything, and when it does the video shows it: on layout0 ``task7``
+    the wrist camera bracket is jammed against the toaster body at 63 N for a
+    hundred frames during the white press, then into the front bread box at
+    110 N through the slider stroke.  No terminal state says so - the task still
+    finishes - which is why this is measured rather than inferred.
+    """
+
+    return {
+        f"{arm_geom}->{scene_body}": {
+            "peak_n": round(peak, 2),
+            "frame": int(frame),
+            "frames": int(count),
+        }
+        for (arm_geom, scene_body), (peak, frame, count) in sorted(
+            trace.body_hit.items(), key=lambda item: -item[1][0]
+        )
+    }
+
+
+def _transfer_windows(
+    spec: TaskSpec, clip: RealClip, trace: ReplayTrace
+) -> list[tuple[BreadTransfer, int, int]]:
+    """Each transfer's span: from where the last one let go, to its own release."""
+
+    pairs = transfer_anchor_pairs(clip)
+    windows: list[tuple[BreadTransfer, int, int]] = []
+    start = 0
+    transfer = 0
+    for step in spec.steps:
+        if not isinstance(step, BreadTransfer):
+            continue
+        release = clip.anchors[pairs[transfer][1]].frame
+        transfer += 1
+        last = min(trace.control_index(release), len(trace.tool_m) - 1)
+        windows.append((step, min(start, last), last))
+        start = last
+    return windows
+
+
+def bystander_contacts(
+    spec: TaskSpec, clip: RealClip, trace: ReplayTrace
+) -> dict[str, dict[str, float]]:
+    """What the hand did to the slice it was *not* reaching for.
+
+    ``grasp_disturbance`` only watches the slice being picked up, so a jaw that
+    swings wide and knocks the other slice on its way past reads as clean: on
+    layout2 ``task0`` the moving jaw hits the rear slice at 13 N while opening
+    to 58 mm for the front one, and the rear slice moves 1.4 mm - far too little
+    to show anywhere else, and plainly visible on video.
+
+    The window opens where the previous transfer let go, not at this one's
+    grasp: the knock happens on the way *in*, before the jaws close.  Distance
+    is measured across that window too, so a slice this step never touched does
+    not inherit the 240 mm the step before carried it.
+    """
+
+    out: dict[str, dict[str, float]] = {}
+    for step, first, last in _transfer_windows(spec, clip, trace):
+        for bread in trace.bread_bodies:
+            if bread == step.bread:
+                continue
+            force = max(trace.hand_hit[bread][first : last + 1], default=0.0)
+            if force <= 0.0:
+                continue
+            centers = trace.bread_center_m[bread]
+            moved = float(np.linalg.norm(centers[last] - centers[first]))
+            out[f"{bread}@{step.bread}->{step.target}"] = {
+                "peak_n": round(force, 2),
+                "moved_mm": round(moved * 1000.0, 1),
+                "frame_window": [first, last],
+            }
+    return out
+
+
+def carry_drops(
+    spec: TaskSpec, clip: RealClip, trace: ReplayTrace
+) -> dict[str, dict[str, float]]:
+    """Did the slice stay in the jaws all the way from the pick to the release.
+
+    A slice that squirts out of the pads mid-carry and happens to land in the
+    right seat passes every terminal check, and its ``seat_impact`` reads like a
+    controlled placement onto the floor.  layout1 ``task1`` does exactly that:
+    the slice leaves the tool point at 12 cm, falls, clips the rim and lands on
+    the bottom at 28 N, and the report calls it a placement.  ``fall_mm`` is how
+    far it dropped after it got away.
+
+    Every placement separates from the tool at the release, so the gap alone
+    says nothing; a drop is a gap that opens and *stays* open before the release
+    frame.  ``MIN_ESCAPE_FRAMES`` is what separates the two - measured, the
+    releases run 0 to 3 frames early and the one real drop runs 85.
+    """
+
+    pairs = transfer_anchor_pairs(clip)
+    out: dict[str, dict[str, float]] = {}
+    transfer = 0
+    for step in spec.steps:
+        if not isinstance(step, BreadTransfer):
+            continue
+        grasp, release = (clip.anchors[i].frame for i in pairs[transfer])
+        transfer += 1
+        first = trace.control_index(grasp)
+        last = min(trace.control_index(release), len(trace.bread_center_m[step.bread]) - 1)
+        centers = trace.bread_center_m[step.bread]
+        loose = [
+            index
+            for index in range(first, last + 1)
+            if float(np.linalg.norm(centers[index] - trace.tool_m[index]))
+            > HELD_SLICE_RADIUS_M
+        ]
+        if len(loose) < MIN_ESCAPE_FRAMES or last - loose[0] < MIN_ESCAPE_FRAMES:
+            continue
+        escaped = loose[0]
+        after = centers[escaped : last + 1]
+        out[f"{step.bread}->{step.target}"] = {
+            "frame": escaped,
+            "released_frame": last,
+            "frames_early": last - escaped,
+            "fall_mm": round((centers[escaped][2] - min(c[2] for c in after)) * 1000.0, 1),
+            "gap_mm": round(
+                float(np.linalg.norm(centers[escaped] - trace.tool_m[escaped])) * 1000.0,
+                1,
+            ),
+        }
+    return out
 
 
 def mechanism_label(step: PressSwitch | MoveSlider) -> str:
@@ -400,8 +570,11 @@ class ReplayTrace:
             )
             for seat, names in SEAT_GEOM_NAMES.items()
         }
-        # Per frame and slice: the hardest push any seat gave it, and where.
-        self.seat_hit: dict[str, list[tuple[float, str, float]]] = {
+        # Per frame and slice: the hardest push *each* seat gave it, and where.
+        # Keyed by seat rather than reduced to one peak: a slice that catches
+        # the rim on the way in and then lands on the floor reports both, and a
+        # graze on the seat next door does not hide behind either.
+        self.seat_hit: dict[str, list[dict[str, tuple[float, float]]]] = {
             bread: [] for bread in self.bread_bodies
         }
         # Per frame and slice: the hardest the hand pushed it, jaws or knuckles.
@@ -409,6 +582,20 @@ class ReplayTrace:
             bread: [] for bread in self.bread_bodies
         }
         self.robot_geoms = _robot_geom_ids(model)
+        # The two bodies that are allowed to touch the scene: reaching into a
+        # slot puts the jaws against the guide, and the fixed jaw rests on the
+        # table at the home pose.  Anything else on the arm - the wrist camera
+        # bracket above all - has no business touching the scene at all.
+        self.hand_bodies = {
+            _named_id(model, mujoco.mjtObj.mjOBJ_BODY, name)
+            for name in HAND_BODY_NAMES
+        }
+        self.bread_geom_ids = {
+            _named_id(model, mujoco.mjtObj.mjOBJ_GEOM, geom): bread
+            for bread, geom in BREAD_GEOM_BY_ID.items()
+        }
+        # (arm geom, scene body) -> [peak force, frame of the peak, frames touching]
+        self.body_hit: dict[tuple[str, str], list[float]] = {}
         self.tool_m: list[np.ndarray] = []
         self._model = model
 
@@ -424,8 +611,11 @@ class ReplayTrace:
         self.tool_m.append(tool)
         touching = set()
         pushed = {name: np.zeros(3) for name in self.mechanism_bodies}
-        struck = {bread: (0.0, "", 0.0) for bread in self.bread_bodies}
+        struck: dict[str, dict[str, tuple[float, float]]] = {
+            bread: {} for bread in self.bread_bodies
+        }
         handled = {bread: 0.0 for bread in self.bread_bodies}
+        frame = len(self.tool_m) - 1
         wrench = np.zeros(6)
         for index in range(data.ncon):
             contact = data.contact[index]
@@ -447,16 +637,34 @@ class ReplayTrace:
                 size = float(np.linalg.norm(wrench[:3]))
                 if seat is None:
                     handled[bread] = max(handled[bread], size)
-                elif size > struck[bread][0]:
-                    struck[bread] = (size, seat, float(contact.pos[2]))
+                elif size > struck[bread].get(seat, (0.0, 0.0))[0]:
+                    struck[bread][seat] = (size, float(contact.pos[2]))
             if pair[0] in self.robot_geoms:
                 touching.add(pair[1])
             elif pair[1] in self.robot_geoms:
                 touching.add(pair[0])
             else:
                 continue
+            arm_geom = pair[0] if pair[0] in self.robot_geoms else pair[1]
             other = pair[1] if pair[0] in self.robot_geoms else pair[0]
             body = int(self._model.geom_bodyid[other])
+            if (
+                int(self._model.geom_bodyid[arm_geom]) not in self.hand_bodies
+                and other not in self.bread_geom_ids
+                and other not in self.robot_geoms
+            ):
+                mujoco.mj_contactForce(self._model, data, index, wrench)
+                size = float(np.linalg.norm(wrench[:3]))
+                key = (
+                    mujoco.mj_id2name(self._model, mujoco.mjtObj.mjOBJ_GEOM, arm_geom)
+                    or f"geom{arm_geom}",
+                    mujoco.mj_id2name(self._model, mujoco.mjtObj.mjOBJ_BODY, body)
+                    or f"body{body}",
+                )
+                entry = self.body_hit.setdefault(key, [0.0, -1.0, 0.0])
+                if size > entry[0]:
+                    entry[0], entry[1] = size, float(frame)
+                entry[2] += 1.0
             name = next(
                 (n for n, b in self.mechanism_bodies.items() if b == body), None
             )
@@ -742,9 +950,13 @@ __all__ = [
     "MAX_CORRECTION_PASSES",
     "MAX_LOCAL_SHIFT_M",
     "MECHANISM_JOINT_BY_KIND",
+    "RIM_HEIGHT_M",
     "ReplayTrace",
     "StepCorrection",
     "StepPhase",
+    "arm_collisions",
+    "bystander_contacts",
+    "carry_drops",
     "correction_knots",
     "local_corrections",
     "mechanism_push_axis",

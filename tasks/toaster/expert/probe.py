@@ -191,8 +191,9 @@ def run_task_probe(
     spec = get_task(task_id)
     if not is_covered(layout_id, task_id):
         raise KeyError(
-            f"{task_id} is not defined for layout {layout_id}: the real dataset "
-            "has no such episode (catalog.REAL_DATASET_LAYOUTS)"
+            f"{task_id} is not defined for layout {layout_id}: this layout has "
+            "neither an episode of its own nor one it is a prefix of "
+            "(catalog.REAL_DATASET_LAYOUTS, catalog.DERIVED_LAYOUTS)"
         )
     scene = scene_for_layout(layout_id)
     env = make_env(scene=scene, instance=instance_for_task(spec, scene=scene))

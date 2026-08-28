@@ -1,0 +1,489 @@
+"""Export toaster_v21 episodes into replay clips.
+
+The first exporter lived in an ``artifacts/`` iteration directory and was gone
+by the time the project needed a second clip per cell, which is why this one is
+in the repository.  It reads the real LeRobot dataset (Mac only) and writes the
+same JSON the baked clips use, so a candidate clip and a calibrated clip differ
+only by the bias fields the offline scan fills in.
+
+Every rule below was fitted against the thirty calibrated clips and reproduces
+them exactly; ``--verify`` is that check and must stay at zero error.
+
+    python tools/toaster_export_clips.py --verify
+    python tools/toaster_export_clips.py --out <dir> --task task0 --layout 0
+
+Needs ``pandas``/``pyarrow`` (the ``real-clips`` extra) and the simulator, and
+only runs where the real dataset is: the Mac.  Candidates go to 87 by ``scp``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Iterable, Sequence
+
+import numpy as np
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+DEFAULT_DATASET = Path.home() / "so101_data/exports/toaster_v21"
+DEFAULT_CALIBRATION = (
+    Path.home()
+    / ".cache/huggingface/lerobot/calibration/robots/so_follower"
+    / "my_awesome_follower_arm.json"
+)
+
+# Feetech tick convention, identical to so101-real-robot's kinematics.py and to
+# collect-studio's exporter: 2048 ticks is the URDF zero, 4096 is one turn.
+ARM_JOINT_NAMES = (
+    "shoulder_pan",
+    "shoulder_lift",
+    "elbow_flex",
+    "wrist_flex",
+    "wrist_roll",
+)
+TICKS_PER_REVOLUTION = 4096.0
+ZERO_TICKS = 2048.0
+
+# The clip's sixth column is the *leader* command, not the follower's measured
+# jaw: a position-controlled jaw that is squeezing a rigid slice reads the
+# slice's thickness, not the operator's intent, and the replay needs the intent.
+# 0-100 percent maps linearly onto the simulated jaw joint's -10..+100 degrees.
+GRIPPER_RAD_CLOSED = -np.pi / 18.0
+GRIPPER_RAD_OPEN = np.pi * 100.0 / 180.0
+
+# A carry shows up on the *follower* channel as a long plateau under 8 percent:
+# the jaws are around 5 percent while a slice is held and around 3 percent while
+# a button is pressed, against 27-46 percent open.  Twenty frames keeps the
+# transient of an open-and-shut out of it.
+CARRY_PCT_THRESHOLD = 8.0
+MIN_CARRY_FRAMES = 20
+# The parked stretch can flick above the threshold for a few frames without
+# the jaws ever opening (ep000069 breaks its rest into 0-30 and 35-86), so
+# close runs are joined before the ends are dropped.  The real gap between a
+# release and the next grasp is 80-130 frames, well clear of this.
+CARRY_GAP_FRAMES = 15
+
+# ACTION_SPEC 1.1: the dataset's own task_index is not the project's numbering.
+TASK_BY_DATASET_INDEX = {
+    0: "task3",
+    1: "task2",
+    2: "task4",
+    3: "task0",
+    4: "task1",
+    5: "task6",
+    6: "task7",
+    7: "task5",
+    8: "task9",
+    9: "task8",
+}
+
+# ACTION_SPEC 1.1.  The operator worked one scene at a time, so an episode's
+# layout follows from its number; the per-episode object positions that vary
+# *within* a layout are solved per anchor below, which is what actually drives
+# the replay.
+LAYOUT_EPISODE_RANGES = (
+    (0, 0, 121),
+    (1, 122, 148),
+    (2, 149, 220),
+    (3, 221, 287),
+    (1, 288, 429),
+)
+
+# An anchor answers "where would the owner have to be for the simulated seat to
+# sit under the jaws we actually measured".  Both components come from the seat,
+# except that the reference point runs up the slice's own 20 degree lean, so a
+# grasp taken high on a slice reports the same owner position as a low one.
+#
+# ``dz0`` is nonzero only for the containers, and only because the container
+# seat was re-modelled from 20 to 39.1/35.4 degrees (ACTION_SPEC 1.2.1) *after*
+# the thirty clips were exported: it is the seat centre's height shift, carried
+# here verbatim so a new clip lands on the same footing as the calibrated ones.
+# Re-deriving it against today's seat would move every container anchor and
+# force a full rescan.
+SLICE_LEAN_TAN = float(np.tan(np.deg2rad(20.0)))
+SEAT_REFERENCE_M = {
+    "toaster_left_slot": (0.0, 0.0),
+    "toaster_right_slot": (0.0, 0.0),
+    "front_container": (0.0005, 0.03242),
+    "rear_container": (0.0, 0.02615),
+}
+
+
+class ExportError(RuntimeError):
+    """An episode the exporter refuses to turn into a clip."""
+
+
+def layout_for_episode(episode: int) -> int:
+    for layout_id, low, high in LAYOUT_EPISODE_RANGES:
+        if low <= episode <= high:
+            return layout_id
+    raise ExportError(f"episode {episode:06d} is outside every layout range")
+
+
+def load_calibration(path: Path) -> dict:
+    calibration = json.loads(Path(path).read_text())
+    missing = [name for name in ARM_JOINT_NAMES if name not in calibration]
+    if missing:
+        raise ExportError(f"calibration {path} is missing {missing}")
+    return calibration
+
+
+def arm_joints_rad(normalized: np.ndarray, calibration: dict) -> np.ndarray:
+    """RANGE_M100_100 follower joints -> the URDF's radians."""
+
+    out = np.empty((normalized.shape[0], len(ARM_JOINT_NAMES)), dtype=float)
+    for column, name in enumerate(ARM_JOINT_NAMES):
+        entry = calibration[name]
+        low, high = float(entry["range_min"]), float(entry["range_max"])
+        ticks = (normalized[:, column] + 100.0) / 200.0 * (high - low) + low
+        out[:, column] = np.deg2rad((ticks - ZERO_TICKS) * 360.0 / TICKS_PER_REVOLUTION)
+    return out
+
+
+def gripper_rad(commanded_pct: np.ndarray) -> np.ndarray:
+    span = GRIPPER_RAD_OPEN - GRIPPER_RAD_CLOSED
+    return GRIPPER_RAD_CLOSED + commanded_pct / 100.0 * span
+
+
+def carry_spans(measured_pct: np.ndarray) -> list[tuple[int, int]]:
+    """First and last frame of every stretch the jaws closed and reopened for.
+
+    A run that touches either end of the episode is the arm parked with its jaws
+    shut, not a carry: the operator starts and finishes closed.  Dropping those
+    is what makes the count match the task's transfers.
+    """
+
+    held = np.flatnonzero(measured_pct < CARRY_PCT_THRESHOLD)
+    if held.size == 0:
+        return []
+    last = int(measured_pct.shape[0]) - 1
+    merged: list[list[int]] = [[int(held[0]), int(held[0])]]
+    for frame in held[1:]:
+        if int(frame) - merged[-1][1] <= CARRY_GAP_FRAMES:
+            merged[-1][1] = int(frame)
+        else:
+            merged.append([int(frame), int(frame)])
+    return [
+        (start, end)
+        for start, end in merged
+        if end - start + 1 >= MIN_CARRY_FRAMES and start > 0 and end < last
+    ]
+
+
+def transfer_locations(spec) -> list[tuple[str, str]]:
+    """``(kind, location)`` for each anchor a task's transfers need, in order."""
+
+    from tasks.toaster.catalog import BreadTransfer
+
+    out: list[tuple[str, str]] = []
+    for step in spec.steps:
+        if isinstance(step, BreadTransfer):
+            out.append(("grasp", step.source))
+            out.append(("release", step.target))
+    return out
+
+
+def owner_of(location: str) -> str:
+    return "toaster" if location.startswith("toaster_") else "container"
+
+
+class SceneSolver:
+    """Turns a measured pose into the owner position that explains it."""
+
+    def __init__(self, layout_id: int, task_id: str) -> None:
+        from tasks.toaster.catalog import get_task
+        from tasks.toaster.environment import make_env
+        from tasks.toaster.instance import instance_for_task, seated_bread_pose
+        from tasks.toaster.layout import scene_for_layout
+        from tasks.toaster.replay.retarget import ToolRetargeter
+
+        self.scene = scene_for_layout(layout_id)
+        spec = get_task(task_id)
+        env = make_env(self.scene, instance=instance_for_task(spec, scene=self.scene))
+        self.tool = ToolRetargeter(env.model, env.data)
+        self._seat = {
+            location: np.asarray(seated_bread_pose(self.scene, location).position_m)
+            for location in SEAT_REFERENCE_M
+        }
+
+    def owner_center_m(self, owner: str) -> np.ndarray:
+        if owner == "toaster":
+            return np.asarray(self.scene.toaster_center_xy_m, dtype=float)
+        return np.asarray(self.scene.bread_box_center_m[:2], dtype=float)
+
+    def object_xy_m(self, joints_rad: np.ndarray, location: str) -> tuple[float, float]:
+        pad, _, _ = self.tool.tool_pose(joints_rad)
+        seat = self._seat[location]
+        lateral, height_offset = SEAT_REFERENCE_M[location]
+        lean = -SLICE_LEAN_TAN * (pad[2] - seat[2] - height_offset)
+        reference = seat[:2] + np.array([lateral, lean])
+        solved = self.owner_center_m(owner_of(location)) + pad[:2] - reference
+        return (float(solved[0]), float(solved[1]))
+
+    def jaw_elevation_deg(self, joints_rad: np.ndarray) -> float:
+        """Elevation of the closing direction; ACTION_SPEC 1.2's diagnostic only."""
+
+        _, rotation, _ = self.tool.tool_pose(joints_rad)
+        axis = rotation[:, 1]
+        return float(np.degrees(np.arcsin(abs(float(axis[2])))))
+
+
+def read_episode(dataset: Path, episode: int):
+    import pandas as pd
+
+    path = dataset / f"data/chunk-000/episode_{episode:06d}.parquet"
+    if not path.exists():
+        raise ExportError(f"no parquet for episode {episode:06d}")
+    frame = pd.read_parquet(path)
+    state = np.stack(frame["observation.pos_state"].to_numpy()).astype(float)
+    action = np.stack(frame["pos_action"].to_numpy()).astype(float)
+    task_index = int(frame["task_index"].iloc[0])
+    return state, action, task_index
+
+
+def export_episode(
+    dataset: Path,
+    calibration: dict,
+    episode: int,
+    solvers: dict[tuple[int, str], SceneSolver],
+    inherited_mechanism: dict[tuple[int, str], list[dict]],
+    layout_id: int | None = None,
+) -> dict:
+    from tasks.toaster.catalog import get_task
+
+    state, action, task_index = read_episode(dataset, episode)
+    task_id = TASK_BY_DATASET_INDEX[task_index]
+    # ``layout_id`` is the calibrated clip's own label, which is not always the
+    # one the episode ranges give: layout3's task2/task3 clips are episodes
+    # 000186/000187, inside layout2's range, warped 70 mm across.  Verification
+    # honours the clip; a fresh export follows the documented ranges.
+    layout_id = layout_for_episode(episode) if layout_id is None else int(layout_id)
+    spec = get_task(task_id)
+
+    joints = np.column_stack(
+        [arm_joints_rad(state[:, :5], calibration), gripper_rad(action[:, 5])]
+    )
+
+    wanted = transfer_locations(spec)
+    anchors: list[dict] = []
+    if wanted:
+        spans = carry_spans(state[:, 5])
+        if len(spans) != len(wanted) // 2:
+            raise ExportError(
+                f"episode {episode:06d} shows {len(spans)} carries, "
+                f"{task_id} needs {len(wanted) // 2}"
+            )
+        key = (layout_id, task_id)
+        if key not in solvers:
+            solvers[key] = SceneSolver(layout_id, task_id)
+        solver = solvers[key]
+        for (start, end), pair in zip(spans, range(0, len(wanted), 2)):
+            for frame, (kind, location) in zip((start, end), wanted[pair : pair + 2]):
+                pose = joints[frame]
+                anchors.append(
+                    {
+                        "frame": int(frame),
+                        "owner": owner_of(location),
+                        "object_xy": list(solver.object_xy_m(pose, location)),
+                        "kind": kind,
+                        "tilt_deg": round(solver.jaw_elevation_deg(pose), 2),
+                    }
+                )
+    else:
+        # Presses and slider strokes pin no object, so a pure mechanism clip has
+        # nothing to solve from and borrows the reference clip's anchor for its
+        # cell.  README "专家：复现真机轨迹"; the offset it still needs is the
+        # per-step ``mechanism_bias_mm`` the scan fills in.
+        borrowed = inherited_mechanism.get((layout_id, task_id))
+        if not borrowed:
+            raise ExportError(
+                f"episode {episode:06d} is {task_id} on layout{layout_id}, "
+                "which has no reference clip to borrow a mechanism anchor from"
+            )
+        for anchor in borrowed:
+            anchors.append(
+                {**anchor, "frame": min(int(anchor["frame"]), len(joints) - 1)}
+            )
+
+    return {
+        "episode": int(episode),
+        "layout": int(layout_id),
+        "task": task_id,
+        "task_index": task_index,
+        "fps": 30,
+        "anchors": anchors,
+        "joints_rad": [[round(v, 6) for v in row] for row in joints],
+        "toaster_bias_mm": [0.0, 0.0, 0.0],
+        "container_bias_mm": [0.0, 0.0, 0.0],
+        "grip_bias_rad": 0.0,
+    }
+
+
+def reference_clips() -> dict[tuple[int, str], dict]:
+    """The calibrated clips that came from an episode of their own.
+
+    A derived clip (``replay.clips.DerivedFrom``) is a prefix of one of these
+    and carries no trajectory to compare against, so it is not a reference.
+    """
+
+    from tasks.toaster.replay.clips import CLIP_DIR
+
+    out = {}
+    for path in sorted(CLIP_DIR.glob("layout*_task*.json")):
+        payload = json.loads(path.read_text())
+        if payload.get("derived_from"):
+            continue
+        out[(int(payload["layout"]), str(payload["task"]))] = payload
+    return out
+
+
+def mechanism_anchors(references: dict[tuple[int, str], dict]) -> dict:
+    return {
+        key: [a for a in payload["anchors"] if a["kind"] == "mechanism"]
+        for key, payload in references.items()
+    }
+
+
+def verify(dataset: Path, calibration: dict) -> int:
+    """Re-export every calibrated clip and diff the parts the rules derive."""
+
+    references = reference_clips()
+    inherited = mechanism_anchors(references)
+    solvers: dict[tuple[int, str], SceneSolver] = {}
+    worst_joint = 0.0
+    worst_anchor_m = 0.0
+    frame_errors = 0
+    failures = 0
+
+    for (layout_id, task_id), want in sorted(references.items()):
+        try:
+            got = export_episode(
+                dataset,
+                calibration,
+                int(want["episode"]),
+                solvers,
+                inherited,
+                layout_id=layout_id,
+            )
+        except ExportError as error:
+            print(f"  layout{layout_id} {task_id}: FAILED {error}")
+            failures += 1
+            continue
+        joint_error = float(
+            np.abs(
+                np.asarray(got["joints_rad"]) - np.asarray(want["joints_rad"])
+            ).max()
+        )
+        anchor_error = 0.0
+        for a, b in zip(got["anchors"], want["anchors"]):
+            frame_errors += int(a["frame"] != b["frame"])
+            anchor_error = max(
+                anchor_error,
+                float(
+                    np.abs(
+                        np.asarray(a["object_xy"]) - np.asarray(b["object_xy"])
+                    ).max()
+                ),
+            )
+        worst_joint = max(worst_joint, joint_error)
+        worst_anchor_m = max(worst_anchor_m, anchor_error)
+        print(
+            f"  layout{layout_id} {task_id}: ep{want['episode']:06d} "
+            f"joints {joint_error:.2e} rad, anchors {anchor_error * 1000:.4f} mm"
+        )
+
+    print(
+        f"\nworst joint error {worst_joint:.2e} rad, "
+        f"worst anchor error {worst_anchor_m * 1000:.4f} mm, "
+        f"{frame_errors} frame mismatches, {failures} failures"
+    )
+    # 5e-6 rad is the baked clips' own six-decimal rounding, not a disagreement.
+    ok = worst_joint < 1e-5 and worst_anchor_m < 1e-5 and not frame_errors
+    print("VERIFY PASS" if ok and not failures else "VERIFY FAIL")
+    return 0 if ok and not failures else 1
+
+
+def episodes_in(dataset: Path) -> list[int]:
+    return sorted(
+        int(path.stem.removeprefix("episode_"))
+        for path in (dataset / "data/chunk-000").glob("episode_*.parquet")
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    parser.add_argument("--calibration", type=Path, default=DEFAULT_CALIBRATION)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--verify", action="store_true")
+    parser.add_argument("--task", action="append", dest="tasks")
+    parser.add_argument("--layout", action="append", type=int, dest="layouts")
+    parser.add_argument("--episodes", type=str)
+    args = parser.parse_args(argv)
+
+    calibration = load_calibration(args.calibration)
+    if args.verify:
+        return verify(args.dataset, calibration)
+    if args.out is None:
+        parser.error("--out is required unless --verify")
+
+    references = reference_clips()
+    inherited = mechanism_anchors(references)
+    reference_episodes = {int(p["episode"]) for p in references.values()}
+    solvers: dict[tuple[int, str], SceneSolver] = {}
+
+    if args.episodes:
+        wanted: Iterable[int] = [int(v) for v in args.episodes.split(",")]
+    else:
+        wanted = episodes_in(args.dataset)
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    kept, skipped = 0, []
+    manifest = []
+    for episode in wanted:
+        try:
+            clip = export_episode(
+                args.dataset, calibration, episode, solvers, inherited
+            )
+        except ExportError as error:
+            skipped.append({"episode": episode, "reason": str(error)})
+            continue
+        if args.tasks and clip["task"] not in args.tasks:
+            continue
+        if args.layouts and clip["layout"] not in args.layouts:
+            continue
+        name = f"layout{clip['layout']}_{clip['task']}_ep{episode:06d}.json"
+        (args.out / name).write_text(json.dumps(clip, separators=(",", ":")))
+        manifest.append(
+            {
+                "file": name,
+                "episode": episode,
+                "layout": clip["layout"],
+                "task": clip["task"],
+                "frames": len(clip["joints_rad"]),
+                "anchors": len(clip["anchors"]),
+                "is_reference": episode in reference_episodes,
+            }
+        )
+        kept += 1
+
+    (args.out / "_manifest.json").write_text(
+        json.dumps({"clips": manifest, "skipped": skipped}, indent=1)
+    )
+    print(f"exported {kept} clips, skipped {len(skipped)}, to {args.out}")
+    per_cell: dict[str, int] = {}
+    for row in manifest:
+        key = f"layout{row['layout']}_{row['task']}"
+        per_cell[key] = per_cell.get(key, 0) + 1
+    for key in sorted(per_cell):
+        print(f"  {key}: {per_cell[key]}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -24,7 +24,10 @@ from tasks.assets.toaster.model import (
     toaster_slot_collision_geom_names,
     toaster_static_collision_geom_names,
 )
-from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD, ROBOT_JOINT_NAMES
+from tasks.common.scene_base import (
+    ROBOT_INITIAL_QPOS_RAD,
+    ROBOT_JOINT_NAMES,
+)
 from tasks.toaster.environment import make_env
 from tasks.toaster.instance import BREAD_FREE_JOINT_BY_ID, instance_for_task
 from tasks.toaster.layout import scene_for_layout
@@ -161,6 +164,23 @@ def test_toaster_scene_compiles_with_operable_mechanisms() -> None:
             joint = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_JOINT, name)
             actual_robot_qpos.append(env.data.qpos[env.model.jnt_qposadr[joint]])
         assert np.allclose(actual_robot_qpos, ROBOT_INITIAL_QPOS_RAD)
+    finally:
+        env.close()
+
+
+def test_toaster_camera_mount_keeps_the_original_render_groups() -> None:
+    env = make_env()
+    try:
+        mount = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_BODY, "camera_mount")
+        groups = sorted(
+            int(env.model.geom_group[geom])
+            for geom in range(env.model.ngeom)
+            if int(env.model.geom_bodyid[geom]) == mount
+        )
+        assert groups == [2, 3, 3]
+        for name in ("fixed_jaw_mesh0", "moving_jaw_mesh0", "moving_jaw_mesh1"):
+            geom = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_GEOM, name)
+            assert int(env.model.geom_group[geom]) == 4
     finally:
         env.close()
 

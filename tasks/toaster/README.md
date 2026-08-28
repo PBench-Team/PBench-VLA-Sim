@@ -15,7 +15,7 @@ SO101 面包机任务只维护四个编号布局和 `task0`～`task9`。专家�
 | --- | --- |
 | `layout.py` | 四个场景坐标的唯一来源 |
 | `catalog.py` | 指令、初态和原子步骤序列的唯一来源 |
-| `instance.py` | 把 catalog 的语义初态落成具体物体位姿 |
+| `instance.py` | 把 catalog 的语义初态落成具体物体位姿，含面包片摆放抖动 |
 | `environment.py` | 编译模型、reset、相机 |
 | `replay/clips.py` | 读 `tasks/assets/toaster/real_clips/` 的 baked 真机 clip |
 | `replay/retarget.py` | 物体位移补偿 + 5 自由度 IK，产出控制率关节目标 |
@@ -38,7 +38,13 @@ SO101 面包机任务只维护四个编号布局和 `task0`～`task9`。专家�
 | `2` | `(0.075, 0.330)` | `(0.166, 0.144, 0.005)` | `000149`–`000220` |
 | `3` | `(-0.045, 0.327)` | `(0.140, 0.243, 0.005)` | `000221`–`000287` |
 
-`layout.py` 是场景坐标的唯一来源。真机只有这四个场景；`000181`–`000220` 仍属 layout2，
+`layout.py` 是场景坐标的唯一来源。**面包机和容器是固定的**——真机就这四个摆法,布局坐标
+不参与随机化。会变的是**面包片**：人每次放进座位的位置都差几毫米,由
+`instance.sample_slice_jitter` 按座位类型采样（容器 `along ±12 mm`、烤槽 `±4 mm`,两者
+`across ±1 mm`),回放的抓取锚点会跟着面包走。窗口的标定见
+[`DIVERSITY_PLAN.md`](DIVERSITY_PLAN.md) 4。
+
+真机只有这四个场景；`000181`–`000220` 仍属 layout2，
 只是面包机在采集过程中被逐渐推向左侧，因此布局坐标对单条 episode 只是近似值——回放时按
 每条 episode 自己反解的物体位置补偿。配准方法见 [`ACTION_SPEC.md`](ACTION_SPEC.md) 1.1。
 
@@ -54,13 +60,22 @@ SO101 面包机任务只维护四个编号布局和 `task0`～`task9`。专家�
 | `task5` | 灰色滑杆向上 | 1 2 |
 | `task6` | 前盒面包→右槽；滑杆向下；按黑色按钮 | 0 1 2 |
 | `task7` | 按白色按钮；滑杆向上；左槽面包→后盒 | 0 1 2 |
-| `task8` | 前盒面包→左槽 | 1 3 |
+| `task8` | 前盒面包→左槽 | 0* 1 2* 3 |
 | `task9` | 右槽面包→后盒 | 1 3 |
 
-**任务不是四布局全覆盖。** `toaster_v21` 没采过的 10 个 `(布局, 任务)` 组合本项目
-**不实现**：没有 clip、没有 S2 案例、也不做设计。范围由 `catalog.py` 的
-`REAL_DATASET_LAYOUTS` 单点声明，`s2.py` 按它枚举案例，`probe` 遇到范围外组合直接拒绝。
-逐格的真机 episode 数见 [`ACTION_SPEC.md`](ACTION_SPEC.md) 1.1.1。
+**任务不是四布局全覆盖。** `toaster_v21` 没采过、也无法从本布局其他 episode 派生的 8 个
+`(布局, 任务)` 组合本项目**不实现**：没有 clip、没有 S2 案例、也不做设计。逐格的真机 episode
+数见 [`ACTION_SPEC.md`](ACTION_SPEC.md) 1.1.1。
+
+范围由 `catalog.py` 的两张表声明，`layouts_for_task` 返回并集，`s2.py` 按它枚举案例，
+`probe` 遇到范围外组合直接拒绝：
+
+- `REAL_DATASET_LAYOUTS`：真机采过的格，是**数据事实**，不因实现范围变化而改动。
+- `DERIVED_LAYOUTS`：上表标 `*` 的格。没有自己的 episode，但**是本布局某条 episode 的前缀**
+  ——layout0 / layout2 的 `task0` 与 `task8` 初态 profile 相同，第一步就是 `task8` 的全部内容，
+  在第一次放置后停下即可。clip 用 `replay.clips.DerivedFrom` 声明源任务与截断帧，截断帧由
+  扫描选出（见 [`DIVERSITY_PLAN.md`](DIVERSITY_PLAN.md) 2）。这**不是跨布局借用**：动作是本
+  布局自己的真机证据。
 
 `catalog.py` 是指令、初态、原子顺序和适用布局的唯一来源。资产中的历史左右命名只允许
 出现在 `instance.py` 的语义适配表中。
@@ -108,8 +123,12 @@ S2 的 `config_snapshot.json` 从编译后模型逐关节读取实际值，不�
 那个（`diagnostics.mechanism_drive`，见 [`ACTION_SPEC.md`](ACTION_SPEC.md) 3.7.2）。`grip_bias_rad` 补的是刚性面包的挤压：位置控制的夹爪按真机
 指令闭到面包厚度时几乎不产生法向力，面包会在指垫间打转。
 
-每格用的是**本布局自己的**真机 episode；没有本布局 episode 的组合直接不实现（见上文
-「任务」）。实际使用的 episode 号和标定量在 S2 报告的 `layouts.<id>.real_clips` 里。
+每格用的是**本布局自己的**真机 episode，或本布局某条 episode 的前缀；两者都没有的组合
+直接不实现（见上文「任务」）。实际使用的 episode 号和标定量在 S2 报告的
+`layouts.<id>.real_clips` 里。
+
+批量导出新 clip 用 `tools/toaster_export_clips.py`（只在 Mac 上跑，真机数据集在那里）。
+把每格的一条 clip 扩到几十条是行为多样性的主要来源，见 [`DIVERSITY_PLAN.md`](DIVERSITY_PLAN.md)。
 
 ## 失败与视频合同
 
@@ -122,7 +141,7 @@ S2 的 `config_snapshot.json` 从编译后模型逐关节读取实际值，不�
 - 每个任务额外输出
   `videos/<task>/layouts_<ids>_three_view_vertical.mp4`，从上到下按命令中
   选定的布局顺序排列；未指定布局时固定为 layout0、1、2、3。
-- 完整 4×10 S2 共输出 40 个案例视频和 10 个任务纵向总览，不再重复保存
+- 完整 S2 共输出 32 个案例视频和 10 个任务纵向总览，不再重复保存
   三个独立相机文件。
 
 ## 入口
@@ -142,5 +161,6 @@ python -m tasks.toaster s2 \
 ```
 
 S2 默认按所选组合并行执行，`--max-workers` 默认为 40、有效范围为 1–40，实际进程数
-不会超过案例数。完整 S2 是**30 个案例**（4×10 减去真机没采过的 10 个组合）。
+不会超过案例数。完整 S2 是**32 个案例**（4×10 减去 8 个既没采过也无法派生的组合）。
+无显示的服务器上要设 `MUJOCO_GL=egl`，否则每个案例都会在录像阶段失败。
 自动检查通过后仍需人工审核多视角视频，才允许进入 S3 专家采集。

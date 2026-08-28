@@ -30,6 +30,8 @@ from tasks.common.scene_base import (
     CAMERA_WIDTH,
     THIRD_PERSON_CAMERA_NAMES,
     WRIST_CAMERA_NAME,
+    WRIST_NEAR_CLIP_M,
+    set_scene_near_clip,
 )
 
 
@@ -238,6 +240,8 @@ class PreviewService:
                         renderer.update_scene(
                             data, camera=camera, scene_option=option
                         )
+                        if role == "wrist":
+                            set_scene_near_clip(renderer.scene, WRIST_NEAR_CLIP_M)
                         frames[role] = self._encode(renderer.render())
 
                 rendered += 1

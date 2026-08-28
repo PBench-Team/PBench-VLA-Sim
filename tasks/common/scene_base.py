@@ -48,6 +48,8 @@ WRIST_CAMERA_NAME = "wrist_cam"
 WRIST_FOVY_DEG = 90.0
 WRIST_PITCH_DEG = -20.0
 WRIST_POSITION_M = np.array([0.0, 0.060, -0.025])
+# 20 mm 会拍到支架前唇；22 mm 只裁掉该螺孔，支架仍在场景里正常投影。
+WRIST_NEAR_CLIP_M = 0.022
 
 # 第三视角为左后上方 / 右后上方各一个，对齐真机装法：相机俯视 43.5 度，光轴相对
 # 正后方（+y）向桌面中线偏转 26 度，距各自注视点 0.65 m。左右严格镜像（x 取反），
@@ -240,6 +242,21 @@ def apply_common_model_config(
     model.cam_fovy[camera] = WRIST_FOVY_DEG
 
 
+def set_scene_near_clip(scene: mujoco.MjvScene, near_clip_m: float) -> None:
+    """推进近裁剪面，同时保持当前投影视场不变。"""
+
+    near_clip_m = float(near_clip_m)
+    if not np.isfinite(near_clip_m) or near_clip_m <= 0.0:
+        raise ValueError("near_clip_m must be finite and positive")
+    for camera in scene.camera:
+        scale = near_clip_m / float(camera.frustum_near)
+        camera.frustum_top *= scale
+        camera.frustum_bottom *= scale
+        camera.frustum_width *= scale
+        camera.frustum_center *= scale
+        camera.frustum_near = near_clip_m
+
+
 @dataclass
 class TaskCameraRenderer:
     """以固定 640×480 输出腕部与左右两个第三视角 RGB 图像。"""
@@ -263,6 +280,8 @@ class TaskCameraRenderer:
             ),
         ):
             self._renderer.update_scene(data, camera=camera_name, scene_option=self._option)
+            if observation_name == "wrist_camera":
+                set_scene_near_clip(self._renderer.scene, WRIST_NEAR_CLIP_M)
             images[observation_name] = self._renderer.render().copy()
         return images
 

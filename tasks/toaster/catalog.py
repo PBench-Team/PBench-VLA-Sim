@@ -71,17 +71,38 @@ REAL_DATASET_LAYOUTS: Mapping[str, tuple[int, ...]] = MappingProxyType(
 )
 
 
+# Cells with no episode of their own that are still a *prefix* of one this
+# layout does have.  layout0 and layout2 both recorded ``task0`` (front box ->
+# left slot, then rear box -> right slot) from the same initial profile
+# ``task8`` starts from, so ``task8`` is that episode stopped after its first
+# transfer.  This is not the cross-layout borrowing S2_STATUS rules out: the
+# motion is the layout's own real evidence, and the clip declares the source it
+# is a prefix of (``replay.clips.DerivedFrom``).  Counts stay out of
+# ``REAL_DATASET_LAYOUTS``, which is a fact about the dataset and not a scope.
+DERIVED_LAYOUTS: Mapping[str, tuple[int, ...]] = MappingProxyType(
+    {
+        "task8": (0, 2),
+    }
+)
+
+
 def layouts_for_task(task_id: str) -> tuple[int, ...]:
-    """Numbered layouts this task is defined for; the rest are out of scope."""
+    """Numbered layouts this task is implemented for; the rest are out of scope."""
 
     try:
-        return REAL_DATASET_LAYOUTS[task_id]
+        native = REAL_DATASET_LAYOUTS[task_id]
     except (KeyError, TypeError) as error:
         raise KeyError(f"unknown toaster task {task_id!r}") from error
+    return tuple(sorted(set(native) | set(DERIVED_LAYOUTS.get(task_id, ()))))
 
 
 def is_covered(layout_id: int, task_id: str) -> bool:
-    return layout_id in REAL_DATASET_LAYOUTS.get(task_id, ())
+    """Whether the project implements this cell, natively or as a prefix."""
+
+    try:
+        return layout_id in layouts_for_task(task_id)
+    except KeyError:
+        return False
 
 
 def covered_cases(
