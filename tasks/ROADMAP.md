@@ -7,7 +7,8 @@
 | `desk01_v2/` | D1–D5 命名布局连续夹取与分拣 | S3：9 个 task、450 条专家数据生产 |
 | `tic_tac_toe/` | 单枚黑/白棋指定格位放置 | S3：验收左右侧随机布局后重新采集 150 条数据 |
 | `microwave/` | 门、抽屉、双向旋钮、提拉米苏放置 | S3：v1 已归档，v2 自动采集验证通过、人工复核待完成 |
-| `toaster/` | 面包机装配、面包搬运、滑杆和互锁按钮 | S2：六个原子任务的专家可行性与多视角门禁 |
+| `toaster/` | 面包机装配、面包搬运、滑杆和互锁按钮 | 历史 S2 实现，保留不改 |
+| `toaster_v2/` | 同上，对齐 toaster_v21 的 430 条配额 | 十格基线 10/10 已通过；家具坐标冻结；尚未采集 |
 
 四类任务共享 SO101、橙色桌面、三相机和 LeRobot v2.1。机械臂控制、相机、记录器及容器无关
 放置度量位于 `tasks/common/`；资产语义、场景、规划和成功判据留在具体任务目录。
@@ -57,3 +58,11 @@
   production preflight 和四分片采集；小规模试采使用生产计划的 `--limit`；
 - `v1_split_seed42.json` 是唯一权威数据规划，正式生产固定取其前 150 条；场景字段由
   `layout_seed` 运行时推导，不再维护其他版本清单。
+
+## Toaster v2 当前路线
+
+- 跳过 S2。任务 ID 等于 `toaster_v21` 的 `task_index`；五个布局的面包机和容器冻结在注册坐标，不按 episode 改场景。
+- 十格基线（每布局：夹取放置 + 上滑滑杆）已于 2026-08-29 全部通过：
+  `artifacts/tasks/toaster_v2/202608292102_baseline_align_traj_fix8/`，`automatic_checks_passed=true`。
+- 家具坐标未改；轨迹侧使用布局共享残差 `LAYOUT_RESIDUAL_M` 和局部修正。其余 21 个真机覆盖格尚未对齐。
+- 430 条仿真采集未开始。当前结论见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。

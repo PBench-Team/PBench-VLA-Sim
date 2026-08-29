@@ -14,7 +14,8 @@ tasks/
   desk01_v2/                 # S3：D1–D5 命名布局连续夹取/分拣
   tic_tac_toe/               # S3：单棋子指定格位放置、双层判定与专家采集
   microwave/                 # S3：v1 已归档，v2 正式数据自动验证通过、人工复核待完成
-  toaster/                   # S2：四布局 × 十任务，专家回放真机轨迹
+  toaster/                   # 历史 S2 实现，保留不改
+  toaster_v2/                # 对齐 toaster_v21：十格基线已通过，430 条尚未采集
 ```
 
 四个任务族的边界、随机布局定义和门禁见 [`ROADMAP.md`](ROADMAP.md)。
@@ -71,4 +72,5 @@ leader 读数到仿真弧度的换算（`leader_map.py`）。
 | `desk01_v2` | S3 | D1–D5、9 个 task、450 条生产计划已冻结；见 [`desk01_v2/README.md`](desk01_v2/README.md)。 |
 | `tic_tac_toe` | S2 | 完整格内随机场景已通过全量 S2；数据规划已收敛为 v1 前 150 条，等待正式采集。 |
 | `microwave` | S3 | v1 的 324 条保留为历史版本；v2 的 324 条已通过 7-worker 自动验证，等待人工三视角复核；见 [`microwave/S3_STATUS.md`](microwave/S3_STATUS.md)。 |
-| `toaster` | S2 | 专家改为回放 `toaster_v21` 真机轨迹（`toaster/replay/`）；范围收敛为真机采过的 30 个 `(布局, 任务)` 组合，动态 25/30、静态 30/30，剩余阻碍见 [`toaster/S2_STATUS.md`](toaster/S2_STATUS.md)。 |
+| `toaster` | S2（历史） | 旧实现保留不改。见 [`toaster/README.md`](toaster/README.md)。 |
+| `toaster_v2` | 仿真对齐真机 | 十格基线 10/10 已通过；家具坐标未改；430 条配额尚未采集。见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。 |

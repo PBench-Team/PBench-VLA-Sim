@@ -45,7 +45,8 @@ artifacts/datasets/sim/<task>/<RUN_ID>_<description>/
 | `desk01_v2` | `collect` | 单命令 `--workers` | 自动写成 9 个 task 数据集 |
 | `tic_tac_toe` | `collect` 后 `merge` | 外部并行多个 shard | merge 后生成 1 个数据集 |
 | `microwave` | `validate-v2` 后 `collect` | CLI 内部固定 7 worker | 自动 preflight、采集、合并和验证 |
-| `toaster` | `s2` | CLI 内部最多 40 case | 当前没有 S3 正式采集入口 |
+| `toaster` | `s2`（历史） | CLI 内部最多 40 case | 旧实现，保留不改 |
+| `toaster_v2` | `align` | CLI 内部最多 10 个基线格 | 十格基线 10/10 已通过；430 条尚未采集 |
 
 ## DESK01 v2
 
@@ -193,10 +194,37 @@ jq '{automatic_checks_passed, requested_episodes, successful_episodes,
 见 [`microwave/README.md`](microwave/README.md) 和
 [`microwave/S3_STATUS.md`](microwave/S3_STATUS.md)。
 
-## Toaster
+## Toaster v2
 
-Toaster 当前处于 S2，只能生成策略、静态门禁和三视角审核证据；当前 CLI 不会生成训练数据集。
-完整覆盖范围由 catalog 决定，范围外的 `(layout, task)` 会记入 `skipped_cases`。
+活动入口。跳过 S2，直接做仿真对齐真机。任务 ID 等于 `toaster_v21` 的 `task_index`；
+五个布局的面包机和容器固定。十格基线已于 2026-08-29 通过
+（`artifacts/tasks/toaster_v2/202608292102_baseline_align_traj_fix8/`，
+`automatic_checks_passed=true`）。下面命令用于复现该门禁，不是尚未完成的工作。
+430 条配额尚未采集。当前结论见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。
+
+```bash
+TOASTER_ALIGN="$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_baseline_align"
+
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 catalog
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 baseline
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 fit
+
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 align \
+  --max-workers 10 \
+  --output-dir "$TOASTER_ALIGN"
+
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 probe \
+  --layout 1 --task task3 \
+  --output "$TOASTER_ALIGN/layout1_task3.mp4"
+```
+
+`fit` 只给出毫米级布局建议，不改 `layout.py`。本轮基线没有把候选写回五组坐标。
+详见 [`toaster_v2/README.md`](toaster_v2/README.md) 与 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。
+
+## Toaster（历史）
+
+旧 `tasks.toaster` 保留不改。当时处于 S2，只能生成策略、静态门禁和三视角审核证据。
+完整覆盖范围由旧 catalog 决定，范围外的 `(layout, task)` 会记入 `skipped_cases`。
 
 ```bash
 TOASTER_S2="$ARTIFACTS_ROOT/tasks/toaster/${RUN_ID}_real_covered_s2"

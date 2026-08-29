@@ -1,0 +1,58 @@
+# Toaster v2
+
+对齐 `toaster_v21` 真机数据集的仿真任务。旧目录 [`../toaster/`](../toaster/) 保留不改。
+本包跳过 S2。十格基线已在冻结布局上通过；当前完成情况见 [`STATUS.md`](STATUS.md)。尚未按 430 条配额采集。
+
+## 合同
+
+- **任务 ID = 数据集 `task_index`**。`task3` 就是真机的双面包夹取放置，不再经过旧 catalog 的换号。
+- **五个布局，面包机和容器固定。** 允许为了对齐真机轨迹做一次微调，但定下来的只能是五组坐标，禁止按 episode / clip 改场景。本轮冻结的是注册值本身，没有改坐标。
+- **优先级：先位置，后轨迹。** 位置已冻结；剩余残差走 `replay.correction`。
+- **配额 430 条**，格子与真机逐格对应，见 `ids.REAL_DATASET_QUOTA`。
+
+布局与真机 episode：
+
+| ID | 真机 episode | 面包机 XY (m) | 容器 XY (m) |
+| --- | --- | --- | --- |
+| 0 | 000000–000121 | `(0.124, 0.331)` | `(-0.116, 0.270)` |
+| 1 | 000122–000148、000288–000429 | `(0.070, 0.342)` | `(-0.128, 0.165)` |
+| 2 | 000149–000171 | `(0.075, 0.330)` | `(0.166, 0.144)` |
+| 3 | 000221–000287 | `(-0.045, 0.327)` | `(0.140, 0.243)` |
+| 4 | 000172–000220 | `(0.028, 0.330)` | `(0.166, 0.144)` |
+
+五组坐标已冻结为上述注册值，没有写回毫米级平移。轨迹侧另有一组共享残差 `LAYOUT_RESIDUAL_M`（面包机最大约 6 mm，容器最大约 14 mm），见 [`STATUS.md`](STATUS.md)。
+
+## 第一批基线（每场景两格）
+
+夹取放置对位置最敏感，上滑滑杆是唯一大转腕机构动作。每个布局先做这两类；真机没采过的格不编造。
+这十格已于 2026-08-29 全部通过（`202608292102_baseline_align_traj_fix8`，`automatic_checks_passed=true`）。
+
+| 布局 | 夹取放置 | 上滑滑杆 | 说明 |
+| ---: | --- | --- | --- |
+| 0 | `task3`（11） | `task6`（20） | 无单独 `task7`，用含上滑的复合任务 |
+| 1 | `task3`（12） | `task7`（41） | |
+| 2 | `task5`（9） | `task6`（14） | 无双面包搬运，`task5`/`task6` 是该桌全部格子 |
+| 3 | `task3`（20） | `task4`（20） | 真机没有滑杆，第二格用另一个双搬运 |
+| 4 | `task3`（7） | `task7`（9） | |
+
+回放不再按 clip 平移家具：丢弃 `toaster_bias_mm` / `container_bias_mm`。单条 episode 的
+`object_xy` 只用来把**轨迹**对准这五个冻结位姿，不生成新的场景。每个布局另有一组共享的
+毫米级 tool residual（`layout.LAYOUT_RESIDUAL_M`）。面包片仍按座位摆放；剩下的残差交给
+correction。
+
+磁盘上的 clip 文件仍是旧 catalog 文件名，`ids.CLIP_TASK_NAME` 是唯一翻译。
+
+## 入口
+
+```bash
+python -m tasks.toaster_v2 catalog
+python -m tasks.toaster_v2 baseline
+python -m tasks.toaster_v2 fit
+python -m tasks.toaster_v2 probe --layout 1 --task task3 --output /tmp/task3.mp4
+python -m tasks.toaster_v2 align \
+  --output-dir artifacts/tasks/toaster_v2/<timestamp>_baseline_align
+```
+
+`fit` 只读 clip 锚点，给出每张桌子相对当前坐标的毫米级建议，不改 `layout.py`。本轮基线没有把候选写回五组坐标。
+
+无显示的服务器上设 `MUJOCO_GL=egl`。产物写到 `artifacts/tasks/toaster_v2/`。
