@@ -1,6 +1,11 @@
 """Reproduce real toaster_v21 trajectories inside the simulated layouts."""
 
-from tasks.toaster.replay.clips import RealClip, available_clips, clip_for
+from tasks.toaster.replay.clips import (
+    RealClip,
+    available_clips,
+    clip_for,
+    clip_variants,
+)
 from tasks.toaster.replay.correction import (
     ReplayTrace,
     StepPhase,
@@ -18,6 +23,7 @@ __all__ = [
     "available_clips",
     "build_targets",
     "clip_for",
+    "clip_variants",
     "local_corrections",
     "replay_task",
     "resolve_phases",

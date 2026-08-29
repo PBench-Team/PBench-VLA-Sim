@@ -125,10 +125,19 @@ S2 的 `config_snapshot.json` 从编译后模型逐关节读取实际值，不�
 
 每格用的是**本布局自己的**真机 episode，或本布局某条 episode 的前缀；两者都没有的组合
 直接不实现（见上文「任务」）。实际使用的 episode 号和标定量在 S2 报告的
-`layouts.<id>.real_clips` 里。
+`layouts.<id>.real_clips` 里。唯一的例外是 layout3 `task2`/`task3`——它们现在用的是
+layout2 的 `ep000186`/`ep000187`，本布局自己的 7 条全都回放不干净，见
+[`DIVERSITY_PLAN.md`](DIVERSITY_PLAN.md) 7。
+
+`real_clips/` 根目录是**每个覆盖格子恰好一条**参考 clip，S2 用的就是它；
+子目录 `real_clips/variants/` 是同一格子**其他也能干净回放的真机 episode**，
+共 229 条覆盖 25 个格子，文件名 `layout{N}_{task}_ep{NNNNNN}.json`，
+每条自带被验收时的那组标定。用 `clip_variants(layout_id, task_id)` 取，
+没有变体的格子返回空元组。`clip_for` 和 `available_clips()` 的语义不受影响
+（那个 glob 不递归）。这是行为多样性的主要来源，见
+[`DIVERSITY_PLAN.md`](DIVERSITY_PLAN.md) 3。
 
 批量导出新 clip 用 `tools/toaster_export_clips.py`（只在 Mac 上跑，真机数据集在那里）。
-把每格的一条 clip 扩到几十条是行为多样性的主要来源，见 [`DIVERSITY_PLAN.md`](DIVERSITY_PLAN.md)。
 
 ## 失败与视频合同
 

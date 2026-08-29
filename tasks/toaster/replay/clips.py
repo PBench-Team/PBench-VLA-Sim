@@ -19,6 +19,10 @@ from pathlib import Path
 import numpy as np
 
 CLIP_DIR = Path(__file__).resolve().parents[2] / "assets" / "toaster" / "real_clips"
+# The extra real episodes that replay clean on their own calibration.  They sit
+# in a subdirectory so ``available_clips`` keeps meaning "one reference clip per
+# covered cell" - that glob is not recursive.
+VARIANT_DIR = CLIP_DIR / "variants"
 OWNERS = ("toaster", "container")
 
 
@@ -87,7 +91,9 @@ def _materialise(payload: dict) -> dict:
     if source is None:
         return payload
 
-    parent = json.loads((CLIP_DIR / f"layout{payload['layout']}_{source['task']}.json").read_text())
+    parent = json.loads(
+        (CLIP_DIR / f"layout{payload['layout']}_{source['task']}.json").read_text()
+    )
     cut = int(source["cut_frame"])
     joints = parent["joints_rad"]
     if not 0 < cut < len(joints):
@@ -158,6 +164,23 @@ def clip_for(layout_id: int, task_id: str) -> RealClip:
     return _from_dict(_materialise(json.loads(path.read_text())))
 
 
+@lru_cache(maxsize=None)
+def clip_variants(layout_id: int, task_id: str) -> tuple[RealClip, ...]:
+    """Every extra clean clip for one cell, oldest episode first.
+
+    ``clip_for`` returns the one clip a cell is guaranteed to have; these are
+    the other real episodes of the same cell that replay clean, each carrying
+    the calibration it was accepted with.  A cell can have none - the pool is a
+    bonus on top of the reference clip, never a replacement for it.
+    """
+
+    prefix = f"layout{int(layout_id)}_{task_id}_ep"
+    return tuple(
+        _from_dict(_materialise(json.loads(path.read_text())))
+        for path in sorted(VARIANT_DIR.glob(f"{prefix}*.json"))
+    )
+
+
 def available_clips() -> tuple[tuple[int, str], ...]:
     pairs = []
     for path in sorted(CLIP_DIR.glob("layout*_task*.json")):
@@ -171,6 +194,8 @@ __all__ = [
     "CLIP_DIR",
     "DerivedFrom",
     "RealClip",
+    "VARIANT_DIR",
     "available_clips",
     "clip_for",
+    "clip_variants",
 ]

@@ -5,27 +5,38 @@
 
 ## 当前基线
 
-- 日期：2026-08-28（Asia/Shanghai）
+- 日期：2026-08-29（Asia/Shanghai）
 - 代码状态：未提交工作树
 - 专家：回放真机 clip（`tasks/toaster/replay/`）+ 局部修正（`replay/correction.py`）
 - 范围：**32 个案例**。8 个既没采过、也无法从本布局其他 episode 派生的组合不实现，见
   `catalog.REAL_DATASET_LAYOUTS` 与 `catalog.DERIVED_LAYOUTS`；S2 把它们记进 `skipped_cases`
-- S2 产物：`../artifacts/tasks/toaster/202608281400_clip_exporter/s2_32cells/`
+- S2 产物：`../artifacts/tasks/toaster/202608291700_s2_validated/`
 - 静态场景验证：**32/32**
 - 动态任务验证：**32/32**
 - 视频完整性：32/32 案例视频 + 10/10 任务纵向总览可解码
 - 自动门禁：**通过**
-- 运行耗时：144.2 秒（32 worker，`MUJOCO_GL=egl`）
-- 自动化测试：`pytest -k toaster` 在 87 上 **189 passed / 0 failed**；Mac 上
+- 运行耗时：65.6 秒（`MUJOCO_GL=egl`）
+- 自动化测试：`pytest -k toaster` 在 87 上 **290 passed / 0 failed**；Mac 上
   `test_a_slice_caught_on_the_container_rim_is_not_a_placement` 失败，与本轮改动无关
 - Ruff：通过
-- 人工视频审核：**第一轮已做，挑出 5 个缺陷（见下）；4 个已修，1 个待补真机 clip**
+- 人工视频审核：**第一轮已做，挑出 5 个缺陷（见下）；4 个已修，1 个待补真机 clip**。
+  变体轨迹另抽检 30/229（2026-08-29）：**29 干净 / 1 松手偏快**，
+  已判定为已知局限、不改判据也不剔除，见 [`DIVERSITY_PLAN.md`](DIVERSITY_PLAN.md) 7.5
 - S3 专家采集：仍需一轮人工复审后才可进入
 
-本轮在上一轮基线上新增两个**派生格**（layout0 / layout2 的 `task8`，是本布局 `task0`
-的前缀，见 [`README.md`](README.md)「任务」与 [`DIVERSITY_PLAN.md`](DIVERSITY_PLAN.md) 2），
-原有 30 格没有回退。数据多样性的整体路线、P1 导出器与 P2 布局采样器的首轮实测见
-[`DIVERSITY_PLAN.md`](DIVERSITY_PLAN.md)。
+本轮做完了 P1：从 419 条新导出的候选里筛+扫出 **229 条干净的母轨迹**，
+覆盖 **25 / 32 格**（中位数 6 条/格，最多 39 条），落在
+`tasks/assets/toaster/real_clips/variants/`，用 `clip_variants(layout_id, task_id)` 取。
+参考 clip 一格一条的契约没变，S2 用的仍是参考 clip。
+
+同一轮里 **9 个格子的参考 clip 被换成了同一条 episode 的更干净标定**
+（layout0 `task2`、layout1 `task0`/`task6`/`task8`/`task9`、layout2 `task1`/`task7`、
+layout3 `task0`/`task9`），`layout1 task6` 的 `mechanism_bias_mm` 随之删掉。
+换的是**整份被验收的原件**，不是只填新数值——只填数值那一版 S2 掉到 31/32，
+详见 [`DIVERSITY_PLAN.md`](DIVERSITY_PLAN.md) 3.5。
+
+上一轮的两个**派生格**（layout0 / layout2 的 `task8`）没有回退。
+数据多样性的整体路线与逐项实测见 [`DIVERSITY_PLAN.md`](DIVERSITY_PLAN.md)。
 
 下面这一节是**人工审片第一轮反馈**的结果。上一轮固化下来的东西（容器座位从打印件解出、`mechanism_drive` / `seat_impact` / `grasp_disturbance` 三个质量量、逐机构步骤的`mechanism_bias_mm`）见 [`ACTION_SPEC.md`](ACTION_SPEC.md) 1.2.1、3.4.1、3.7.2–3.7.4，过程走 Git 历史。
 

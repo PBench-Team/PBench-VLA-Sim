@@ -18,7 +18,15 @@ from tasks.toaster.catalog import (
 from tasks.toaster.environment import make_env
 from tasks.toaster.instance import instance_for_task
 from tasks.toaster.layout import LAYOUT_IDS, scene_for_layout
-from tasks.toaster.replay.clips import Anchor, RealClip, available_clips, clip_for
+from tasks.toaster.replay.clips import (
+    CLIP_DIR,
+    VARIANT_DIR,
+    Anchor,
+    RealClip,
+    available_clips,
+    clip_for,
+    clip_variants,
+)
 from tasks.toaster.replay.retarget import (
     CONTROL_HZ,
     anchor_schedule,
@@ -52,6 +60,34 @@ def _clip(anchors, frames: int = 120) -> RealClip:
 
 def test_exactly_the_covered_cases_have_a_reference_clip():
     assert set(available_clips()) == {(layout, task) for task, layout in COVERED}
+
+
+def test_variants_do_not_disturb_the_one_reference_clip_per_cell():
+    """The pool lives in a subdirectory precisely so this glob stays exact."""
+
+    assert VARIANT_DIR.parent == CLIP_DIR
+    assert set(available_clips()) == {(layout, task) for task, layout in COVERED}
+
+
+@pytest.mark.parametrize(("task_id", "layout_id"), COVERED)
+def test_every_variant_belongs_to_the_cell_its_name_claims(task_id, layout_id):
+    for clip in clip_variants(layout_id, task_id):
+        assert clip.layout == layout_id
+        assert clip.task == task_id
+        assert clip.frame_count > 0
+
+
+@pytest.mark.parametrize(("task_id", "layout_id"), COVERED)
+def test_a_variant_is_a_different_episode_from_the_reference(task_id, layout_id):
+    """A pool that repeated the reference clip would add no diversity at all."""
+
+    episodes = [clip.episode for clip in clip_variants(layout_id, task_id)]
+    assert len(episodes) == len(set(episodes))
+    assert clip_for(layout_id, task_id).episode not in episodes
+
+
+def test_a_cell_with_no_variants_is_allowed_and_returns_empty():
+    assert clip_variants(0, "task7") == ()
 
 
 def test_uncovered_cases_are_not_implemented():
@@ -124,13 +160,20 @@ def test_warp_is_zero_at_both_ends_and_flat_across_an_anchor():
 def test_the_bias_offsets_only_its_own_object():
     scene = scene_for_layout(0)
     centers = object_centers_m(scene)
-    clip = _clip([Anchor(frame=60, owner="container", object_xy_m=(0.0, 0.0),
-                         kind="grasp")])
+    clip = _clip(
+        [Anchor(frame=60, owner="container", object_xy_m=(0.0, 0.0), kind="grasp")]
+    )
     biased = RealClip(
-        episode=clip.episode, layout=clip.layout, task=clip.task, fps=clip.fps,
-        anchors=clip.anchors, joints_rad=clip.joints_rad,
-        bias_m={"toaster": np.array([0.0, 0.0, 0.05]),
-                "container": np.array([0.0, -0.004, 0.0])},
+        episode=clip.episode,
+        layout=clip.layout,
+        task=clip.task,
+        fps=clip.fps,
+        anchors=clip.anchors,
+        joints_rad=clip.joints_rad,
+        bias_m={
+            "toaster": np.array([0.0, 0.0, 0.05]),
+            "container": np.array([0.0, -0.004, 0.0]),
+        },
     )
     warp = warp_schedule(biased, scene)[60]
     assert warp == pytest.approx(centers["container"] + np.array([0.0, -0.004, 0.0]))
@@ -186,9 +229,7 @@ def test_the_shift_keeps_the_wrist_pointing_the_same_way_about_the_base():
         solver = ToolRetargeter(env.model, env.data)
         reference = np.array([0.2, -0.9, 1.0, 0.7, 0.1, 0.4])
         before_point, before_rotation, _ = solver.tool_pose(reference)
-        solved, _, wrist_error = solver.solve(
-            reference, np.array([0.03, 0.0, 0.0])
-        )
+        solved, _, wrist_error = solver.solve(reference, np.array([0.03, 0.0, 0.0]))
         after_point, after_rotation, _ = solver.tool_pose(solved)
         turn = np.arctan2(
             after_point[1] - solver.base_xy[1], after_point[0] - solver.base_xy[0]
@@ -196,7 +237,10 @@ def test_the_shift_keeps_the_wrist_pointing_the_same_way_about_the_base():
             before_point[1] - solver.base_xy[1], before_point[0] - solver.base_xy[0]
         )
         cos, sin = np.cos(turn), np.sin(turn)
-        expected = np.array([[cos, -sin, 0.0], [sin, cos, 0.0], [0.0, 0.0, 1.0]]) @ before_rotation
+        expected = (
+            np.array([[cos, -sin, 0.0], [sin, cos, 0.0], [0.0, 0.0, 1.0]])
+            @ before_rotation
+        )
         assert wrist_error < 0.03
         assert np.max(np.abs(after_rotation - expected)) < 0.03
     finally:
@@ -276,9 +320,9 @@ def test_a_nudged_slice_moves_its_grasp_and_leaves_its_placement_alone():
     # task0 is front box -> left slot, then rear box -> right slot; anchors run
     # grasp, release, grasp, release, so the left slice owns anchor 0 only
     assert set(offsets) == {0}
-    expected = np.asarray(
-        instance.bread_poses["left"].position_m
-    ) - np.asarray(seated_bread_pose(scene, "front_container").position_m)
+    expected = np.asarray(instance.bread_poses["left"].position_m) - np.asarray(
+        seated_bread_pose(scene, "front_container").position_m
+    )
     np.testing.assert_allclose(offsets[0], expected, atol=1e-12)
     assert np.linalg.norm(expected) == pytest.approx(np.hypot(0.006, 0.002), abs=1e-9)
 
@@ -294,4 +338,6 @@ def test_a_nudged_slice_moves_its_grasp_and_leaves_its_placement_alone():
 
 def test_offsets_need_an_instance_to_read():
     scene = scene_for_layout(0)
-    assert grasp_slice_offsets(clip_for(0, "task0"), get_task("task0"), scene, None) == {}
+    assert (
+        grasp_slice_offsets(clip_for(0, "task0"), get_task("task0"), scene, None) == {}
+    )
