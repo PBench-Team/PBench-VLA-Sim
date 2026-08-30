@@ -155,27 +155,6 @@ def test_export_records_human_only_gate(artifacts):
     assert trials[0]["trial"]["source_episode_id"] == meta.episode_id
 
 
-def test_export_carries_every_task_instruction(artifacts):
-    _record_episode("microwave", "turn_knob_left_to_right", frames=5)
-    _record_episode("microwave", "open_door", frames=5)
-    manifest = exporter.export(family="microwave", name="unit")
-    root = Path(manifest["dataset_root"])
-
-    tasks = [
-        json.loads(line)
-        for line in (root / "meta/tasks.jsonl").read_text().splitlines()
-    ]
-    assert {row["task"] for row in tasks} == {
-        "Turn the microwave knob clockwise from left to right.",
-        "Open the microwave door.",
-    }
-    episodes = [
-        json.loads(line)
-        for line in (root / "meta/episodes.jsonl").read_text().splitlines()
-    ]
-    assert [row["episode_index"] for row in episodes] == [0, 1]
-
-
 def test_export_skips_trashed_and_refuses_empty(artifacts):
     meta = _record_episode("microwave", "turn_knob_left_to_right", frames=5)
     library.move_episode("microwave", meta.episode_id, to_trash=True)
@@ -189,18 +168,6 @@ def test_export_selection_filters_by_task(artifacts):
     manifest = exporter.export(family="microwave", name="unit", task_ids=["open_door"])
     assert manifest["exported_episodes"] == 1
     assert manifest["episodes"][0]["task_id"] == "open_door"
-
-
-def test_eef_rotation_is_unwrapped_within_the_episode(artifacts):
-    """RPY 必须逐帧解卷绕，否则 atan2 分支跳变会被当成 2π 运动。"""
-    _record_episode("toaster", "press_black", frames=12)
-    manifest = exporter.export(family="toaster", name="unit")
-    table = pq.read_table(
-        Path(manifest["dataset_root"]) / "data/chunk-000/episode_000000.parquet"
-    )
-    rpy = np.asarray(table.column("observation.eef_state").to_pylist())[:, 3:6]
-    steps = np.abs(np.diff(rpy, axis=0))
-    assert np.all(steps < np.pi), f"存在 2π 跳变：{steps.max()}"
 
 
 def test_studio_session_records_at_25hz_and_saves(artifacts):

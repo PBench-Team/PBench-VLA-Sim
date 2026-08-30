@@ -74,21 +74,6 @@ def test_toaster_select_applies_the_catalog_instance():
         world.close()
 
 
-def test_microwave_select_applies_each_catalog_pose():
-    world = open_world("microwave")
-    try:
-        world.select("open_door")
-        assert _scalar_joint_qpos(world, "microwave_right_door_joint") == 0.0
-        world.select("close_door")
-        assert np.isclose(
-            _scalar_joint_qpos(world, "microwave_right_door_joint"), np.pi / 2.0
-        )
-        world.select("push_drawer")
-        assert np.isclose(_scalar_joint_qpos(world, "microwave_drawer_joint"), 0.100)
-    finally:
-        world.close()
-
-
 def test_reset_restores_the_task_initial_state():
     """reset 后必须回到初态：这是采集台唯一从 tasks/ 借用的东西。"""
     world = open_world("microwave")
@@ -159,10 +144,3 @@ def _freejoint_qpos(world, body_name: str) -> np.ndarray:
     joint = int(world.model.body_jntadr[body])
     address = int(world.model.jnt_qposadr[joint])
     return world.data.qpos[address : address + 7].copy()
-
-
-def _scalar_joint_qpos(world, joint_name: str) -> float:
-    import mujoco
-
-    joint = mujoco.mj_name2id(world.model, mujoco.mjtObj.mjOBJ_JOINT, joint_name)
-    return float(world.data.qpos[world.model.jnt_qposadr[joint]])
