@@ -46,7 +46,8 @@ artifacts/datasets/sim/<task>/<RUN_ID>_<description>/
 | `tic_tac_toe` | `collect` 后 `merge` | 外部并行多个 shard | merge 后生成 1 个数据集 |
 | `microwave` | `validate-v2` 后 `collect` | CLI 内部固定 7 worker | 自动 preflight、采集、合并和验证 |
 | `toaster` | `s2`（历史） | CLI 内部最多 40 case | 旧实现，保留不改 |
-| `toaster_v2` | `align` | CLI 内部最多 10 个基线格 | 十格基线 10/10 已通过；430 条尚未采集 |
+| `toaster_v2` | `align --scope covered` | CLI 内部最多 24 个 job | 十格基线 10/10；覆盖格 × 3 条 65/82；430 条尚未采集 |
+| `toaster_v3` | `search --scope covered` | CLI 内部最多 24 个 job | 不改动作；共享桌面高度 + 场景 XY；夹取改面包位 |
 
 ## DESK01 v2
 
@@ -199,18 +200,21 @@ jq '{automatic_checks_passed, requested_episodes, successful_episodes,
 活动入口。跳过 S2，直接做仿真对齐真机。任务 ID 等于 `toaster_v21` 的 `task_index`；
 五个布局的面包机和容器固定。十格基线已于 2026-08-29 通过
 （`artifacts/tasks/toaster_v2/202608292102_baseline_align_traj_fix8/`，
-`automatic_checks_passed=true`）。下面命令用于复现该门禁，不是尚未完成的工作。
+`automatic_checks_passed=true`）。覆盖格 × 3 条轨迹当前 **65/82**
+（`artifacts/tasks/toaster_v2/202608292247_slot_z_splitcap/`）。
 430 条配额尚未采集。当前结论见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。
 
 ```bash
-TOASTER_ALIGN="$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_baseline_align"
+TOASTER_ALIGN="$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_covered_align"
 
 env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 catalog
 env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 baseline
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 covered
 env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 fit
 
 env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 align \
-  --max-workers 10 \
+  --scope covered --trajectories 3 \
+  --max-workers 8 \
   --output-dir "$TOASTER_ALIGN"
 
 env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 probe \
@@ -218,8 +222,25 @@ env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 probe \
   --output "$TOASTER_ALIGN/layout1_task3.mp4"
 ```
 
-`fit` 只给出毫米级布局建议，不改 `layout.py`。本轮基线没有把候选写回五组坐标。
+`fit` 只给出毫米级布局建议，不改 `layout.py`。五组布局坐标保持冻结。
 详见 [`toaster_v2/README.md`](toaster_v2/README.md) 与 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。
+
+## Toaster v3
+
+独立检测入口，不改 `toaster_v2`，不改数据集动作。五个布局共用一个桌面高度，场景 XY 用按钮/滑杆/放置确定，夹取失败只动面包初始位。
+覆盖格 82 条此前独立桌面高度为 49/82。当前结论见 [`toaster_v3/STATUS.md`](toaster_v3/STATUS.md)。
+
+```bash
+TOASTER_V3="$ARTIFACTS_ROOT/tasks/toaster_v3/${RUN_ID}_search_shared_covered"
+
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 catalog
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 propose
+
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 search \
+  --scope covered --trajectories 3 \
+  --max-workers 8 \
+  --output-dir "$TOASTER_V3"
+```
 
 ## Toaster（历史）
 
