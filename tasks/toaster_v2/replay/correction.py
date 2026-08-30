@@ -77,7 +77,11 @@ from tasks.toaster_v2.success import (
 MAX_CORRECTION_PASSES = 3
 # A correction has to stay a correction: past this the trajectory is no longer
 # the operator's, and the arm is being aimed somewhere it was never driven.
+# Slot picks keep a per-axis cap so a 40 mm Y miss does not shrink a 35 mm
+# height close.  Container picks keep the Euclidean cap: 50 mm of z on
+# layout3 task9 ep267 ejected a slice that 40 mm Euclidean had seated.
 MAX_LOCAL_SHIFT_M = 0.040
+MAX_SLOT_AXIS_M = 0.050
 # A slice further than this from the tool point at its own release frame is not
 # in the jaws any more, so the miss happened upstream and moving the release
 # only drops it somewhere else.  The jaw pads span 25 mm either side of the
@@ -94,6 +98,10 @@ MIN_ESCAPE_FRAMES = 10
 # after the grasp (layout0 task3).  A mid-carry drop of a real pick opens it
 # around 100 (layout4 task3).  Only the latter gets a dual grasp+release knot.
 MIN_CARRY_HOLD_FRAMES = 40
+# Slot-to-box misses loiter next to a slice that never left the toaster, then
+# trip carry_drops at 60 mm.  Dual knots are only for bread that actually
+# travelled away from the source seat (layout1 task4 ep308, 150 mm).
+SOURCE_LEAVE_XY_M = 0.030
 # Both mechanism endpoints are hard stops, so a little past is free.  A press
 # that already touched still spends the first millimetres on contact compliance,
 # so the overshoot is the button's own travel, not a token 2 mm.
@@ -865,6 +873,35 @@ def lock_mechanism_frames(
     )
 
 
+def _limit_transfer_shift(
+    shift: np.ndarray, source: str | None = None
+) -> np.ndarray:
+    """Limit a bread-transfer knot without mixing slot height into XY scale."""
+
+    value = np.asarray(shift, dtype=float)
+    if source in TOASTER_SLOTS:
+        return np.clip(value, -MAX_SLOT_AXIS_M, MAX_SLOT_AXIS_M)
+    norm = float(np.linalg.norm(value))
+    if norm > MAX_LOCAL_SHIFT_M:
+        value = value * (MAX_LOCAL_SHIFT_M / norm)
+    return value
+
+
+def _bread_left_source(
+    scene: ToasterScene,
+    step: BreadTransfer,
+    trace: ReplayTrace,
+    drop_control_frame: int,
+) -> bool:
+    """Whether the slice had left its source seat when the gap opened."""
+
+    source = np.asarray(seated_bread_pose(scene, step.source).position_m)
+    centers = trace.bread_center_m[step.bread]
+    index = int(np.clip(drop_control_frame, 0, len(centers) - 1))
+    bread = np.asarray(centers[index], dtype=float)
+    return float(np.linalg.norm(bread[:2] - source[:2])) >= SOURCE_LEAVE_XY_M
+
+
 def _placement_shift(
     scene: ToasterScene,
     step: BreadTransfer,
@@ -890,10 +927,12 @@ def _placement_shift(
         tool = trace.tool_at(grasp_frame)
         pinch = float(np.linalg.norm(bread - tool))
         over = float(np.linalg.norm((bread - tool)[:2]))
-        # A slice the pads already closed on, then lost mid-carry, is a squeeze
-        # problem.  Moving the grasp dives into a good pick (layout4 task3):
-        # XY is already on the bread, leftover z is the approach height.
-        if pinch <= PINCHED_SLICE_RADIUS_M or over <= 0.010:
+        # A slice the pads already closed on in 3D, then lost mid-carry, is a
+        # squeeze problem.  XY-close on a container used to hide leftover
+        # approach height that layout4 needed; on a slot it hides the 35 mm
+        # height miss that leaves the bread in the toaster.
+        xy_pinched = over <= 0.010 and step.source not in TOASTER_SLOTS
+        if pinch <= PINCHED_SLICE_RADIUS_M or xy_pinched:
             return (
                 np.zeros(3),
                 (
@@ -903,11 +942,12 @@ def _placement_shift(
                 pinch,
                 grasp_frame,
             )
-        shift = np.array([bread[0] - tool[0], bread[1] - tool[1], 0.0])
-        # Rear-container pockets sit below the tool; slots do not.  Driving z
-        # into a toaster slot jams the jaws and drops the next slice.
-        if step.source not in TOASTER_SLOTS:
-            shift[2] = bread[2] - tool[2]
+        # Slot and container misses are the same geometry: the tool is above
+        # the slice.  Zeroing z on slots left the pads 30-45 mm high and the
+        # bread in the toaster.
+        shift = np.array(
+            [bread[0] - tool[0], bread[1] - tool[1], bread[2] - tool[2]]
+        )
         miss = float(np.linalg.norm(shift))
         return (
             shift,
@@ -1050,29 +1090,28 @@ def local_corrections(
                 drop is not None
                 and int(drop["frame"]) - trace.control_index(grasp_frame)
                 >= MIN_CARRY_HOLD_FRAMES
+                and _bread_left_source(scene, step, trace, int(drop["frame"]))
             ):
-                # Held, then lost mid-carry.  Recenter XY; a z dive onto an
-                # already-touching slice is how layout4's second bread flicks
-                # out of the pads.
+                # Held, then lost mid-carry after leaving the source.  Slot
+                # picks that never left the toaster are missed picks, not this;
+                # they go through ``_placement_shift`` so the 35 mm height gap
+                # is closed.  A z dive into a slot that already yielded the
+                # slice is how the second bread flicks out of the pads.
                 bread = trace.bread_center_at(step.bread, grasp_frame)
                 tool = trace.tool_at(grasp_frame)
-                # Full 3D onto the live slice.  Capping z at 12 mm left layout4
-                # 11 mm above the bread and the pads never closed on it.
-                shift = np.array(
-                    [bread[0] - tool[0], bread[1] - tool[1], bread[2] - tool[2]]
-                )
+                shift = np.array([bread[0] - tool[0], bread[1] - tool[1], 0.0])
+                if step.source not in TOASTER_SLOTS:
+                    # Full 3D onto a container slice.  Capping z at 12 mm left
+                    # layout4 11 mm above the bread and the pads never closed.
+                    shift[2] = bread[2] - tool[2]
+                shift = _limit_transfer_shift(shift, step.source)
                 miss = float(np.linalg.norm(shift))
-                if miss > MAX_LOCAL_SHIFT_M:
-                    shift = shift * (MAX_LOCAL_SHIFT_M / miss)
-                    miss = MAX_LOCAL_SHIFT_M
                 seated = np.asarray(seated_bread_pose(scene, step.target).position_m)
                 tool_r = trace.tool_at(phase.key_frame)
-                release_shift = np.array(
-                    [seated[0] - tool_r[0], seated[1] - tool_r[1], 0.0]
+                release_shift = _limit_transfer_shift(
+                    np.array([seated[0] - tool_r[0], seated[1] - tool_r[1], 0.0]),
+                    step.source,
                 )
-                rel_norm = float(np.linalg.norm(release_shift))
-                if rel_norm > MAX_LOCAL_SHIFT_M:
-                    release_shift = release_shift * (MAX_LOCAL_SHIFT_M / rel_norm)
                 reason = (
                     f"slice dropped {int(drop['frames_early'])} frames early, "
                     f"grasp recentered {miss * 1000.0:.1f} mm"
@@ -1097,7 +1136,7 @@ def local_corrections(
         # onto the pick yanks the slice out of the pocket instead of seating it.
         if previous is not None and previous.frame == frame:
             # Mechanism depth stacks; a transfer re-measure at the same grasp
-            # replaces, or three 18 mm recenters become a 40 mm overshoot.
+            # replaces, or three leftover height closes overshoot the slice.
             total = (
                 shift if previous.kind == "bread_transfer" else previous.shift_m + shift
             )
@@ -1105,9 +1144,14 @@ def local_corrections(
         else:
             total = shift
             use_frame = frame
-        norm = float(np.linalg.norm(total))
-        if norm > MAX_LOCAL_SHIFT_M:
-            total = total * (MAX_LOCAL_SHIFT_M / norm)
+        if isinstance(step, BreadTransfer):
+            total = _limit_transfer_shift(total, step.source)
+        else:
+            norm = float(np.linalg.norm(total))
+            if norm > MAX_LOCAL_SHIFT_M:
+                total = total * (MAX_LOCAL_SHIFT_M / norm)
+        if isinstance(step, BreadTransfer) and secondary_shift is not None:
+            secondary_shift = _limit_transfer_shift(secondary_shift, step.source)
         updated[phase.step_index] = StepCorrection(
             step_index=phase.step_index,
             kind=step.kind,
@@ -1123,8 +1167,11 @@ def local_corrections(
 __all__ = [
     "MAX_CORRECTION_PASSES",
     "MAX_LOCAL_SHIFT_M",
+    "MAX_SLOT_AXIS_M",
     "MECHANISM_JOINT_BY_KIND",
     "RIM_HEIGHT_M",
+    "SOURCE_LEAVE_XY_M",
+    "_limit_transfer_shift",
     "ReplayTrace",
     "StepCorrection",
     "StepPhase",

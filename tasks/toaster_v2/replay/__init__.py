@@ -3,8 +3,11 @@
 from tasks.toaster_v2.replay.clips import (
     RealClip,
     available_clips,
+    cell_clip_pool,
     clip_for,
+    clip_for_episode,
     clip_variants,
+    sample_cell_clips,
 )
 from tasks.toaster_v2.replay.correction import (
     ReplayTrace,
@@ -22,8 +25,11 @@ __all__ = [
     "StepPhase",
     "available_clips",
     "build_targets",
+    "cell_clip_pool",
     "clip_for",
+    "clip_for_episode",
     "clip_variants",
+    "sample_cell_clips",
     "local_corrections",
     "replay_task",
     "resolve_phases",

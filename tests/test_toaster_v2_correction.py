@@ -8,8 +8,13 @@ from tasks.toaster_v2.instance import seated_bread_pose
 from tasks.toaster_v2.layout import scene_for_layout
 from tasks.toaster_v2.replay.correction import (
     HELD_SLICE_RADIUS_M,
+    MAX_LOCAL_SHIFT_M,
+    MAX_SLOT_AXIS_M,
     PINCHED_SLICE_RADIUS_M,
+    SOURCE_LEAVE_XY_M,
     StepPhase,
+    _bread_left_source,
+    _limit_transfer_shift,
     _placement_shift,
     lock_mechanism_frames,
 )
@@ -68,12 +73,26 @@ def test_a_slice_not_in_the_jaws_at_release_follows_the_live_grasp() -> None:
     assert miss == pytest.approx(float(np.linalg.norm(bread_at_grasp - tool_at_grasp)))
 
 
-def test_a_missed_slot_pick_does_not_dive_in_z() -> None:
+def test_a_wide_and_high_slot_miss_is_clipped_per_axis() -> None:
+    shift = np.array([0.005, 0.041, -0.035])
+    limited = _limit_transfer_shift(shift, "toaster_left_slot")
+    assert limited == pytest.approx(shift)
+    scaled = shift * (MAX_LOCAL_SHIFT_M / float(np.linalg.norm(shift)))
+    assert abs(limited[2]) > abs(scaled[2])
+    container = _limit_transfer_shift(shift, "front_container")
+    assert abs(container[2]) == pytest.approx(abs(scaled[2]))
+    tall = np.array([0.0, 0.060, -0.055])
+    clipped = _limit_transfer_shift(tall, "toaster_right_slot")
+    assert clipped[1] == pytest.approx(MAX_SLOT_AXIS_M)
+    assert clipped[2] == pytest.approx(-MAX_SLOT_AXIS_M)
+
+
+def test_a_missed_slot_pick_closes_the_height_gap() -> None:
     scene = scene_for_layout(0)
     step = BreadTransfer("left", "toaster_left_slot", "rear_container")
     grasp, release = 80, 400
-    bread_at_grasp = np.array([0.090, 0.330, 0.080])
-    tool_at_grasp = bread_at_grasp + np.array([0.010, -0.004, 0.030])
+    bread_at_grasp = np.array([0.090, 0.330, 0.130])
+    tool_at_grasp = bread_at_grasp + np.array([0.005, -0.020, 0.035])
     tool_at_release = np.array([-0.12, 0.27, 0.12])
     trace = _Trace(
         {grasp: bread_at_grasp, release: bread_at_grasp},
@@ -83,9 +102,48 @@ def test_a_missed_slot_pick_does_not_dive_in_z() -> None:
         scene, step, _phase(grasp, release), trace
     )
     assert frame == grasp
-    assert shift[2] == 0.0
-    assert shift[:2] == pytest.approx((bread_at_grasp - tool_at_grasp)[:2])
-    assert miss == pytest.approx(float(np.linalg.norm(shift)))
+    assert "grasp followed it" in reason
+    assert shift == pytest.approx(bread_at_grasp - tool_at_grasp)
+    assert shift[2] == pytest.approx(-0.035)
+    assert miss == pytest.approx(float(np.linalg.norm(bread_at_grasp - tool_at_grasp)))
+    assert miss > PINCHED_SLICE_RADIUS_M
+
+
+def test_xy_close_but_high_is_not_a_finished_pinch() -> None:
+    scene = scene_for_layout(0)
+    step = BreadTransfer("right", "toaster_right_slot", "front_container")
+    grasp, release = 80, 400
+    bread_at_grasp = np.array([0.166, 0.321, 0.131])
+    tool_at_grasp = bread_at_grasp + np.array([0.004, -0.008, 0.036])
+    assert float(np.linalg.norm((bread_at_grasp - tool_at_grasp)[:2])) <= 0.010
+    assert float(np.linalg.norm(bread_at_grasp - tool_at_grasp)) > PINCHED_SLICE_RADIUS_M
+    trace = _Trace(
+        {grasp: bread_at_grasp, release: bread_at_grasp},
+        {grasp: tool_at_grasp, release: np.array([-0.12, 0.27, 0.12])},
+    )
+    shift, reason, miss, frame = _placement_shift(
+        scene, step, _phase(grasp, release), trace
+    )
+    assert frame == grasp
+    assert shift[2] == pytest.approx(-0.036)
+    assert "pinch" not in reason
+
+
+def test_bread_still_in_the_slot_has_not_left_the_source() -> None:
+    scene = scene_for_layout(0)
+    step = BreadTransfer("left", "toaster_left_slot", "rear_container")
+    source = np.asarray(seated_bread_pose(scene, step.source).position_m)
+
+    class _Centers:
+        bread_center_m = {
+            "left": [source, source + np.array([0.002, -0.004, 0.0])]
+        }
+
+    assert not _bread_left_source(scene, step, _Centers(), 1)
+    moved = source + np.array([0.040, 0.010, 0.0])
+    _Centers.bread_center_m = {"left": [source, moved]}
+    assert float(np.linalg.norm((moved - source)[:2])) >= SOURCE_LEAVE_XY_M
+    assert _bread_left_source(scene, step, _Centers(), 1)
 
 
 def test_a_held_slice_still_moves_only_horizontally_over_the_seat() -> None:

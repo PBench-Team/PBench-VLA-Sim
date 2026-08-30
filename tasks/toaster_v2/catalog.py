@@ -14,6 +14,7 @@ from typing import Any, Literal, Mapping, TypeAlias, cast
 
 from tasks.toaster_v2.ids import (
     BASELINE_CASES,
+    LAYOUT_IDS,
     REAL_DATASET_LAYOUTS,
     TASK_IDS,
 )
@@ -87,6 +88,22 @@ def covered_cases(
         for task_id in selected_tasks
         for layout_id in layouts_for_task(task_id)
         if layout_ids is None or layout_id in layout_ids
+    )
+
+
+def covered_layout_cases(
+    task_ids: tuple[str, ...] | None = None,
+    layout_ids: tuple[int, ...] | None = None,
+) -> tuple[tuple[int, str], ...]:
+    """Every ``(layout_id, task_id)`` the real dataset covers, layout-major."""
+
+    selected_tasks = TASK_IDS if task_ids is None else task_ids
+    selected_layouts = LAYOUT_IDS if layout_ids is None else layout_ids
+    return tuple(
+        (layout_id, task_id)
+        for layout_id in selected_layouts
+        for task_id in selected_tasks
+        if is_covered(layout_id, task_id)
     )
 
 
@@ -518,6 +535,7 @@ __all__ = [
     "BreadLocation",
     "baseline_cases",
     "covered_cases",
+    "covered_layout_cases",
     "is_covered",
     "layouts_for_task",
     "BreadTransfer",

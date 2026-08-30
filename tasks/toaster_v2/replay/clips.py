@@ -110,6 +110,60 @@ def clip_variants(layout_id: int, task_id: str) -> tuple[RealClip, ...]:
     )
 
 
+@lru_cache(maxsize=None)
+def cell_clip_pool(layout_id: int, task_id: str) -> tuple[RealClip, ...]:
+    """Reference clip first, then extra clean variants oldest-episode first."""
+
+    return (clip_for(layout_id, task_id),) + clip_variants(layout_id, task_id)
+
+
+def clip_for_episode(layout_id: int, task_id: str, episode: int) -> RealClip:
+    """Return the real clip of this cell that carries ``episode``."""
+
+    for clip in cell_clip_pool(layout_id, task_id):
+        if clip.episode == episode:
+            return clip
+    raise KeyError(
+        f"no real clip for layout {layout_id} task {task_id!r} episode {episode}"
+    )
+
+
+def spread_indices(n: int, k: int) -> tuple[int, ...]:
+    """``k`` strictly increasing indices covering ``0 .. n-1``, ends included."""
+
+    if n < 0 or k < 1:
+        raise ValueError("n must be >= 0 and k must be positive")
+    if n == 0:
+        return ()
+    if k == 1:
+        return (0,)
+    if k >= n:
+        return tuple(range(n))
+    return tuple(i * (n - 1) // (k - 1) for i in range(k))
+
+
+def sample_cell_clips(
+    layout_id: int, task_id: str, *, count: int = 3
+) -> tuple[RealClip, ...]:
+    """Up to ``count`` distinct real trajectories for one cell.
+
+    ``count=1`` is the reference clip, matching the baseline gate.  Larger
+    samples spread across episode order so neighbouring demos are not adjacent
+    picks.  A cell whose clean pool is smaller than ``count`` returns every
+    available clip; this function does not invent trajectories.
+    """
+
+    if count < 1:
+        raise ValueError("count must be positive")
+    if count == 1:
+        return (clip_for(layout_id, task_id),)
+    by_episode: dict[int, RealClip] = {}
+    for clip in cell_clip_pool(layout_id, task_id):
+        by_episode.setdefault(clip.episode, clip)
+    ordered = tuple(by_episode[episode] for episode in sorted(by_episode))
+    return tuple(ordered[index] for index in spread_indices(len(ordered), count))
+
+
 def available_clips() -> tuple[tuple[int, str], ...]:
     pairs = []
     legacy_to_task = {legacy: task_id for task_id, legacy in CLIP_TASK_NAME.items()}
@@ -125,6 +179,10 @@ __all__ = [
     "RealClip",
     "VARIANT_DIR",
     "available_clips",
+    "cell_clip_pool",
     "clip_for",
+    "clip_for_episode",
     "clip_variants",
+    "sample_cell_clips",
+    "spread_indices",
 ]

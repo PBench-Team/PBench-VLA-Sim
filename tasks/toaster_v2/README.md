@@ -1,7 +1,8 @@
 # Toaster v2
 
 对齐 `toaster_v21` 真机数据集的仿真任务。旧目录 [`../toaster/`](../toaster/) 保留不改。
-本包跳过 S2。十格基线已在冻结布局上通过；当前完成情况见 [`STATUS.md`](STATUS.md)。尚未按 430 条配额采集。
+本包跳过 S2。十格基线已在冻结布局上通过；覆盖格 × 3 条轨迹切片为 **65/82**。
+完成情况见 [`STATUS.md`](STATUS.md)。尚未按 430 条配额采集。
 
 ## 合同
 
@@ -42,15 +43,31 @@ correction。
 
 磁盘上的 clip 文件仍是旧 catalog 文件名，`ids.CLIP_TASK_NAME` 是唯一翻译。
 
+## 覆盖格 × 3 条轨迹
+
+31 个真机覆盖格，每格从干净 clip 池里按 episode 两端加中间抽最多 3 条。池子不够 3 条的格
+用尽现有 clip，不拿摆放抖动充数。当前池子抽出 **82** 条（7 格不足 3 条），自动门禁 **65/82**。
+产物：`artifacts/tasks/toaster_v2/202608292247_slot_z_splitcap/`（87）。
+
+```bash
+python -m tasks.toaster_v2 covered
+python -m tasks.toaster_v2 align --scope covered --trajectories 3 \
+  --output-dir artifacts/tasks/toaster_v2/<timestamp>_covered_align
+```
+
 ## 入口
 
 ```bash
 python -m tasks.toaster_v2 catalog
 python -m tasks.toaster_v2 baseline
+python -m tasks.toaster_v2 covered
 python -m tasks.toaster_v2 fit
 python -m tasks.toaster_v2 probe --layout 1 --task task3 --output /tmp/task3.mp4
 python -m tasks.toaster_v2 align \
   --output-dir artifacts/tasks/toaster_v2/<timestamp>_baseline_align
+python -m tasks.toaster_v2 align --scope covered --trajectories 3 \
+  --max-workers 8 \
+  --output-dir artifacts/tasks/toaster_v2/<timestamp>_covered_align
 ```
 
 `fit` 只读 clip 锚点，给出每张桌子相对当前坐标的毫米级建议，不改 `layout.py`。本轮基线没有把候选写回五组坐标。

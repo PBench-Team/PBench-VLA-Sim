@@ -56,6 +56,7 @@ def test_catalog_payload_lists_baseline_cells() -> None:
     payload = catalog_payload()
     assert payload["task_name"] == "toaster_v2"
     assert len(payload["tasks"]) == 10
+    assert len(payload["covered_cases"]) == 31
     assert payload["baseline_cases"] == [
         {"layout_id": 0, "task_id": "task3"},
         {"layout_id": 0, "task_id": "task6"},

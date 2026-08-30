@@ -94,6 +94,10 @@ REAL_DATASET_QUOTA: Mapping[int, Mapping[str, int]] = MappingProxyType(
     }
 )
 
+# Distinct real clips sampled per covered cell for the next alignment slice.
+# Cells with a smaller clean-clip pool contribute every available trajectory.
+TRAJECTORY_SAMPLE_COUNT = 3
+
 # First alignment slice: the most pick-and-place-heavy native task, then the
 # slider-up task.  layout2 has no two-transfer episode; layout3 has no slider.
 BASELINE_CASES: tuple[tuple[int, str], ...] = (
@@ -177,6 +181,7 @@ __all__ = [
     "REAL_DATASET_LAYOUTS",
     "REAL_DATASET_QUOTA",
     "TASK_IDS",
+    "TRAJECTORY_SAMPLE_COUNT",
     "clip_stem",
     "covered_quota_cases",
     "layout_id_for_episode",

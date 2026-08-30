@@ -19,6 +19,7 @@ from tasks.toaster_v2.catalog import get_task, is_covered
 from tasks.toaster_v2.environment import make_env
 from tasks.toaster_v2.instance import instance_for_task
 from tasks.toaster_v2.layout import scene_for_layout
+from tasks.toaster_v2.replay.clips import RealClip
 from tasks.toaster_v2.replay.runner import replay_task
 
 MISSING_CLIP_VIDEO_FRAMES = 75
@@ -182,11 +183,17 @@ def run_task_probe(
     task_id: str,
     *,
     layout_id: int,
+    episode: int | None = None,
+    clip: RealClip | None = None,
     output_path: Path | None = None,
     save_individual_views: bool = True,
     save_desk_top_view: bool = False,
 ) -> dict[str, Any]:
-    """Replay one catalog task's reference real clip from its own initial state."""
+    """Replay one real clip of a catalog task from its own initial state.
+
+    ``episode`` selects a clip from the cell pool.  Omitted, the reference clip
+    is used, which is the baseline gate.
+    """
 
     spec = get_task(task_id)
     if not is_covered(layout_id, task_id):
@@ -194,6 +201,10 @@ def run_task_probe(
             f"{task_id} is not defined for layout {layout_id}: the real dataset "
             "has no episode of it (catalog.REAL_DATASET_LAYOUTS)"
         )
+    if clip is None and episode is not None:
+        from tasks.toaster_v2.replay.clips import clip_for_episode
+
+        clip = clip_for_episode(layout_id, task_id, episode)
     scene = scene_for_layout(layout_id)
     env = make_env(scene=scene, instance=instance_for_task(spec, scene=scene))
     recorder = AlignRecorder(
@@ -205,7 +216,7 @@ def run_task_probe(
     result: dict[str, Any]
     started = perf_counter()
     try:
-        replay = replay_task(env, spec, recorder=recorder)
+        replay = replay_task(env, spec, clip=clip, recorder=recorder)
         result = {
             "success": replay.success,
             "task_id": task_id,

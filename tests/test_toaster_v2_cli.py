@@ -33,3 +33,18 @@ def test_baseline_command_lists_ten_cells(
         "task_id": "task3",
         "quota": 11,
     }
+
+
+def test_covered_command_lists_every_cell_and_sampled_episodes(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cli.main(["covered"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["scope"] == "covered"
+    assert payload["trajectories"] == 3
+    assert payload["cell_count"] == 31
+    assert payload["job_count"] == 82
+    assert payload["short_cells"] == 7
+    assert payload["cells"][0]["layout_id"] == 0
+    assert payload["cells"][0]["task_id"] == "task0"
+    assert payload["cells"][0]["shortfall"] is True
