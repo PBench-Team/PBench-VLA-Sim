@@ -75,6 +75,16 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_slice_flags(search)
     search.add_argument("--output-dir", type=Path)
     search.add_argument("--video", action="store_true")
+    search.add_argument(
+        "--skip-table-z",
+        action="store_true",
+        help="keep SHARED_TABLE_Z_M and frozen XY as the seed; only search XY",
+    )
+    search.add_argument(
+        "--no-bread",
+        action="store_true",
+        help="do not move seated slices; only toaster/container XY",
+    )
     return parser
 
 
@@ -219,8 +229,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         if args.trajectories is not None and args.trajectories < 1:
             raise SystemExit("trajectories must be positive")
         if args.layout is not None and len(args.layout) == 1:
+            from tasks.toaster_v3.layout import SHARED_TABLE_Z_M
+
+            table_z_m = SHARED_TABLE_Z_M if args.skip_table_z else None
             report = search_layout(
                 args.layout[0],
+                table_z_m=table_z_m,
+                search_bread=not args.no_bread,
                 scope=args.scope,
                 trajectories=args.trajectories,
                 max_workers=args.max_workers,
@@ -235,6 +250,8 @@ def main(argv: Sequence[str] | None = None) -> None:
                 max_workers=args.max_workers,
                 record_video=args.video,
                 output_dir=args.output_dir,
+                skip_table_z=args.skip_table_z,
+                search_bread=not args.no_bread,
             )
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
 

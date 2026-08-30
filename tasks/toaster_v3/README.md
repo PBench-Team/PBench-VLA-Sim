@@ -41,9 +41,9 @@ python -m tasks.toaster_v3 eval --policy frozen --scope covered --trajectories 3
 python -m tasks.toaster_v3 search --scope covered --trajectories 3 --max-workers 8
 ```
 
-`search` 先在 0–12 mm、步长 2 mm 里选一个共享桌面高度（按钮+滑杆优先，放置次之），再按布局以 2 mm 步长搜面包机 XY、面包初始位、容器 XY。
+`search` 先在 −12–+12 mm、步长 2 mm 里选一个共享桌面高度（抬高和降低都试；按钮+滑杆优先，放置次之），再按布局以 1 mm 步长搜面包机 XY、面包初始位、容器 XY。桌面已冻结时用 `--skip-table-z --no-bread` 只继续搜 XY。
 
 无显示的服务器上设 `MUJOCO_GL=egl`。产物写到 `artifacts/tasks/toaster_v3/`。
 
-覆盖格 82 条：不改位置 31/82，五组独立桌面高度时 49/82，v2 改动作 65/82。
-当前共享桌面高度搜索见 [`STATUS.md`](STATUS.md)。
+覆盖格 82 条：不改位置 31/82，五组独立桌面高度时 49/82，共享桌面 +8 mm 后 55/82，v2 改动作 65/82。
+冻结位姿见 [`STATUS.md`](STATUS.md)。

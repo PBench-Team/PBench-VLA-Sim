@@ -43,12 +43,24 @@ def test_layout2_falls_back_to_composite_scene_tasks() -> None:
     assert transfer_task_ids_for_layout(2) == ("task5", "task6")
 
 
-def test_search_steps_include_two_millimetres() -> None:
-    assert SEARCH_STEPS_M == (-0.008, -0.004, -0.002, 0.002, 0.004, 0.008)
+def test_search_steps_include_one_millimetre() -> None:
+    assert SEARCH_STEPS_M == (
+        -0.008,
+        -0.004,
+        -0.002,
+        -0.001,
+        0.001,
+        0.002,
+        0.004,
+        0.008,
+    )
 
 
-def test_frozen_bread_starts_at_identity() -> None:
+def test_frozen_bread_matches_shared_search() -> None:
     assert tuple(LAYOUT_BREAD_SHIFTS) == (0, 1, 2, 3, 4)
-    for layout_id in LAYOUT_BREAD_SHIFTS:
-        assert layout_bread(layout_id) == BreadShift()
-    assert table_z_is_shared() is False
+    assert layout_bread(0) == BreadShift()
+    assert layout_bread(1) == BreadShift(slot_along_m=0.004, container_along_m=-0.002)
+    assert layout_bread(2) == BreadShift(container_along_m=0.008)
+    assert layout_bread(3) == BreadShift(slot_along_m=-0.004, container_along_m=0.012)
+    assert layout_bread(4) == BreadShift()
+    assert table_z_is_shared() is True

@@ -19,13 +19,14 @@ from tasks.toaster_v3.bread import BreadShift
 from tasks.toaster_v3.pose import PoseShift
 
 # Frozen millimetre shift off the v2 registered pose.  One pose per numbered
-# layout, shared by every clip of that layout.  Chosen by coordinate descent
-# on the 82-clip covered slice with actions left untouched.
-# Evidence: artifacts/tasks/toaster_v3/202608292355_search_covered82/
+# layout, shared by every clip of that layout.  Shared table height +8 mm from
+# a -12..+12 mm / 2 mm sweep; XY and bread from coordinate descent.  Actions
+# left untouched.  55/82 on the covered slice.
+# Evidence: artifacts/tasks/toaster_v3/202608301017_search_shared_pm12_covered/
 LAYOUT_SHIFTS: Mapping[int, PoseShift] = MappingProxyType(
     {
         0: PoseShift(
-            toaster_xy_m=(0.0000, 0.0040),
+            toaster_xy_m=(0.0020, 0.0120),
             container_xy_m=(0.0000, 0.0000),
             table_z_m=0.0080,
         ),
@@ -36,29 +37,34 @@ LAYOUT_SHIFTS: Mapping[int, PoseShift] = MappingProxyType(
         ),
         2: PoseShift(
             toaster_xy_m=(0.0000, 0.0000),
-            container_xy_m=(0.0000, 0.0080),
-            table_z_m=0.0040,
+            container_xy_m=(0.0000, 0.0040),
+            table_z_m=0.0080,
         ),
         3: PoseShift(
-            toaster_xy_m=(0.0000, 0.0000),
-            container_xy_m=(0.0000, 0.0000),
-            table_z_m=0.0040,
+            toaster_xy_m=(0.0000, -0.0080),
+            container_xy_m=(0.0000, 0.0020),
+            table_z_m=0.0080,
         ),
         4: PoseShift(
             toaster_xy_m=(0.0000, 0.0000),
-            container_xy_m=(0.0000, 0.0000),
-            table_z_m=0.0000,
+            container_xy_m=(-0.0020, 0.0000),
+            table_z_m=0.0080,
         ),
     }
 )
 
-# One table height for every numbered layout.  None until the shared-z search
-# writes a value; ``frozen`` then uses LAYOUT_SHIFTS as-is.
-SHARED_TABLE_Z_M: float | None = None
+# One table height for every numbered layout, baked into LAYOUT_SHIFTS.
+SHARED_TABLE_Z_M: float | None = 0.0080
 
-# Shared slice-frame bread offset per layout.  Identity until grasp-side search.
+# Shared slice-frame bread offset per layout.  Grasp-side search only.
 LAYOUT_BREAD_SHIFTS: Mapping[int, BreadShift] = MappingProxyType(
-    {layout_id: BreadShift() for layout_id in LAYOUT_IDS}
+    {
+        0: BreadShift(),
+        1: BreadShift(slot_along_m=0.0040, container_along_m=-0.0020),
+        2: BreadShift(container_along_m=0.0080),
+        3: BreadShift(slot_along_m=-0.0040, container_along_m=0.0120),
+        4: BreadShift(),
+    }
 )
 
 

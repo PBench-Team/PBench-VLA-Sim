@@ -52,9 +52,15 @@ def test_round_trip_dict_and_axis_shift() -> None:
 
 def test_five_layouts_share_one_frozen_pose_each() -> None:
     assert tuple(LAYOUT_SHIFTS) == (0, 1, 2, 3, 4)
+    assert LAYOUT_SHIFTS[0].toaster_xy_m == (0.002, 0.012)
     assert LAYOUT_SHIFTS[0].table_z_m == pytest.approx(0.008)
     assert LAYOUT_SHIFTS[1].container_xy_m == (0.0, 0.008)
-    assert LAYOUT_SHIFTS[4] == PoseShift()
+    assert LAYOUT_SHIFTS[2].container_xy_m == (0.0, 0.004)
+    assert LAYOUT_SHIFTS[3].toaster_xy_m == (0.0, -0.008)
+    assert LAYOUT_SHIFTS[3].container_xy_m == (0.0, 0.002)
+    assert LAYOUT_SHIFTS[4].container_xy_m == (-0.002, 0.0)
+    for pose in LAYOUT_SHIFTS.values():
+        assert pose.table_z_m == pytest.approx(0.008)
     for layout_id, pose in LAYOUT_SHIFTS.items():
         assert pose_for_policy(layout_id, "frozen") == pose
         assert layout_shift(layout_id) == pose
@@ -80,7 +86,11 @@ def test_with_table_z_keeps_xy() -> None:
     assert lifted.toaster_xy_m == pose.toaster_xy_m
     assert lifted.container_xy_m == pose.container_xy_m
     assert lifted.table_z_m == pytest.approx(0.008)
-    assert TABLE_Z_CANDIDATES_M == (0.0, 0.002, 0.004, 0.006, 0.008, 0.010, 0.012)
+    assert TABLE_Z_CANDIDATES_M[0] == -0.012
+    assert TABLE_Z_CANDIDATES_M[-1] == 0.012
+    assert 0.0 in TABLE_Z_CANDIDATES_M
+    assert -0.008 in TABLE_Z_CANDIDATES_M
+    assert 0.008 in TABLE_Z_CANDIDATES_M
 
 
 def test_slice_offset_patch_does_not_follow_or_stick() -> None:

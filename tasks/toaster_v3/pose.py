@@ -10,7 +10,7 @@ MAX_TABLE_Z_M = 0.015
 AXES = ("toaster_x", "toaster_y", "container_x", "container_y", "table_z")
 TOASTER_AXES = ("toaster_x", "toaster_y")
 CONTAINER_AXES = ("container_x", "container_y")
-TABLE_Z_CANDIDATES_M = (0.0, 0.002, 0.004, 0.006, 0.008, 0.010, 0.012)
+TABLE_Z_CANDIDATES_M = tuple(millimetres / 1000.0 for millimetres in range(-12, 13, 2))
 
 
 @dataclass(frozen=True)

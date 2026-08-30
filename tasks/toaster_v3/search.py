@@ -23,7 +23,7 @@ from tasks.toaster_v3.groups import (
     scene_task_ids_for_layout,
     transfer_task_ids_for_layout,
 )
-from tasks.toaster_v3.layout import layout_bread, layout_shift
+from tasks.toaster_v3.layout import SHARED_TABLE_Z_M, layout_bread, layout_shift
 from tasks.toaster_v3.pose import (
     CONTAINER_AXES,
     TABLE_Z_CANDIDATES_M,
@@ -31,7 +31,7 @@ from tasks.toaster_v3.pose import (
     PoseShift,
 )
 
-SEARCH_STEPS_M = (-0.008, -0.004, -0.002, 0.002, 0.004, 0.008)
+SEARCH_STEPS_M = (-0.008, -0.004, -0.002, -0.001, 0.001, 0.002, 0.004, 0.008)
 MAX_ROUNDS = 2
 
 
@@ -406,6 +406,7 @@ def search_layout(
     seed: PoseShift | None = None,
     bread: BreadShift | None = None,
     table_z_m: float | None = None,
+    search_bread: bool = True,
     scope: str = "covered",
     trajectories: int | None = None,
     max_workers: int = DEFAULT_MAX_WORKERS,
@@ -449,19 +450,21 @@ def search_layout(
         cache=cache,
     )
     pose = PoseShift.from_dict(toaster["best_pose"])
-    bread_row = _descend_bread(
-        layout_id,
-        pose=pose,
-        seed=bread_shift,
-        task_ids=transfer_task_ids_for_layout(layout_id),
-        scope=scope,
-        trajectories=trajectories,
-        max_workers=max_workers,
-        record_video=record_video,
-        output_dir=output_dir / "bread",
-        cache=cache,
-    )
-    bread_shift = BreadShift.from_dict(bread_row["best_bread"])
+    bread_row: dict[str, Any] | None = None
+    if search_bread:
+        bread_row = _descend_bread(
+            layout_id,
+            pose=pose,
+            seed=bread_shift,
+            task_ids=transfer_task_ids_for_layout(layout_id),
+            scope=scope,
+            trajectories=trajectories,
+            max_workers=max_workers,
+            record_video=record_video,
+            output_dir=output_dir / "bread",
+            cache=cache,
+        )
+        bread_shift = BreadShift.from_dict(bread_row["best_bread"])
     container = _descend_pose(
         layout_id,
         seed=pose,
@@ -485,6 +488,7 @@ def search_layout(
         "job_count": len(jobs),
         "refine": False,
         "tool_residual": "zero",
+        "search_bread": search_bread,
         "best_pose": pose.to_dict(),
         "best_bread": bread_shift.to_dict(),
         "toaster": toaster,
@@ -504,31 +508,50 @@ def search_all_layouts(
     max_workers: int = DEFAULT_MAX_WORKERS,
     record_video: bool = False,
     output_dir: Path | None = None,
+    skip_table_z: bool = False,
+    search_bread: bool = True,
 ) -> dict[str, Any]:
     selected = tuple(LAYOUT_IDS if layout_ids is None else layout_ids)
     if trajectories is None:
         trajectories = TRAJECTORY_SAMPLE_COUNT if scope == "covered" else 1
     if output_dir is None:
         stamp = datetime.now().strftime("%Y%m%d%H%M")
-        output_dir = Path("artifacts/tasks/toaster_v3") / f"{stamp}_search_shared_{scope}"
+        kind = "xy" if skip_table_z else "shared"
+        output_dir = Path("artifacts/tasks/toaster_v3") / f"{stamp}_search_{kind}_{scope}"
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     cache: dict[tuple[Any, ...], dict[str, Any]] = {}
-    seeds = {
-        layout_id: layout_shift(layout_id).with_table_z(0.0) for layout_id in selected
-    }
     breads = {layout_id: layout_bread(layout_id) for layout_id in selected}
-    table = search_shared_table_z(
-        seeds=seeds,
-        breads=breads,
-        scope=scope,
-        trajectories=trajectories,
-        max_workers=max_workers,
-        record_video=record_video,
-        output_dir=output_dir / "table_z",
-        cache=cache,
-    )
-    table_z_m = float(table["table_z_mm"]) / 1000.0
+    table: dict[str, Any]
+    if skip_table_z:
+        if SHARED_TABLE_Z_M is None:
+            raise ValueError("skip_table_z requires SHARED_TABLE_Z_M")
+        table_z_m = float(SHARED_TABLE_Z_M)
+        seeds = {layout_id: layout_shift(layout_id) for layout_id in selected}
+        table = {
+            "phase": "shared_table_z_frozen",
+            "table_z_mm": round(table_z_m * 1000.0, 2),
+            "candidates": [],
+            "best": None,
+            "history": [],
+        }
+        (output_dir / "table_z").mkdir(parents=True, exist_ok=True)
+        _write_json(output_dir / "table_z" / "summary.json", table)
+    else:
+        seeds = {
+            layout_id: layout_shift(layout_id).with_table_z(0.0) for layout_id in selected
+        }
+        table = search_shared_table_z(
+            seeds=seeds,
+            breads=breads,
+            scope=scope,
+            trajectories=trajectories,
+            max_workers=max_workers,
+            record_video=record_video,
+            output_dir=output_dir / "table_z",
+            cache=cache,
+        )
+        table_z_m = float(table["table_z_mm"]) / 1000.0
     layouts = []
     poses: dict[int, PoseShift] = {}
     final_breads: dict[int, BreadShift] = {}
@@ -538,6 +561,7 @@ def search_all_layouts(
             seed=seeds[layout_id].with_table_z(table_z_m),
             bread=breads[layout_id],
             table_z_m=table_z_m,
+            search_bread=search_bread,
             scope=scope,
             trajectories=trajectories,
             max_workers=max_workers,
@@ -560,11 +584,14 @@ def search_all_layouts(
     )
     report = {
         "task_name": "toaster_v3",
-        "phase": "shared_table_scene_search",
+        "phase": "xy_refine" if skip_table_z else "shared_table_scene_search",
         "scope": scope,
         "trajectories": trajectories,
         "refine": False,
         "tool_residual": "zero",
+        "skip_table_z": skip_table_z,
+        "search_bread": search_bread,
+        "search_steps_mm": [round(step * 1000.0, 2) for step in SEARCH_STEPS_M],
         "shared_table_z_mm": table["table_z_mm"],
         "table_z": table,
         "output_dir": str(output_dir),

@@ -228,7 +228,7 @@ env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 probe \
 ## Toaster v3
 
 独立检测入口，不改 `toaster_v2`，不改数据集动作。五个布局共用一个桌面高度，场景 XY 用按钮/滑杆/放置确定，夹取失败只动面包初始位。
-覆盖格 82 条此前独立桌面高度为 49/82。当前结论见 [`toaster_v3/STATUS.md`](toaster_v3/STATUS.md)。
+覆盖格 82 条：共享桌面 +8 mm 后 55/82。当前结论见 [`toaster_v3/STATUS.md`](toaster_v3/STATUS.md)。
 
 ```bash
 TOASTER_V3="$ARTIFACTS_ROOT/tasks/toaster_v3/${RUN_ID}_search_shared_covered"
@@ -239,6 +239,7 @@ env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 propose
 env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 search \
   --scope covered --trajectories 3 \
   --max-workers 8 \
+  --skip-table-z --no-bread \
   --output-dir "$TOASTER_V3"
 ```
 
