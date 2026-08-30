@@ -89,7 +89,8 @@ TASK_BY_DATASET_INDEX = {
 LAYOUT_EPISODE_RANGES = (
     (0, 0, 121),
     (1, 122, 148),
-    (2, 149, 220),
+    (2, 149, 171),
+    (4, 172, 220),
     (3, 221, 287),
     (1, 288, 429),
 )
@@ -260,7 +261,7 @@ def export_episode(
     task_id = TASK_BY_DATASET_INDEX[task_index]
     # ``layout_id`` is the calibrated clip's own label, which is not always the
     # one the episode ranges give: layout3's task2/task3 clips are episodes
-    # 000186/000187, inside layout2's range, warped 70 mm across.  Verification
+    # 000186/000187, inside layout4's range, warped 70 mm across.  Verification
     # honours the clip; a fresh export follows the documented ranges.
     layout_id = layout_for_episode(episode) if layout_id is None else int(layout_id)
     spec = get_task(task_id)
@@ -325,21 +326,17 @@ def export_episode(
 
 
 def reference_clips() -> dict[tuple[int, str], dict]:
-    """The calibrated clips that came from an episode of their own.
-
-    A derived clip (``replay.clips.DerivedFrom``) is a prefix of one of these
-    and carries no trajectory to compare against, so it is not a reference.
-    """
+    """The calibrated reference clip of every covered cell, keyed by cell."""
 
     from tasks.toaster.replay.clips import CLIP_DIR
 
-    out = {}
-    for path in sorted(CLIP_DIR.glob("layout*_task*.json")):
-        payload = json.loads(path.read_text())
-        if payload.get("derived_from"):
-            continue
-        out[(int(payload["layout"]), str(payload["task"]))] = payload
-    return out
+    return {
+        (int(payload["layout"]), str(payload["task"])): payload
+        for payload in (
+            json.loads(path.read_text())
+            for path in sorted(CLIP_DIR.glob("layout*_task*.json"))
+        )
+    }
 
 
 def mechanism_anchors(references: dict[tuple[int, str], dict]) -> dict:

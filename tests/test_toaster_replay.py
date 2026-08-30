@@ -8,7 +8,6 @@ import pytest
 from tasks.assets.toaster.model import ToasterScene
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.toaster.catalog import (
-    DERIVED_LAYOUTS,
     REAL_DATASET_LAYOUTS,
     TASKS,
     covered_cases,
@@ -90,6 +89,17 @@ def test_a_cell_with_no_variants_is_allowed_and_returns_empty():
     assert clip_variants(0, "task7") == ()
 
 
+def test_the_projects_scope_is_exactly_what_the_real_dataset_covers():
+    """The expert replays real trajectories, so a cell with no episode has
+    nothing to reproduce: no clip, no S2 case, no collection quota."""
+
+    for task_id in TASK_IDS:
+        assert layouts_for_task(task_id) == REAL_DATASET_LAYOUTS[task_id]
+    assert len(covered_cases()) == sum(
+        len(layout_ids) for layout_ids in REAL_DATASET_LAYOUTS.values()
+    )
+
+
 def test_uncovered_cases_are_not_implemented():
     uncovered = [
         (layout_id, task_id)
@@ -97,36 +107,10 @@ def test_uncovered_cases_are_not_implemented():
         for task_id in TASK_IDS
         if layout_id not in layouts_for_task(task_id)
     ]
-    assert len(uncovered) == 8
+    assert len(uncovered) == 19
     for layout_id, task_id in uncovered:
         with pytest.raises(KeyError):
             clip_for(layout_id, task_id)
-
-
-def test_derived_cells_are_a_prefix_of_this_layouts_own_episode():
-    """A derived cell borrows across tasks, never across layouts."""
-
-    assert DERIVED_LAYOUTS == {"task8": (0, 2)}
-    for task_id, layout_ids in DERIVED_LAYOUTS.items():
-        for layout_id in layout_ids:
-            assert layout_id not in REAL_DATASET_LAYOUTS[task_id]
-            clip = clip_for(layout_id, task_id)
-            source = clip_for(layout_id, clip.derived_from.task)
-            assert clip.derived_from.task in TASK_IDS
-            assert layout_id in REAL_DATASET_LAYOUTS[clip.derived_from.task]
-            assert clip.episode == source.episode
-            assert clip.layout == layout_id
-            # the prefix is the source's own frames and anchors, cut short
-            assert clip.frame_count == clip.derived_from.cut_frame + 1
-            assert clip.frame_count < source.frame_count
-            np.testing.assert_allclose(
-                clip.joints_rad, source.joints_rad[: clip.frame_count]
-            )
-            steps = len(get_task(task_id).steps)
-            assert clip.derived_from.steps == steps
-            assert len(clip.anchors) == 2 * steps
-            assert clip.anchors == source.anchors[: len(clip.anchors)]
-            assert clip.anchors[-1].frame < clip.frame_count
 
 
 @pytest.mark.parametrize(("task_id", "layout_id"), COVERED)
@@ -267,7 +251,7 @@ def _mean_jerk(traj: np.ndarray) -> float:
     return float(np.linalg.norm(np.diff(traj[:, :5], n=2, axis=0), axis=1).mean())
 
 
-@pytest.mark.parametrize("layout_id,task_id", [(0, "task1"), (2, "task5")])
+@pytest.mark.parametrize("layout_id,task_id", [(0, "task1"), (4, "task5")])
 def test_the_retarget_adds_no_tremor_the_real_arm_did_not_have(layout_id, task_id):
     scene = scene_for_layout(layout_id)
     env = make_env(scene, instance=instance_for_task(task_id, scene=scene))
@@ -283,7 +267,7 @@ def test_the_retarget_adds_no_tremor_the_real_arm_did_not_have(layout_id, task_i
 
         # Solving each frame from its own reference pose lands neighbouring
         # frames on different branches; that measured 3.4x here and 3.9x on
-        # layout2 task5.  Seeding from the previous frame holds one branch.
+        # layout4 task5.  Seeding from the previous frame holds one branch.
         assert _mean_jerk(targets) < 1.15 * _mean_jerk(reference)
     finally:
         env.close()

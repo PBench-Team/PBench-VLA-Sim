@@ -8,6 +8,7 @@ import pytest
 
 from tasks.toaster import cli, s2
 from tasks.toaster.catalog import TASKS, covered_cases
+from tasks.toaster.layout import LAYOUT_IDS
 
 
 def test_catalog_command_prints_task0_through_task9(
@@ -20,9 +21,9 @@ def test_catalog_command_prints_task0_through_task9(
     ]
 
 
-def test_default_s2_output_uses_four_layout_ten_task_contract() -> None:
+def test_default_s2_output_uses_five_layout_ten_task_contract() -> None:
     path = s2.default_s2_output_dir(datetime(2026, 8, 21, 19, 7))
-    assert path.name == "202608211907_four_layout_ten_tasks_s2"
+    assert path.name == "202608211907_five_layout_ten_tasks_s2"
     assert path.parts[-4:-1] == ("artifacts", "tasks", "toaster")
 
 
@@ -181,9 +182,9 @@ def test_full_matrix_covers_only_the_recorded_layout_task_pairs(
 
     report = s2.run_s2_validation(tmp_path / "full", max_workers=1)
     covered = len(covered_cases())
-    assert covered == 32 < 4 * len(TASKS)
+    assert covered == 31 < len(LAYOUT_IDS) * len(TASKS)
     assert report["counts"]["cases_total"] == covered
-    assert len(report["skipped_cases"]) == 4 * len(TASKS) - covered
+    assert len(report["skipped_cases"]) == len(LAYOUT_IDS) * len(TASKS) - covered
     assert report["automatic_checks_passed"] is True
     assert report["next_stage_allowed"] is False
     assert report["next_stage_blocker"] == "manual multi-view review"

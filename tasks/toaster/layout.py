@@ -1,8 +1,8 @@
 """Numbered toaster layouts, and the sampler that perturbs them.
 
-The four numbered scenes stay the registered truth: every real clip's anchors
+The numbered scenes stay the registered truth: every real clip's anchors
 were solved against them.  What changed is that a scene no longer has to *be*
-one of the four.  ``sample_scene`` moves the objects off their anchor, the
+one of them.  ``sample_scene`` moves the objects off their anchor, the
 replay's own anchor warp follows them with no new data and no new solve, and
 ``layout_id_for_scene`` still reports which anchor the result belongs to.
 
@@ -23,7 +23,7 @@ from typing import Mapping, Sequence
 
 from tasks.assets.toaster.model import ToasterScene
 
-LAYOUT_IDS = (0, 1, 2, 3)
+LAYOUT_IDS = (0, 1, 2, 3, 4)
 DEFAULT_LAYOUT_ID = 0
 
 OBJECTS = ("toaster", "container")
@@ -32,15 +32,18 @@ OBJECTS = ("toaster", "container")
 # point for a sampler, not a guarantee for any one sample.
 MAX_OBJECT_SHIFT_M = 0.016
 
-# Half the closest pair of anchors is 60 mm (layout0 to layout1, 119 mm apart in
-# the combined toaster-and-container vector), and the widest sample this module
-# can produce is 32 mm from its anchor, so 50 mm separates the two cleanly.
+# The widest sample this module can produce is 32 mm from its anchor, so the
+# tolerance has to clear that.  The closest pair is layout2 and layout4 at 47 mm
+# - they are the same scene with the toaster pushed 47 mm left partway through
+# collection - and nearest-anchor still tells them apart for every legal sample:
+# their container and their toaster ``y`` are identical, so only the toaster's
+# ``x`` decides, and a +-16 mm draw cannot reach that pair's 23.5 mm midpoint.
 LAYOUT_MATCH_TOLERANCE_M = 0.050
 
 # Image order supplied for the physical 450 x 450 mm perforated work surface.
 # +X points right and +Y points away from the robot (toward the image top).
 #
-# The four placements are registered against the toaster_v21 real dataset rather
+# The placements are registered against the toaster_v21 real dataset rather
 # than eyeballed from the reference photographs.  Each real grasp frame is pushed
 # through the simulator's own SO101 model, which puts the bread's mid-plane
 # between the jaw pads; a least-squares fit over those constraints gives the
@@ -66,6 +69,16 @@ TOASTER_LAYOUTS: Mapping[int, ToasterScene] = MappingProxyType(
         3: ToasterScene(
             toaster_center_xy_m=(-0.045, 0.327),
             bread_box_center_m=(0.140, 0.243, 0.005),
+        ),
+        # Episodes 000172-000220: the operator pushed the toaster 47 mm left
+        # partway through layout2's block and left the containers alone, so
+        # this is layout2's container with a moved toaster, not a new photo.
+        # Solving every episode's own grasp frames splits the block cleanly at
+        # 000172 (ACTION_SPEC 1.1); the same estimator reproduces layout2's
+        # registered x to 0.1 mm on the episodes before the step.
+        4: ToasterScene(
+            toaster_center_xy_m=(0.028, 0.330),
+            bread_box_center_m=(0.166, 0.144, 0.005),
         ),
     }
 )
@@ -180,11 +193,11 @@ def layout_id_for_scene(
         and scene.bread_box_center_m[2] == candidate.bread_box_center_m[2]
     ]
     if not candidates:
-        raise KeyError("toaster scene is not one of the four numbered layouts")
+        raise KeyError("toaster scene is not one of the numbered layouts")
     distance, layout_id = min(candidates)
     if distance > tolerance_m:
         raise KeyError(
-            "toaster scene is not one of the four numbered layouts: nearest is "
+            "toaster scene is not one of the numbered layouts: nearest is "
             f"layout{layout_id} at {distance * 1000.0:.1f} mm, over the "
             f"{tolerance_m * 1000.0:.0f} mm tolerance"
         )

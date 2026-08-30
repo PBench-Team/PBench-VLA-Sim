@@ -35,7 +35,7 @@ def _build_parser() -> argparse.ArgumentParser:
         type=int,
         choices=LAYOUT_IDS,
         action="append",
-        help="select a layout; repeat for multiple layouts (default: all four)",
+        help="select a layout; repeat for multiple layouts (default: every layout)",
     )
     s2.add_argument(
         "--max-workers",

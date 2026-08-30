@@ -29,11 +29,12 @@ EXPECTED_LAYOUT_COORDINATES = {
     1: ((0.070, 0.342), (-0.128, 0.165, 0.005)),
     2: ((0.075, 0.330), (0.166, 0.144, 0.005)),
     3: ((-0.045, 0.327), (0.140, 0.243, 0.005)),
+    4: ((0.028, 0.330), (0.166, 0.144, 0.005)),
 }
 
 
 def test_numbered_layouts_follow_the_reference_image_order() -> None:
-    assert LAYOUT_IDS == (0, 1, 2, 3)
+    assert LAYOUT_IDS == (0, 1, 2, 3, 4)
     for layout_id, (toaster_xy, bread_box_xyz) in EXPECTED_LAYOUT_COORDINATES.items():
         scene = scene_for_layout(layout_id)
         assert scene.toaster_center_xy_m == toaster_xy
@@ -48,6 +49,7 @@ def test_numbered_layout_lookup_is_bidirectional() -> None:
         1,
         2,
         3,
+        4,
     ]
 
 
@@ -108,7 +110,7 @@ def test_bread_box_halves_keep_the_cad_interlock_overlap() -> None:
     assert half_width_sum - center_distance == pytest.approx(0.002921)
 
 
-@pytest.mark.parametrize("layout_id", [-1, 4, True, "0", None])
+@pytest.mark.parametrize("layout_id", [-1, 5, True, "0", None])
 def test_unknown_layout_ids_are_rejected(layout_id: object) -> None:
     with pytest.raises(KeyError, match="unknown toaster layout"):
         scene_for_layout(layout_id)  # type: ignore[arg-type]
@@ -151,6 +153,28 @@ def test_a_sampled_scene_stays_inside_its_window_and_keeps_its_layout(layout_id)
                 base.bread_box_center_m[axis] + shifts["container"][axis]
             )
         assert layout_id_for_scene(scene) == layout_id
+
+
+def test_the_closest_pair_of_layouts_survives_the_worst_legal_shift():
+    """layout2 and layout4 are 47 mm apart - the sampler must not cross over.
+
+    They are the same scene with the toaster moved, so the container and the
+    toaster's y are identical and only the toaster's x separates them.  A draw
+    at the window's edge, aimed straight at the neighbour, is the worst case.
+    """
+
+    gap = (
+        scene_for_layout(2).toaster_center_xy_m[0]
+        - scene_for_layout(4).toaster_center_xy_m[0]
+    )
+    assert gap > 2.0 * MAX_OBJECT_SHIFT_M
+    for layout_id, toward in ((2, -1.0), (4, 1.0)):
+        worst = shifted_scene(
+            layout_id,
+            toaster_shift_m=(toward * MAX_OBJECT_SHIFT_M, MAX_OBJECT_SHIFT_M),
+            container_shift_m=(MAX_OBJECT_SHIFT_M, MAX_OBJECT_SHIFT_M),
+        )
+        assert layout_id_for_scene(worst) == layout_id
 
 
 def test_sampling_can_hold_one_object_still():

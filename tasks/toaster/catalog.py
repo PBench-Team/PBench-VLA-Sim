@@ -52,36 +52,24 @@ INITIAL_PROFILES = (
 
 
 # Which numbered layouts each task actually has real episodes for, in
-# ``toaster_v21``.  The operator never recorded these ten combinations, so the
-# project does not implement them either: no expert clip, no S2 case, no design.
-# Counts and the derivation are in ACTION_SPEC.md 1.1.1.
+# ``toaster_v21``.  This is the project's scope, whole and entire: the expert
+# replays real trajectories, so a cell the operator never recorded has nothing
+# to reproduce.  No expert clip, no S2 case, no collection quota, no design.
+# Counts and the derivation are in ACTION_SPEC.md 1.1.1.  layout2 and layout4
+# are the same block of episodes split at 000172, where the toaster moved, so a
+# task recorded on both sides of that step is native to both.
 REAL_DATASET_LAYOUTS: Mapping[str, tuple[int, ...]] = MappingProxyType(
     {
-        "task0": (0, 1, 2, 3),
-        "task1": (0, 1, 2, 3),
-        "task2": (0, 1, 2, 3),
-        "task3": (0, 1, 2, 3),
+        "task0": (0, 1, 3, 4),
+        "task1": (0, 1, 3, 4),
+        "task2": (0, 1, 3, 4),
+        "task3": (0, 1, 3, 4),
         "task4": (0, 1),
-        "task5": (1, 2),
-        "task6": (0, 1, 2),
+        "task5": (1, 4),
+        "task6": (0, 1, 2, 4),
         "task7": (0, 1, 2),
         "task8": (1, 3),
         "task9": (1, 3),
-    }
-)
-
-
-# Cells with no episode of their own that are still a *prefix* of one this
-# layout does have.  layout0 and layout2 both recorded ``task0`` (front box ->
-# left slot, then rear box -> right slot) from the same initial profile
-# ``task8`` starts from, so ``task8`` is that episode stopped after its first
-# transfer.  This is not the cross-layout borrowing S2_STATUS rules out: the
-# motion is the layout's own real evidence, and the clip declares the source it
-# is a prefix of (``replay.clips.DerivedFrom``).  Counts stay out of
-# ``REAL_DATASET_LAYOUTS``, which is a fact about the dataset and not a scope.
-DERIVED_LAYOUTS: Mapping[str, tuple[int, ...]] = MappingProxyType(
-    {
-        "task8": (0, 2),
     }
 )
 
@@ -90,14 +78,13 @@ def layouts_for_task(task_id: str) -> tuple[int, ...]:
     """Numbered layouts this task is implemented for; the rest are out of scope."""
 
     try:
-        native = REAL_DATASET_LAYOUTS[task_id]
+        return REAL_DATASET_LAYOUTS[task_id]
     except (KeyError, TypeError) as error:
         raise KeyError(f"unknown toaster task {task_id!r}") from error
-    return tuple(sorted(set(native) | set(DERIVED_LAYOUTS.get(task_id, ()))))
 
 
 def is_covered(layout_id: int, task_id: str) -> bool:
-    """Whether the project implements this cell, natively or as a prefix."""
+    """Whether the real dataset covers this cell, and so whether we implement it."""
 
     try:
         return layout_id in layouts_for_task(task_id)
@@ -109,7 +96,7 @@ def covered_cases(
     task_ids: tuple[str, ...] | None = None,
     layout_ids: tuple[int, ...] | None = None,
 ) -> tuple[tuple[str, int], ...]:
-    """Every ``(task_id, layout_id)`` the project implements, in catalog order."""
+    """Every ``(task_id, layout_id)`` the real dataset covers, in catalog order."""
 
     selected_tasks = tuple(task.task_id for task in TASKS) if task_ids is None else task_ids
     return tuple(
@@ -466,7 +453,7 @@ def validate_catalog() -> list[str]:
             errors.append(f"{task_id} has no covered layout")
         if tuple(sorted(set(layout_ids))) != tuple(layout_ids):
             errors.append(f"{task_id} layout ids are unsorted or duplicated")
-        if any(layout_id not in (0, 1, 2, 3) for layout_id in layout_ids):
+        if any(layout_id not in (0, 1, 2, 3, 4) for layout_id in layout_ids):
             errors.append(f"{task_id} references an unknown layout")
     if any(not task.instruction.isascii() for task in TASKS):
         errors.append("instructions must be English ASCII text")

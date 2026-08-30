@@ -1,12 +1,11 @@
 """Real toaster_v21 clips baked into the repository.
 
 One clip per ``(layout, task)`` the real dataset actually covers - see
-``catalog.REAL_DATASET_LAYOUTS`` for the ten combinations that were never
-recorded and are therefore not implemented.  Each clip holds the follower's
+``catalog.REAL_DATASET_LAYOUTS`` for the combinations that were never recorded
+and are therefore not implemented.  Each clip holds the follower's
 measured 30 Hz joint trajectory plus the *anchors* that say where the real
 objects were when the arm touched them.  ``ACTION_SPEC.md`` 1.1 records how the
-anchors are measured and
-``artifacts/tasks/toaster/202608261620_real_retarget/`` holds the exporter.
+anchors are measured; ``tools/toaster_export_clips.py`` is the exporter.
 """
 
 from __future__ import annotations
@@ -37,22 +36,6 @@ class Anchor:
 
 
 @dataclass(frozen=True)
-class DerivedFrom:
-    """Provenance of a clip that is a prefix of another task's clip.
-
-    A multi-step episode contains its own shorter tasks: the first transfer of
-    layout0 ``task0`` *is* layout0 ``task8``, same layout, same initial profile,
-    same operator, same motion.  Stopping the replay after that step is not a
-    cross-layout borrow - the motion is this layout's own real evidence - so it
-    is allowed where borrowing another layout's episode is not (README "任务").
-    """
-
-    task: str
-    steps: int
-    cut_frame: int
-
-
-@dataclass(frozen=True)
 class RealClip:
     episode: int
     layout: int
@@ -70,49 +53,10 @@ class RealClip:
     # one each.
     mechanism_bias_m: dict[str, np.ndarray] = field(default_factory=dict)
     grip_bias_rad: float = 0.0
-    derived_from: DerivedFrom | None = None
 
     @property
     def frame_count(self) -> int:
         return int(self.joints_rad.shape[0])
-
-
-def _materialise(payload: dict) -> dict:
-    """Fill a derived clip's trajectory and anchors in from its source clip.
-
-    The joint data lives in exactly one file.  The prefix keeps the anchors that
-    belong to the steps it retains, and cuts the trajectory at ``cut_frame`` -
-    far enough past the last release for the operator's own retreat to be in
-    frame, so ``anchor_schedule`` still has room to decay its warp to zero and
-    the runner's ramp home starts from a pose that is clear of the seat.
-    """
-
-    source = payload.get("derived_from")
-    if source is None:
-        return payload
-
-    parent = json.loads(
-        (CLIP_DIR / f"layout{payload['layout']}_{source['task']}.json").read_text()
-    )
-    cut = int(source["cut_frame"])
-    joints = parent["joints_rad"]
-    if not 0 < cut < len(joints):
-        raise ValueError(
-            f"derived clip layout{payload['layout']}_{payload['task']} cuts at "
-            f"{cut}, outside its source's {len(joints)} frames"
-        )
-    anchors = [a for a in parent["anchors"] if int(a["frame"]) <= cut]
-    if not anchors:
-        raise ValueError(
-            f"derived clip layout{payload['layout']}_{payload['task']} keeps no anchor"
-        )
-    return {
-        **payload,
-        "episode": parent["episode"],
-        "fps": parent["fps"],
-        "anchors": anchors,
-        "joints_rad": joints[: cut + 1],
-    }
 
 
 def _from_dict(payload: dict) -> RealClip:
@@ -142,15 +86,6 @@ def _from_dict(payload: dict) -> RealClip:
             for step, shift in payload.get("mechanism_bias_mm", {}).items()
         },
         grip_bias_rad=float(payload.get("grip_bias_rad", 0.0)),
-        derived_from=(
-            DerivedFrom(
-                task=str(payload["derived_from"]["task"]),
-                steps=int(payload["derived_from"]["steps"]),
-                cut_frame=int(payload["derived_from"]["cut_frame"]),
-            )
-            if payload.get("derived_from")
-            else None
-        ),
     )
 
 
@@ -161,7 +96,7 @@ def clip_for(layout_id: int, task_id: str) -> RealClip:
     path = CLIP_DIR / f"layout{int(layout_id)}_{task_id}.json"
     if not path.exists():
         raise KeyError(f"no real clip for layout {layout_id} task {task_id!r}")
-    return _from_dict(_materialise(json.loads(path.read_text())))
+    return _from_dict(json.loads(path.read_text()))
 
 
 @lru_cache(maxsize=None)
@@ -176,7 +111,7 @@ def clip_variants(layout_id: int, task_id: str) -> tuple[RealClip, ...]:
 
     prefix = f"layout{int(layout_id)}_{task_id}_ep"
     return tuple(
-        _from_dict(_materialise(json.loads(path.read_text())))
+        _from_dict(json.loads(path.read_text()))
         for path in sorted(VARIANT_DIR.glob(f"{prefix}*.json"))
     )
 
@@ -192,7 +127,6 @@ def available_clips() -> tuple[tuple[int, str], ...]:
 __all__ = [
     "Anchor",
     "CLIP_DIR",
-    "DerivedFrom",
     "RealClip",
     "VARIANT_DIR",
     "available_clips",

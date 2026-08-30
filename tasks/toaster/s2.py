@@ -119,7 +119,7 @@ def default_s2_output_dir(now: datetime | None = None) -> Path:
         Path("artifacts")
         / "tasks"
         / "toaster"
-        / f"{timestamp}_four_layout_ten_tasks_s2"
+        / f"{timestamp}_five_layout_ten_tasks_s2"
     )
 
 
