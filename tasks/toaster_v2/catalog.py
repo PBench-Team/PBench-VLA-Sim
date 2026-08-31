@@ -3,6 +3,27 @@
 Task ids are the toaster_v21 dataset ``task_index`` values.  Semantic names
 stay in this module; the legacy MuJoCo left/right labels live in
 ``tasks.toaster_v2.instance`` and must not leak into instructions or steps.
+
+- task0: Place the bread from the front box into the left slot of the toaster, and the bread from the back box into the right slot
+面包片位置固定在外置容器
+- task1: Place the bread slice on the left side of the bread machine into the back box, and the bread slice on the right side into the front box
+面包片位置固定在内置容器
+- task2: Push the black button on the left
+面包片位置固定在外置容器
+- task3: Push the white button on the right
+面包片位置固定在外置容器
+- task4: Press the gray lever on the left side
+面包片位置固定在外置容器
+- task5: Lift the gray lever on the left side upward
+面包片位置固定在外置容器
+- task6: Place the bread from the front box into the right toaster slot, then slide the gray lever on the left downward, and press the black button on the left
+可移动的面包片位置固定在内置左容器
+- task7: Press the white button on the right, then lift the gray lever on the left upward, and finally place the bread from the left toaster slot into the back box
+可移动的面包片位置固定在内置右容器
+- task8: Place the bread from the front box into the left toaster slot
+可移动的面包片位置以1:1比例分布在内置右容器和外置后容器
+- task9: Place the bread from the right toaster slot into the back box
+可移动的面包片位置以1:1比例分布在内置左容器和外置前容器
 """
 
 from __future__ import annotations

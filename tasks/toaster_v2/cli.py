@@ -84,6 +84,25 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="skip three-view recording",
     )
+    align.add_argument(
+        "--variant-dir",
+        type=Path,
+        help=(
+            "extra-clip directory (default: baked clean variants). "
+            "Pass a full export to measure completeness, not cleanliness."
+        ),
+    )
+    screen = commands.add_parser(
+        "screen",
+        help="filter completeness-passers in the baked clean pool by 3.7 diagnostics",
+    )
+    screen.add_argument(
+        "--summary",
+        type=Path,
+        required=True,
+        help="alignment summary.json (completeness run)",
+    )
+    screen.add_argument("--output-dir", type=Path)
     return parser
 
 
@@ -158,10 +177,16 @@ def main(argv: Sequence[str] | None = None) -> None:
             layout_ids=args.layout,
             max_workers=args.max_workers,
             record_video=not args.no_video,
+            variant_dir=args.variant_dir,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
         if not report["automatic_checks_passed"]:
             raise SystemExit(1)
+    elif args.command == "screen":
+        from tasks.toaster_v2.alignment.screen import run_screen
+
+        report = run_screen(args.summary, output_dir=args.output_dir)
+        print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
 
 
 __all__ = ["main"]

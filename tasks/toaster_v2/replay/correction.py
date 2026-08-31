@@ -62,6 +62,8 @@ from tasks.toaster_v2.replay.retarget import (
     CONTROL_HZ,
     MOVING_PADS,
     PLATEAU_LEAD_FRAMES,
+    SLOT_APPROACH_OPEN_LEAD_FRAMES,
+    SLOT_APPROACH_OPEN_RAD,
     STATIC_PADS,
 )
 from tasks.toaster_v2.success import (
@@ -102,6 +104,11 @@ MIN_CARRY_HOLD_FRAMES = 40
 # trip carry_drops at 60 mm.  Dual knots are only for bread that actually
 # travelled away from the source seat (layout1 task4 ep308, 150 mm).
 SOURCE_LEAVE_XY_M = 0.030
+# Slot empty-grasps that still miss after the wide 3D plateau: height this
+# large on a 25-frame lead dives beside the slot instead of into it.  XY
+# stays on the wide hold; z is replayed on the tight bump.  Passing clips
+# never earn this; it is a failed-clip retry, not a cap raise.
+SLOT_LATE_Z_MIN_M = 0.010
 # Both mechanism endpoints are hard stops, so a little past is free.  A press
 # that already touched still spends the first millimetres on contact compliance,
 # so the overshoot is the button's own travel, not a token 2 mm.
@@ -145,6 +152,7 @@ class StepCorrection:
     reason: str
     secondary_frame: int | None = None
     secondary_shift_m: np.ndarray | None = None
+    late_z: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         payload = {
@@ -159,6 +167,8 @@ class StepCorrection:
             payload["secondary_shift_mm"] = np.round(
                 self.secondary_shift_m * 1000.0, 2
             ).tolist()
+        if self.late_z:
+            payload["late_z"] = True
         return payload
 
 
@@ -887,6 +897,26 @@ def _limit_transfer_shift(
     return value
 
 
+def _release_shift(
+    seated: np.ndarray, actual: np.ndarray, *, target: str
+) -> np.ndarray:
+    """Horizontal miss, plus a downward insert only into a toaster slot.
+
+    XY-only left hovering slices (3-5 mm off, 30-40 mm high) marked as almost
+    placed.  The same z dive into a container slams the rim, so boxes stay
+    planar.  Lifting a slice that already fell below the seat would snatch it
+    off the table, so z only ever pushes down.
+    """
+
+    shift = np.array(
+        [seated[0] - actual[0], seated[1] - actual[1], 0.0], dtype=float
+    )
+    drop = float(seated[2] - actual[2])
+    if target in TOASTER_SLOTS and drop < 0.0:
+        shift[2] = drop
+    return shift
+
+
 def _bread_left_source(
     scene: ToasterScene,
     step: BreadTransfer,
@@ -900,6 +930,72 @@ def _bread_left_source(
     index = int(np.clip(drop_control_frame, 0, len(centers) - 1))
     bread = np.asarray(centers[index], dtype=float)
     return float(np.linalg.norm(bread[:2] - source[:2])) >= SOURCE_LEAVE_XY_M
+
+
+def slot_empty_grasp_windows(
+    spec: TaskSpec,
+    clip: RealClip,
+    trace: ReplayTrace,
+    step_results: Sequence[Mapping[str, Any]],
+) -> tuple[tuple[int, int, float], ...]:
+    """Approach-open windows for slot picks that never pinched the slice.
+
+    A 30-50 mm height close at the grasp still hits the top of a slice sitting
+    in the toaster if the pads are already shut.  Extra opening is earned the
+    same way a correction is: only a failed slot transfer whose jaws missed
+    gets one, and it starts after the previous release so the first carry
+    stays closed.  Container picks are left alone - a wider jaw there knocks
+    the pocket next door.
+    """
+
+    pairs = transfer_anchor_pairs(clip)
+    windows: list[tuple[int, int, float]] = []
+    transfer = 0
+    previous_release = 0
+    for index, step in enumerate(spec.steps):
+        if not isinstance(step, BreadTransfer):
+            continue
+        grasp, release = (clip.anchors[i].frame for i in pairs[transfer])
+        transfer += 1
+        failed = index < len(step_results) and not bool(step_results[index]["success"])
+        if failed and step.source in TOASTER_SLOTS:
+            bread = trace.bread_center_at(step.bread, grasp)
+            tool = trace.tool_at(grasp)
+            pinch = float(np.linalg.norm(bread - tool))
+            if pinch > PINCHED_SLICE_RADIUS_M:
+                start = max(grasp - SLOT_APPROACH_OPEN_LEAD_FRAMES, previous_release)
+                windows.append((start, grasp, SLOT_APPROACH_OPEN_RAD))
+        previous_release = release + 1
+    return tuple(windows)
+
+
+def slot_late_z_corrections(
+    spec: TaskSpec,
+    corrections: Mapping[int, StepCorrection],
+) -> dict[int, StepCorrection] | None:
+    """Replay slot-source height closes on the tight bump; XY stays wide.
+
+    The measured vector is unchanged.  A 25-frame z plateau next to a 20 mm
+    Y miss drives the pads into the toaster housing; holding XY from 0.8 s
+    out and diving only on the 8+12 bump is the opposite of the reverted
+    early-dive.  Container picks and planar knots are left alone.
+    """
+
+    updated = dict(corrections)
+    changed = False
+    for index, entry in corrections.items():
+        if entry.late_z or entry.kind != "bread_transfer":
+            continue
+        if index >= len(spec.steps):
+            continue
+        step = spec.steps[index]
+        if not isinstance(step, BreadTransfer) or step.source not in TOASTER_SLOTS:
+            continue
+        if abs(float(entry.shift_m[2])) < SLOT_LATE_Z_MIN_M:
+            continue
+        updated[index] = replace(entry, late_z=True)
+        changed = True
+    return updated if changed else None
 
 
 def _placement_shift(
@@ -918,7 +1014,7 @@ def _placement_shift(
 
     seated = np.asarray(seated_bread_pose(scene, step.target).position_m)
     actual = trace.bread_center_at(step.bread, phase.key_frame)
-    release_shift = np.array([seated[0] - actual[0], seated[1] - actual[1], 0.0])
+    release_shift = _release_shift(seated, actual, target=step.target)
     distance = float(np.linalg.norm(release_shift))
     held = float(np.linalg.norm(actual - trace.tool_at(phase.key_frame)))
     if held > HELD_SLICE_RADIUS_M:
@@ -958,12 +1054,11 @@ def _placement_shift(
             miss,
             grasp_frame,
         )
-    return (
-        release_shift,
-        f"release moved {distance * 1000.0:.1f} mm over the seat",
-        distance,
-        phase.key_frame,
-    )
+    planar = float(np.linalg.norm(release_shift[:2]))
+    reason = f"release moved {planar * 1000.0:.1f} mm over the seat"
+    if release_shift[2] < 0.0:
+        reason = f"{reason}, inserted {-release_shift[2] * 1000.0:.1f} mm"
+    return release_shift, reason, distance, phase.key_frame,
 
 
 def _mechanism_shift(
@@ -1010,12 +1105,11 @@ def _mechanism_shift(
     )
     aim = target - tool
     if owed <= 0.0:
-        if (
-            isinstance(step, PressSwitch)
-            and step.color == "white"
-            and trace.control_reached(geom, phase)
+        if trace.control_reached(geom, phase) and (
+            (isinstance(step, PressSwitch) and step.color == "white")
+            or isinstance(step, MoveSlider)
         ):
-            # The stroke reached the white band and then settled short of it.
+            # The stroke reached the band and then settled short of it.
             owed = MECHANISM_OVERSHOOT_M
             note = f"{note}, latch did not hold"
         else:
@@ -1107,9 +1201,9 @@ def local_corrections(
                 shift = _limit_transfer_shift(shift, step.source)
                 miss = float(np.linalg.norm(shift))
                 seated = np.asarray(seated_bread_pose(scene, step.target).position_m)
-                tool_r = trace.tool_at(phase.key_frame)
+                actual_r = trace.bread_center_at(step.bread, phase.key_frame)
                 release_shift = _limit_transfer_shift(
-                    np.array([seated[0] - tool_r[0], seated[1] - tool_r[1], 0.0]),
+                    _release_shift(seated, actual_r, target=step.target),
                     step.source,
                 )
                 reason = (
@@ -1128,8 +1222,15 @@ def local_corrections(
             )
             frame = phase.key_frame
         residuals[phase.step_index] = miss
-        if not np.any(shift):
+        if not np.any(shift) and (
+            secondary_shift is None or not np.any(secondary_shift)
+        ):
             continue
+        if not np.any(shift) and secondary_shift is not None:
+            shift = secondary_shift
+            frame = secondary_frame if secondary_frame is not None else frame
+            secondary_frame = None
+            secondary_shift = None
         previous = updated.get(phase.step_index)
         # A transfer may correct the grasp on one pass and the release on the
         # next.  Those knots belong on different frames; stacking the release
@@ -1170,6 +1271,7 @@ __all__ = [
     "MAX_SLOT_AXIS_M",
     "MECHANISM_JOINT_BY_KIND",
     "RIM_HEIGHT_M",
+    "SLOT_LATE_Z_MIN_M",
     "SOURCE_LEAVE_XY_M",
     "_limit_transfer_shift",
     "ReplayTrace",
@@ -1183,5 +1285,7 @@ __all__ = [
     "lock_mechanism_frames",
     "mechanism_push_axis",
     "resolve_phases",
+    "slot_empty_grasp_windows",
+    "slot_late_z_corrections",
     "transfer_anchor_pairs",
 ]

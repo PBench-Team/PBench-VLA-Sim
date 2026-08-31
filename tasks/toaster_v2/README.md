@@ -1,8 +1,8 @@
 # Toaster v2
 
 对齐 `toaster_v21` 真机数据集的仿真任务。旧目录 [`../toaster/`](../toaster/) 保留不改。
-本包跳过 S2。十格基线已在冻结布局上通过；覆盖格 × 3 条轨迹切片为 **65/82**。
-完成情况见 [`STATUS.md`](STATUS.md)。尚未按 430 条配额采集。
+本包跳过 S2。十格基线已在冻结布局上通过。完成度（全部能导出的 clip）**298/419**；干净池完成度 225/266，3.7 硬门禁后 **176/225** 可进采集。
+完成情况见 [`STATUS.md`](STATUS.md)。430 是采集配额；11 条导不出。尚未采集。
 
 ## 合同
 
@@ -46,8 +46,8 @@ correction。
 ## 覆盖格 × 3 条轨迹
 
 31 个真机覆盖格，每格从干净 clip 池里按 episode 两端加中间抽最多 3 条。池子不够 3 条的格
-用尽现有 clip，不拿摆放抖动充数。当前池子抽出 **82** 条（7 格不足 3 条），自动门禁 **65/82**。
-产物：`artifacts/tasks/toaster_v2/202608292247_slot_z_splitcap/`（87）。
+用尽现有 clip，不拿摆放抖动充数。全量干净池 **266** 条、完成度 **225/266**，干净度 **176/225**。
+产物：完成度 `artifacts/tasks/toaster_v2/202608311413_late_z_align/`，干净度 `202608311624_clean_screen/`（87）。
 
 ```bash
 python -m tasks.toaster_v2 covered
@@ -68,6 +68,9 @@ python -m tasks.toaster_v2 align \
 python -m tasks.toaster_v2 align --scope covered --trajectories 3 \
   --max-workers 8 \
   --output-dir artifacts/tasks/toaster_v2/<timestamp>_covered_align
+python -m tasks.toaster_v2 screen \
+  --summary artifacts/tasks/toaster_v2/<timestamp>_align/summary.json \
+  --output-dir artifacts/tasks/toaster_v2/<timestamp>_clean_screen
 ```
 
 `fit` 只读 clip 锚点，给出每张桌子相对当前坐标的毫米级建议，不改 `layout.py`。本轮基线没有把候选写回五组坐标。

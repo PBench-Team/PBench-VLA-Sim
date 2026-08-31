@@ -3,16 +3,23 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 import mujoco
 import numpy as np
 
 from tasks.common.arm import JOINTS, SUBSTEPS
-from tasks.toaster_v2.catalog import TaskSpec, get_task
+from tasks.toaster_v2.catalog import (
+    BreadTransfer,
+    MoveSlider,
+    PressSwitch,
+    TaskSpec,
+    get_task,
+)
 from tasks.toaster_v2.replay.clips import RealClip, clip_for
 from tasks.toaster_v2.replay.correction import (
     MAX_CORRECTION_PASSES,
+    PINCHED_SLICE_RADIUS_M,
     ReplayTrace,
     StepCorrection,
     arm_collisions,
@@ -25,8 +32,15 @@ from tasks.toaster_v2.replay.correction import (
     mechanism_drives,
     resolve_phases,
     seat_impacts,
+    slot_empty_grasp_windows,
+    slot_late_z_corrections,
+    transfer_anchor_pairs,
 )
-from tasks.toaster_v2.replay.retarget import grasp_slice_offsets, retarget_clip
+from tasks.toaster_v2.replay.retarget import (
+    CARRY_SQUEEZE_RAD,
+    grasp_slice_offsets,
+    retarget_clip,
+)
 from tasks.toaster_v2.success import capture_task_state, evaluate_task
 
 if TYPE_CHECKING:
@@ -78,6 +92,7 @@ def build_targets(
     spec: TaskSpec | None = None,
     grip_squeeze_rad: float = 0.0,
     seeds: Mapping[int, np.ndarray] | None = None,
+    grip_approach_open: Sequence[tuple[int, int, float]] | None = None,
 ) -> tuple[np.ndarray, dict[str, float], int]:
     """Home -> real clip -> home, at the simulator's control rate.
 
@@ -99,6 +114,7 @@ def build_targets(
         slice_offsets,
         grip_squeeze_rad=grip_squeeze_rad,
         seeds=seeds,
+        grip_approach_open=grip_approach_open,
     )
     home = np.asarray(env.initial_qpos(), dtype=float)
     lead = _ramp(home, targets[0])
@@ -112,7 +128,7 @@ def build_targets(
 @dataclass
 class _Pass:
     evaluation: dict[str, Any]
-    diagnostics: dict[str, float]
+    diagnostics: dict[str, Any]
     trace: ReplayTrace
     control_frames: int
 
@@ -125,6 +141,8 @@ def _run_pass(
     recorder: Any | None,
     seed: Mapping[int, np.ndarray] | None = None,
     grip_squeeze_rad: float = 0.0,
+    grip_approach_open: Sequence[tuple[int, int, float]] | None = None,
+    widen_mechanisms: bool = False,
 ) -> _Pass:
     """Drive one full replay from the home pose and score its final state.
 
@@ -145,23 +163,27 @@ def _run_pass(
     # a pass that started from the leftovers of the last one would aim
     # somewhere slightly different.
     env.reset()
-    tight: dict[int, np.ndarray] = {}
-    wide: dict[int, np.ndarray] = {}
-    for entry in corrections.values():
-        dest = wide if entry.kind == "bread_transfer" else tight
-        pairs = [(entry.frame, entry.shift_m)]
-        if entry.secondary_frame is not None and entry.secondary_shift_m is not None:
-            pairs.append((entry.secondary_frame, entry.secondary_shift_m))
-        for frame, shift in pairs:
-            dest[frame] = dest.get(frame, np.zeros(3)) + np.asarray(shift, dtype=float)
+    wide, tight = _bucket_corrections(
+        corrections, widen_mechanisms=widen_mechanisms
+    )
     full = dict(seed or {})
     for frame, shift in wide.items():
         full[frame] = full.get(frame, np.zeros(3)) + shift
     targets, diagnostics, lead = build_targets(
-        clip, env, tight, spec, grip_squeeze_rad=grip_squeeze_rad, seeds=full
+        clip,
+        env,
+        tight,
+        spec,
+        grip_squeeze_rad=grip_squeeze_rad,
+        seeds=full,
+        grip_approach_open=grip_approach_open,
     )
     diagnostics = dict(diagnostics)
     diagnostics["grip_squeeze_rad"] = float(grip_squeeze_rad)
+    diagnostics["slot_approach_open"] = [
+        {"start_frame": int(start), "grasp_frame": int(grasp), "open_rad": float(extra)}
+        for start, grasp, extra in (grip_approach_open or ())
+    ]
     targets = np.clip(targets, control_range[:, 0], control_range[:, 1])
     trace = ReplayTrace(model, clip, lead)
 
@@ -214,7 +236,8 @@ def _result(
 ) -> ReplayResult:
     evaluation = outcome.evaluation
     diagnostics: dict[str, Any] = {
-        key: round(value, 3) for key, value in outcome.diagnostics.items()
+        key: round(value, 3) if isinstance(value, (int, float)) else value
+        for key, value in outcome.diagnostics.items()
     }
     diagnostics["correction_rounds"] = rounds
     diagnostics["local_corrections"] = applied
@@ -235,6 +258,9 @@ def _result(
     diagnostics["grip_squeeze_rad"] = round(
         float(outcome.diagnostics.get("grip_squeeze_rad", 0.0)), 3
     )
+    diagnostics["slot_approach_open"] = list(
+        outcome.diagnostics.get("slot_approach_open") or []
+    )
     return ReplayResult(
         success=bool(evaluation["success"]),
         task_id=spec.task_id,
@@ -245,6 +271,111 @@ def _result(
         diagnostics=diagnostics,
         evaluation=evaluation,
     )
+
+
+def _wide_correction(kind: str, *, widen_mechanisms: bool = False) -> bool:
+    """Whether a measured knot keeps the full 25+25 plateau.
+
+    Bread always does.  Mechanism knots stay on the tight 8+12 bump by
+    default so a white press dies before the slider stroke.  An isolated
+    press or slider that still misses after that bump can retry on the
+    wide hold; that is the ``widen_mechanisms`` flag, not the default.
+    """
+
+    if kind == "bread_transfer":
+        return True
+    return bool(widen_mechanisms)
+
+
+def _schedule_pairs(
+    entry: StepCorrection, *, widen_mechanisms: bool = False
+) -> tuple[list[tuple[int, np.ndarray]], list[tuple[int, np.ndarray]]]:
+    """Split one correction into ``(wide_pairs, tight_pairs)``.
+
+    ``late_z`` keeps slot XY on the wide bread plateau and dives height
+    only on the tight 8+12 bump.  The release knot of a dual correction
+    stays whole and wide: it is a placement, not an empty-grasp dive.
+    """
+
+    secondary: list[tuple[int, np.ndarray]] = []
+    if entry.secondary_frame is not None and entry.secondary_shift_m is not None:
+        secondary.append((entry.secondary_frame, np.asarray(entry.secondary_shift_m)))
+    if entry.late_z and entry.kind == "bread_transfer":
+        shift = np.asarray(entry.shift_m, dtype=float)
+        xy = np.array([shift[0], shift[1], 0.0])
+        z = np.array([0.0, 0.0, shift[2]])
+        wide: list[tuple[int, np.ndarray]] = []
+        tight: list[tuple[int, np.ndarray]] = []
+        if np.any(xy):
+            wide.append((entry.frame, xy))
+        if np.any(z):
+            tight.append((entry.frame, z))
+        wide.extend(secondary)
+        return wide, tight
+    pairs = [(entry.frame, np.asarray(entry.shift_m, dtype=float)), *secondary]
+    if _wide_correction(entry.kind, widen_mechanisms=widen_mechanisms):
+        return pairs, []
+    return [], pairs
+
+
+def _bucket_corrections(
+    corrections: Mapping[int, StepCorrection],
+    *,
+    widen_mechanisms: bool = False,
+) -> tuple[dict[int, np.ndarray], dict[int, np.ndarray]]:
+    """Per-frame wide and tight knobs one correction set puts on the warp."""
+
+    wide: dict[int, np.ndarray] = {}
+    tight: dict[int, np.ndarray] = {}
+    for entry in corrections.values():
+        wide_pairs, tight_pairs = _schedule_pairs(
+            entry, widen_mechanisms=widen_mechanisms
+        )
+        for frame, shift in wide_pairs:
+            wide[frame] = wide.get(frame, np.zeros(3)) + np.asarray(shift, dtype=float)
+        for frame, shift in tight_pairs:
+            tight[frame] = tight.get(frame, np.zeros(3)) + np.asarray(
+                shift, dtype=float
+            )
+    return wide, tight
+
+
+def _isolated_mechanism(spec: TaskSpec) -> bool:
+    """True when the clip has a press or a slider, not both."""
+
+    press = any(isinstance(step, PressSwitch) for step in spec.steps)
+    slider = any(isinstance(step, MoveSlider) for step in spec.steps)
+    return press != slider
+
+
+def _successful_steps(pass_: _Pass) -> int:
+    return sum(int(bool(row["success"])) for row in pass_.evaluation["step_results"])
+
+
+def _pinched_carry_drop(spec: TaskSpec, clip: RealClip, pass_: _Pass) -> bool:
+    """True when a failed transfer pinched the slice, then lost it mid-carry."""
+
+    drops = carry_drops(spec, clip, pass_.trace)
+    if not drops:
+        return False
+    pairs = transfer_anchor_pairs(clip)
+    transfer = 0
+    for index, step in enumerate(spec.steps):
+        if not isinstance(step, BreadTransfer):
+            continue
+        grasp, _release = pairs[transfer]
+        transfer += 1
+        if pass_.evaluation["step_results"][index]["success"]:
+            continue
+        drop = drops.get(f"{step.bread}->{step.target}")
+        if drop is None:
+            continue
+        grasp_frame = clip.anchors[grasp].frame
+        bread = pass_.trace.bread_center_at(step.bread, grasp_frame)
+        tool = pass_.trace.tool_at(grasp_frame)
+        if float(np.linalg.norm(bread - tool)) <= PINCHED_SLICE_RADIUS_M:
+            return True
+    return False
 
 
 def _same(
@@ -266,6 +397,7 @@ def _same(
                 )
             )
         )
+        and left[step].late_z == right[step].late_z
         for step in left
     )
 
@@ -326,13 +458,25 @@ def replay_task(
                 best[index] = (score, held.get(index))
 
     corrections: dict[int, StepCorrection] = {}
-    best: dict[int, tuple[tuple[int, float], StepCorrection | None]] = {}
     rounds = 0
+    squeeze = 0.0
+    approach_open: tuple[tuple[int, int, float], ...] = ()
+    widen_mech = False
 
     def run(
         held: Mapping[int, StepCorrection], recorder: Any | None = None
     ) -> _Pass:
-        return _run_pass(env, spec, clip, held, recorder, seed=seed)
+        return _run_pass(
+            env,
+            spec,
+            clip,
+            held,
+            recorder,
+            seed=seed,
+            grip_squeeze_rad=squeeze,
+            grip_approach_open=approach_open,
+            widen_mechanisms=widen_mech,
+        )
 
     # One unrecorded pass locates the mechanism steps, which is the only way to
     # know where the clip's own mechanism calibration belongs.  A clip that
@@ -344,33 +488,105 @@ def replay_task(
         locked_phases = resolve_phases(clip, spec, probe.trace)
         seed = mechanism_bias_knots(spec, clip, locked_phases)
 
+    def spatial_refine(start: _Pass) -> tuple[_Pass, dict[int, StepCorrection]]:
+        """Measure and apply local knots from one uncorrected (or squeezed) pass."""
+
+        held: dict[int, StepCorrection] = {}
+        remembered: dict[int, tuple[tuple[int, float], StepCorrection | None]] = {}
+        pass_ = start
+        proposal, _, residuals = measure(pass_, held)
+        keep_best(pass_, held, residuals, remembered)
+        used = 0
+        while (
+            not pass_.evaluation["success"]
+            and used < MAX_CORRECTION_PASSES
+            and not _same(proposal, held)
+        ):
+            held = proposal
+            used += 1
+            pass_ = run(held)
+            proposal, _, residuals = measure(pass_, held)
+            keep_best(pass_, held, residuals, remembered)
+        chosen = {
+            index: entry for index, (_, entry) in remembered.items() if entry is not None
+        }
+        if not _same(chosen, held):
+            held = chosen
+            pass_ = run(held)
+        return pass_, held, used
+
     outcome = run(corrections, recorder=None if refine else recorder)
     if not refine:
         return _result(env, spec, layout_id, clip, outcome, rounds, [])
-    proposal, _, residuals = measure(outcome, corrections)
-    keep_best(outcome, corrections, residuals, best)
-    while (
-        not outcome.evaluation["success"]
-        and rounds < MAX_CORRECTION_PASSES
-        and not _same(proposal, corrections)
-    ):
-        corrections = proposal
-        rounds += 1
+    # A mid-carry drop is a squeeze problem, not a spatial one: the pads already
+    # closed on the slice.  Slot misses that never pinched also trip carry_drop
+    # at 60 mm; extra close there slaps the approach.  Only squeeze a real pick.
+    if _pinched_carry_drop(spec, clip, outcome):
+        squeeze = CARRY_SQUEEZE_RAD
         outcome = run(corrections)
-        proposal, _, residuals = measure(outcome, corrections)
-        keep_best(outcome, corrections, residuals, best)
-    # Each step keeps the correction that suited it best, so a round that helped
-    # one step and hurt another only ever contributes the half that helped.
-    chosen = {
-        index: entry for index, (_, entry) in best.items() if entry is not None
-    }
-    if not _same(chosen, corrections):
-        corrections = chosen
-        outcome = run(corrections)
+    base = outcome
+    outcome, corrections, rounds = spatial_refine(base)
+    # Extra opening is applied after the spatial knots freeze, and only on
+    # slot picks that are still empty.  Measuring the follow on an opened
+    # approach pulled layout0 task4 ep063 from 27 mm down to 48 mm and lost
+    # the second slice; if the extra open does not add a successful step it
+    # is thrown away, same as a bad correction round.
+    if not outcome.evaluation["success"]:
+        opens = slot_empty_grasp_windows(
+            spec, clip, outcome.trace, outcome.evaluation["step_results"]
+        )
+        if opens:
+            before = _successful_steps(outcome)
+            approach_open = opens
+            opened = run(corrections)
+            if opened.evaluation["success"] or _successful_steps(opened) > before:
+                outcome = opened
+            else:
+                approach_open = ()
+    # Isolated press/slider that still miss: re-measure the knots on the
+    # wide plateau.  Replaying the tight vector stretched out is not the
+    # same (layout0 task0 ep010 stayed at 0.134 that way).  Clips that
+    # already latched on the short bump never enter this retry.
+    if not outcome.evaluation["success"] and _isolated_mechanism(spec):
+        before = _successful_steps(outcome)
+        saved = outcome, dict(corrections)
+        widen_mech = True
+        outcome, corrections, rounds = spatial_refine(base)
+        if not (outcome.evaluation["success"] or _successful_steps(outcome) > before):
+            widen_mech = False
+            outcome, corrections = saved
+    # Slot empty-grasps still missing after the wide 3D plateau: hold XY
+    # from 0.8 s out and dive only on the tight bump.  Replaying the same
+    # vector with late z is not a cap raise and not the reverted early-dive.
+    # Extra-open that was thrown away alone is tried again with the dive;
+    # if the pair does not add a successful step both are dropped.
+    if not outcome.evaluation["success"]:
+        late = slot_late_z_corrections(spec, corrections)
+        if late is not None:
+            before = _successful_steps(outcome)
+            saved = outcome, dict(corrections), approach_open
+            corrections = late
+            if not approach_open:
+                opens = slot_empty_grasp_windows(
+                    spec, clip, outcome.trace, outcome.evaluation["step_results"]
+                )
+                if opens:
+                    approach_open = opens
+            retried = run(corrections)
+            if retried.evaluation["success"] or _successful_steps(retried) > before:
+                outcome = retried
+            else:
+                outcome, corrections, approach_open = saved
     applied = [entry.to_dict() for entry in corrections.values()]
     if recorder is not None:
         outcome = run(corrections, recorder=recorder)
     return _result(env, spec, layout_id, clip, outcome, rounds, applied)
 
 
-__all__ = ["ReplayResult", "build_targets", "replay_task"]
+__all__ = [
+    "ReplayResult",
+    "build_targets",
+    "replay_task",
+    "_bucket_corrections",
+    "_wide_correction",
+]

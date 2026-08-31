@@ -3,10 +3,15 @@ from __future__ import annotations
 from tasks.toaster_v2.alignment.run import describe_alignment_plan, iter_alignment_jobs
 from tasks.toaster_v2.catalog import covered_layout_cases
 from tasks.toaster_v2.ids import TRAJECTORY_SAMPLE_COUNT
+from pathlib import Path
+
+from tasks.toaster_v2.ids import clip_stem
 from tasks.toaster_v2.replay.clips import (
+    VARIANT_DIR,
     cell_clip_pool,
     clip_for,
     clip_for_episode,
+    clip_variants,
     sample_cell_clips,
     spread_indices,
 )
@@ -77,3 +82,21 @@ def test_covered_three_trajectory_plan_uses_the_clean_clip_pool() -> None:
     baseline = iter_alignment_jobs(scope="baseline", trajectories=1)
     assert len(baseline) == 10
     assert baseline[0] == (0, "task3", clip_for(0, "task3").episode)
+
+
+def test_variant_dir_override_replaces_the_clean_pool(tmp_path: Path) -> None:
+    extras = clip_variants(0, "task3")
+    assert extras
+    source = VARIANT_DIR / f"{clip_stem(0, 'task3')}_ep{extras[0].episode:06d}.json"
+    target = tmp_path / source.name
+    target.write_bytes(source.read_bytes())
+    loaded = clip_variants(0, "task3", directory=tmp_path)
+    assert [clip.episode for clip in loaded] == [extras[0].episode]
+    clean_jobs = iter_alignment_jobs(scope="covered", trajectories=50)
+    override_jobs = iter_alignment_jobs(
+        scope="covered", trajectories=50, variant_dir=tmp_path
+    )
+    assert len(override_jobs) < len(clean_jobs)
+    assert len(override_jobs) == 31 + 1
+    # Restore the default pool for any later tests in this process.
+    iter_alignment_jobs(scope="baseline", trajectories=1)

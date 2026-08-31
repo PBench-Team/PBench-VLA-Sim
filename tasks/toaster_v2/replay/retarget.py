@@ -55,6 +55,13 @@ CORRECTION_RAMP_FRAMES = 25
 # clip bakes 0.06 rad of that squeeze into grip_bias, layout4's does not, and
 # the second slice there leaves the pads mid-carry.
 CARRY_SQUEEZE_RAD = 0.06
+# Extra jaw opening on the way into a missed toaster-slot pick.  The clip
+# already closes ~10 frames before the grasp; a 30-50 mm height correction then
+# punches the slice's top instead of sliding the pads down around it.  Zeroed
+# at the grasp so carry still uses the closed command (and any squeeze).
+SLOT_APPROACH_OPEN_RAD = 0.20
+SLOT_APPROACH_OPEN_LEAD_FRAMES = 25
+SLOT_APPROACH_OPEN_FADE_FRAMES = 8
 # The simulated toaster slot holds a slice at +20 deg; the container seats it
 # against its own printed wedge instead, at +39.1 deg in the front pocket and
 # +35.4 deg in the rear (ACTION_SPEC 1.2.1).  The real toaster slot leans its
@@ -220,6 +227,38 @@ def tight_correction_schedule(
     """
 
     return _bump_schedule(frames, corrections, 8, 12)
+
+
+def approach_open_schedule(
+    frames: int,
+    windows: Sequence[tuple[int, int, float]],
+    *,
+    fade: int = SLOT_APPROACH_OPEN_FADE_FRAMES,
+) -> np.ndarray:
+    """Per-frame extra jaw opening: full on ``[start, grasp - fade)``, 0 at grasp.
+
+    ``windows`` are ``(start_frame, grasp_frame, extra_rad)``.  Start is already
+    clipped to the previous release so a second-slot pick cannot open the pads
+    during the first carry.
+    """
+
+    out = np.zeros(frames, dtype=float)
+    for start, grasp, extra in windows:
+        extra = float(extra)
+        if extra <= 0.0:
+            continue
+        low = int(np.clip(start, 0, frames - 1))
+        end = int(np.clip(grasp, 0, frames))
+        if end <= low:
+            continue
+        fade_start = max(end - max(int(fade), 1), low)
+        if fade_start > low:
+            out[low:fade_start] += extra
+        span = end - fade_start
+        if span > 0:
+            blend = _smoothstep((np.arange(span) + 1) / span)
+            out[fade_start:end] += extra * (1.0 - blend)
+    return out
 
 
 def warp_schedule(
@@ -436,6 +475,7 @@ def retarget_clip(
     slice_offsets: Mapping[int, np.ndarray] | None = None,
     grip_squeeze_rad: float = 0.0,
     seeds: Mapping[int, np.ndarray] | None = None,
+    grip_approach_open: Sequence[tuple[int, int, float]] | None = None,
 ) -> tuple[np.ndarray, dict[str, float]]:
     """Return control-rate joint targets plus the worst residual of the solve."""
 
@@ -463,8 +503,13 @@ def retarget_clip(
     # Uniform extra close, the same way a clip's grip_bias is applied: a step
     # only on already-closed frames slaps the slice out of the pads (layout4
     # task3 fell through the table at 0.06 rad of that discontinuity).
+    extra_open = (
+        approach_open_schedule(solved.shape[0], grip_approach_open)
+        if grip_approach_open
+        else 0.0
+    )
     solved[:, 5] = np.clip(
-        solved[:, 5] - clip.grip_bias_rad - float(grip_squeeze_rad),
+        solved[:, 5] - clip.grip_bias_rad - float(grip_squeeze_rad) + extra_open,
         solver.limits[5, 0],
         solver.limits[5, 1],
     )
@@ -481,6 +526,10 @@ __all__ = [
     "ARM_JOINTS",
     "CARRY_SQUEEZE_RAD",
     "CONTROL_HZ",
+    "SLOT_APPROACH_OPEN_FADE_FRAMES",
+    "SLOT_APPROACH_OPEN_LEAD_FRAMES",
+    "SLOT_APPROACH_OPEN_RAD",
+    "approach_open_schedule",
     "JOINT_SCALE_M",
     "REAL_SLOT_SEAT_TILT_DEG",
     "ToolRetargeter",

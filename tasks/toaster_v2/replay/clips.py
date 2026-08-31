@@ -9,6 +9,7 @@ are the five frozen layouts, not a per-trajectory scene.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -19,7 +20,19 @@ from tasks.toaster_v2.ids import CLIP_TASK_NAME, clip_stem
 
 CLIP_DIR = Path(__file__).resolve().parents[2] / "assets" / "toaster" / "real_clips"
 VARIANT_DIR = CLIP_DIR / "variants"
+# Override the extra-clip directory without touching the baked clean pool.
+# Completeness runs point this at a full export; cleanliness stays the default.
+VARIANT_DIR_ENV = "TOASTER_V2_VARIANT_DIR"
 OWNERS = ("toaster", "container")
+
+
+def active_variant_dir() -> Path:
+    """Directory of extra clips: clean ``variants/`` unless an override is set."""
+
+    raw = os.environ.get(VARIANT_DIR_ENV)
+    if raw:
+        return Path(raw)
+    return VARIANT_DIR
 
 
 @dataclass(frozen=True)
@@ -99,22 +112,44 @@ def clip_for(layout_id: int, task_id: str) -> RealClip:
     return _load(path, task_id=task_id)
 
 
-@lru_cache(maxsize=None)
-def clip_variants(layout_id: int, task_id: str) -> tuple[RealClip, ...]:
-    """Every extra clip for one cell, oldest episode first."""
+def clip_variants(
+    layout_id: int, task_id: str, directory: str | Path | None = None
+) -> tuple[RealClip, ...]:
+    """Every extra clip for one cell, oldest episode first.
 
+    Completeness and cleanliness are different pools.  The default directory is
+    the baked clean variants; ``TOASTER_V2_VARIANT_DIR`` or ``directory``
+    replaces that pool for a full-export run.
+    """
+
+    resolved = Path(directory) if directory is not None else active_variant_dir()
+    return _clip_variants_cached(layout_id, task_id, str(resolved.resolve()))
+
+
+@lru_cache(maxsize=None)
+def _clip_variants_cached(
+    layout_id: int, task_id: str, directory: str
+) -> tuple[RealClip, ...]:
     prefix = f"{clip_stem(layout_id, task_id)}_ep"
     return tuple(
         _load(path, task_id=task_id)
-        for path in sorted(VARIANT_DIR.glob(f"{prefix}*.json"))
+        for path in sorted(Path(directory).glob(f"{prefix}*.json"))
     )
 
 
-@lru_cache(maxsize=None)
 def cell_clip_pool(layout_id: int, task_id: str) -> tuple[RealClip, ...]:
-    """Reference clip first, then extra clean variants oldest-episode first."""
+    """Reference clip first, then extra clips from the active variant directory."""
 
-    return (clip_for(layout_id, task_id),) + clip_variants(layout_id, task_id)
+    by_episode: dict[int, RealClip] = {}
+    for clip in (clip_for(layout_id, task_id),) + clip_variants(layout_id, task_id):
+        by_episode.setdefault(clip.episode, clip)
+    reference = clip_for(layout_id, task_id)
+    extras = tuple(
+        clip
+        for episode, clip in sorted(by_episode.items())
+        if episode != reference.episode
+    )
+    return (reference,) + extras
 
 
 def clip_for_episode(layout_id: int, task_id: str, episode: int) -> RealClip:
@@ -149,7 +184,7 @@ def sample_cell_clips(
 
     ``count=1`` is the reference clip, matching the baseline gate.  Larger
     samples spread across episode order so neighbouring demos are not adjacent
-    picks.  A cell whose clean pool is smaller than ``count`` returns every
+    picks.  A cell whose active pool is smaller than ``count`` returns every
     available clip; this function does not invent trajectories.
     """
 
@@ -178,6 +213,8 @@ __all__ = [
     "CLIP_DIR",
     "RealClip",
     "VARIANT_DIR",
+    "VARIANT_DIR_ENV",
+    "active_variant_dir",
     "available_clips",
     "cell_clip_pool",
     "clip_for",

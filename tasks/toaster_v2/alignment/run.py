@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
@@ -63,12 +64,23 @@ def _selected_cells(
     raise ValueError(f"unknown alignment scope {scope!r}")
 
 
+def _activate_variant_dir(variant_dir: Path | str | None) -> None:
+    from tasks.toaster_v2.replay.clips import VARIANT_DIR_ENV, _clip_variants_cached
+
+    if variant_dir is None:
+        os.environ.pop(VARIANT_DIR_ENV, None)
+    else:
+        os.environ[VARIANT_DIR_ENV] = str(Path(variant_dir).resolve())
+    _clip_variants_cached.cache_clear()
+
+
 def iter_alignment_jobs(
     *,
     scope: str = "baseline",
     trajectories: int = 1,
     task_ids: Sequence[str] | None = None,
     layout_ids: Sequence[int] | None = None,
+    variant_dir: Path | str | None = None,
 ) -> tuple[tuple[int, str, int], ...]:
     """``(layout_id, task_id, episode)`` jobs for one alignment slice."""
 
@@ -76,6 +88,7 @@ def iter_alignment_jobs(
         raise ValueError("trajectories must be positive")
     from tasks.toaster_v2.replay.clips import sample_cell_clips
 
+    _activate_variant_dir(variant_dir)
     jobs: list[tuple[int, str, int]] = []
     for layout_id, task_id in _selected_cells(scope, task_ids, layout_ids):
         for clip in sample_cell_clips(layout_id, task_id, count=trajectories):
@@ -89,6 +102,7 @@ def describe_alignment_plan(
     trajectories: int = TRAJECTORY_SAMPLE_COUNT,
     task_ids: Sequence[str] | None = None,
     layout_ids: Sequence[int] | None = None,
+    variant_dir: Path | str | None = None,
 ) -> dict[str, Any]:
     """List sampled episodes per cell without running physics."""
 
@@ -96,6 +110,7 @@ def describe_alignment_plan(
 
     if trajectories < 1:
         raise ValueError("trajectories must be positive")
+    _activate_variant_dir(variant_dir)
     cells = _selected_cells(scope, task_ids, layout_ids)
     rows = []
     job_count = 0
@@ -130,9 +145,11 @@ def _probe_case(
     task_id: str,
     episode: int,
     video_dir: Path | None,
+    variant_dir: str | None = None,
 ) -> dict[str, Any]:
     from tasks.toaster_v2.expert.probe import run_task_probe
 
+    _activate_variant_dir(variant_dir)
     output = None
     if video_dir is not None:
         output = video_dir / f"layout{layout_id}_{task_id}_ep{episode:06d}.mp4"
@@ -154,6 +171,7 @@ def run_alignment(
     layout_ids: Sequence[int] | None = None,
     max_workers: int = DEFAULT_MAX_WORKERS,
     record_video: bool = True,
+    variant_dir: Path | str | None = None,
 ) -> dict[str, Any]:
     """Replay the selected cells and write a structured report."""
 
@@ -166,6 +184,7 @@ def run_alignment(
         trajectories=trajectories,
         task_ids=task_ids,
         layout_ids=layout_ids,
+        variant_dir=variant_dir,
     )
     if not selected:
         raise ValueError("no alignment jobs match the requested task/layout filters")
@@ -174,6 +193,7 @@ def run_alignment(
         trajectories=trajectories,
         task_ids=task_ids,
         layout_ids=layout_ids,
+        variant_dir=variant_dir,
     )
     if output_dir is None:
         stamp = datetime.now().strftime("%Y%m%d%H%M")
@@ -187,15 +207,25 @@ def run_alignment(
 
     workers = max(1, min(int(max_workers), MAX_PARALLEL_CASES, len(selected)))
     results: dict[tuple[int, str, int], dict[str, Any]] = {}
+    variant_dir_s = (
+        str(Path(variant_dir).resolve()) if variant_dir is not None else None
+    )
     if workers == 1:
         for layout_id, task_id, episode in selected:
             results[(layout_id, task_id, episode)] = _probe_case(
-                layout_id, task_id, episode, video_dir
+                layout_id, task_id, episode, video_dir, variant_dir_s
             )
     else:
         with ProcessPoolExecutor(max_workers=workers) as pool:
             futures = {
-                pool.submit(_probe_case, layout_id, task_id, episode, video_dir): (
+                pool.submit(
+                    _probe_case,
+                    layout_id,
+                    task_id,
+                    episode,
+                    video_dir,
+                    variant_dir_s,
+                ): (
                     layout_id,
                     task_id,
                     episode,
@@ -242,6 +272,9 @@ def run_alignment(
         "phase": phase,
         "scope": scope,
         "trajectories": trajectories,
+        "variant_dir": (
+            str(Path(variant_dir).resolve()) if variant_dir is not None else None
+        ),
         "output_dir": str(output_dir),
         "case_count": len(selected),
         "cell_count": plan["cell_count"],
