@@ -17,6 +17,7 @@ from tasks.toaster_v2.catalog import (
     get_task,
 )
 from tasks.toaster_v2.replay.clips import RealClip, clip_for
+from tasks.toaster_v2.replay.compose import joint_ramp
 from tasks.toaster_v2.replay.correction import (
     MAX_CORRECTION_PASSES,
     PINCHED_SLICE_RADIUS_M,
@@ -48,7 +49,6 @@ if TYPE_CHECKING:
 
 SETTLE_FRAMES = 25
 FINAL_SETTLE_FRAMES = 60
-MAX_JOINT_DELTA_PER_FRAME_RAD = 0.02
 
 
 @dataclass
@@ -73,16 +73,6 @@ class ReplayResult:
             "diagnostics": self.diagnostics,
             "evaluation": self.evaluation,
         }
-
-
-def _ramp(start: np.ndarray, end: np.ndarray) -> np.ndarray:
-    """Smooth joint-space bridge, paced by the slowest joint."""
-
-    span = float(np.max(np.abs(end - start)))
-    frames = max(int(np.ceil(span / MAX_JOINT_DELTA_PER_FRAME_RAD)), 1)
-    blend = np.linspace(0.0, 1.0, frames + 1)[1:]
-    blend = blend * blend * (3.0 - 2.0 * blend)
-    return start + blend[:, None] * (end - start)
 
 
 def build_targets(
@@ -117,9 +107,9 @@ def build_targets(
         grip_approach_open=grip_approach_open,
     )
     home = np.asarray(env.initial_qpos(), dtype=float)
-    lead = _ramp(home, targets[0])
+    lead = joint_ramp(home, targets[0])
     return (
-        np.vstack([lead, targets, _ramp(targets[-1], home)]),
+        np.vstack([lead, targets, joint_ramp(targets[-1], home)]),
         diagnostics,
         int(len(lead)),
     )

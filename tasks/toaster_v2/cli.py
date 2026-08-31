@@ -103,6 +103,65 @@ def _build_parser() -> argparse.ArgumentParser:
         help="alignment summary.json (completeness run)",
     )
     screen.add_argument("--output-dir", type=Path)
+    segments = commands.add_parser(
+        "segments",
+        help="cut clean-pool clips into primitive segments and index them",
+    )
+    segments.add_argument(
+        "--summary",
+        type=Path,
+        required=True,
+        help="alignment summary.json (completeness run)",
+    )
+    segments.add_argument("--output-dir", type=Path)
+    stitch = commands.add_parser(
+        "stitch",
+        help="same-task task3/task4 segment swap: contact replay, joint-space bridge",
+    )
+    stitch.add_argument(
+        "--segments",
+        type=Path,
+        required=True,
+        help="segments.jsonl from the inventory command",
+    )
+    stitch.add_argument("--output-dir", type=Path)
+    stitch.add_argument(
+        "--task",
+        choices=("task3", "task4"),
+        action="append",
+        help="restrict to these tasks (default: task3 and task4)",
+    )
+    stitch.add_argument(
+        "--layout",
+        type=int,
+        choices=LAYOUT_IDS,
+        action="append",
+        help="restrict to these layouts (default: every layout)",
+    )
+    stitch.add_argument(
+        "--max-workers",
+        type=int,
+        choices=range(1, MAX_PARALLEL_CASES + 1),
+        default=DEFAULT_MAX_WORKERS,
+        help=f"maximum parallel cases (default: {DEFAULT_MAX_WORKERS})",
+    )
+    stitch.add_argument("--limit", type=int, metavar="N", help="cap total stitched jobs")
+    stitch.add_argument(
+        "--per-cell",
+        type=int,
+        metavar="N",
+        help="cap stitched jobs per layout/task cell",
+    )
+    stitch.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="write the plan without running physics",
+    )
+    stitch.add_argument(
+        "--video",
+        action="store_true",
+        help="record three-view previews (off by default)",
+    )
     return parser
 
 
@@ -187,6 +246,32 @@ def main(argv: Sequence[str] | None = None) -> None:
 
         report = run_screen(args.summary, output_dir=args.output_dir)
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+    elif args.command == "segments":
+        from tasks.toaster_v2.alignment.inventory import run_inventory
+
+        report = run_inventory(args.summary, output_dir=args.output_dir)
+        print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+    elif args.command == "stitch":
+        from tasks.toaster_v2.alignment.stitch import run_stitch
+
+        if args.limit is not None and args.limit < 1:
+            raise SystemExit("limit must be positive")
+        if args.per_cell is not None and args.per_cell < 1:
+            raise SystemExit("per-cell must be positive")
+        report = run_stitch(
+            args.segments,
+            output_dir=args.output_dir,
+            task_ids=args.task,
+            layout_ids=args.layout,
+            max_workers=args.max_workers,
+            record_video=args.video,
+            per_cell=args.per_cell,
+            limit=args.limit,
+            dry_run=args.dry_run,
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+        if report["planned"] == 0:
+            raise SystemExit("no same-task stitch plans")
 
 
 __all__ = ["main"]
