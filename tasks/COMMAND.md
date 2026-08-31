@@ -47,7 +47,7 @@ artifacts/datasets/sim/<task>/<RUN_ID>_<description>/
 | `microwave` | `validate-v2` 后 `collect` | CLI 内部固定 7 worker | 自动 preflight、采集、合并和验证 |
 | `toaster` | `s2`（历史） | CLI 内部最多 40 case | 旧实现，保留不改 |
 | `toaster_v2` | `align --scope covered` | CLI 内部最多 24 个 job | 十格基线 10/10；覆盖格 × 3 条 65/82；430 条尚未采集 |
-| `toaster_v3` | `search --scope covered` | CLI 内部最多 24 个 job | 不改动作；共享桌面高度 + 场景 XY；夹取改面包位 |
+| `toaster_v3` | `search --scope covered` | CLI 内部最多 48 个 job | 不改动作；共享桌面只降不升；联合 (x,y,z) 44/82 |
 
 ## DESK01 v2
 
@@ -227,11 +227,19 @@ env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 probe \
 
 ## Toaster v3
 
-独立检测入口，不改 `toaster_v2`，不改数据集动作。五个布局共用一个桌面高度，场景 XY 用按钮/滑杆/放置确定，夹取失败只动面包初始位。
-覆盖格 82 条：共享桌面 +8 mm 后 55/82。当前结论见 [`toaster_v3/STATUS.md`](toaster_v3/STATUS.md)。
+独立检测入口，不改 `toaster_v2`，不改数据集动作。五个布局共用一个桌面高度（**只允许降低或保持，不能抬高**），场景 XY 用按钮/滑杆/放置确定，夹取失败只动面包初始位。
+覆盖格 82 条：抬高已禁止。联合 (x, y, z) 扫描 **44/82**（共享高度 0 mm）。当前结论见 [`toaster_v3/STATUS.md`](toaster_v3/STATUS.md)。
+统一加紧（不改 v2）：
 
 ```bash
-TOASTER_V3="$ARTIFACTS_ROOT/tasks/toaster_v3/${RUN_ID}_search_shared_covered"
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 eval \
+  --policy frozen --scope covered --trajectories 3 \
+  --max-workers 8 --no-video --grip-squeeze-rad 0.06 \
+  --output-dir "$TOASTER_V3"
+```
+
+```bash
+TOASTER_V3="$ARTIFACTS_ROOT/tasks/toaster_v3/${RUN_ID}_search_lower_covered"
 
 env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 catalog
 env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 propose
@@ -239,9 +247,10 @@ env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 propose
 env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 search \
   --scope covered --trajectories 3 \
   --max-workers 8 \
-  --skip-table-z --no-bread \
   --output-dir "$TOASTER_V3"
 ```
+
+桌面高度已锁在 ≤0 之后，用 `--skip-table-z` 只继续搜 XY。
 
 ## Toaster（历史）
 

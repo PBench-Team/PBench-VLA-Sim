@@ -75,4 +75,4 @@ leader 读数到仿真弧度的换算（`leader_map.py`）。
 | `microwave` | S3 | v1 的 324 条保留为历史版本；v2 的 324 条已通过 7-worker 自动验证，等待人工三视角复核；见 [`microwave/S3_STATUS.md`](microwave/S3_STATUS.md)。 |
 | `toaster` | S2（历史） | 旧实现保留不改。见 [`toaster/README.md`](toaster/README.md)。 |
 | `toaster_v2` | 仿真对齐真机 | 十格基线 10/10 已通过；家具坐标未改；430 条配额尚未采集。见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。 |
-| `toaster_v3` | 实验：家具/桌面位姿 | 不改动作。共享桌面 +8 mm 后 55/82（不改位置 31/82；v2 改动作 65/82）。见 [`toaster_v3/STATUS.md`](toaster_v3/STATUS.md)。 |
+| `toaster_v3` | 实验：家具/桌面位姿 | 不改动作。桌面只降不升；联合 (x, y, z) **44/82**（高度 0 mm）。见 [`toaster_v3/STATUS.md`](toaster_v3/STATUS.md)。 |
