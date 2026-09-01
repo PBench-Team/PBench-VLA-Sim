@@ -240,6 +240,29 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="extra-clip directory (default: baked variants / TOASTER_V2_VARIANT_DIR)",
     )
+    pack = commands.add_parser(
+        "pack-staging",
+        help="merge already-written staging episodes into one LeRobot v2.1 dataset",
+    )
+    pack.add_argument(
+        "--plan",
+        type=Path,
+        required=True,
+        help="collection_plan.json from a collect run",
+    )
+    pack.add_argument(
+        "--staging",
+        type=Path,
+        action="append",
+        required=True,
+        help="staging root containing per-candidate episode dirs; repeat to merge",
+    )
+    pack.add_argument("--output-dir", type=Path, required=True)
+    pack.add_argument(
+        "--no-preview",
+        action="store_true",
+        help="skip copying tiled preview mp4s",
+    )
     return parser
 
 
@@ -380,6 +403,30 @@ def main(argv: Sequence[str] | None = None) -> None:
             return
         if report["planned"] == 0:
             raise SystemExit("no collectable clips")
+        if not report["automatic_checks_passed"]:
+            raise SystemExit(1)
+    elif args.command == "pack-staging":
+        from tasks.toaster_v2.collection.plan import load_plan
+        from tasks.toaster_v2.collection.runner import pack_from_staging
+
+        payload = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+        stitch = payload.get("stitch_path")
+        if isinstance(stitch, str):
+            stitch_paths = [Path(stitch)]
+        elif stitch:
+            stitch_paths = [Path(path) for path in stitch]
+        else:
+            stitch_paths = None
+        plan = load_plan(Path(payload["screen_path"]), stitch_paths)
+        report = pack_from_staging(
+            plan,
+            output_dir=args.output_dir,
+            staging_roots=args.staging,
+            save_preview=not args.no_preview,
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+        if report["successful_episodes"] == 0:
+            raise SystemExit("no staged episodes")
         if not report["automatic_checks_passed"]:
             raise SystemExit(1)
 

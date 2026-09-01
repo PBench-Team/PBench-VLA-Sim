@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import shutil
 import tempfile
@@ -165,7 +166,14 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
                     "frame_count": 0,
                     "staging_dir": None,
                 }
-            records = materialize_step_records(env, recorder.records)
+            # Eight EGL renderers on a busy GPU livelocked one worker for hours
+            # (L2 task5 stitched 554703926).  Physics stays parallel; only the
+            # offline camera pass is exclusive.
+            lock_path = staging_root.parent / ".toaster_v2_render.lock"
+            lock_path.parent.mkdir(parents=True, exist_ok=True)
+            with lock_path.open("a") as lock_file:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+                records = materialize_step_records(env, recorder.records)
             if not records:
                 raise RuntimeError(f"{candidate_id} produced no dataset frames")
             staging_dir = staging_root / candidate_id
@@ -580,8 +588,105 @@ def run_collect(
     return report
 
 
+def selected_from_staging(
+    plan: CollectionPlan,
+    staging_roots: Sequence[Path | str],
+) -> list[dict[str, Any]]:
+    """Pick staged episodes in plan order, filling each cell up to its quota."""
+
+    roots = [Path(root) for root in staging_roots]
+    selected: list[dict[str, Any]] = []
+    for cell in plan.cells:
+        taken = 0
+        for candidate in (*cell.primaries, *cell.backups):
+            if taken >= cell.quota:
+                break
+            staging = None
+            for root in roots:
+                path = root / candidate.candidate_id
+                parquet = path / "data" / "chunk-000" / "episode_000000.parquet"
+                if parquet.exists():
+                    staging = path
+                    break
+            if staging is None:
+                continue
+            selected.append(
+                {
+                    **candidate.to_dict(),
+                    "staging_dir": str(staging.resolve()),
+                    "instruction": get_task(candidate.task_id).instruction,
+                    "accepted": True,
+                }
+            )
+            taken += 1
+    return selected
+
+
+def pack_from_staging(
+    plan: CollectionPlan,
+    *,
+    output_dir: Path,
+    staging_roots: Sequence[Path | str],
+    save_preview: bool = True,
+) -> dict[str, Any]:
+    """Merge already-written staging episodes into one LeRobot v2.1 dataset."""
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    selected = selected_from_staging(plan, staging_roots)
+    if not selected:
+        raise RuntimeError("no staged episodes to pack")
+    packed = _pack_dataset(
+        output_dir,
+        selected,
+        selected,
+        plan,
+        save_preview=save_preview,
+    )
+    cell_rows = []
+    saved_of: dict[tuple[int, str], int] = {}
+    for row in selected:
+        key = (int(row["layout_id"]), str(row["task_id"]))
+        saved_of[key] = saved_of.get(key, 0) + 1
+    for cell in plan.cells:
+        key = (cell.layout_id, cell.task_id)
+        saved = saved_of.get(key, 0)
+        cell_rows.append(
+            {
+                **cell.to_dict(),
+                "saved": saved,
+                "reproduced": saved == len(cell.primaries),
+            }
+        )
+    reproduced = all(row["reproduced"] for row in cell_rows)
+    report = {
+        "task_name": "toaster_v2",
+        "phase": "collect",
+        "schema": COLLECTION_SCHEMA,
+        "output_dir": str(output_dir.resolve()),
+        "screen_path": plan.screen_path,
+        "stitch_path": plan.stitch_path,
+        "planned": plan.planned,
+        "dry_run": False,
+        "recording_mode": RECORDING_MODE,
+        "successful_episodes": len(selected),
+        "attempts": len(selected),
+        "hard_failures": [],
+        "automatic_checks_passed": reproduced and bool(selected),
+        "total_frames": packed["total_frames"],
+        "cells": cell_rows,
+        "packed_from_staging": [str(Path(root).resolve()) for root in staging_roots],
+    }
+    _write_json(output_dir / "collection_manifest.json", report)
+    if (output_dir / "meta").exists():
+        _write_json(output_dir / "meta" / "collection_manifest.json", report)
+    return report
+
+
 __all__ = [
     "COLLECTION_SCHEMA",
+    "pack_from_staging",
     "reconstruct_clip",
     "run_collect",
+    "selected_from_staging",
 ]

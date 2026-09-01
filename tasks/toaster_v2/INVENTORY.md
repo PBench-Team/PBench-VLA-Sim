@@ -5,7 +5,7 @@
 - 日期：2026-09-01
 - 采集门禁是语义成功；ACTION_SPEC 3.7 只检测。上一版数据集（3.7 门禁）：`artifacts/datasets/sim/toaster_v2/202609011150_inventory/` **192/196**。
 - 产物（87）：完成度 `202608311413_late_z_align/`；筛查 `202609011245_clean_screen/`；分段 `202609011310_segments/`；同任务换段 `202609011245_task34_stitch/`（175/468）；跨任务换段 `202609011310_stitch/`（146/431）。
-- 当前可写 **353/430**。还空 77。采集进行中：`artifacts/datasets/sim/toaster_v2/202609011433_inventory/`（计划 298 整 clip + 55 换段）。
+- 当前可写 **353/430**。还空 77。数据集：`artifacts/datasets/sim/toaster_v2/202609011545_inventory/`（353 条，`automatic_checks_passed=true`）。
 
 几套口径不要写进同一格。改数时先改漏斗，再改采集份额表。分段和换段计划是另外两套，不替代「可写」。下面格表同一套「布局 / 任务」行序。
 

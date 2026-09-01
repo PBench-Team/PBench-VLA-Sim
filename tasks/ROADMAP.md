@@ -68,7 +68,7 @@
 - 家具坐标未改；轨迹侧使用布局共享残差 `LAYOUT_RESIDUAL_M` 和局部修正。
 - 当前完成度 298/419，可写 **353/430**（整 clip + 换段按格封顶），还空 77。ACTION_SPEC 3.7 只检测。表见 [`toaster_v2/INVENTORY.md`](toaster_v2/INVENTORY.md)。
 - 换段：同任务 175/468，跨任务 146/431。L0 task3/task4 仍 0。
-- 上一版库存集（3.7 门禁）`artifacts/datasets/sim/toaster_v2/202609011150_inventory/`：**192/196**。新口径尚未 collect。
+- 数据集 `artifacts/datasets/sim/toaster_v2/202609011545_inventory/`：**353/430**（`automatic_checks_passed=true`）。旧 3.7 门禁 192 条保留。
 
 ## Toaster v3 当前路线
 

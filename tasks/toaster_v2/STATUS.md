@@ -11,7 +11,7 @@
 - 产物（87）：完成度 `artifacts/tasks/toaster_v2/202608311413_late_z_align/`；干净度检测 `202609011245_clean_screen/`；分段 `202609011310_segments/`（机构步已切开）；同任务换段 `202609011245_task34_stitch/`（468）；跨任务/task5/6/单步 `202609011310_stitch/`（431，每格 32）。
 - 逐格数字见 [`INVENTORY.md`](INVENTORY.md)。**可写 353/430**（整 clip 298 + 换段按格补 55）；还空 77。过程干净（3.7）186/298 只检测。
 - 家具坐标：**未改**
-- 仿真数据集（旧 3.7 门禁）：**192/196** 已落盘 `artifacts/datasets/sim/toaster_v2/202609011150_inventory/`。新口径尚未 collect。
+- 仿真数据集：**353** 条 `artifacts/datasets/sim/toaster_v2/202609011545_inventory/`（`automatic_checks_passed=true`，129203 帧）。旧 3.7 门禁 192 条保留。
 
 平移帽没加大。宽平台不是默认：task6 白键+滑杆仍用短 bump。
 
@@ -45,4 +45,4 @@ clip 切成 catalog 原子段，按 `(布局, 原子, 前置世界状态)` 索�
 
 ## 下一步
 
-collect 正在 87 写 **353** 条：`artifacts/datasets/sim/toaster_v2/202609011433_inventory/`（8 worker，298 整 clip + 55 换段）。还空 77。
+353 条已落盘。还空 77，主要在 L0 和 L3 task3 / L1 task8 / L4 task4。collect 的 8 路 EGL 渲染会在忙 GPU 上卡死单 worker（L2 task5 `554703926` 卡了 5 小时，孤立复现 22 秒）；离线渲染已加进程锁。
