@@ -94,7 +94,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     screen = commands.add_parser(
         "screen",
-        help="filter completeness-passers in the baked clean pool by 3.7 diagnostics",
+        help="score completeness-passers with 3.7 diagnostics; flags do not block collection",
     )
     screen.add_argument(
         "--summary",
@@ -105,7 +105,7 @@ def _build_parser() -> argparse.ArgumentParser:
     screen.add_argument("--output-dir", type=Path)
     segments = commands.add_parser(
         "segments",
-        help="cut clean-pool clips into primitive segments and index them",
+        help="cut completeness clips into primitive segments and index them",
     )
     segments.add_argument(
         "--summary",
@@ -114,9 +114,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="alignment summary.json (completeness run)",
     )
     segments.add_argument("--output-dir", type=Path)
+    segments.add_argument(
+        "--variant-dir",
+        type=Path,
+        help="extra-clip directory (default: baked variants / TOASTER_V2_VARIANT_DIR)",
+    )
     stitch = commands.add_parser(
         "stitch",
-        help="same-task task3/task4 segment swap: contact replay, joint-space bridge",
+        help="stitch usable segments (cross-task, task5/task6, one-step promote)",
     )
     stitch.add_argument(
         "--segments",
@@ -127,9 +132,9 @@ def _build_parser() -> argparse.ArgumentParser:
     stitch.add_argument("--output-dir", type=Path)
     stitch.add_argument(
         "--task",
-        choices=("task3", "task4"),
+        choices=TASK_IDS,
         action="append",
-        help="restrict to these tasks (default: task3 and task4)",
+        help="restrict to these tasks (default: task3-task6 plus one-step promote)",
     )
     stitch.add_argument(
         "--layout",
@@ -161,6 +166,79 @@ def _build_parser() -> argparse.ArgumentParser:
         "--video",
         action="store_true",
         help="record three-view previews (off by default)",
+    )
+    stitch.add_argument(
+        "--variant-dir",
+        type=Path,
+        help="extra-clip directory (default: baked variants / TOASTER_V2_VARIANT_DIR)",
+    )
+    stitch.add_argument(
+        "--same-task",
+        action="store_true",
+        help="only use segments whose mother clip is the target task",
+    )
+    stitch.add_argument(
+        "--foreign-only",
+        action="store_true",
+        help="drop combos whose every segment comes from the target task",
+    )
+    stitch.add_argument(
+        "--no-promote",
+        action="store_true",
+        help="do not promote foreign one-step segments into single-step tasks",
+    )
+    collect = commands.add_parser(
+        "collect",
+        help="replay semantically successful whole clips and stitches into LeRobot v2.1",
+    )
+    collect.add_argument(
+        "--screen",
+        type=Path,
+        required=True,
+        help="screen.json from the cleanliness command",
+    )
+    collect.add_argument(
+        "--stitch",
+        type=Path,
+        action="append",
+        help="stitch summary.json; repeat to merge same-task and cross-task runs",
+    )
+    collect.add_argument("--output-dir", type=Path)
+    collect.add_argument(
+        "--task",
+        choices=TASK_IDS,
+        action="append",
+        help="restrict to these dataset task ids",
+    )
+    collect.add_argument(
+        "--layout",
+        type=int,
+        choices=LAYOUT_IDS,
+        action="append",
+        help="restrict to these layouts",
+    )
+    collect.add_argument(
+        "--max-workers",
+        type=int,
+        choices=range(1, MAX_PARALLEL_CASES + 1),
+        default=DEFAULT_MAX_WORKERS,
+        help=f"maximum parallel episodes (default: {DEFAULT_MAX_WORKERS})",
+    )
+    collect.add_argument("--limit", type=int, metavar="N", help="cap planned episodes")
+    collect.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="write the plan without running physics",
+    )
+    collect.add_argument(
+        "--no-preview",
+        action="store_true",
+        help="skip the tiled preview mp4",
+    )
+    collect.add_argument(
+        "--variant-dir",
+        type=Path,
+        help="extra-clip directory (default: baked variants / TOASTER_V2_VARIANT_DIR)",
     )
     return parser
 
@@ -249,7 +327,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     elif args.command == "segments":
         from tasks.toaster_v2.alignment.inventory import run_inventory
 
-        report = run_inventory(args.summary, output_dir=args.output_dir)
+        report = run_inventory(
+            args.summary,
+            output_dir=args.output_dir,
+            variant_dir=args.variant_dir,
+        )
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
     elif args.command == "stitch":
         from tasks.toaster_v2.alignment.stitch import run_stitch
@@ -268,10 +350,38 @@ def main(argv: Sequence[str] | None = None) -> None:
             per_cell=args.per_cell,
             limit=args.limit,
             dry_run=args.dry_run,
+            variant_dir=args.variant_dir,
+            same_task=args.same_task,
+            promote=not args.no_promote,
+            require_foreign=args.foreign_only,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
         if report["planned"] == 0:
-            raise SystemExit("no same-task stitch plans")
+            raise SystemExit("no stitch plans")
+    elif args.command == "collect":
+        from tasks.toaster_v2.collection.runner import run_collect
+
+        if args.limit is not None and args.limit < 1:
+            raise SystemExit("limit must be positive")
+        report = run_collect(
+            args.screen,
+            output_dir=args.output_dir,
+            stitch_path=args.stitch,
+            layout_ids=args.layout,
+            task_ids=args.task,
+            max_workers=args.max_workers,
+            limit=args.limit,
+            dry_run=args.dry_run,
+            save_preview=not args.no_preview,
+            variant_dir=args.variant_dir,
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+        if args.dry_run:
+            return
+        if report["planned"] == 0:
+            raise SystemExit("no collectable clips")
+        if not report["automatic_checks_passed"]:
+            raise SystemExit(1)
 
 
 __all__ = ["main"]

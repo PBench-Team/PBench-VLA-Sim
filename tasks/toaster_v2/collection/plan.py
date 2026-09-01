@@ -1,0 +1,304 @@
+"""Build a collection plan from the completeness screen and stitch summaries.
+
+Whole clips fill a cell first, cleaner 3.7 rank first.  Semantically
+successful stitched clips fill the remainder up to the real-dataset quota.
+Inventory past the cap is kept as backups.  3.7 flags do not exclude a clip.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from tasks.toaster_v2.ids import LAYOUT_IDS, REAL_DATASET_QUOTA, TASK_IDS, quota_total
+
+SOURCE_WHOLE = "whole"
+SOURCE_STITCHED = "stitched"
+
+
+@dataclass(frozen=True)
+class Candidate:
+    layout_id: int
+    task_id: str
+    source: str
+    episode: int
+    rank: tuple[float, ...]
+    sources: tuple[Mapping[str, Any], ...] = ()
+    clean: bool = True
+
+    @property
+    def candidate_id(self) -> str:
+        return f"L{self.layout_id}_{self.task_id}_{self.source}_{self.episode}"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "layout_id": self.layout_id,
+            "task_id": self.task_id,
+            "source": self.source,
+            "episode": self.episode,
+            "rank": list(self.rank),
+            "clean": self.clean,
+            "sources": [dict(row) for row in self.sources],
+            "candidate_id": self.candidate_id,
+        }
+
+
+@dataclass(frozen=True)
+class CellPlan:
+    layout_id: int
+    task_id: str
+    quota: int
+    primaries: tuple[Candidate, ...]
+    backups: tuple[Candidate, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "layout_id": self.layout_id,
+            "task_id": self.task_id,
+            "quota": self.quota,
+            "inventory": len(self.primaries) + len(self.backups),
+            "planned": len(self.primaries),
+            "backup": len(self.backups),
+            "shortfall": max(self.quota - len(self.primaries), 0),
+            "primaries": [row.to_dict() for row in self.primaries],
+            "backups": [row.to_dict() for row in self.backups],
+        }
+
+
+def _stitch_paths(stitch_path: str | Path | Sequence[str | Path] | None) -> tuple[Path, ...]:
+    if stitch_path is None:
+        return ()
+    if isinstance(stitch_path, (str, Path)):
+        return (Path(stitch_path),)
+    return tuple(Path(path) for path in stitch_path)
+
+
+def _format_stitch_path(
+    stitch_path: str | Path | Sequence[str | Path] | None,
+) -> str | list[str] | None:
+    paths = _stitch_paths(stitch_path)
+    if not paths:
+        return None
+    resolved = [str(path.resolve()) for path in paths]
+    if len(resolved) == 1:
+        return resolved[0]
+    return resolved
+
+
+@dataclass(frozen=True)
+class CollectionPlan:
+    cells: tuple[CellPlan, ...]
+    screen_path: str | None
+    stitch_path: str | list[str] | None
+
+    @property
+    def primaries(self) -> tuple[Candidate, ...]:
+        return tuple(candidate for cell in self.cells for candidate in cell.primaries)
+
+    @property
+    def planned(self) -> int:
+        return len(self.primaries)
+
+    @property
+    def quota_total(self) -> int:
+        return sum(cell.quota for cell in self.cells)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "task_name": "toaster_v2",
+            "phase": "collection_plan",
+            "screen_path": self.screen_path,
+            "stitch_path": self.stitch_path,
+            "quota_total": self.quota_total,
+            "dataset_quota": quota_total(),
+            "planned": self.planned,
+            "backup": sum(len(cell.backups) for cell in self.cells),
+            "cells_below_quota": sum(1 for cell in self.cells if cell.to_dict()["shortfall"] > 0),
+            "cells": [cell.to_dict() for cell in self.cells],
+        }
+
+
+def _load_json(path: Path) -> dict[str, Any]:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _completeness_rows(screen: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    rows = list(screen.get("collectable_cases") or [])
+    if rows:
+        return rows
+    merged: list[Mapping[str, Any]] = []
+    seen: set[tuple[int, str, int]] = set()
+    for row in list(screen.get("accepted_cases") or []) + list(
+        screen.get("rejected_cases") or []
+    ):
+        key = (int(row["layout_id"]), str(row["task_id"]), int(row["episode"]))
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(row)
+    return merged
+
+
+def _whole_candidates(screen: Mapping[str, Any]) -> dict[tuple[int, str], list[Candidate]]:
+    by_cell: dict[tuple[int, str], list[Candidate]] = {}
+    for row in _completeness_rows(screen):
+        layout_id = int(row["layout_id"])
+        task_id = str(row["task_id"])
+        rank = tuple(float(value) for value in row.get("rank") or ())
+        clean = bool(row.get("clean", not (row.get("reasons") or [])))
+        by_cell.setdefault((layout_id, task_id), []).append(
+            Candidate(
+                layout_id=layout_id,
+                task_id=task_id,
+                source=SOURCE_WHOLE,
+                episode=int(row["episode"]),
+                rank=rank,
+                clean=clean,
+            )
+        )
+    for rows in by_cell.values():
+        rows.sort(key=lambda row: (0 if row.clean else 1, row.rank, row.episode))
+    return by_cell
+
+
+def _merge_stitch(
+    payloads: Sequence[Mapping[str, Any]],
+) -> dict[str, Any] | None:
+    if not payloads:
+        return None
+    rows: list[Mapping[str, Any]] = []
+    for payload in payloads:
+        rows.extend(payload.get("cases") or [])
+    rows.sort(
+        key=lambda row: (
+            0 if row.get("clean") else 1,
+            int(row.get("episode") or 0),
+        )
+    )
+    seen: set[tuple[int, str, int]] = set()
+    cases: list[Mapping[str, Any]] = []
+    for row in rows:
+        if not bool(row.get("success")):
+            continue
+        key = (int(row["layout_id"]), str(row["task_id"]), int(row["episode"]))
+        if key in seen:
+            continue
+        seen.add(key)
+        cases.append(row)
+    return {"cases": cases}
+
+
+def _stitched_candidates(
+    stitch: Mapping[str, Any] | None,
+) -> dict[tuple[int, str], list[Candidate]]:
+    by_cell: dict[tuple[int, str], list[Candidate]] = {}
+    if stitch is None:
+        return by_cell
+    for row in stitch.get("cases") or []:
+        if not bool(row.get("success")):
+            continue
+        layout_id = int(row["layout_id"])
+        task_id = str(row["task_id"])
+        sources = tuple(dict(item) for item in row.get("sources") or [])
+        clean = bool(row.get("clean", row.get("accepted", True)))
+        by_cell.setdefault((layout_id, task_id), []).append(
+            Candidate(
+                layout_id=layout_id,
+                task_id=task_id,
+                source=SOURCE_STITCHED,
+                episode=int(row["episode"]),
+                rank=(),
+                sources=sources,
+                clean=clean,
+            )
+        )
+    for rows in by_cell.values():
+        rows.sort(key=lambda row: (0 if row.clean else 1, row.episode))
+    return by_cell
+
+
+def build_plan(
+    screen: Mapping[str, Any],
+    stitch: Mapping[str, Any] | None = None,
+    *,
+    layout_ids: Sequence[int] | None = None,
+    task_ids: Sequence[str] | None = None,
+    limit: int | None = None,
+    screen_path: str | Path | None = None,
+    stitch_path: str | Path | Sequence[str | Path] | None = None,
+) -> CollectionPlan:
+    """Cap each cell at its real-dataset quota.  Whole clips before stitched."""
+
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be positive")
+    selected_layouts = tuple(layout_ids) if layout_ids else LAYOUT_IDS
+    selected_tasks = tuple(task_ids) if task_ids else TASK_IDS
+    whole = _whole_candidates(screen)
+    stitched = _stitched_candidates(stitch)
+    remaining = limit
+    cells: list[CellPlan] = []
+    for layout_id in selected_layouts:
+        tasks = REAL_DATASET_QUOTA.get(layout_id)
+        if tasks is None:
+            continue
+        for task_id in selected_tasks:
+            if task_id not in tasks:
+                continue
+            quota = int(tasks[task_id])
+            inventory = list(whole.get((layout_id, task_id), ())) + list(
+                stitched.get((layout_id, task_id), ())
+            )
+            take = min(quota, len(inventory))
+            if remaining is not None:
+                take = min(take, remaining)
+                remaining -= take
+            primaries = tuple(inventory[:take])
+            backups = tuple(inventory[take:]) if take else ()
+            cells.append(
+                CellPlan(
+                    layout_id=layout_id,
+                    task_id=task_id,
+                    quota=quota,
+                    primaries=primaries,
+                    backups=backups,
+                )
+            )
+    return CollectionPlan(
+        cells=tuple(cells),
+        screen_path=None if screen_path is None else str(Path(screen_path).resolve()),
+        stitch_path=_format_stitch_path(stitch_path),
+    )
+
+
+def load_plan(
+    screen_path: Path,
+    stitch_path: Path | Sequence[Path] | None = None,
+    *,
+    layout_ids: Sequence[int] | None = None,
+    task_ids: Sequence[str] | None = None,
+    limit: int | None = None,
+) -> CollectionPlan:
+    paths = _stitch_paths(stitch_path)
+    stitch = _merge_stitch([_load_json(path) for path in paths])
+    return build_plan(
+        _load_json(screen_path),
+        stitch,
+        layout_ids=layout_ids,
+        task_ids=task_ids,
+        limit=limit,
+        screen_path=screen_path,
+        stitch_path=paths or None,
+    )
+
+
+__all__ = [
+    "SOURCE_STITCHED",
+    "SOURCE_WHOLE",
+    "Candidate",
+    "CellPlan",
+    "CollectionPlan",
+    "build_plan",
+    "load_plan",
+]

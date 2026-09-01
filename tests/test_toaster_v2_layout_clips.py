@@ -17,8 +17,18 @@ from tasks.toaster_v2.layout import (
     scene_for_layout,
     shifted_scene,
 )
-from tasks.toaster_v2.replay.clips import CLIP_DIR, available_clips, clip_for
-from tasks.toaster_v2.replay.retarget import anchor_schedule
+from tasks.toaster_v2.replay.clips import (
+    CLIP_DIR,
+    Anchor,
+    RealClip,
+    available_clips,
+    clip_for,
+)
+from tasks.toaster_v2.replay.retarget import (
+    PLATEAU_LEAD_FRAMES,
+    PLATEAU_TRAIL_FRAMES,
+    anchor_schedule,
+)
 
 
 EXPECTED_LAYOUT_COORDINATES = {
@@ -87,6 +97,35 @@ def test_anchor_schedule_aims_at_the_frozen_layout_not_a_per_clip_scene() -> Non
     assert not np.allclose(left, right)
     assert np.allclose(clip.bias_m["toaster"], 0.0)
     assert np.allclose(clip.bias_m["container"], 0.0)
+    np.testing.assert_allclose(left[0], 0.0, atol=1e-12)
+    np.testing.assert_allclose(left[-1], 0.0, atol=1e-12)
+
+
+def test_anchor_schedule_holds_warp_when_contact_covers_the_ends() -> None:
+    scene = scene_for_layout(1)
+    grasp = PLATEAU_LEAD_FRAMES
+    release = 80
+    frames = release + PLATEAU_TRAIL_FRAMES + 1
+    clip = RealClip(
+        episode=1_000_000,
+        layout=1,
+        task="task3",
+        fps=30,
+        anchors=(
+            Anchor(grasp, "container", (-0.10, 0.27), "grasp"),
+            Anchor(release, "toaster", (0.10, 0.33), "release"),
+        ),
+        joints_rad=np.zeros((frames, 6)),
+        bias_m={
+            "toaster": np.zeros(3, dtype=float),
+            "container": np.zeros(3, dtype=float),
+        },
+    )
+    schedule = anchor_schedule(clip, scene)
+    assert not np.allclose(schedule[0], 0.0)
+    np.testing.assert_allclose(schedule[0], schedule[grasp], atol=1e-12)
+    assert not np.allclose(schedule[-1], 0.0)
+    np.testing.assert_allclose(schedule[-1], schedule[release], atol=1e-12)
 
 
 def test_fit_reports_millimetre_shifts_not_per_clip_scenes() -> None:

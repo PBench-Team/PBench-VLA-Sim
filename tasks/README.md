@@ -15,7 +15,7 @@ tasks/
   tic_tac_toe/               # S3：单棋子指定格位放置、双层判定与专家采集
   microwave/                 # S3：v1 已归档，v2 正式数据自动验证通过、人工复核待完成
   toaster/                   # 历史 S2 实现，保留不改
-  toaster_v2/                # 对齐 toaster_v21：十格基线已通过，430 条尚未采集
+  toaster_v2/                # 对齐 toaster_v21：十格基线已通过；语义成功可采，3.7 只检测
   toaster_v3/                # 实验：挪家具 / 升降桌面，不改 toaster_v2
 ```
 
@@ -74,5 +74,5 @@ leader 读数到仿真弧度的换算（`leader_map.py`）。
 | `tic_tac_toe` | S2 | 完整格内随机场景已通过全量 S2；数据规划已收敛为 v1 前 150 条，等待正式采集。 |
 | `microwave` | S3 | v1 的 324 条保留为历史版本；v2 的 324 条已通过 7-worker 自动验证，等待人工三视角复核；见 [`microwave/S3_STATUS.md`](microwave/S3_STATUS.md)。 |
 | `toaster` | S2（历史） | 旧实现保留不改。见 [`toaster/README.md`](toaster/README.md)。 |
-| `toaster_v2` | 仿真对齐真机 | 十格基线 10/10 已通过；家具坐标未改；430 条配额尚未采集。见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。 |
+| `toaster_v2` | 仿真对齐真机 | 可写 353/430。见 [`toaster_v2/INVENTORY.md`](toaster_v2/INVENTORY.md)。 |
 | `toaster_v3` | 实验：家具/桌面位姿 | 不改动作。桌面只降不升；联合 (x, y, z) **44/82**（高度 0 mm）。见 [`toaster_v3/STATUS.md`](toaster_v3/STATUS.md)。 |

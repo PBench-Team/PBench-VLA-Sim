@@ -124,11 +124,15 @@ def anchor_schedule(
     furniture bias; it is the same for every clip of the layout.  Per-clip
     ``bias_m`` is ignored.  ``slice_offsets`` still moves a grasp onto a bread
     that was seated off the nominal pose.
+
+    Zero knots at the clip ends are omitted when a contact plateau already
+    covers frame 0 or the last frame, so a stitched window does not ramp the
+    tool off the seat it is already touching.
     """
 
     centers = object_centers_m(scene)
     residual = object_residual_m(clip.layout)
-    points: list[tuple[int, np.ndarray]] = [(0, np.zeros(3))]
+    knots: list[tuple[int, np.ndarray]] = []
     for index, anchor in enumerate(clip.anchors):
         warp = (
             centers[anchor.owner]
@@ -137,9 +141,20 @@ def anchor_schedule(
         )
         if slice_offsets is not None:
             warp = warp + np.asarray(slice_offsets.get(index, 0.0), dtype=float)
-        points.append((anchor.frame - PLATEAU_LEAD_FRAMES, warp))
-        points.append((anchor.frame + PLATEAU_TRAIL_FRAMES, warp))
-    points.append((clip.frame_count - 1, np.zeros(3)))
+        knots.append((anchor.frame - PLATEAU_LEAD_FRAMES, warp))
+        knots.append((anchor.frame + PLATEAU_TRAIL_FRAMES, warp))
+    if not knots:
+        return np.zeros((clip.frame_count, 3))
+    # Whole clips leave and return to rest, so the warp fades to zero at both
+    # ends.  A stitched contact window starts at the approach plateau and ends
+    # on a release (plus a short retreat): fading from zero there aims the
+    # first and last contact at the unwarped rest instead of the frozen seat.
+    points: list[tuple[int, np.ndarray]] = []
+    if knots[0][0] > 0:
+        points.append((0, np.zeros(3)))
+    points.extend(knots)
+    if knots[-1][0] < clip.frame_count - 1:
+        points.append((clip.frame_count - 1, np.zeros(3)))
     return _interpolate(clip.frame_count, points)
 
 
@@ -270,9 +285,10 @@ def warp_schedule(
 ) -> np.ndarray:
     """Per-frame tool shift: shared layout residual plus local corrections.
 
-    Fading to zero at both ends keeps the arm leaving and returning to its real
-    rest posture.  ``seeds`` are the clip's own mechanism calibration and keep
-    a full plateau.  ``corrections`` are measured in the simulator after the
+    Whole clips fade to zero at both ends so the arm leaves and returns to
+    rest.  Contact windows that already cover those ends keep the plateau
+    instead.  ``seeds`` are the clip's own mechanism calibration and keep a
+    full plateau.  ``corrections`` are measured in the simulator after the
     layout is frozen and use a tight plateau so they do not occupy the next
     step - see ``replay.correction``.
     """
@@ -526,6 +542,8 @@ __all__ = [
     "ARM_JOINTS",
     "CARRY_SQUEEZE_RAD",
     "CONTROL_HZ",
+    "PLATEAU_LEAD_FRAMES",
+    "PLATEAU_TRAIL_FRAMES",
     "SLOT_APPROACH_OPEN_FADE_FRAMES",
     "SLOT_APPROACH_OPEN_LEAD_FRAMES",
     "SLOT_APPROACH_OPEN_RAD",

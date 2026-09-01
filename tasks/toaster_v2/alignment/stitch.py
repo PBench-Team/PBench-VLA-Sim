@@ -1,8 +1,10 @@
-"""Same-task task3/task4 segment swap: contact replay, joint-space bridge.
+"""Segment stitch: contact replay, joint-space bridge.
 
-Does not borrow mechanism clips from other tasks.  Identity combinations
-(the original mother clip) are skipped.  Completeness and ACTION_SPEC 3.7
-are re-measured on the stitched clip.
+Multi-step tasks draw usable segments by (layout, primitive, pre-state).
+Cross-task borrowing is allowed.  Identity combinations (every segment from
+the same mother clip) are skipped.  One-step tasks can promote a foreign
+segment as a whole episode.  Completeness is the collection gate; ACTION_SPEC
+3.7 is re-measured as detection only.
 """
 
 from __future__ import annotations
@@ -19,11 +21,13 @@ from tasks.toaster_v2.alignment.inventory import SegmentIndex, load_index
 from tasks.toaster_v2.alignment.run import DEFAULT_MAX_WORKERS, MAX_PARALLEL_CASES
 from tasks.toaster_v2.alignment.screen import clip_metrics, reject_reasons
 from tasks.toaster_v2.catalog import get_task
-from tasks.toaster_v2.ids import LAYOUT_IDS
+from tasks.toaster_v2.ids import LAYOUT_IDS, REAL_DATASET_QUOTA
 from tasks.toaster_v2.replay.compose import stitch_clip, stitch_episode
 from tasks.toaster_v2.replay.segments import Segment, primitive_key, walk_spec
 
-STITCH_TASKS = ("task3", "task4")
+STITCH_TASKS = ("task3", "task4", "task5", "task6")
+PROMOTE_TASKS = ("task0", "task1", "task2", "task7", "task8", "task9")
+DEFAULT_CROSS_TASK_PER_CELL = 32
 
 
 @dataclass(frozen=True)
@@ -61,37 +65,55 @@ def _identity(segments: Sequence[Segment]) -> bool:
     return len(keys) == 1
 
 
-def iter_same_task_plans(
+def _combo_rank(combo: Sequence[Segment]) -> tuple:
+    dirty = sum(int(not segment.clean) for segment in combo)
+    return (
+        dirty,
+        tuple(
+            (segment.source_task, segment.episode, segment.step_index)
+            for segment in combo
+        ),
+    )
+
+
+def iter_stitch_plans(
     index: SegmentIndex,
     *,
     task_ids: Sequence[str] | None = None,
     layout_ids: Sequence[int] | None = None,
     per_cell: int | None = None,
     limit: int | None = None,
+    same_task: bool = False,
+    require_foreign: bool = False,
 ) -> tuple[StitchPlan, ...]:
-    """Cartesian same-task swaps, excluding the original mother clip."""
+    """Cartesian swaps for multi-step tasks, excluding the original mother clip."""
 
-    selected_tasks = tuple(task_ids) if task_ids else STITCH_TASKS
-    selected_layouts = tuple(layout_ids) if layout_ids else LAYOUT_IDS
+    selected_tasks = tuple(task_ids) if task_ids is not None else STITCH_TASKS
+    selected_layouts = tuple(layout_ids) if layout_ids is not None else LAYOUT_IDS
     if per_cell is not None and per_cell < 1:
         raise ValueError("per_cell must be positive")
     if limit is not None and limit < 1:
         raise ValueError("limit must be positive")
+    cap = per_cell
+    if cap is None and not same_task:
+        cap = DEFAULT_CROSS_TASK_PER_CELL
     plans: list[StitchPlan] = []
     for layout_id in selected_layouts:
         for task_id in selected_tasks:
+            if task_id not in REAL_DATASET_QUOTA.get(layout_id, {}):
+                continue
             spec = get_task(task_id)
             if len(spec.steps) < 2:
                 continue
             pools = []
             empty = False
+            source = task_id if same_task else None
             for _index, step, pre, _post in walk_spec(spec):
                 found = index.find(
                     layout_id,
                     primitive_key(step),
                     pre,
-                    clean=True,
-                    source_task=task_id,
+                    source_task=source,
                 )
                 if not found:
                     empty = True
@@ -99,14 +121,18 @@ def iter_same_task_plans(
                 pools.append(found)
             if empty:
                 continue
-            combos = [
-                combo
-                for combo in product(*pools)
-                if not _identity(combo)
-            ]
-            combos.sort(key=lambda combo: tuple(segment.episode for segment in combo))
-            if per_cell is not None:
-                combos = combos[:per_cell]
+            combos = []
+            for combo in product(*pools):
+                if _identity(combo):
+                    continue
+                if require_foreign and all(
+                    segment.source_task == task_id for segment in combo
+                ):
+                    continue
+                combos.append(combo)
+            combos.sort(key=_combo_rank)
+            if cap is not None:
+                combos = combos[:cap]
             for combo in combos:
                 plans.append(
                     StitchPlan(
@@ -119,7 +145,85 @@ def iter_same_task_plans(
         key=lambda plan: (
             plan.layout_id,
             plan.task_id,
-            tuple(segment.episode for segment in plan.segments),
+            tuple(
+                (segment.source_task, segment.episode, segment.step_index)
+                for segment in plan.segments
+            ),
+        )
+    )
+    if limit is not None:
+        plans = plans[:limit]
+    return tuple(plans)
+
+
+def iter_same_task_plans(
+    index: SegmentIndex,
+    *,
+    task_ids: Sequence[str] | None = None,
+    layout_ids: Sequence[int] | None = None,
+    per_cell: int | None = None,
+    limit: int | None = None,
+) -> tuple[StitchPlan, ...]:
+    """Cartesian same-task swaps, excluding the original mother clip."""
+
+    return iter_stitch_plans(
+        index,
+        task_ids=task_ids,
+        layout_ids=layout_ids,
+        per_cell=per_cell,
+        limit=limit,
+        same_task=True,
+    )
+
+
+def iter_promotion_plans(
+    index: SegmentIndex,
+    *,
+    task_ids: Sequence[str] | None = None,
+    layout_ids: Sequence[int] | None = None,
+    per_cell: int | None = None,
+    limit: int | None = None,
+) -> tuple[StitchPlan, ...]:
+    """Replay a foreign one-step segment as a complete target task."""
+
+    selected_tasks = tuple(task_ids) if task_ids is not None else PROMOTE_TASKS
+    selected_layouts = tuple(layout_ids) if layout_ids is not None else LAYOUT_IDS
+    if per_cell is not None and per_cell < 1:
+        raise ValueError("per_cell must be positive")
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be positive")
+    cap = DEFAULT_CROSS_TASK_PER_CELL if per_cell is None else per_cell
+    plans: list[StitchPlan] = []
+    for layout_id in selected_layouts:
+        for task_id in selected_tasks:
+            if task_id not in REAL_DATASET_QUOTA.get(layout_id, {}):
+                continue
+            spec = get_task(task_id)
+            if len(spec.steps) != 1:
+                continue
+            step, pre = spec.steps[0], walk_spec(spec)[0][2]
+            found = [
+                segment
+                for segment in index.find(
+                    layout_id, primitive_key(step), pre
+                )
+                if segment.source_task != task_id
+            ]
+            found.sort(key=lambda segment: _combo_rank((segment,)))
+            for segment in found[:cap]:
+                plans.append(
+                    StitchPlan(
+                        layout_id=layout_id,
+                        task_id=task_id,
+                        segments=(segment,),
+                    )
+                )
+    plans.sort(
+        key=lambda plan: (
+            plan.layout_id,
+            plan.task_id,
+            plan.segments[0].source_task,
+            plan.segments[0].episode,
         )
     )
     if limit is not None:
@@ -143,10 +247,14 @@ def _write_jsonl(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
 def _probe_plan(
     plan: Mapping[str, Any],
     video_dir: str | None,
+    variant_dir: str | None = None,
 ) -> dict[str, Any]:
+    from tasks.toaster_v2.alignment.run import _activate_variant_dir
     from tasks.toaster_v2.expert.probe import run_task_probe
     from tasks.toaster_v2.replay.clips import clip_for_episode
 
+    if variant_dir is not None:
+        _activate_variant_dir(variant_dir)
     segments = tuple(Segment.from_dict(row) for row in plan["segments"])
     clips = tuple(
         clip_for_episode(segment.layout_id, segment.source_task, segment.episode)
@@ -174,7 +282,8 @@ def _probe_plan(
     reasons = reject_reasons(metrics) if success else ()
     result["metrics"] = metrics
     result["reasons"] = list(reasons)
-    result["accepted"] = success and not reasons
+    result["clean"] = success and not reasons
+    result["accepted"] = success
     return result
 
 
@@ -197,14 +306,16 @@ def _summarize_cells(cases: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]
                 "passed": 0,
                 "failed": 0,
                 "accepted": 0,
+                "clean": 0,
                 "rejected": 0,
             },
         )
         row["planned"] += 1
         if case.get("success"):
             row["passed"] += 1
-            if case.get("accepted"):
-                row["accepted"] += 1
+            row["accepted"] += 1
+            if case.get("clean"):
+                row["clean"] += 1
             else:
                 row["rejected"] += 1
         else:
@@ -223,46 +334,87 @@ def run_stitch(
     per_cell: int | None = None,
     limit: int | None = None,
     dry_run: bool = False,
+    variant_dir: Path | str | None = None,
+    same_task: bool = False,
+    promote: bool = True,
+    require_foreign: bool = False,
 ) -> dict[str, Any]:
-    """Enumerate same-task swaps and optionally replay them."""
+    """Enumerate segment swaps / promotions and optionally replay them."""
 
+    from tasks.toaster_v2.alignment.run import _activate_variant_dir
+
+    if variant_dir is not None:
+        _activate_variant_dir(variant_dir)
     index = load_index(segments_path)
-    plans = iter_same_task_plans(
-        index,
-        task_ids=task_ids,
-        layout_ids=layout_ids,
-        per_cell=per_cell,
-        limit=limit,
+    selected_tasks = tuple(task_ids) if task_ids is not None else tuple(STITCH_TASKS)
+    multi = tuple(task for task in selected_tasks if len(get_task(task).steps) >= 2)
+    single = tuple(task for task in selected_tasks if len(get_task(task).steps) == 1)
+    plans = list(
+        iter_stitch_plans(
+            index,
+            task_ids=multi,
+            layout_ids=layout_ids,
+            per_cell=per_cell,
+            same_task=same_task,
+            require_foreign=require_foreign,
+        )
+    )
+    if promote:
+        promo_tasks = single if task_ids is not None else PROMOTE_TASKS
+        plans.extend(
+            iter_promotion_plans(
+                index,
+                task_ids=promo_tasks,
+                layout_ids=layout_ids,
+                per_cell=per_cell,
+            )
+        )
+    if limit is not None:
+        plans = plans[:limit]
+    plans = sorted(
+        plans,
+        key=lambda plan: (
+            plan.layout_id,
+            plan.task_id,
+            tuple(
+                (segment.source_task, segment.episode, segment.step_index)
+                for segment in plan.segments
+            ),
+        ),
     )
     previews = [
-        index.compose_preview(layout_id, task_id, same_task=True)
+        index.compose_preview(layout_id, task_id, same_task=same_task)
         for layout_id in (layout_ids or LAYOUT_IDS)
-        for task_id in (task_ids or STITCH_TASKS)
+        for task_id in (multi or selected_tasks)
         if len(get_task(task_id).steps) >= 2
     ]
     if output_dir is None:
         stamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d%H%M")
-        output_dir = Path("artifacts/tasks/toaster_v2") / f"{stamp}_task34_stitch"
+        output_dir = Path("artifacts/tasks/toaster_v2") / f"{stamp}_stitch"
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     plan_rows = [_plan_payload(plan) for plan in plans]
     _write_jsonl(output_dir / "plans.jsonl", plan_rows)
     report: dict[str, Any] = {
         "task_name": "toaster_v2",
-        "phase": "same_task_stitch",
+        "phase": "segment_stitch",
         "source": "stitched",
         "segments_path": str(Path(segments_path).resolve()),
         "output_dir": str(output_dir.resolve()),
-        "tasks": list(task_ids or STITCH_TASKS),
+        "tasks": list(selected_tasks if task_ids is not None else (*STITCH_TASKS, *PROMOTE_TASKS)),
         "layouts": list(layout_ids or LAYOUT_IDS),
         "planned": len(plans),
-        "same_task_preview": previews,
+        "same_task": same_task,
+        "promote": promote,
+        "require_foreign": require_foreign,
+        "compose_preview": previews,
         "dry_run": dry_run,
     }
     if dry_run or not plans:
         report["passed"] = 0
         report["failed"] = 0
         report["accepted"] = 0
+        report["clean"] = 0
         report["rejected"] = 0
         report["cells"] = []
         report["cases"] = []
@@ -275,15 +427,18 @@ def run_stitch(
     workers = max(1, min(int(max_workers), MAX_PARALLEL_CASES, len(plans)))
     results: dict[tuple[int, str, int], dict[str, Any]] = {}
     video_dir_s = str(video_dir) if video_dir is not None else None
+    variant_dir_s = None if variant_dir is None else str(Path(variant_dir).resolve())
     if workers == 1:
         for plan in plans:
             results[(plan.layout_id, plan.task_id, plan.episode)] = _probe_plan(
-                _plan_payload(plan), video_dir_s
+                _plan_payload(plan), video_dir_s, variant_dir_s
             )
     else:
         with ProcessPoolExecutor(max_workers=workers) as pool:
             futures = {
-                pool.submit(_probe_plan, _plan_payload(plan), video_dir_s): plan
+                pool.submit(
+                    _probe_plan, _plan_payload(plan), video_dir_s, variant_dir_s
+                ): plan
                 for plan in plans
             }
             for future in as_completed(futures):
@@ -301,6 +456,7 @@ def run_stitch(
                         "sources": plan.to_dict()["sources"],
                         "error": f"{type(error).__name__}: {error}",
                         "accepted": False,
+                        "clean": False,
                         "reasons": [],
                     }
 
@@ -314,6 +470,7 @@ def run_stitch(
                 "episode": plan.episode,
                 "success": bool(row.get("success") is True),
                 "accepted": bool(row.get("accepted") is True),
+                "clean": bool(row.get("clean") is True),
                 "reasons": list(row.get("reasons") or []),
                 "source": "stitched",
                 "sources": list(row.get("sources") or plan.to_dict()["sources"]),
@@ -322,12 +479,14 @@ def run_stitch(
         )
     passed = sum(int(case["success"]) for case in cases)
     accepted = sum(int(case["accepted"]) for case in cases)
+    clean = sum(int(case["clean"]) for case in cases)
     report.update(
         {
             "passed": passed,
             "failed": len(cases) - passed,
             "accepted": accepted,
-            "rejected": passed - accepted,
+            "clean": clean,
+            "rejected": passed - clean,
             "cells": _summarize_cells(cases),
             "cases": cases,
         }
@@ -337,8 +496,12 @@ def run_stitch(
 
 
 __all__ = [
+    "DEFAULT_CROSS_TASK_PER_CELL",
+    "PROMOTE_TASKS",
     "STITCH_TASKS",
     "StitchPlan",
+    "iter_promotion_plans",
     "iter_same_task_plans",
+    "iter_stitch_plans",
     "run_stitch",
 ]

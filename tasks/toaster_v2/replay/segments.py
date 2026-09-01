@@ -131,31 +131,58 @@ def _transfer_pairs(clip: RealClip) -> list[tuple[int, int]]:
     return list(zip(grasps, releases))
 
 
+def _split_inclusive(lower: int, upper: int, count: int) -> tuple[tuple[int, int], ...]:
+    """Split ``[lower, upper]`` into ``count`` contiguous inclusive windows."""
+
+    if count < 1:
+        raise ValueError("count must be positive")
+    last = max(int(upper), int(lower))
+    first = int(lower)
+    width = last - first + 1
+    out: list[tuple[int, int]] = []
+    for index in range(count):
+        start = first + width * index // count
+        end = first + width * (index + 1) // count - 1
+        out.append((start, max(end, start)))
+    return tuple(out)
+
+
 def step_spans(clip: RealClip, spec: TaskSpec) -> tuple[tuple[int, int, int | None], ...]:
     """``(first_frame, last_frame, grasp_frame)`` per catalog step.
 
     Transfer grasps sit ``PLATEAU_LEAD_FRAMES`` before the grasp anchor, same
-    as ``resolve_phases``.  Mechanism steps occupy the gap until the next
-    grasp's plateau.  ``grasp_frame`` is None for presses and sliders.
+    as ``resolve_phases``.  Consecutive mechanism steps split the gap until the
+    next grasp's plateau (or the clip end) into non-overlapping windows.
+    ``grasp_frame`` is None for presses and sliders.  Frame indices are inclusive.
     """
 
     pending = _transfer_pairs(clip)
     raw: list[tuple[int, int, int | None]] = []
     lower = 0
-    for step in spec.steps:
+    index = 0
+    last_frame = max(int(clip.frame_count) - 1, 0)
+    while index < len(spec.steps):
+        step = spec.steps[index]
         if isinstance(step, BreadTransfer):
             grasp_i, release_i = pending.pop(0)
             grasp = clip.anchors[grasp_i].frame
             release = clip.anchors[release_i].frame
             raw.append((max(grasp - PLATEAU_LEAD_FRAMES, 0), release, grasp))
             lower = release + 1
+            index += 1
             continue
+        run = index + 1
+        while run < len(spec.steps) and not isinstance(spec.steps[run], BreadTransfer):
+            run += 1
         upper = (
             clip.anchors[pending[0][0]].frame - PLATEAU_LEAD_FRAMES
             if pending
-            else clip.frame_count
+            else last_frame
         )
-        raw.append((lower, max(upper, lower), None))
+        for start, end in _split_inclusive(lower, max(upper, lower), run - index):
+            raw.append((start, end, None))
+        lower = max(upper, lower) + 1
+        index = run
     return tuple(raw)
 
 
@@ -178,8 +205,14 @@ class Segment:
     metrics: Mapping[str, Any] | None = None
 
     @property
+    def usable(self) -> bool:
+        """Semantic success with a valid prefix.  3.7 flags do not block this."""
+
+        return bool(self.step_success) and "prefix_failed" not in self.reasons
+
+    @property
     def clean(self) -> bool:
-        return bool(self.step_success) and not self.reasons
+        return self.usable and not self.reasons
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -196,6 +229,7 @@ class Segment:
             "step_success": self.step_success,
             "reasons": list(self.reasons),
             "metrics": dict(self.metrics or {}),
+            "usable": self.usable,
             "clean": self.clean,
         }
 

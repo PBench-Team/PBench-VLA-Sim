@@ -1,14 +1,14 @@
-"""Screen passing clean-pool clips for collection, not terminal success.
+"""Detect ACTION_SPEC 3.7 cleanliness on completeness-passers.
 
-Completeness is ``evaluate_task``.  These gates catch the six ways a clip can
-still finish while looking wrong on video, measured in ACTION_SPEC 3.7.  They
-are not new success criteria and they do not invent trajectories.
+Completeness is ``evaluate_task`` and is the collection gate.  These checks
+flag the six ways a clip can still finish while looking wrong on video.
+They rank inventory and are stored as diagnostics; they do not block
+collection or stitching.
 """
 
 from __future__ import annotations
 
 import json
-from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -79,7 +79,7 @@ def clip_metrics(diagnostics: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def reject_reasons(metrics: Mapping[str, Any]) -> tuple[str, ...]:
-    """Hard rejects.  Empty means the clip may be collected."""
+    """3.7 flags.  Empty means the clip is also clean; flags do not block collection."""
 
     reasons: list[str] = []
     if metrics.get("carry_drop"):
@@ -129,13 +129,14 @@ def screen_summary(
     *,
     pool: Sequence[tuple[int, str, int]],
 ) -> dict[str, Any]:
-    """Filter completeness-passers in ``pool`` through the 3.7 gates."""
+    """Score completeness-passers in ``pool``.  3.7 flags are detection only."""
 
     pool_set = set(pool)
     by_key = {_case_key(case): case for case in summary.get("cases") or []}
     passing: list[tuple[tuple[int, str, int], Mapping[str, Any], dict[str, Any]]] = []
     rejected: list[dict[str, Any]] = []
     accepted_rows: list[dict[str, Any]] = []
+    collectable_rows: list[dict[str, Any]] = []
     for key in sorted(pool_set):
         case = by_key.get(key)
         if case is None or not bool(case.get("success")):
@@ -149,13 +150,24 @@ def screen_summary(
             "metrics": metrics,
             "reasons": list(reasons),
             "rank": list(rank_key(metrics)),
+            "clean": not reasons,
         }
         passing.append((key, case, metrics))
+        collectable_rows.append(row)
         if reasons:
             rejected.append(row)
         else:
             accepted_rows.append(row)
 
+    collectable_rows.sort(
+        key=lambda row: (
+            row["layout_id"],
+            row["task_id"],
+            0 if row["clean"] else 1,
+            row["rank"],
+            row["episode"],
+        )
+    )
     accepted_rows.sort(
         key=lambda row: (row["layout_id"], row["task_id"], row["rank"], row["episode"])
     )
@@ -171,6 +183,11 @@ def screen_summary(
                 for key in cell_pool
                 if key in by_key and bool(by_key[key].get("success"))
             )
+            cell_collectable = [
+                row
+                for row in collectable_rows
+                if row["layout_id"] == layout_id and row["task_id"] == task_id
+            ]
             cell_accepted = [
                 row
                 for row in accepted_rows
@@ -183,8 +200,10 @@ def screen_summary(
                     "quota": quota,
                     "pool_size": len(cell_pool),
                     "completeness_passed": completeness,
+                    "collectable": len(cell_collectable),
                     "accepted": len(cell_accepted),
-                    "shortfall": max(quota - len(cell_accepted), 0),
+                    "shortfall": max(quota - len(cell_collectable), 0),
+                    "collectable_episodes": [row["episode"] for row in cell_collectable],
                     "accepted_episodes": [row["episode"] for row in cell_accepted],
                     "rejected_episodes": [
                         {
@@ -202,12 +221,15 @@ def screen_summary(
         "gates": GATES,
         "pool_size": len(pool_set),
         "completeness_passed": len(passing),
+        "collectable": len(collectable_rows),
         "accepted": len(accepted_rows),
         "rejected": len(rejected),
         "quota_total": sum(sum(tasks.values()) for tasks in REAL_DATASET_QUOTA.values()),
+        "collectable_vs_quota": sum(cell["collectable"] for cell in cells),
         "accepted_vs_quota": sum(cell["accepted"] for cell in cells),
         "cells_below_quota": sum(1 for cell in cells if cell["shortfall"] > 0),
         "cells": cells,
+        "collectable_cases": collectable_rows,
         "accepted_cases": accepted_rows,
         "rejected_cases": rejected,
     }
@@ -218,16 +240,12 @@ def run_screen(
     *,
     output_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Load an alignment summary, screen the baked clean pool, write the report."""
-
-    from tasks.toaster_v2.alignment.run import describe_alignment_plan
+    """Load an alignment summary, score every completeness-passer, write the report."""
 
     summary = json.loads(Path(summary_path).read_text(encoding="utf-8"))
-    plan = describe_alignment_plan(scope="covered", trajectories=1000, variant_dir=None)
     pool = [
-        (int(cell["layout_id"]), str(cell["task_id"]), int(episode))
-        for cell in plan["cells"]
-        for episode in cell["sampled_episodes"]
+        (int(case["layout_id"]), str(case["task_id"]), int(case["episode"]))
+        for case in summary.get("cases") or []
     ]
     report = screen_summary(summary, pool=pool)
     report["source_summary"] = str(Path(summary_path).resolve())

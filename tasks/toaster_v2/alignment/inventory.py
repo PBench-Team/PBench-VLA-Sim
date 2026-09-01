@@ -1,8 +1,8 @@
 """Index primitive segments from a completeness summary.
 
-Cuts baked-clean-pool clips into catalog steps, attributes 3.7 diagnostics to
-the step they belong to, and answers ``find`` / ``compose_preview`` without
-running physics.
+Cuts clips into catalog steps, attributes 3.7 diagnostics to the step they
+belong to, and answers ``find`` / ``compose_preview`` without running physics.
+Stitching uses semantically successful segments; 3.7 is detection only.
 """
 
 from __future__ import annotations
@@ -151,7 +151,8 @@ class SegmentIndex:
         primitive: str,
         pre: WorldState | None = None,
         *,
-        clean: bool = True,
+        clean: bool = False,
+        usable: bool = True,
         source_task: str | None = None,
     ) -> tuple[Segment, ...]:
         out = []
@@ -162,14 +163,18 @@ class SegmentIndex:
                 continue
             if source_task is not None and segment.source_task != source_task:
                 continue
+            if usable and not segment.usable:
+                continue
             if clean and not segment.clean:
                 continue
             out.append(segment)
         return tuple(out)
 
-    def counts(self, *, clean: bool = True) -> list[dict[str, Any]]:
+    def counts(self, *, clean: bool = False, usable: bool = True) -> list[dict[str, Any]]:
         buckets: dict[tuple[int, str, str], int] = defaultdict(int)
         for segment in self._segments:
+            if usable and not segment.usable:
+                continue
             if clean and not segment.clean:
                 continue
             buckets[(segment.layout_id, segment.primitive, segment.pre.key())] += 1
@@ -190,13 +195,14 @@ class SegmentIndex:
         layout_id: int,
         task_id: str,
         *,
-        clean: bool = True,
+        clean: bool = False,
+        usable: bool = True,
         same_task: bool = False,
     ) -> dict[str, Any]:
-        """Available clean segments per step if pre-states must match.
+        """Available usable segments per step if pre-states must match.
 
-        The product is an upper bound: no bridge, no re-sim, no 3.7 rescreen.
-        ``same_task`` keeps only segments whose mother clip is ``task_id``.
+        The product is an upper bound: no bridge, no re-sim.  3.7 is not a
+        gate.  ``same_task`` keeps only segments whose mother clip is ``task_id``.
         """
 
         spec = get_task(task_id)
@@ -210,6 +216,7 @@ class SegmentIndex:
                 primitive_key(step),
                 pre,
                 clean=clean,
+                usable=usable,
                 source_task=source,
             )
             n = len(found)
@@ -272,7 +279,7 @@ def build_index(
     *,
     pool: Sequence[tuple[int, str, int]],
 ) -> SegmentIndex:
-    """Annotate every clean-pool clip that appears in the alignment summary."""
+    """Annotate every clip in ``pool`` that appears in the alignment summary."""
 
     by_key = {_case_key(case): case for case in summary.get("cases") or []}
     index = SegmentIndex()
@@ -316,16 +323,17 @@ def build_index(
 
 
 def inventory_report(index: SegmentIndex) -> dict[str, Any]:
-    clean = [segment for segment in index.all() if segment.clean]
-    dirty = [segment for segment in index.all() if not segment.clean]
+    usable = [segment for segment in index.all() if segment.usable]
+    clean = [segment for segment in usable if segment.clean]
+    skipped = [segment for segment in index.all() if not segment.usable]
     recovered = [
         segment
-        for segment in clean
+        for segment in usable
         if any(
             other.source_task == segment.source_task
             and other.episode == segment.episode
             and other.layout_id == segment.layout_id
-            and not other.clean
+            and not other.usable
             for other in index.all()
         )
     ]
@@ -343,10 +351,11 @@ def inventory_report(index: SegmentIndex) -> dict[str, Any]:
         "task_name": "toaster_v2",
         "phase": "segment_inventory",
         "segment_count": len(index),
+        "usable_segments": len(usable),
         "clean_segments": len(clean),
-        "rejected_segments": len(dirty),
+        "rejected_segments": len(skipped),
         "recovered_from_partial_clips": len(recovered),
-        "counts": index.counts(clean=True),
+        "counts": index.counts(usable=True),
         "compose_preview": previews,
     }
 
@@ -355,15 +364,16 @@ def run_inventory(
     summary_path: Path,
     *,
     output_dir: Path | None = None,
+    variant_dir: Path | str | None = None,
 ) -> dict[str, Any]:
-    from tasks.toaster_v2.alignment.run import describe_alignment_plan
+    from tasks.toaster_v2.alignment.run import _activate_variant_dir
 
+    if variant_dir is not None:
+        _activate_variant_dir(variant_dir)
     summary = json.loads(Path(summary_path).read_text(encoding="utf-8"))
-    plan = describe_alignment_plan(scope="covered", trajectories=1000, variant_dir=None)
     pool = [
-        (int(cell["layout_id"]), str(cell["task_id"]), int(episode))
-        for cell in plan["cells"]
-        for episode in cell["sampled_episodes"]
+        (int(case["layout_id"]), str(case["task_id"]), int(case["episode"]))
+        for case in summary.get("cases") or []
     ]
     index = build_index(summary, pool=pool)
     report = inventory_report(index)

@@ -8,7 +8,7 @@
 | `tic_tac_toe/` | 单枚黑/白棋指定格位放置 | S3：验收左右侧随机布局后重新采集 150 条数据 |
 | `microwave/` | 门、抽屉、双向旋钮、提拉米苏放置 | S3：v1 已归档，v2 自动采集验证通过、人工复核待完成 |
 | `toaster/` | 面包机装配、面包搬运、滑杆和互锁按钮 | 历史 S2 实现，保留不改 |
-| `toaster_v2/` | 同上，对齐 toaster_v21 的 430 条配额 | 完成度 298/419；可采整 clip 176；原子段 234；换段 35/128；尚未采集。表见 [`toaster_v2/INVENTORY.md`](toaster_v2/INVENTORY.md) |
+| `toaster_v2/` | 同上，对齐 toaster_v21 的 430 条配额 | 可写 353/430。表见 [`toaster_v2/INVENTORY.md`](toaster_v2/INVENTORY.md) |
 | `toaster_v3/` | 实验：挪家具 / 降低桌面，不改动作 | 桌面只降不升；联合扫描 44/82（高度 0 mm）；见 [`toaster_v3/STATUS.md`](toaster_v3/STATUS.md) |
 
 四类任务共享 SO101、橙色桌面、三相机和 LeRobot v2.1。机械臂控制、相机、记录器及容器无关
@@ -66,9 +66,9 @@
 - 十格基线（每布局：夹取放置 + 上滑滑杆）已于 2026-08-29 全部通过：
   `artifacts/tasks/toaster_v2/202608292102_baseline_align_traj_fix8/`，`automatic_checks_passed=true`。
 - 家具坐标未改；轨迹侧使用布局共享残差 `LAYOUT_RESIDUAL_M` 和局部修正。
-- 当前完成度是全部能导出的 419 条：**298/419**。可采集整 clip **176**。逐格与分段见 [`toaster_v2/INVENTORY.md`](toaster_v2/INVENTORY.md)。
-- 同任务换段 `task3`/`task4`：128 条合成，完成度 50、3.7 留下 **35**。失败以第二段 `carry_drop` 为主。不跨任务借机构。
-- 仿真采集未开始。
+- 当前完成度 298/419，可写 **353/430**（整 clip + 换段按格封顶），还空 77。ACTION_SPEC 3.7 只检测。表见 [`toaster_v2/INVENTORY.md`](toaster_v2/INVENTORY.md)。
+- 换段：同任务 175/468，跨任务 146/431。L0 task3/task4 仍 0。
+- 上一版库存集（3.7 门禁）`artifacts/datasets/sim/toaster_v2/202609011150_inventory/`：**192/196**。新口径尚未 collect。
 
 ## Toaster v3 当前路线
 

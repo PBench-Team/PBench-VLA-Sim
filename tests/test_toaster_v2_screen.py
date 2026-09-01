@@ -91,7 +91,7 @@ def test_ranking_prefers_along_axis_drive_then_a_quiet_rim() -> None:
     assert rank_key(better) < rank_key(worse)
 
 
-def test_screen_summary_keeps_only_clean_pool_passers() -> None:
+def test_screen_summary_collects_completeness_passers_and_flags_dirt() -> None:
     summary = {
         "cases": [
             _case(0, "task2", 40, True, {"mechanism_drive": {"move_slider:down": 0.90}}),
@@ -108,11 +108,16 @@ def test_screen_summary_keeps_only_clean_pool_passers() -> None:
     }
     report = screen_summary(summary, pool=[(0, "task2", 40), (0, "task2", 41), (0, "task2", 42)])
     assert report["completeness_passed"] == 2
+    assert report["collectable"] == 2
     assert report["accepted"] == 1
     assert report["rejected"] == 1
+    assert [row["episode"] for row in report["collectable_cases"]] == [40, 41]
     assert report["accepted_cases"][0]["episode"] == 40
     assert report["rejected_cases"][0]["reasons"] == ["arm_collision"]
     cell = next(row for row in report["cells"] if row["layout_id"] == 0 and row["task_id"] == "task2")
     assert cell["completeness_passed"] == 2
+    assert cell["collectable"] == 2
     assert cell["accepted"] == 1
+    assert cell["collectable_episodes"] == [40, 41]
     assert cell["accepted_episodes"] == [40]
+    assert cell["shortfall"] == max(cell["quota"] - 2, 0)

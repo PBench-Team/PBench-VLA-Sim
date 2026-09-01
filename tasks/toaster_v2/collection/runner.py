@@ -1,0 +1,587 @@
+"""Replay planned toaster_v2 clips and write one LeRobot v2.1 dataset."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import tempfile
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from tasks.common.arm import Arm
+from tasks.common.recorder import (
+    VIDEO_KEYS,
+    LeRobotV21Writer,
+    validate_episode_files,
+)
+from tasks.common.scene_base import CAMERA_HEIGHT, CAMERA_WIDTH
+from tasks.toaster_v2.alignment.run import DEFAULT_MAX_WORKERS, MAX_PARALLEL_CASES
+from tasks.toaster_v2.alignment.screen import clip_metrics, reject_reasons
+from tasks.toaster_v2.catalog import get_task
+from tasks.toaster_v2.collection.plan import (
+    SOURCE_STITCHED,
+    Candidate,
+    CollectionPlan,
+    load_plan,
+)
+from tasks.toaster_v2.collection.recording import (
+    DATASET_FPS,
+    EEF_ROTATION_CONTINUITY,
+    OBSERVATION_ACTION_ALIGNMENT,
+    RECORDING_MODE,
+    DatasetSnapshotRecorder,
+    materialize_step_records,
+)
+from tasks.toaster_v2.environment import make_env
+from tasks.toaster_v2.instance import instance_for_task
+from tasks.toaster_v2.layout import scene_for_layout
+from tasks.toaster_v2.replay.clips import clip_for_episode
+from tasks.toaster_v2.replay.compose import stitch_clip
+from tasks.toaster_v2.replay.runner import replay_task
+from tasks.toaster_v2.replay.segments import segments_from_clip
+
+COLLECTION_SCHEMA = "toaster_v2_inventory_v1"
+
+
+def _write_json(path: Path, value: Any) -> None:
+    path.write_text(
+        json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _write_jsonl(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
+    with path.open("w", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def reconstruct_clip(candidate: Candidate | Mapping[str, Any]):
+    payload = candidate.to_dict() if isinstance(candidate, Candidate) else dict(candidate)
+    layout_id = int(payload["layout_id"])
+    task_id = str(payload["task_id"])
+    if payload["source"] == SOURCE_STITCHED:
+        segments = []
+        clips = []
+        for source in payload.get("sources") or []:
+            source_task = str(source["source_task"])
+            mother = clip_for_episode(
+                layout_id, source_task, int(source["episode"])
+            )
+            mother_spec = get_task(source_task)
+            segments.append(
+                segments_from_clip(mother, mother_spec)[int(source["step_index"])]
+            )
+            clips.append(mother)
+        return stitch_clip(segments, clips, task_id=task_id)
+    return clip_for_episode(layout_id, task_id, int(payload["episode"]))
+
+
+def _replace_integer_column(table: pa.Table, name: str, values: Sequence[int]) -> pa.Table:
+    column_index = table.schema.get_field_index(name)
+    field = table.schema.field(column_index)
+    return table.set_column(column_index, field, pa.array(values, type=field.type))
+
+
+def _set_constant_stats(stats: dict[str, Any], name: str, value: int) -> None:
+    entry = stats[name]
+    entry["mean"] = [float(value)]
+    entry["std"] = [0.0]
+    entry["min"] = [float(value)]
+    entry["max"] = [float(value)]
+
+
+def _update_stats(
+    source: Mapping[str, Any],
+    *,
+    episode_index: int,
+    task_index: int,
+    global_frame_start: int,
+) -> dict[str, Any]:
+    row = json.loads(json.dumps(source))
+    row["episode_index"] = episode_index
+    _set_constant_stats(row["stats"], "episode_index", episode_index)
+    _set_constant_stats(row["stats"], "task_index", task_index)
+    index_stats = row["stats"]["index"]
+    delta = float(global_frame_start) - float(index_stats["min"][0])
+    for key in ("mean", "min", "max"):
+        index_stats[key] = [float(index_stats[key][0]) + delta]
+    return row
+
+
+def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
+    candidate_id = str(payload["candidate_id"])
+    staging_root = Path(payload["staging_root"])
+    save_preview = bool(payload["save_preview"])
+    variant_dir = payload.get("variant_dir")
+    if variant_dir:
+        from tasks.toaster_v2.alignment.run import _activate_variant_dir
+
+        _activate_variant_dir(variant_dir)
+    try:
+        spec = get_task(str(payload["task_id"]))
+        layout_id = int(payload["layout_id"])
+        clip = reconstruct_clip(payload)
+        scene = scene_for_layout(layout_id)
+        env = make_env(scene=scene, instance=instance_for_task(spec, scene=scene))
+        recorder = DatasetSnapshotRecorder(env)
+        recorder.bind_arm(Arm(env.model, env.data))
+        try:
+            replay = replay_task(env, spec, clip=clip, recorder=recorder)
+            diagnostics = replay.diagnostics
+            reasons = (
+                reject_reasons(clip_metrics(diagnostics))
+                if replay.success
+                else ()
+            )
+            accepted = bool(replay.success)
+            recorder.finalize(success=accepted)
+            trial = {
+                "candidate_id": candidate_id,
+                "layout_id": layout_id,
+                "task_id": spec.task_id,
+                "source": payload["source"],
+                "episode": int(payload["episode"]),
+                "sources": list(payload.get("sources") or []),
+                "success": bool(replay.success),
+                "accepted": accepted,
+                "clean": accepted and not reasons,
+                "reasons": list(reasons),
+                "failure_reason": replay.failure_reason,
+                "control_frames": replay.control_frames,
+                "recording_mode": RECORDING_MODE,
+                "observation_action_alignment": OBSERVATION_ACTION_ALIGNMENT,
+                "eef_rotation_continuity": EEF_ROTATION_CONTINUITY,
+            }
+            if not accepted:
+                return {
+                    **trial,
+                    "hard_failure": False,
+                    "frame_count": 0,
+                    "staging_dir": None,
+                }
+            records = materialize_step_records(env, recorder.records)
+            if not records:
+                raise RuntimeError(f"{candidate_id} produced no dataset frames")
+            staging_dir = staging_root / candidate_id
+            writer = LeRobotV21Writer(
+                staging_dir,
+                fps=DATASET_FPS,
+                image_shape=(CAMERA_HEIGHT, CAMERA_WIDTH, 3),
+                overwrite=True,
+            )
+            writer.write_episode(
+                episode_index=0,
+                records=records,
+                save_preview=save_preview,
+                task=spec.instruction,
+                trace_metadata={
+                    "layout_id": layout_id,
+                    "task_id": spec.task_id,
+                    "source": payload["source"],
+                    "source_episode": int(payload["episode"]),
+                    "candidate_id": candidate_id,
+                },
+            )
+            writer.write_trial_result(
+                attempt_index=1,
+                trial=_Trial(trial),
+                success=True,
+                frame_count=len(records),
+                episode_index=0,
+            )
+            writer.write_metadata(total_episodes=1)
+            return {
+                **trial,
+                "hard_failure": False,
+                "frame_count": len(records),
+                "staging_dir": str(staging_dir),
+                "instruction": spec.instruction,
+            }
+        finally:
+            recorder.close()
+            env.close()
+    except Exception as error:
+        return {
+            "candidate_id": candidate_id,
+            "layout_id": int(payload["layout_id"]),
+            "task_id": str(payload["task_id"]),
+            "source": payload["source"],
+            "episode": int(payload["episode"]),
+            "success": False,
+            "accepted": False,
+            "hard_failure": True,
+            "error": f"{type(error).__name__}: {error}",
+            "frame_count": 0,
+            "staging_dir": None,
+            "reasons": [],
+        }
+
+
+class _Trial:
+    def __init__(self, payload: Mapping[str, Any]) -> None:
+        self._payload = dict(payload)
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(self._payload)
+
+
+def _run_jobs(
+    payloads: Sequence[Mapping[str, Any]],
+    *,
+    max_workers: int,
+) -> dict[str, dict[str, Any]]:
+    results: dict[str, dict[str, Any]] = {}
+    if not payloads:
+        return results
+    workers = max(1, min(int(max_workers), MAX_PARALLEL_CASES, len(payloads)))
+    if workers == 1:
+        for payload in payloads:
+            results[str(payload["candidate_id"])] = _collect_one(payload)
+        return results
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = {
+            pool.submit(_collect_one, payload): payload
+            for payload in payloads
+        }
+        for future in as_completed(futures):
+            payload = futures[future]
+            candidate_id = str(payload["candidate_id"])
+            try:
+                results[candidate_id] = future.result()
+            except Exception as error:
+                results[candidate_id] = {
+                    "candidate_id": candidate_id,
+                    "layout_id": int(payload["layout_id"]),
+                    "task_id": str(payload["task_id"]),
+                    "source": payload["source"],
+                    "episode": int(payload["episode"]),
+                    "success": False,
+                    "accepted": False,
+                    "hard_failure": True,
+                    "error": f"{type(error).__name__}: {error}",
+                    "frame_count": 0,
+                    "staging_dir": None,
+                    "reasons": [],
+                }
+    return results
+
+
+def _pack_dataset(
+    output_dir: Path,
+    selected: Sequence[Mapping[str, Any]],
+    trials: Sequence[Mapping[str, Any]],
+    plan: CollectionPlan,
+    *,
+    save_preview: bool,
+) -> dict[str, Any]:
+    data_dir = output_dir / "data" / "chunk-000"
+    video_root = output_dir / "videos" / "chunk-000"
+    meta_dir = output_dir / "meta"
+    trace_dir = meta_dir / "expert_traces"
+    data_dir.mkdir(parents=True)
+    trace_dir.mkdir(parents=True)
+    for key in (*VIDEO_KEYS, "preview"):
+        (video_root / key).mkdir(parents=True, exist_ok=True)
+
+    task_names: list[str] = []
+    episode_rows: list[dict[str, Any]] = []
+    stats_rows: list[dict[str, Any]] = []
+    checksum_rows: list[dict[str, Any]] = []
+    trial_rows: list[dict[str, Any]] = []
+    global_frame = 0
+    for episode_index, row in enumerate(selected):
+        staging = Path(str(row["staging_dir"]))
+        table = pq.read_table(staging / "data" / "chunk-000" / "episode_000000.parquet")
+        frame_count = table.num_rows
+        instruction = str(row["instruction"])
+        if instruction not in task_names:
+            task_names.append(instruction)
+        task_index = task_names.index(instruction)
+        table = _replace_integer_column(
+            table, "episode_index", [episode_index] * frame_count
+        )
+        table = _replace_integer_column(
+            table, "index", list(range(global_frame, global_frame + frame_count))
+        )
+        table = _replace_integer_column(
+            table, "task_index", [task_index] * frame_count
+        )
+        name = f"episode_{episode_index:06d}"
+        pq.write_table(table, data_dir / f"{name}.parquet")
+        hashes: dict[str, str] = {}
+        source_checksums = json.loads(
+            (staging / "meta" / "video_checksums.jsonl").read_text(encoding="utf-8")
+        )
+        expected = source_checksums["sha256"]
+        for key in VIDEO_KEYS:
+            source = staging / "videos" / "chunk-000" / key / "episode_000000.mp4"
+            target = video_root / key / f"{name}.mp4"
+            shutil.copy2(source, target)
+            hashes[key] = expected[key]
+        if save_preview:
+            preview_source = (
+                staging / "videos" / "chunk-000" / "preview" / "episode_000000.mp4"
+            )
+            preview_target = video_root / "preview" / f"{name}.mp4"
+            shutil.copy2(preview_source, preview_target)
+            hashes["preview"] = expected["preview"]
+        shutil.copy2(
+            staging / "meta" / "expert_traces" / "episode_000000.json",
+            trace_dir / f"{name}.json",
+        )
+        validate_episode_files(output_dir, episode_index, frame_count, hashes)
+        stats = json.loads(
+            (staging / "meta" / "episodes_stats.jsonl").read_text(encoding="utf-8")
+        )
+        stats_rows.append(
+            _update_stats(
+                stats,
+                episode_index=episode_index,
+                task_index=task_index,
+                global_frame_start=global_frame,
+            )
+        )
+        checksum_rows.append({"episode_index": episode_index, "sha256": hashes})
+        episode_rows.append(
+            {
+                "episode_index": episode_index,
+                "tasks": [instruction],
+                "length": frame_count,
+            }
+        )
+        global_frame += frame_count
+
+    with tempfile.TemporaryDirectory() as tmp:
+        dummy = LeRobotV21Writer(
+            Path(tmp),
+            fps=DATASET_FPS,
+            image_shape=(CAMERA_HEIGHT, CAMERA_WIDTH, 3),
+            overwrite=True,
+        )
+        dummy._task_list = list(task_names)
+        dummy._total_frames = global_frame
+        dummy._episodes_stats = stats_rows
+        dummy.write_metadata(total_episodes=len(selected))
+        for name in ("info.json", "tasks.jsonl", "episodes_stats.jsonl", "modality.json"):
+            shutil.copy2(Path(tmp) / "meta" / name, meta_dir / name)
+    _write_jsonl(meta_dir / "episodes.jsonl", episode_rows)
+    _write_jsonl(meta_dir / "video_checksums.jsonl", checksum_rows)
+    _write_json(meta_dir / "collection_plan.json", plan.to_dict())
+
+    attempt_index = 0
+    episode_of = {
+        str(row["candidate_id"]): index for index, row in enumerate(selected)
+    }
+    for trial in trials:
+        attempt_index += 1
+        accepted = bool(trial.get("accepted"))
+        trial_rows.append(
+            {
+                "attempt_index": attempt_index,
+                "episode_index": episode_of.get(str(trial["candidate_id"])),
+                "success": accepted,
+                "frame_count": int(trial.get("frame_count") or 0),
+                "reject_reason": None
+                if accepted
+                else (
+                    str(trial.get("error") or "")
+                    or ",".join(trial.get("reasons") or [])
+                    or trial.get("failure_reason")
+                    or "expert_failed"
+                ),
+                "trial": {
+                    key: trial.get(key)
+                    for key in (
+                        "candidate_id",
+                        "layout_id",
+                        "task_id",
+                        "source",
+                        "episode",
+                        "sources",
+                        "reasons",
+                        "failure_reason",
+                    )
+                },
+                "hard_failure": bool(trial.get("hard_failure")),
+            }
+        )
+    _write_jsonl(meta_dir / "trials.jsonl", trial_rows)
+    return {
+        "total_frames": global_frame,
+        "task_count": len(task_names),
+        "attempts": len(trial_rows),
+    }
+
+
+def run_collect(
+    screen_path: Path,
+    *,
+    output_dir: Path | None = None,
+    stitch_path: Path | Sequence[Path] | None = None,
+    layout_ids: Sequence[int] | None = None,
+    task_ids: Sequence[str] | None = None,
+    max_workers: int = DEFAULT_MAX_WORKERS,
+    limit: int | None = None,
+    dry_run: bool = False,
+    save_preview: bool = True,
+    variant_dir: Path | str | None = None,
+) -> dict[str, Any]:
+    from tasks.toaster_v2.alignment.run import _activate_variant_dir
+
+    if variant_dir is not None:
+        _activate_variant_dir(variant_dir)
+    plan = load_plan(
+        screen_path,
+        stitch_path,
+        layout_ids=layout_ids,
+        task_ids=task_ids,
+        limit=limit,
+    )
+    if output_dir is None:
+        stamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d%H%M")
+        output_dir = Path("artifacts/datasets/sim/toaster_v2") / f"{stamp}_inventory"
+    output_dir = Path(output_dir)
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise FileExistsError(
+            f"{output_dir} is not empty; choose another dir"
+        )
+    output_dir.mkdir(parents=True, exist_ok=True)
+    _write_json(output_dir / "collection_plan.json", plan.to_dict())
+    report: dict[str, Any] = {
+        "task_name": "toaster_v2",
+        "phase": "collect",
+        "schema": COLLECTION_SCHEMA,
+        "output_dir": str(output_dir.resolve()),
+        "screen_path": str(Path(screen_path).resolve()),
+        "stitch_path": plan.stitch_path,
+        "planned": plan.planned,
+        "dry_run": dry_run,
+        "recording_mode": RECORDING_MODE,
+    }
+    if dry_run or plan.planned == 0:
+        report.update(
+            {
+                "successful_episodes": 0,
+                "attempts": 0,
+                "hard_failures": [],
+                "automatic_checks_passed": plan.planned == 0 and not dry_run,
+                "cells": [cell.to_dict() for cell in plan.cells],
+            }
+        )
+        _write_json(output_dir / "collection_manifest.json", report)
+        return report
+
+    staging_root = output_dir.parent / f".{output_dir.name}.staging"
+    if staging_root.exists():
+        shutil.rmtree(staging_root)
+    staging_root.mkdir(parents=True)
+
+    def payload_for(candidate: Candidate) -> dict[str, Any]:
+        body = candidate.to_dict()
+        body["staging_root"] = str(staging_root)
+        body["save_preview"] = save_preview
+        body["variant_dir"] = None if variant_dir is None else str(Path(variant_dir).resolve())
+        return body
+
+    filled: dict[tuple[int, str], list[dict[str, Any]]] = {
+        (cell.layout_id, cell.task_id): [] for cell in plan.cells
+    }
+    trials: list[dict[str, Any]] = []
+    hard_failures: list[dict[str, Any]] = []
+
+    first = _run_jobs(
+        [payload_for(candidate) for candidate in plan.primaries],
+        max_workers=max_workers,
+    )
+    backup_jobs: list[dict[str, Any]] = []
+    for cell in plan.cells:
+        key = (cell.layout_id, cell.task_id)
+        for candidate in cell.primaries:
+            result = first[candidate.candidate_id]
+            trials.append(result)
+            if result.get("hard_failure"):
+                hard_failures.append(result)
+            elif result.get("accepted"):
+                filled[key].append(result)
+        need = max(len(cell.primaries) - len(filled[key]), 0)
+        if need:
+            backup_jobs.extend(payload_for(candidate) for candidate in cell.backups[:need])
+
+    if backup_jobs and not hard_failures:
+        second = _run_jobs(backup_jobs, max_workers=max_workers)
+        used_backups: dict[tuple[int, str], int] = {key: 0 for key in filled}
+        for cell in plan.cells:
+            key = (cell.layout_id, cell.task_id)
+            for candidate in cell.backups:
+                if len(filled[key]) >= len(cell.primaries):
+                    break
+                result = second.get(candidate.candidate_id)
+                if result is None:
+                    continue
+                trials.append(result)
+                used_backups[key] += 1
+                if result.get("hard_failure"):
+                    hard_failures.append(result)
+                elif result.get("accepted"):
+                    filled[key].append(result)
+
+    selected: list[dict[str, Any]] = []
+    for cell in plan.cells:
+        selected.extend(filled[(cell.layout_id, cell.task_id)])
+
+    packed = {"total_frames": 0, "task_count": 0, "attempts": len(trials)}
+    if selected and not hard_failures:
+        packed = _pack_dataset(
+            output_dir,
+            selected,
+            trials,
+            plan,
+            save_preview=save_preview,
+        )
+    shutil.rmtree(staging_root, ignore_errors=True)
+
+    cell_rows = []
+    for cell in plan.cells:
+        key = (cell.layout_id, cell.task_id)
+        saved = len(filled[key])
+        cell_rows.append(
+            {
+                **cell.to_dict(),
+                "saved": saved,
+                "reproduced": saved == len(cell.primaries),
+            }
+        )
+    reproduced = all(row["reproduced"] for row in cell_rows)
+    report.update(
+        {
+            "successful_episodes": len(selected),
+            "attempts": len(trials),
+            "hard_failures": [
+                {
+                    "candidate_id": row.get("candidate_id"),
+                    "error": row.get("error"),
+                }
+                for row in hard_failures
+            ],
+            "automatic_checks_passed": not hard_failures and reproduced and bool(selected),
+            "total_frames": packed["total_frames"],
+            "cells": cell_rows,
+        }
+    )
+    _write_json(output_dir / "collection_manifest.json", report)
+    if "meta" in {path.name for path in output_dir.iterdir()}:
+        _write_json(output_dir / "meta" / "collection_manifest.json", report)
+    return report
+
+
+__all__ = [
+    "COLLECTION_SCHEMA",
+    "reconstruct_clip",
+    "run_collect",
+]

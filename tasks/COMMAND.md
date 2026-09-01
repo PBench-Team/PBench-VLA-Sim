@@ -46,7 +46,7 @@ artifacts/datasets/sim/<task>/<RUN_ID>_<description>/
 | `tic_tac_toe` | `collect` 后 `merge` | 外部并行多个 shard | merge 后生成 1 个数据集 |
 | `microwave` | `validate-v2` 后 `collect` | CLI 内部固定 7 worker | 自动 preflight、采集、合并和验证 |
 | `toaster` | `s2`（历史） | CLI 内部最多 40 case | 旧实现，保留不改 |
-| `toaster_v2` | `align --scope covered` | CLI 内部最多 24 个 job | 十格基线 10/10；覆盖格 × 3 条 65/82；430 条尚未采集 |
+| `toaster_v2` | `collect` | CLI 内部最多 24 个 job | 上一版 192/196（3.7 门禁）。语义成功可采，见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md) |
 | `toaster_v3` | `search --scope covered` | CLI 内部最多 48 个 job | 不改动作；共享桌面只降不升；联合 (x,y,z) 44/82 |
 
 ## DESK01 v2
@@ -202,7 +202,7 @@ jq '{automatic_checks_passed, requested_episodes, successful_episodes,
 （`artifacts/tasks/toaster_v2/202608292102_baseline_align_traj_fix8/`，
 `automatic_checks_passed=true`）。覆盖格 × 3 条轨迹当前 **65/82**
 （`artifacts/tasks/toaster_v2/202608292247_slot_z_splitcap/`）。
-430 条配额尚未采集。当前结论见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。
+430 条配额按语义成功采集，3.7 只检测。当前结论见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。
 
 ```bash
 TOASTER_ALIGN="$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_covered_align"
@@ -220,6 +220,28 @@ env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 align \
 env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 probe \
   --layout 1 --task task3 \
   --output "$TOASTER_ALIGN/layout1_task3.mp4"
+
+TOASTER_DATA="$ARTIFACTS_ROOT/datasets/sim/toaster_v2/${RUN_ID}_inventory"
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 screen \
+  --summary "$ARTIFACTS_ROOT/tasks/toaster_v2/202608311413_late_z_align/summary.json" \
+  --output-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_clean_screen"
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 segments \
+  --summary "$ARTIFACTS_ROOT/tasks/toaster_v2/202608311413_late_z_align/summary.json" \
+  --variant-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/202608310020_full_export" \
+  --output-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_segments"
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 stitch \
+  --segments "$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_segments/segments.jsonl" \
+  --variant-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/202608310020_full_export" \
+  --per-cell 32 \
+  --max-workers 8 \
+  --output-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_stitch"
+env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 collect \
+  --screen "$ARTIFACTS_ROOT/tasks/toaster_v2/202609011245_clean_screen/screen.json" \
+  --stitch "$ARTIFACTS_ROOT/tasks/toaster_v2/202609011245_task34_stitch/summary.json" \
+  --stitch "$ARTIFACTS_ROOT/tasks/toaster_v2/202609011310_stitch/summary.json" \
+  --variant-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/202608310020_full_export" \
+  --max-workers 8 \
+  --output-dir "$TOASTER_DATA"
 ```
 
 `fit` 只给出毫米级布局建议，不改 `layout.py`。五组布局坐标保持冻结。

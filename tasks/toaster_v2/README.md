@@ -1,8 +1,8 @@
 # Toaster v2
 
 对齐 `toaster_v21` 真机数据集的仿真任务。旧目录 [`../toaster/`](../toaster/) 保留不改。
-本包跳过 S2。十格基线已在冻结布局上通过。完成度 **298/419**；可采集整 clip **176**；原子段 **234** 可用；同任务换段 **35/128** 过 3.7。
-逐格库存见 [`INVENTORY.md`](INVENTORY.md)，结论见 [`STATUS.md`](STATUS.md)。430 是采集配额；11 条导不出。尚未采集。
+本包跳过 S2。十格基线已在冻结布局上通过。完成度是采集与换段门禁；ACTION_SPEC 3.7 只做检测和排序，不挡入库。
+逐格采集份额见 [`INVENTORY.md`](INVENTORY.md)，结论见 [`STATUS.md`](STATUS.md)。配额 430，当前可写 **353**，还空 77。上一版数据集 **192** 条（3.7 门禁）。
 
 ## 合同
 
@@ -45,9 +45,9 @@ correction。
 
 ## 覆盖格 × 3 条轨迹
 
-31 个真机覆盖格，每格从干净 clip 池里按 episode 两端加中间抽最多 3 条。池子不够 3 条的格
+31 个真机覆盖格，每格从 clip 池里按 episode 两端加中间抽最多 3 条。池子不够 3 条的格
 用尽现有 clip，不拿摆放抖动充数。逐格库存见 [`INVENTORY.md`](INVENTORY.md)。
-产物：完成度 `artifacts/tasks/toaster_v2/202608311413_late_z_align/`，干净度 `202608311624_clean_screen/`，换段 `202608311814_task34_stitch/`（87）。
+产物：完成度 `artifacts/tasks/toaster_v2/202608311413_late_z_align/`，干净度检测 `202608311624_clean_screen/`，换段 `202608312251_task34_stitch_warp/`（87）。
 
 ```bash
 python -m tasks.toaster_v2 covered
@@ -73,10 +73,20 @@ python -m tasks.toaster_v2 screen \
   --output-dir artifacts/tasks/toaster_v2/<timestamp>_clean_screen
 python -m tasks.toaster_v2 segments \
   --summary artifacts/tasks/toaster_v2/<timestamp>_align/summary.json \
+  --variant-dir artifacts/tasks/toaster_v2/202608310020_full_export \
   --output-dir artifacts/tasks/toaster_v2/<timestamp>_segments
 python -m tasks.toaster_v2 stitch \
   --segments artifacts/tasks/toaster_v2/<timestamp>_segments/segments.jsonl \
-  --output-dir artifacts/tasks/toaster_v2/<timestamp>_task34_stitch
+  --variant-dir artifacts/tasks/toaster_v2/202608310020_full_export \
+  --per-cell 32 \
+  --max-workers 8 \
+  --output-dir artifacts/tasks/toaster_v2/<timestamp>_stitch
+python -m tasks.toaster_v2 collect \
+  --screen artifacts/tasks/toaster_v2/<timestamp>_clean_screen/screen.json \
+  --stitch artifacts/tasks/toaster_v2/<timestamp>_task34_stitch/summary.json \
+  --variant-dir artifacts/tasks/toaster_v2/202608310020_full_export \
+  --max-workers 8 \
+  --output-dir artifacts/datasets/sim/toaster_v2/<timestamp>_inventory
 ```
 
 `fit` 只读 clip 锚点，给出每张桌子相对当前坐标的毫米级建议，不改 `layout.py`。本轮基线没有把候选写回五组坐标。

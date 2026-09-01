@@ -12,6 +12,7 @@ from tasks.toaster_v2.replay.segments import (
     initial_world,
     primitive_key,
     segments_from_clip,
+    step_spans,
     walk_spec,
 )
 
@@ -85,6 +86,52 @@ def test_dual_transfer_second_span_starts_after_the_first_release() -> None:
     assert segs[1].primitive.endswith("rear_container->toaster_right_slot")
 
 
+def test_task5_splits_consecutive_mechanism_windows() -> None:
+    grasp, release, frames = 80, 200, 400
+    clip = _clip(
+        5,
+        0,
+        "task5",
+        (
+            Anchor(grasp, "container", (-0.1, 0.27), "grasp"),
+            Anchor(release, "toaster", (0.12, 0.33), "release"),
+        ),
+        frames,
+    )
+    segs = segments_from_clip(clip, get_task("task5"))
+    assert len(segs) == 3
+    assert segs[0].last_frame == release
+    assert segs[1].first_frame == release + 1
+    assert segs[1].last_frame < segs[2].first_frame or segs[1].last_frame + 1 == segs[2].first_frame
+    assert segs[1].last_frame < segs[2].last_frame
+    assert segs[2].last_frame == frames - 1
+    assert segs[1].primitive == "slider:down"
+    assert segs[2].primitive == "press:black"
+    spans = step_spans(clip, get_task("task5"))
+    assert spans[1][1] < spans[2][0] or spans[1][1] + 1 == spans[2][0]
+
+
+def test_task6_splits_leading_mechanism_windows_before_the_pick() -> None:
+    grasp, release, frames = 80, 200, 220
+    clip = _clip(
+        6,
+        0,
+        "task6",
+        (
+            Anchor(grasp, "toaster", (0.07, 0.33), "grasp"),
+            Anchor(release, "container", (-0.12, 0.16), "release"),
+        ),
+        frames,
+    )
+    segs = segments_from_clip(clip, get_task("task6"))
+    assert len(segs) == 3
+    assert segs[0].primitive == "press:white"
+    assert segs[1].primitive == "slider:up"
+    assert segs[2].grasp_frame == grasp
+    assert segs[0].last_frame < segs[1].first_frame or segs[0].last_frame + 1 == segs[1].first_frame
+    assert segs[1].last_frame <= segs[2].first_frame
+
+
 def test_a_second_step_arm_hit_does_not_reject_the_first_segment() -> None:
     spec = get_task("task3")
     grasp0, release0, grasp1, release1 = 80, 200, 260, 400
@@ -129,6 +176,9 @@ def test_a_second_step_arm_hit_does_not_reject_the_first_segment() -> None:
     second = primitive_key(spec.steps[1])
     assert len(index.find(1, first, annotated[0].pre, clean=True)) == 1
     assert index.find(1, second, annotated[1].pre, clean=True) == ()
+    assert len(index.find(1, second, annotated[1].pre)) == 1
+    assert annotated[1].usable
+    assert not annotated[1].clean
     assert "arm_collision" in annotated[1].reasons
 
 
@@ -156,6 +206,7 @@ def test_a_later_step_is_unusable_if_the_prefix_failed() -> None:
         prefix_ok=False,
     )
     assert "prefix_failed" in annotated.reasons
+    assert not annotated.usable
     assert not annotated.clean
 
 
@@ -253,4 +304,5 @@ def test_segment_roundtrip_keeps_precondition_and_reasons() -> None:
     assert restored.pre == segment.pre
     assert restored.post == segment.post
     assert restored.reasons == segment.reasons
+    assert restored.usable is False
     assert restored.clean is False

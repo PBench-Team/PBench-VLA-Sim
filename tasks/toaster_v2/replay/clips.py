@@ -20,8 +20,8 @@ from tasks.toaster_v2.ids import CLIP_TASK_NAME, clip_stem
 
 CLIP_DIR = Path(__file__).resolve().parents[2] / "assets" / "toaster" / "real_clips"
 VARIANT_DIR = CLIP_DIR / "variants"
-# Override the extra-clip directory without touching the baked clean pool.
-# Completeness runs point this at a full export; cleanliness stays the default.
+# Override the extra-clip directory without touching the baked variants.
+# Completeness / collection of the full export set this to that directory.
 VARIANT_DIR_ENV = "TOASTER_V2_VARIANT_DIR"
 OWNERS = ("toaster", "container")
 
@@ -117,9 +117,8 @@ def clip_variants(
 ) -> tuple[RealClip, ...]:
     """Every extra clip for one cell, oldest episode first.
 
-    Completeness and cleanliness are different pools.  The default directory is
-    the baked clean variants; ``TOASTER_V2_VARIANT_DIR`` or ``directory``
-    replaces that pool for a full-export run.
+    The default directory is the baked variants; ``TOASTER_V2_VARIANT_DIR`` or
+    ``directory`` replaces that pool for a full-export run.
     """
 
     resolved = Path(directory) if directory is not None else active_variant_dir()

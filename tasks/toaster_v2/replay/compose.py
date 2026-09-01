@@ -1,23 +1,29 @@
 """Stitch primitive segments into one clip: contact from mothers, ramps between.
 
 A segment is still a view.  This copies the contact joints (approach plateau
-through release) and fills the gap with the same joint-space ramp the replay
-uses to leave home.  It is not a collision-free transit planner.
+through release, plus a short original retreat) and fills the remaining gap
+with the same joint-space ramp the replay uses to leave home.  It is not a
+collision-free transit planner.
 """
 
 from __future__ import annotations
 
+import hashlib
 from typing import Sequence
 
 import numpy as np
 
 from tasks.toaster_v2.replay.clips import Anchor, RealClip
-from tasks.toaster_v2.replay.segments import Segment
+from tasks.toaster_v2.replay.segments import PLATEAU_LEAD_FRAMES, Segment
 
 # Slowest joint 0.02 rad per clip frame; same pacing as the home ramps.
 MAX_JOINT_DELTA_PER_FRAME_RAD = 0.02
 GRIP_JOINT = 5
 STITCH_EPISODE_BASE = 1_000_000
+# Same length as ``retarget.PLATEAU_TRAIL_FRAMES``.  Copied so this module
+# does not import MuJoCo.  Covers the warp trail after release and lifts the
+# pads off the placed slice before the joint-space bridge.
+RETREAT_FRAMES = 12
 
 
 def joint_ramp(start: np.ndarray, end: np.ndarray) -> np.ndarray:
@@ -39,28 +45,56 @@ def joint_ramp(start: np.ndarray, end: np.ndarray) -> np.ndarray:
 def stitch_episode(segments: Sequence[Segment]) -> int:
     """Synthetic episode id that cannot collide with toaster_v21 (0-429)."""
 
-    if len(segments) != 2:
-        raise ValueError("same-task stitch uses exactly two bread-transfer segments")
+    if not segments:
+        raise ValueError("stitching needs at least one segment")
     layout_id = int(segments[0].layout_id)
-    return (
-        STITCH_EPISODE_BASE
-        + layout_id * 100_000
-        + int(segments[0].episode) * 1000
-        + int(segments[1].episode)
+    if len(segments) == 2:
+        return (
+            STITCH_EPISODE_BASE
+            + layout_id * 100_000
+            + int(segments[0].episode) * 1000
+            + int(segments[1].episode)
+        )
+    payload = "|".join(
+        f"{segment.source_task}:{segment.episode}:{segment.step_index}"
+        for segment in segments
     )
+    digest = int(
+        hashlib.sha1(f"{layout_id}|{payload}".encode("utf-8")).hexdigest()[:8],
+        16,
+    )
+    return 3_000_000 + (digest % 700_000_000)
 
 
-def _contact_joints(clip: RealClip, segment: Segment) -> np.ndarray:
-    first, last = int(segment.first_frame), int(segment.last_frame)
+def retreat_last_frame(clip: RealClip, segment: Segment) -> int:
+    """Last mother-clip frame copied after this contact window.
+
+    Stops before the next grasp's approach plateau on the same clip, and at
+    the clip end.  A window that already sits against the next approach
+    copies no extra frames.
+    """
+
+    last = int(segment.last_frame)
+    end = min(last + RETREAT_FRAMES, clip.frame_count - 1)
+    later = [
+        int(anchor.frame) - PLATEAU_LEAD_FRAMES
+        for anchor in clip.anchors
+        if anchor.kind == "grasp" and int(anchor.frame) > last
+    ]
+    if later:
+        end = min(end, max(min(later) - 1, last))
+    return end
+
+
+def _copy_joints(clip: RealClip, first: int, last: int) -> np.ndarray:
     if last < first:
         raise ValueError(
-            f"segment ep{segment.episode:06d} step {segment.step_index} "
-            f"has frames {first}..{last}"
+            f"clip ep{clip.episode:06d} joint window {first}..{last} is empty"
         )
     if last >= clip.frame_count:
         raise ValueError(
             f"clip ep{clip.episode:06d} is {clip.frame_count} frames, "
-            f"segment ends at {last}"
+            f"window ends at {last}"
         )
     chunk = np.asarray(clip.joints_rad[first : last + 1], dtype=float).copy()
     chunk[:, GRIP_JOINT] -= float(clip.grip_bias_rad)
@@ -68,23 +102,31 @@ def _contact_joints(clip: RealClip, segment: Segment) -> np.ndarray:
 
 
 def _contact_anchors(clip: RealClip, segment: Segment) -> tuple[Anchor, ...]:
-    wanted = {int(segment.last_frame)}
-    if segment.grasp_frame is not None:
-        wanted.add(int(segment.grasp_frame))
+    first = int(segment.first_frame)
+    last = min(int(segment.last_frame), clip.frame_count - 1)
+    if segment.grasp_frame is None:
+        return tuple(
+            anchor
+            for anchor in clip.anchors
+            if first <= int(anchor.frame) <= last
+        )
+    wanted = {last, int(segment.grasp_frame)}
     found = tuple(
         anchor
         for anchor in clip.anchors
-        if int(anchor.frame) in wanted
-        and int(segment.first_frame) <= int(anchor.frame) <= int(segment.last_frame)
+        if int(anchor.frame) in wanted and first <= int(anchor.frame) <= last
     )
-    if segment.grasp_frame is not None and not any(
+    if not any(
         anchor.kind == "grasp" and int(anchor.frame) == int(segment.grasp_frame)
         for anchor in found
     ):
         raise ValueError(
             f"clip ep{clip.episode:06d} has no grasp at frame {segment.grasp_frame}"
         )
-    if not any(anchor.kind == "release" and int(anchor.frame) == int(segment.last_frame) for anchor in found):
+    if not any(
+        anchor.kind == "release" and int(anchor.frame) == int(segment.last_frame)
+        for anchor in found
+    ):
         raise ValueError(
             f"clip ep{clip.episode:06d} has no release at frame {segment.last_frame}"
         )
@@ -97,12 +139,12 @@ def stitch_clip(
     *,
     task_id: str,
 ) -> RealClip:
-    """Contact joints from each mother clip, joint-space ramp in between."""
+    """Contact joints and a short original retreat, joint-space ramp in between."""
 
     if len(segments) != len(clips):
         raise ValueError("each segment needs its mother clip")
-    if len(segments) < 2:
-        raise ValueError("stitching needs at least two segments")
+    if len(segments) < 1:
+        raise ValueError("stitching needs at least one segment")
     layout_id = int(segments[0].layout_id)
     fps = int(clips[0].fps)
     for segment, clip in zip(segments, clips):
@@ -119,7 +161,8 @@ def stitch_clip(
     pieces: list[np.ndarray] = []
     anchors: list[Anchor] = []
     for index, (segment, clip) in enumerate(zip(segments, clips)):
-        chunk = _contact_joints(clip, segment)
+        first = int(segment.first_frame)
+        chunk = _copy_joints(clip, first, retreat_last_frame(clip, segment))
         if index > 0:
             ramp = joint_ramp(pieces[-1][-1], chunk[0])
             if len(ramp) > 1:
@@ -128,7 +171,7 @@ def stitch_clip(
         for anchor in _contact_anchors(clip, segment):
             anchors.append(
                 Anchor(
-                    frame=dest_start + (int(anchor.frame) - int(segment.first_frame)),
+                    frame=dest_start + (int(anchor.frame) - first),
                     owner=anchor.owner,
                     object_xy_m=anchor.object_xy_m,
                     kind=anchor.kind,
@@ -153,8 +196,10 @@ def stitch_clip(
 __all__ = [
     "GRIP_JOINT",
     "MAX_JOINT_DELTA_PER_FRAME_RAD",
+    "RETREAT_FRAMES",
     "STITCH_EPISODE_BASE",
     "joint_ramp",
+    "retreat_last_frame",
     "stitch_clip",
     "stitch_episode",
 ]
