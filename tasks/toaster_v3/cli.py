@@ -52,6 +52,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     eval_cmd.add_argument("--output-dir", type=Path)
     eval_cmd.add_argument("--no-video", action="store_true")
+    eval_cmd.add_argument(
+        "--grip-squeeze-rad",
+        type=float,
+        default=0.0,
+        help="uniform extra jaw close (rad); 0.06 is v2's documented carry squeeze",
+    )
 
     compare = commands.add_parser(
         "compare",
@@ -70,7 +76,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     search = commands.add_parser(
         "search",
-        help="shared table height, then per-layout toaster/container XY and bread",
+        help="joint (x, y, z) combinations in one worker pool; table may only stay or drop",
     )
     _add_slice_flags(search)
     search.add_argument("--output-dir", type=Path)
@@ -78,7 +84,7 @@ def _build_parser() -> argparse.ArgumentParser:
     search.add_argument(
         "--skip-table-z",
         action="store_true",
-        help="keep SHARED_TABLE_Z_M and frozen XY as the seed; only search XY",
+        help="keep SHARED_TABLE_Z_M (must be <= 0) and frozen XY; only search XY",
     )
     search.add_argument(
         "--no-bread",
@@ -118,7 +124,13 @@ def propose_payload() -> dict:
         layout_shift,
         table_z_is_shared,
     )
-    from tasks.toaster_v3.pose import MAX_TABLE_Z_M, MAX_XY_SHIFT_M, shift_from_fit, shift_from_residual
+    from tasks.toaster_v3.pose import (
+        MAX_TABLE_LOWER_M,
+        MAX_TABLE_RAISE_M,
+        MAX_XY_SHIFT_M,
+        shift_from_fit,
+        shift_from_residual,
+    )
 
     layouts = []
     for layout_id in LAYOUT_IDS:
@@ -145,14 +157,16 @@ def propose_payload() -> dict:
         "policy": "shared_table_then_layout_xy",
         "note": (
             "v3 does not touch dataset actions.  One table height is shared by "
-            "all five layouts.  Toaster XY and container XY are scored on "
-            "button, slider, and place; a missed grasp moves the seated slice."
+            "all five layouts and may only stay or drop.  Toaster XY and "
+            "container XY are scored on button, slider, and place; a missed "
+            "grasp moves the seated slice."
         ),
         "shared_table_z_mm": shared_mm,
         "table_z_is_shared": table_z_is_shared(),
         "limits_mm": {
             "xy": MAX_XY_SHIFT_M * 1000.0,
-            "table_z": MAX_TABLE_Z_M * 1000.0,
+            "table_z_min": -MAX_TABLE_LOWER_M * 1000.0,
+            "table_z_max": MAX_TABLE_RAISE_M * 1000.0,
         },
         "layouts": layouts,
     }
@@ -201,6 +215,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             trajectories=args.trajectories,
             task_ids=args.task,
             layout_ids=args.layout,
+            grip_squeeze_rad=args.grip_squeeze_rad,
             max_workers=args.max_workers,
             record_video=not args.no_video,
         )

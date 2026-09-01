@@ -63,6 +63,7 @@ def run_task_probe(
     policy: str = "frozen",
     pose: PoseShift | None = None,
     bread: BreadShift | None = None,
+    grip_squeeze_rad: float = 0.0,
     output_path: Path | None = None,
     save_individual_views: bool = True,
     save_desk_top_view: bool = False,
@@ -99,6 +100,7 @@ def run_task_probe(
     from tasks.toaster_v2.replay.clips import clip_for, clip_for_episode
     from tasks.toaster_v2.replay.runner import replay_task
     from tasks.toaster_v3.environment import make_env
+    from tasks.toaster_v3.grip import extra_grip_squeeze
     from tasks.toaster_v3.residual import without_tool_residual
 
     spec = get_task(task_id)
@@ -125,7 +127,7 @@ def run_task_probe(
     result: dict[str, Any]
     started = perf_counter()
     try:
-        with without_tool_residual():
+        with without_tool_residual(), extra_grip_squeeze(grip_squeeze_rad):
             replay = replay_task(env, spec, clip=clip, recorder=recorder, refine=False)
         result = {
             "success": replay.success,
@@ -165,6 +167,7 @@ def run_task_probe(
     result["bread"] = resolved_bread.to_dict()
     result["refine"] = False
     result["tool_residual"] = "zero"
+    result["grip_squeeze_rad"] = float(grip_squeeze_rad)
     return result
 
 

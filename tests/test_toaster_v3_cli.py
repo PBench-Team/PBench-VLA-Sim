@@ -27,21 +27,25 @@ def test_propose_command_lists_five_shared_shifts(
     cli.main(["propose"])
     payload = json.loads(capsys.readouterr().out)
     assert payload["task_name"] == "toaster_v3"
-    assert payload["limits_mm"] == {"xy": 20.0, "table_z": 15.0}
-    assert payload["shared_table_z_mm"] == 8.0
+    assert payload["limits_mm"] == {
+        "xy": 40.0,
+        "table_z_min": -20.0,
+        "table_z_max": 0.0,
+    }
+    assert payload["shared_table_z_mm"] == 0.0
     assert payload["table_z_is_shared"] is True
     assert [row["layout_id"] for row in payload["layouts"]] == [0, 1, 2, 3, 4]
     expected_bread = {
         0: (0.0, 0.0),
-        1: (4.0, -2.0),
-        2: (0.0, 8.0),
-        3: (-4.0, 12.0),
-        4: (0.0, 0.0),
+        1: (0.0, -3.0),
+        2: (0.0, 0.0),
+        3: (-1.0, 7.0),
+        4: (-1.0, 0.0),
     }
     for row in payload["layouts"]:
         frozen = row["frozen"]
         assert len(frozen["toaster_xy_mm"]) == 2
-        assert frozen["table_z_mm"] == 8.0
+        assert frozen["table_z_mm"] == 0.0
         bread = row["bread"]
         slot, container = expected_bread[row["layout_id"]]
         assert bread["slot_along_mm"] == slot
@@ -49,9 +53,18 @@ def test_propose_command_lists_five_shared_shifts(
         residual = row["furniture_from_residual"]
         assert len(residual["toaster_xy_mm"]) == 2
         assert len(residual["container_xy_mm"]) == 2
-        assert abs(residual["table_z_mm"]) <= 15.0
+        assert residual["table_z_mm"] <= 0.0
+        assert residual["table_z_mm"] >= -20.0
         fit = row["furniture_from_fit"]
-        assert abs(fit["table_z_mm"]) <= 15.0
+        assert fit["table_z_mm"] <= 0.0
+        assert fit["table_z_mm"] >= -20.0
+
+
+def test_search_parser_allows_32_workers() -> None:
+    args = cli._build_parser().parse_args(
+        ["search", "--scope", "covered", "--max-workers", "32"]
+    )
+    assert args.max_workers == 32
 
 
 def test_search_parser_accepts_xy_refine_flags() -> None:

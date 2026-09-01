@@ -5,20 +5,24 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-MAX_XY_SHIFT_M = 0.020
-MAX_TABLE_Z_M = 0.015
+MAX_XY_SHIFT_M = 0.040
+MAX_TABLE_LOWER_M = 0.020
+MAX_TABLE_RAISE_M = 0.0
+MAX_TABLE_Z_M = MAX_TABLE_LOWER_M
 AXES = ("toaster_x", "toaster_y", "container_x", "container_y", "table_z")
 TOASTER_AXES = ("toaster_x", "toaster_y")
 CONTAINER_AXES = ("container_x", "container_y")
-TABLE_Z_CANDIDATES_M = tuple(millimetres / 1000.0 for millimetres in range(-12, 13, 2))
+# Keep or lower, never raise.  1 mm over 0..-20 mm; 0 first so ties stay put.
+TABLE_Z_CANDIDATES_M = tuple(millimetres / 1000.0 for millimetres in range(0, -21, -1))
 
 
 @dataclass(frozen=True)
 class PoseShift:
     """One numbered layout's candidate, relative to the registered pose.
 
-    XY moves the toaster and the bread box independently.  ``table_z_m`` lifts
+    XY moves the toaster and the bread box independently.  ``table_z_m`` moves
     the table top together with everything sitting on it; the robot stays put.
+    Raising is forbidden (clamped to 0); the table may only stay or drop.
     """
 
     toaster_xy_m: tuple[float, float] = (0.0, 0.0)
@@ -49,7 +53,7 @@ class PoseShift:
         return PoseShift(
             toaster_xy_m=_clamp_xy(self.toaster_xy_m),
             container_xy_m=_clamp_xy(self.container_xy_m),
-            table_z_m=_clamp(self.table_z_m, MAX_TABLE_Z_M),
+            table_z_m=_clamp_table_z(self.table_z_m),
         )
 
     def shifted(self, axis: str, delta_m: float) -> PoseShift:
@@ -95,11 +99,15 @@ class PoseShift:
             toaster_xy_m=(float(toaster[0]) * scale, float(toaster[1]) * scale),
             container_xy_m=(float(container[0]) * scale, float(container[1]) * scale),
             table_z_m=float(table) * scale,
-        ).rounded()
+        ).clamped().rounded()
 
 
 def _clamp(value: float, limit: float) -> float:
     return max(-limit, min(limit, float(value)))
+
+
+def _clamp_table_z(value: float) -> float:
+    return max(-MAX_TABLE_LOWER_M, min(MAX_TABLE_RAISE_M, float(value)))
 
 
 def _clamp_xy(xy: tuple[float, float]) -> tuple[float, float]:
@@ -143,6 +151,8 @@ def shift_from_fit(layout_id: int) -> PoseShift:
 __all__ = [
     "AXES",
     "CONTAINER_AXES",
+    "MAX_TABLE_LOWER_M",
+    "MAX_TABLE_RAISE_M",
     "MAX_TABLE_Z_M",
     "MAX_XY_SHIFT_M",
     "PoseShift",

@@ -10,8 +10,6 @@ from typing import Any, Mapping, Sequence
 
 from tasks.toaster_v2.alignment.run import (
     ALIGN_SCOPES,
-    DEFAULT_MAX_WORKERS,
-    MAX_PARALLEL_CASES,
     describe_alignment_plan,
     iter_alignment_jobs,
 )
@@ -21,6 +19,8 @@ from tasks.toaster_v3.pose import PoseShift
 from tasks.toaster_v3.probe import POLICIES, bread_for_policy, pose_for_policy
 
 TASK_NAME = "toaster_v3"
+DEFAULT_MAX_WORKERS = 32
+MAX_PARALLEL_CASES = 48
 
 
 def _json_default(value: Any) -> Any:
@@ -52,6 +52,21 @@ def _write_json(path: Path, value: Any) -> None:
     )
 
 
+def _init_egl_worker() -> None:
+    """Pin each worker to one of TOASTER_V3_EGL_DEVICES (comma-separated)."""
+
+    import os
+
+    raw = os.environ.get("TOASTER_V3_EGL_DEVICES", "").strip()
+    if not raw:
+        return
+    devices = [part.strip() for part in raw.split(",") if part.strip()]
+    if not devices:
+        return
+    os.environ["MUJOCO_GL"] = "egl"
+    os.environ["MUJOCO_EGL_DEVICE_ID"] = devices[os.getpid() % len(devices)]
+
+
 def _probe_case(
     layout_id: int,
     task_id: str,
@@ -60,6 +75,7 @@ def _probe_case(
     pose_payload: dict[str, Any] | None,
     bread_payload: dict[str, Any] | None,
     video_dir: str | None,
+    grip_squeeze_rad: float = 0.0,
 ) -> dict[str, Any]:
     from tasks.toaster_v3.probe import run_task_probe
 
@@ -78,6 +94,7 @@ def _probe_case(
         policy=policy,
         pose=pose,
         bread=bread,
+        grip_squeeze_rad=grip_squeeze_rad,
         output_path=output,
         save_individual_views=False,
     )
@@ -129,6 +146,7 @@ def run_eval(
     poses: Mapping[int, PoseShift] | None = None,
     bread: BreadShift | None = None,
     breads: Mapping[int, BreadShift] | None = None,
+    grip_squeeze_rad: float = 0.0,
     max_workers: int = DEFAULT_MAX_WORKERS,
     record_video: bool = True,
     suffix: str | None = None,
@@ -178,9 +196,12 @@ def run_eval(
                 layout_poses[layout_id].to_dict(),
                 layout_breads[layout_id].to_dict(),
                 video_arg,
+                grip_squeeze_rad,
             )
     else:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        with ProcessPoolExecutor(
+            max_workers=workers, initializer=_init_egl_worker
+        ) as pool:
             futures = {
                 pool.submit(
                     _probe_case,
@@ -191,6 +212,7 @@ def run_eval(
                     layout_poses[layout_id].to_dict(),
                     layout_breads[layout_id].to_dict(),
                     video_arg,
+                    grip_squeeze_rad,
                 ): (layout_id, task_id, episode)
                 for layout_id, task_id, episode in selected
             }
@@ -243,6 +265,7 @@ def run_eval(
         "passed": passed,
         "failed": len(selected) - passed,
         "automatic_checks_passed": passed == len(selected),
+        "grip_squeeze_rad": float(grip_squeeze_rad),
         "poses": {
             str(layout_id): pose.to_dict() for layout_id, pose in layout_poses.items()
         },
@@ -316,6 +339,60 @@ def run_compare(
     return comparison
 
 
+def run_probe_jobs(
+    specs: Sequence[tuple[int, int, str, int, dict[str, Any] | None, dict[str, Any] | None]],
+    *,
+    policy: str = "furniture",
+    max_workers: int = DEFAULT_MAX_WORKERS,
+    grip_squeeze_rad: float = 0.0,
+) -> list[tuple[int, dict[str, Any]]]:
+    """Run many (cell_id, layout, task, episode, pose, bread) probes in one pool."""
+
+    if policy not in POLICIES:
+        raise ValueError(f"unknown toaster_v3 policy {policy!r}")
+    if not specs:
+        return []
+    workers = max(1, min(int(max_workers), MAX_PARALLEL_CASES, len(specs)))
+    if workers == 1:
+        return [
+            (
+                spec[0],
+                _probe_case(
+                    spec[1],
+                    spec[2],
+                    spec[3],
+                    policy,
+                    spec[4],
+                    spec[5],
+                    None,
+                    grip_squeeze_rad,
+                ),
+            )
+            for spec in specs
+        ]
+    rows: list[tuple[int, dict[str, Any]]] = []
+    with ProcessPoolExecutor(
+        max_workers=workers, initializer=_init_egl_worker
+    ) as pool:
+        futures = [
+            pool.submit(
+                _probe_case,
+                spec[1],
+                spec[2],
+                spec[3],
+                policy,
+                spec[4],
+                spec[5],
+                None,
+                grip_squeeze_rad,
+            )
+            for spec in specs
+        ]
+        for spec, future in zip(specs, futures):
+            rows.append((spec[0], future.result()))
+    return rows
+
+
 __all__ = [
     "ALIGN_SCOPES",
     "DEFAULT_MAX_WORKERS",
@@ -323,4 +400,5 @@ __all__ = [
     "POLICIES",
     "run_compare",
     "run_eval",
+    "run_probe_jobs",
 ]

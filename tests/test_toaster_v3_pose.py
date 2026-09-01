@@ -9,6 +9,8 @@ from tasks.toaster_v3.layout import LAYOUT_SHIFTS, layout_shift, scene_for_layou
 from tasks.toaster_v3.layout import scene_for_pose
 from tasks.toaster_v3.probe import pose_for_policy
 from tasks.toaster_v3.pose import (
+    MAX_TABLE_LOWER_M,
+    MAX_TABLE_RAISE_M,
     MAX_TABLE_Z_M,
     MAX_XY_SHIFT_M,
     PoseShift,
@@ -44,23 +46,29 @@ def test_round_trip_dict_and_axis_shift() -> None:
     clone = PoseShift.from_dict(pose.to_dict())
     assert clone == pose.rounded()
     lifted = pose.shifted("table_z", 0.008)
-    assert lifted.table_z_m == round(-0.003 + 0.008, 4)
+    assert lifted.table_z_m == 0.0
     clamped = PoseShift(toaster_xy_m=(0.050, 0.0), table_z_m=0.040).clamped()
     assert clamped.toaster_xy_m[0] == MAX_XY_SHIFT_M
-    assert clamped.table_z_m == MAX_TABLE_Z_M
+    assert clamped.table_z_m == MAX_TABLE_RAISE_M
+    dropped = PoseShift(table_z_m=-0.040).clamped()
+    assert dropped.table_z_m == -MAX_TABLE_LOWER_M
 
 
 def test_five_layouts_share_one_frozen_pose_each() -> None:
     assert tuple(LAYOUT_SHIFTS) == (0, 1, 2, 3, 4)
-    assert LAYOUT_SHIFTS[0].toaster_xy_m == (0.002, 0.012)
-    assert LAYOUT_SHIFTS[0].table_z_m == pytest.approx(0.008)
-    assert LAYOUT_SHIFTS[1].container_xy_m == (0.0, 0.008)
-    assert LAYOUT_SHIFTS[2].container_xy_m == (0.0, 0.004)
-    assert LAYOUT_SHIFTS[3].toaster_xy_m == (0.0, -0.008)
-    assert LAYOUT_SHIFTS[3].container_xy_m == (0.0, 0.002)
-    assert LAYOUT_SHIFTS[4].container_xy_m == (-0.002, 0.0)
+    assert LAYOUT_SHIFTS[0].toaster_xy_m == (-0.009, 0.006)
+    assert LAYOUT_SHIFTS[0].table_z_m == pytest.approx(0.0)
+    assert LAYOUT_SHIFTS[1].toaster_xy_m == (-0.003, 0.001)
+    assert LAYOUT_SHIFTS[1].container_xy_m == (0.0, 0.0)
+    assert LAYOUT_SHIFTS[2].toaster_xy_m == (0.0, 0.0)
+    assert LAYOUT_SHIFTS[2].container_xy_m == (0.0, 0.0)
+    assert LAYOUT_SHIFTS[3].toaster_xy_m == (0.002, -0.001)
+    assert LAYOUT_SHIFTS[3].container_xy_m == (-0.008, -0.005)
+    assert LAYOUT_SHIFTS[4].toaster_xy_m == (-0.011, 0.0)
+    assert LAYOUT_SHIFTS[4].container_xy_m == (0.003, 0.003)
     for pose in LAYOUT_SHIFTS.values():
-        assert pose.table_z_m == pytest.approx(0.008)
+        assert pose.table_z_m == pytest.approx(0.0)
+        assert pose.table_z_m <= MAX_TABLE_RAISE_M
     for layout_id, pose in LAYOUT_SHIFTS.items():
         assert pose_for_policy(layout_id, "frozen") == pose
         assert layout_shift(layout_id) == pose
@@ -82,15 +90,27 @@ def test_scene_for_pose_stays_the_same_numbered_layout() -> None:
 
 def test_with_table_z_keeps_xy() -> None:
     pose = PoseShift(toaster_xy_m=(0.004, 0.0), container_xy_m=(0.0, 0.008))
-    lifted = pose.with_table_z(0.008)
-    assert lifted.toaster_xy_m == pose.toaster_xy_m
-    assert lifted.container_xy_m == pose.container_xy_m
-    assert lifted.table_z_m == pytest.approx(0.008)
-    assert TABLE_Z_CANDIDATES_M[0] == -0.012
-    assert TABLE_Z_CANDIDATES_M[-1] == 0.012
+    lowered = pose.with_table_z(-0.008)
+    assert lowered.toaster_xy_m == pose.toaster_xy_m
+    assert lowered.container_xy_m == pose.container_xy_m
+    assert lowered.table_z_m == pytest.approx(-0.008)
+    raised = pose.with_table_z(0.008)
+    assert raised.table_z_m == pytest.approx(0.0)
+
+
+def test_table_cannot_raise_only_lower() -> None:
+    assert MAX_TABLE_RAISE_M == 0.0
+    assert MAX_TABLE_Z_M == MAX_TABLE_LOWER_M == 0.020
+    assert MAX_XY_SHIFT_M == 0.040
+    assert TABLE_Z_CANDIDATES_M[0] == 0.0
+    assert TABLE_Z_CANDIDATES_M[1] == -0.001
+    assert TABLE_Z_CANDIDATES_M[-1] == -0.020
     assert 0.0 in TABLE_Z_CANDIDATES_M
     assert -0.008 in TABLE_Z_CANDIDATES_M
-    assert 0.008 in TABLE_Z_CANDIDATES_M
+    assert 0.008 not in TABLE_Z_CANDIDATES_M
+    assert all(value <= 0.0 for value in TABLE_Z_CANDIDATES_M)
+    assert PoseShift(table_z_m=0.008).clamped().table_z_m == 0.0
+    assert PoseShift().shifted("table_z", 0.004).table_z_m == 0.0
 
 
 def test_slice_offset_patch_does_not_follow_or_stick() -> None:
