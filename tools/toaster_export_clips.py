@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from itertools import combinations
 from pathlib import Path
 from typing import Iterable, Sequence
 
@@ -67,6 +68,11 @@ MIN_CARRY_FRAMES = 20
 # close runs are joined before the ends are dropped.  The real gap between a
 # release and the next grasp is 80-130 frames, well clear of this.
 CARRY_GAP_FRAMES = 15
+# Extra close runs are buttons, slider contact, or a parked jaw.  When there
+# are more runs than transfers, choose the unique subset whose inferred
+# furniture positions still agree with the frozen numbered layout.
+MAX_SELECTED_ANCHOR_ERROR_M = 0.050
+MIN_CARRY_SELECTION_MARGIN_M = 0.025
 
 # ACTION_SPEC 1.1: the dataset's own task_index is not the project's numbering.
 TASK_BY_DATASET_INDEX = {
@@ -176,6 +182,63 @@ def carry_spans(measured_pct: np.ndarray) -> list[tuple[int, int]]:
     ]
 
 
+def select_transfer_spans(
+    spans: Sequence[tuple[int, int]],
+    joints_rad: np.ndarray,
+    wanted: Sequence[tuple[str, str]],
+    solver: "SceneSolver",
+) -> tuple[list[tuple[int, int]], dict | None]:
+    """Select an unambiguous carry subset when mechanism contact also closes.
+
+    Each candidate maps its grasp/release poses back to the furniture position
+    that would explain them.  Real carries stay near the frozen layout center;
+    a button press, slider contact, or parked jaw maps tens of centimetres away.
+    """
+
+    expected = len(wanted) // 2
+    if len(spans) < expected:
+        raise ExportError(f"shows {len(spans)} carries, needs {expected}")
+    if len(spans) == expected:
+        return list(spans), None
+
+    candidates = []
+    for indices in combinations(range(len(spans)), expected):
+        errors = []
+        for span_index, pair in zip(indices, range(0, len(wanted), 2)):
+            start, end = spans[span_index]
+            for frame, (_kind, location) in zip(
+                (start, end), wanted[pair : pair + 2]
+            ):
+                owner = owner_of(location)
+                inferred = np.asarray(
+                    solver.object_xy_m(joints_rad[frame], location), dtype=float
+                )
+                center = np.asarray(solver.owner_center_m(owner), dtype=float)
+                errors.append(float(np.linalg.norm(inferred - center)))
+        rms = float(np.sqrt(np.mean(np.square(errors))))
+        candidates.append((rms, max(errors), indices))
+    candidates.sort()
+    best_rms, best_max, best_indices = candidates[0]
+    if best_max > MAX_SELECTED_ANCHOR_ERROR_M:
+        raise ExportError(
+            f"best carry subset misses its layout by {best_max * 1000.0:.1f} mm"
+        )
+    if len(candidates) > 1:
+        margin = candidates[1][0] - best_rms
+        if margin < MIN_CARRY_SELECTION_MARGIN_M:
+            raise ExportError(
+                f"carry subset is ambiguous: RMS margin {margin * 1000.0:.1f} mm"
+            )
+    selected = [spans[index] for index in best_indices]
+    return selected, {
+        "method": "layout_anchor_residual_v1",
+        "detected": [list(span) for span in spans],
+        "selected": [list(span) for span in selected],
+        "rms_error_mm": round(best_rms * 1000.0, 1),
+        "max_error_mm": round(best_max * 1000.0, 1),
+    }
+
+
 def transfer_locations(spec) -> list[tuple[str, str]]:
     """``(kind, location)`` for each anchor a task's transfers need, in order."""
 
@@ -272,17 +335,25 @@ def export_episode(
 
     wanted = transfer_locations(spec)
     anchors: list[dict] = []
+    carry_selection = None
     if wanted:
         spans = carry_spans(state[:, 5])
-        if len(spans) != len(wanted) // 2:
+        expected = len(wanted) // 2
+        if len(spans) < expected:
             raise ExportError(
                 f"episode {episode:06d} shows {len(spans)} carries, "
-                f"{task_id} needs {len(wanted) // 2}"
+                f"{task_id} needs {expected}"
             )
         key = (layout_id, task_id)
         if key not in solvers:
             solvers[key] = SceneSolver(layout_id, task_id)
         solver = solvers[key]
+        try:
+            spans, carry_selection = select_transfer_spans(
+                spans, joints, wanted, solver
+            )
+        except ExportError as error:
+            raise ExportError(f"episode {episode:06d} {error}") from error
         for (start, end), pair in zip(spans, range(0, len(wanted), 2)):
             for frame, (kind, location) in zip((start, end), wanted[pair : pair + 2]):
                 pose = joints[frame]
@@ -311,7 +382,7 @@ def export_episode(
                 {**anchor, "frame": min(int(anchor["frame"]), len(joints) - 1)}
             )
 
-    return {
+    payload = {
         "episode": int(episode),
         "layout": int(layout_id),
         "task": task_id,
@@ -323,6 +394,9 @@ def export_episode(
         "container_bias_mm": [0.0, 0.0, 0.0],
         "grip_bias_rad": 0.0,
     }
+    if carry_selection is not None:
+        payload["carry_selection"] = carry_selection
+    return payload
 
 
 def reference_clips() -> dict[tuple[int, str], dict]:
