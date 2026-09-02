@@ -3,11 +3,9 @@ from __future__ import annotations
 import mujoco
 import pytest
 
-pytest.importorskip("so101_nexus_core")
-
 from tasks.assets.toaster.model import ARM_ACTUATOR_KV, ARM_JOINT_DAMPING
-from tasks.toaster.catalog import layouts_for_task
 from tasks.common.scene_base import ROBOT_JOINT_NAMES
+from tasks.toaster.catalog import layouts_for_task
 from tasks.toaster.environment import arm_dynamics_snapshot, make_env
 from tasks.toaster.expert.probe import run_task_probe
 

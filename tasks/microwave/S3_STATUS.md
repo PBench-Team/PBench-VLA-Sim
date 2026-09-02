@@ -109,13 +109,11 @@ v1 正式采集前的定向修复复验保存在
 ## 执行与门禁
 
 ```bash
-MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
-  --package so101-nexus-mujoco python -m tasks.microwave validate-v2 \
+MUJOCO_GL=egl uv run --locked python -m tasks.microwave validate-v2 \
   --output-dir ../artifacts/tasks/microwave/<timestamp>_diversity_s3_v2 \
   --max-workers 7
 
-MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
-  --package so101-nexus-mujoco python -m tasks.microwave collect \
+MUJOCO_GL=egl uv run --locked python -m tasks.microwave collect \
   --dataset-root ../artifacts/datasets/sim/microwave/<timestamp>_real_quota_v2 \
   --max-workers 7
 ```

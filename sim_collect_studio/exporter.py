@@ -25,7 +25,7 @@ from sim_collect_studio import library
 from sim_collect_studio.gl import RENDER_LOCK
 from sim_collect_studio.paths import dataset_root
 from sim_collect_studio.registry import open_world
-from so101_nexus_core.visualization import CameraView, compose_frame
+from so101_sim_robot.simulation.visualization import CameraView, compose_frame
 from tasks.common.arm import Arm
 from tasks.common.eef_pose import EefPoseHelper, unwrap_rpy
 from tasks.common.leader_map import DATASET_FPS
@@ -34,7 +34,6 @@ from tasks.common.recorder import (
     StepRecord,
     open_video_writer,
 )
-
 
 # 三格并排 + 2 px 分隔 + 28 px info bar，最终 964x256，宽高都是偶数，
 # 免掉 imageio 的 macro_block_size 缩放告警。

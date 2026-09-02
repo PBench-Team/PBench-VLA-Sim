@@ -6,9 +6,9 @@
 本文件只记录给改代码的人看的架构约定。
 
 ```bash
-../so101-nexus-mujoco/.venv/bin/python -m sim_collect_studio        # http://127.0.0.1:8601
-../so101-nexus-mujoco/.venv/bin/python -m sim_collect_studio export --family microwave --name v1
-../so101-nexus-mujoco/.venv/bin/python -m sim_collect_studio list   --family toaster
+uv run python -m sim_collect_studio        # http://127.0.0.1:8601
+uv run python -m sim_collect_studio export --family microwave --name v1
+uv run python -m sim_collect_studio list   --family toaster
 ```
 
 ## 模块
@@ -50,8 +50,8 @@
    降分辨率省不到时间，只会让画面糊。640×480 也是场景 XML `<global offwidth/offheight>`
    的硬上限，`PreviewService` 会按 `model.vis.global_.offwidth/offheight` 钳住。
 
-5. **仿真与真机的 `wrist_roll` 零位相同，默认偏置是 0。** 上游
-   `so101_nexus_core` 的 `DEFAULT_WRIST_ROLL_OFFSET_DEG = -90` 没有物理依据，套用会让
+5. **仿真与真机的 `wrist_roll` 零位相同，默认偏置是 0。** 旧辅助实现中的 -90° 默认值
+   没有物理依据，套用会让
    同一个 leader 姿态在仿真里比真机从动臂多转 90°。依据与反证见
    `tests/test_sim_studio_wrist_alignment.py`，改这个默认值前先让那组测试跑过。
 
@@ -68,7 +68,8 @@
 ## 测试
 
 ```bash
-../so101-nexus-mujoco/.venv/bin/python -m pytest tests/test_sim_studio_*.py
+uv sync --extra dev --extra studio
+uv run python -m pytest tests/test_sim_studio_*.py
 ```
 
 `test_sim_studio_export.py` 里的端到端用例用 `FakeLeader` 真跑控制环与渲染，不需要硬件。

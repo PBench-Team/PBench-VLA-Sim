@@ -7,6 +7,8 @@ from typing import Any, Mapping
 
 import numpy as np
 
+from so101_sim_robot.simulation.visualization import CameraView, compose_frame
+
 FPS = 25
 TILE_WIDTH = 320
 TILE_HEIGHT = 240
@@ -28,8 +30,6 @@ VIDEO_CONTRACT = {
 
 
 def compose_video_frame(rendered: Mapping[str, Any]) -> np.ndarray:
-    from so101_nexus_core.visualization import CameraView, compose_frame
-
     missing = [key for key in CAMERA_KEYS.values() if key not in rendered]
     if missing:
         raise ValueError(f"rendered cameras are missing: {missing}")

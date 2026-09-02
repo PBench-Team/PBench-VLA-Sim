@@ -8,8 +8,8 @@
 
 用法::
 
-    "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/tools/camera_tuner/camera_tuner.py
-    "$SO101_NEXUS_ROOT/.venv/bin/python" tasks/tools/camera_tuner/camera_tuner.py \
+    uv run python tasks/tools/camera_tuner/camera_tuner.py
+    uv run python tasks/tools/camera_tuner/camera_tuner.py \
         --task desk01_v2 --scene D1 --port 8765
 
 当前默认读取 DESK01 v2 的冻结场景；用 ``--scene`` 指定 D1–D5。

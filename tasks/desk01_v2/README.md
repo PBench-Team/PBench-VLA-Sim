@@ -30,12 +30,12 @@ D1–D5 均只夹取有目标盒的物块，并按初始中心 `(x, block_id)` �
 
 ```bash
 # 全量采集；输出根目录必须不存在
-MUJOCO_GL=egl "$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01_v2 collect \
+MUJOCO_GL=egl uv run --locked python -m tasks.desk01_v2 collect \
   --output-root /archive/public/pengkun/VLA/datasets_so101/sim/desk01_v2 \
   --workers 3
 
 # 单个 task；输出到 <root>/D4/task0_lerobot_v21
-MUJOCO_GL=egl "$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01_v2 collect \
+MUJOCO_GL=egl uv run --locked python -m tasks.desk01_v2 collect \
   --output-root /archive/public/pengkun/VLA/datasets_so101/sim/desk01_v2 \
   --scene D4 --task 0
 ```

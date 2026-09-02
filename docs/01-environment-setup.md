@@ -1,14 +1,13 @@
-# 分仓后的环境配置
+# 环境配置
 
-项目使用多个独立 Python 环境：`so101-nexus-mujoco` 的 uv 环境负责仿真、采集和闭环 Runner；
-`starVLA` 的 conda 环境负责训练和 StarVLA Worker。代码仓合并不改变这条进程与依赖边界。
+项目使用多个独立 Python 环境：本项目的 uv 环境负责 MuJoCo 仿真、采集和闭环 Runner；
+`starVLA` 的 conda 环境负责训练和 StarVLA Worker。两者通过 Provider IPC 通信。
 
 ## 路径变量
 
 ```bash
 export SO101_WORKSPACE_ROOT=/path/to/so101-vla-workspace
 export SO101_PROJECT_ROOT="$SO101_WORKSPACE_ROOT/so101-vla-project"
-export SO101_NEXUS_ROOT="$SO101_WORKSPACE_ROOT/so101-nexus-mujoco"
 export STARVLA_ROOT="$SO101_WORKSPACE_ROOT/starVLA"
 export DATA_ROOT_DIR="$SO101_WORKSPACE_ROOT/artifacts/datasets"
 export RUN_ROOT_DIR="$SO101_WORKSPACE_ROOT/artifacts/checkpoints"
@@ -18,7 +17,6 @@ export RUN_ROOT_DIR="$SO101_WORKSPACE_ROOT/artifacts/checkpoints"
 
 ```bash
 export SO101_PROJECT_ROOT=/work/pengkun/so101-vla-migration/so101-vla-project
-export SO101_NEXUS_ROOT=/work/pengkun/so101-vla-migration/so101-nexus-mujoco
 export STARVLA_ROOT=/work/pengkun/starVLA
 export DATA_ROOT_DIR=/work/pengkun/so101-vla-migration/artifacts/datasets
 export RUN_ROOT_DIR=/work/pengkun/so101-vla-migration/artifacts/checkpoints
@@ -27,26 +25,24 @@ export RUN_ROOT_DIR=/work/pengkun/so101-vla-migration/artifacts/checkpoints
 ## 仿真环境
 
 ```bash
-cd "$SO101_NEXUS_ROOT"
-uv sync --package so101-nexus-mujoco
-
-uv pip install \
-  --python "$SO101_NEXUS_ROOT/.venv/bin/python" \
-  -r "$SO101_PROJECT_ROOT/requirements-eval.txt"
-
-uv pip install \
-  --python "$SO101_NEXUS_ROOT/.venv/bin/python" \
-  --no-deps --editable "$SO101_PROJECT_ROOT"
+cd "$SO101_PROJECT_ROOT"
+uv sync
 ```
 
-从项目仓执行任务时，用 `--project` 指向 Nexus 环境：
+常用环境合同：
+
+```bash
+uv sync                         # 仿真、评测、采集
+uv sync --extra dev             # 测试与静态检查
+uv sync --extra studio          # Web Studio
+uv sync --extra studio --extra teleop  # Mac 物理 leader
+```
+
+所有入口都从项目目录使用 `uv run`：
 
 ```bash
 cd "$SO101_PROJECT_ROOT"
-MUJOCO_GL=egl uv run \
-  --project "$SO101_NEXUS_ROOT" \
-  --package so101-nexus-mujoco \
-  python -m tasks.desk01_v2 collect --help
+MUJOCO_GL=egl uv run python -m tasks.desk01_v2 collect --help
 ```
 
 ## 训练环境
@@ -76,8 +72,6 @@ StarVLA 的对应 `examples/` 目录。
 
 ## 闭环评测
 
-默认入口由 Nexus 环境中的 `so101-sim-robot` Runner 启动模型 Worker。StarVLA Worker 使用
+默认入口由本项目环境中的 `so101-sim-robot` Runner 启动模型 Worker。StarVLA Worker 使用
 StarVLA conda Python，通过私有 Unix socket 与 Runner 通信；无需单独启动端口或 Gateway。
 部署配置与完整命令见 [`03-sim-evaluation.md`](03-sim-evaluation.md)。
-
-`requirements-eval.txt` 只维护当前多 Provider 仿真评测需要的公共依赖。

@@ -3,8 +3,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-pytest.importorskip("so101_nexus_core")
-
 from so101_sim_robot.simulation.eef_control import EefActionController
 from so101_sim_robot.simulation.observation import ObservationBuilder
 from so101_sim_robot.tasks.api import EpisodeRequest

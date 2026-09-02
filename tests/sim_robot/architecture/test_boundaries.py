@@ -6,6 +6,7 @@ from so101_sim_robot.evaluation.session import build_provenance
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGE = ROOT / "src/so101_sim_robot"
+ACTIVE_PYTHON_ROOTS = (ROOT / "src", ROOT / "tasks", ROOT / "sim_collect_studio")
 
 
 def _python_text(root: Path) -> str:
@@ -65,6 +66,23 @@ def test_production_code_does_not_import_tools() -> None:
     combined = _python_text(PACKAGE)
     assert "from tools" not in combined
     assert "import tools" not in combined
+
+
+def test_active_code_does_not_import_nexus() -> None:
+    offenders = []
+    for root in ACTIVE_PYTHON_ROOTS:
+        for path in root.rglob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            if "from so101_nexus" in text or "import so101_nexus" in text:
+                offenders.append(path.relative_to(ROOT).as_posix())
+    assert offenders == []
+
+
+def test_project_dependencies_do_not_restore_nexus_or_gymnasium() -> None:
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert "so101-nexus" not in pyproject
+    assert "so101_nexus" not in pyproject
+    assert "gymnasium" not in pyproject
 
 
 def test_removed_internal_modules_are_not_retained_as_shims() -> None:

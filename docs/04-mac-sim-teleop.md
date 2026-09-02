@@ -29,7 +29,7 @@
   **`wrist_roll` 偏置默认 0** —— 仿真与真机的腕部零位和转轴是同一个（MuJoCo `so101.xml`
   的 `gripper` body 系与真机 `so101_new_calib.urdf` 的 `wrist_roll` 关节系完全重合，
   同一组弧度角下 TCP 姿态差 < 0.001°），真机 leader → follower 也不加任何偏置。
-  上游 `so101_nexus_core` 的 -90° 默认值没有物理依据，套用会让仿真比真机多转 90°，
+  旧辅助实现中的 -90° 默认值没有物理依据，套用会让仿真比真机多转 90°，
   腕部角度系统性错位。该参数仍可配，但只用于 leader 本身装配/标定异常的特例。
   回归测试见 `tests/test_sim_studio_wrist_alignment.py`；
 - 录制期间**只存低维 MuJoCo 状态快照**（`qpos/qvel/ctrl/time/pos_state/pos_action`），
@@ -41,19 +41,19 @@
 ## 环境与 leader 标定
 
 ```bash
-cd /Users/pengkun/code/so101-vla-migration/so101-nexus-mujoco
-uv sync --all-packages --extra studio --extra teleop --group dev
+cd /Users/pengkun/code/so101-vla-migration/so101-vla-project
+uv sync --extra studio --extra teleop
 ```
 
-`studio` extra 只加 `fastapi` / `uvicorn` / `opencv-python-headless`；leader 驱动来自
-`so101-nexus-mujoco` 已有的 `lerobot[feetech]` 硬依赖。
+`studio` extra 增加 `fastapi` / `uvicorn` / `opencv-python`；`teleop` extra 增加
+`lerobot[feetech]`，普通仿真和导出不安装 leader 驱动。
 
 首次使用或更换 leader 后，先查端口并完成 LeRobot 标定：
 
 ```bash
-.venv/bin/lerobot-find-port
+uv run lerobot-find-port
 
-.venv/bin/lerobot-calibrate \
+uv run lerobot-calibrate \
   --teleop.type=so101_leader \
   --teleop.port=/dev/tty.usbmodemXXXX \
   --teleop.id=so101_leader
@@ -65,7 +65,7 @@ uv sync --all-packages --extra studio --extra teleop --group dev
 
 ```bash
 cd /Users/pengkun/code/so101-vla-migration/so101-vla-project
-../so101-nexus-mujoco/.venv/bin/python -m sim_collect_studio
+uv run python -m sim_collect_studio
 ```
 
 浏览器打开 <http://127.0.0.1:8601>。用 `--host` / `--port` 或环境变量
@@ -87,7 +87,7 @@ cd /Users/pengkun/code/so101-vla-migration/so101-vla-project
 
    ```bash
    SO101_STUDIO_PREVIEW_HEIGHT=360 SO101_STUDIO_PREVIEW_QUALITY=85 \
-     ../so101-nexus-mujoco/.venv/bin/python -m sim_collect_studio
+     uv run python -m sim_collect_studio
    ```
 
    （宽度按 4:3 自动推出。实测从 320×240 提到 640×480 只多花约 7% 渲染时间，
@@ -117,15 +117,15 @@ cd /Users/pengkun/code/so101-vla-migration/so101-vla-project
 页面右上「导出本族全部」，或用命令行按任务 / episode 挑选：
 
 ```bash
-../so101-nexus-mujoco/.venv/bin/python -m sim_collect_studio export \
+uv run python -m sim_collect_studio export \
   --family microwave --name teleop_studio_v1
 
 # 只导某几个任务
-../so101-nexus-mujoco/.venv/bin/python -m sim_collect_studio export \
+uv run python -m sim_collect_studio export \
   --family toaster --name press_only --task press_black --task press_white
 
 # 看库存
-../so101-nexus-mujoco/.venv/bin/python -m sim_collect_studio list --family toaster
+uv run python -m sim_collect_studio list --family toaster
 ```
 
 导出是纯只读操作，原始 episode 不会被改动，可以用不同组合反复执行。每写完一条就刷新一次

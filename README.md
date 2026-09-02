@@ -1,7 +1,7 @@
 # SO101 VLA 项目仓
 
-本仓库统一管理 SO101 多任务仿真项目的任务定义、随机布局、成功判据、专家采集、固定 benchmark
-和多 Provider 闭环评测。通用仿真框架由 `so101-nexus-mujoco` 维护；模型框架与训练配方由
+本仓库统一管理 SO101 多任务仿真项目的 MuJoCo 3.5.0 环境、机器人与场景资产、任务定义、
+随机布局、成功判据、专家采集、固定 benchmark 和多 Provider 闭环评测。模型框架与训练配方由
 `starVLA`、OpenPI 等模型仓维护。评测 Runner 与模型 Worker 虽然同仓编排，仍使用独立 Python 环境运行。
 工作区跨仓协作与版本升级规则见 `docs/00-repository-maintenance.md`。
 
@@ -36,29 +36,29 @@ MP4。
 
 ```bash
 export SO101_PROJECT_ROOT=/path/to/so101-vla-project
-export SO101_NEXUS_ROOT=/path/to/so101-nexus-mujoco
 export STARVLA_ROOT=/path/to/starVLA
 export DATA_ROOT_DIR=/path/to/artifacts/datasets
 export RUN_ROOT_DIR=/path/to/artifacts/checkpoints
 ```
 
-仿真任务使用 `so101-nexus-mujoco` 的 Python ≥3.12 uv 环境：
+仿真、评测和采集使用本项目的 Python ≥3.12 uv 环境：
 
 ```bash
-cd "$SO101_NEXUS_ROOT"
-uv sync --package so101-nexus-mujoco
-
 cd "$SO101_PROJECT_ROOT"
-"$SO101_NEXUS_ROOT/.venv/bin/python" -m tasks.desk01_v2 collect --help
+uv sync
+uv run python -m tasks.desk01_v2 collect --help
 ```
 
-同一 Nexus 环境安装闭环 Runner 后，可用 `so101-sim-robot run` 自动评测 checkpoint 的训练数据集，
-或用 `so101-sim-robot benchmark` 运行固定计划：
+测试、Web Studio 和物理 leader 按需安装 extra：
 
 ```bash
-/home/pengkun/.local/bin/uv pip install \
-  --python "$SO101_NEXUS_ROOT/.venv/bin/python" --no-deps --editable .
+uv sync --extra dev
+uv sync --extra studio
+uv sync --extra studio --extra teleop
 ```
+
+使用 `uv run so101-sim-robot run` 自动评测 checkpoint 的训练数据集，或用
+`uv run so101-sim-robot benchmark` 运行固定计划。
 
 协议、部署配置与运行示例见 [`docs/03-sim-evaluation.md`](docs/03-sim-evaluation.md)。
 Mac 本机使用 SO101 leader 采集仿真 LeRobot v2.1 数据见
@@ -93,6 +93,6 @@ TrainConfig 校验 MuJoCo 弧度制输入输出。OpenPI checkpoint 必须指定
 
 ## 版本对应
 
-`migration-manifest.yaml` 记录本次迁移来源；`stack.lock.yaml` 锁定经过联调的 Nexus、StarVLA、
-仿真协议和 benchmark 文件 SHA-256。项目版本由当前项目仓 HEAD 表示；每次正式训练和评测都保存
-Provider 握手、锁定版本和实际运行配置。
+`migration-manifest.yaml` 记录本次迁移来源；`stack.lock.yaml` 锁定 MuJoCo 版本、SO101 模型资产
+manifest、StarVLA、仿真协议和 benchmark 文件 SHA-256。项目版本由当前项目仓 HEAD 表示；每次正式
+训练和评测都保存 Provider 握手、锁定版本和实际运行配置。

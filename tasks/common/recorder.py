@@ -15,7 +15,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from imageio_ffmpeg import count_frames_and_secs
 
-from so101_nexus_core.visualization import CameraView, compose_frame
+from so101_sim_robot.simulation.visualization import CameraView, compose_frame
 from tasks.common.eef_pose import mat_to_euler
 
 if TYPE_CHECKING:
@@ -55,7 +55,7 @@ EEF_POSE_NAMES = ("x", "y", "z", "roll", "pitch", "yaw", "gripper")
 
 
 def open_video_writer(path: Path, fps: int):
-    """Open the same evaluation-compatible H.264 stream used by Nexus."""
+    """Open an evaluation-compatible H.264 stream for this project."""
     import imageio.v2 as imageio
 
     return imageio.get_writer(

@@ -1,7 +1,7 @@
 """仿真与真机的 wrist_roll 必须是同一个零位和同一根转轴。
 
 这组测试把"为什么 ``DEFAULT_WRIST_ROLL_OFFSET_DEG`` 是 0"钉死成可执行的事实。
-上游 ``so101_nexus_core`` 的默认值是 -90（docstring 只说"沿用之前的 helper"，
+旧辅助实现的默认值是 -90（docstring 只说"沿用之前的 helper"，
 没有物理依据）；沿用它会让同一个 leader 姿态在仿真里比真机从动臂多转 90°，
 采出来的数据腕部角度系统性错位。
 

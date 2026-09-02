@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING
 
 import mujoco
 import numpy as np
-from so101_nexus_core import get_so101_menagerie_model_path
 
+from tasks.common.robot_asset import SO101_MODEL_XML
 from tasks.common.scene_base import (
     CAMERA_HEIGHT,
     CAMERA_WIDTH,
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 HERE = Path(__file__).resolve().parent
-ROBOT_XML = get_so101_menagerie_model_path()
+ROBOT_XML = SO101_MODEL_XML
 BOARD_MESH = (HERE / "raw" / "tic_tac_toe_board.stl").resolve()
 CUBE_MESH = (HERE.parent / "desk" / "raw" / "cube.stl").resolve()
 

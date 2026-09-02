@@ -8,16 +8,12 @@
 from __future__ import annotations
 
 import math
+import os
 import time
+from dataclasses import dataclass
 from typing import Any, Protocol
 
-from so101_nexus_core.teleop.leader import (
-    diagnose_leader_port,
-    format_leader_connection_error,
-    get_leader,
-)
 from tasks.common.leader_map import LEADER_MOTOR_NAMES
-
 
 DEFAULT_LEADER_ID = "so101_leader"
 
@@ -31,7 +27,7 @@ DEFAULT_LEADER_ID = "so101_leader"
 #     处都成立；
 #   * 真机 collect-studio 的 leader → follower 直通下发，**不加任何腕部偏置**。
 #
-# 上游 `so101_nexus_core.teleop.leader.DEFAULT_WRIST_ROLL_OFFSET_DEG` 是 -90，
+# 旧辅助实现中的默认值是 -90，
 # 其 docstring 只说"沿用之前的 convert_leader_action"，没有物理依据。沿用它会让
 # 同一个 leader 姿态在仿真里比真机从动臂多转 90°，采出来的数据腕部角度系统性错位。
 # 这个参数仍然可配，但那是给"leader 本身装配/标定异常"的特例用的，不是常态。
@@ -44,6 +40,90 @@ class LeaderSource(Protocol):
     def disconnect(self) -> None: ...
 
     def get_action(self) -> dict[str, float]: ...
+
+
+@dataclass(frozen=True)
+class LeaderPortDiagnostic:
+    """Structured diagnosis for a requested leader serial path."""
+
+    kind: str
+    message: str
+    recovery_hint: str = ""
+
+
+def _permission_recovery_hint(port: str) -> str:
+    return (
+        "The device exists but the current user cannot open it.\n"
+        "Fix the port permissions in another terminal, then retry here:\n"
+        f"  sudo chmod 666 {port}\n"
+        "Run 'lerobot-find-port' if you want to confirm the current device path.\n"
+        "Or add your user to the serial-access group used by your distro."
+    )
+
+
+def diagnose_leader_port(port: str) -> LeaderPortDiagnostic:
+    """Inspect a leader serial path without importing LeRobot."""
+    if not os.path.exists(port):
+        return LeaderPortDiagnostic(
+            kind="not_found",
+            message=f"Serial device '{port}' was not found.",
+            recovery_hint=(
+                "Check the USB connection and run 'lerobot-find-port' to locate the arm."
+            ),
+        )
+    if not os.access(port, os.R_OK | os.W_OK):
+        return LeaderPortDiagnostic(
+            kind="permission_denied",
+            message=(
+                f"Serial device '{port}' exists but is not readable and writable "
+                "by this user."
+            ),
+            recovery_hint=_permission_recovery_hint(port),
+        )
+    return LeaderPortDiagnostic(
+        kind="ok", message=f"Serial device '{port}' looks accessible."
+    )
+
+
+def format_leader_connection_error(port: str, error: Exception) -> str:
+    """Format a connection failure with a concrete recovery hint."""
+    details = str(error).strip() or type(error).__name__
+    lower_details = details.lower()
+    if "permission denied" in lower_details:
+        diagnostic = LeaderPortDiagnostic(
+            kind="permission_denied",
+            message=(
+                f"Serial device '{port}' rejected the connection with a permission error."
+            ),
+            recovery_hint=_permission_recovery_hint(port),
+        )
+    elif "no such file" in lower_details or "could not connect on port" in lower_details:
+        diagnostic = LeaderPortDiagnostic(
+            kind="not_found",
+            message=f"Serial device '{port}' could not be opened.",
+            recovery_hint=(
+                "Check the USB connection and run 'lerobot-find-port' to locate the arm."
+            ),
+        )
+    else:
+        diagnostic = diagnose_leader_port(port)
+
+    message = f"Failed to connect on {port}: {details}"
+    if diagnostic.kind != "ok":
+        message += f"\n{diagnostic.message}"
+    if diagnostic.recovery_hint:
+        message += f"\n{diagnostic.recovery_hint}"
+    return message
+
+
+def _make_so101_leader(port: str, leader_id: str) -> LeaderSource:
+    """Create the physical leader with imports delayed behind the teleop extra."""
+    from lerobot.teleoperators.so_leader.config_so_leader import SO101LeaderConfig
+    from lerobot.teleoperators.so_leader.so_leader import SO101Leader
+
+    return SO101Leader(
+        SO101LeaderConfig(port=port, use_degrees=True, id=leader_id)
+    )
 
 
 class FakeLeader:
@@ -110,7 +190,7 @@ def open_leader(
             )
         )
 
-    source = get_leader("so101", port, leader_id)
+    source = _make_so101_leader(port, leader_id)
     try:
         source.connect()
     except Exception as error:  # noqa: BLE001 - 转成带恢复提示的用户可读信息
@@ -122,6 +202,9 @@ __all__ = [
     "DEFAULT_LEADER_ID",
     "DEFAULT_WRIST_ROLL_OFFSET_DEG",
     "FakeLeader",
+    "LeaderPortDiagnostic",
     "LeaderSource",
+    "diagnose_leader_port",
+    "format_leader_connection_error",
     "open_leader",
 ]

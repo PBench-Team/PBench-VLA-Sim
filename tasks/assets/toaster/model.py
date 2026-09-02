@@ -9,8 +9,8 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
-from so101_nexus_core import get_so101_menagerie_model_path
 
+from tasks.common.robot_asset import SO101_MODEL_XML
 from tasks.common.scene_base import (
     CAMERA_HEIGHT,
     CAMERA_WIDTH,
@@ -24,7 +24,7 @@ from tasks.common.scene_base import (
 HERE = Path(__file__).resolve().parent
 RAW = HERE / "raw"
 COLLISION = HERE / "collision"
-ROBOT_XML = get_so101_menagerie_model_path()
+ROBOT_XML = SO101_MODEL_XML
 
 PHYSICS_TIMESTEP_S = 0.001
 MUJOCO_ARENA_MEMORY = "32M"

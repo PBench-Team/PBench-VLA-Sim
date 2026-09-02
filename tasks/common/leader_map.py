@@ -11,9 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from so101_nexus_core.teleop.leader import apply_wrist_roll_offset_deg
 from tasks.common.arm import Arm
-
 
 # 数据集与控制环节拍。仿真三相机数据集统一 25 Hz。
 DATASET_FPS = 25
@@ -27,6 +25,18 @@ LEADER_MOTOR_NAMES = (
     "wrist_roll",
     "gripper",
 )
+
+
+def apply_wrist_roll_offset_deg(
+    action: Mapping[str, float], offset_deg: float
+) -> dict[str, float]:
+    """Return a copy with the optional wrist-roll calibration offset applied."""
+    adjusted = dict(action)
+    if "wrist_roll.pos" in adjusted:
+        adjusted["wrist_roll.pos"] = (
+            float(adjusted["wrist_roll.pos"]) + float(offset_deg)
+        )
+    return adjusted
 
 
 class LeaderActionMapper:
@@ -74,5 +84,6 @@ __all__ = [
     "DATASET_FPS",
     "LEADER_MOTOR_NAMES",
     "LeaderActionMapper",
+    "apply_wrist_roll_offset_deg",
     "physics_steps_per_sample",
 ]

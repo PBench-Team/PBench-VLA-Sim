@@ -76,10 +76,10 @@ tasks/assets/<object_name>/
 
 ### 3.2 预检单位、尺寸和格式
 
-在 `so101-nexus-mujoco` 目录执行以下一次性探针，路径替换成实际文件：
+在项目目录执行以下一次性探针，路径替换成实际文件：
 
 ```python
-# uv run --project "$SO101_NEXUS_ROOT" --package so101-nexus-mujoco python check_stl.py path/to/part.stl
+# uv run python check_stl.py path/to/part.stl
 from pathlib import Path
 import sys
 
@@ -120,8 +120,8 @@ print("编译后包围盒 (m):", np.round(extent, 4))
 CoACD 是一次性资产预处理，不进入运行时依赖。示例：
 
 ```bash
-cd so101-nexus-mujoco
-uv run --project "$SO101_NEXUS_ROOT" --with coacd --with trimesh --package so101-nexus-mujoco python - <<'PY'
+cd so101-vla-project
+uv run --with coacd --with trimesh python - <<'PY'
 from pathlib import Path
 
 import coacd

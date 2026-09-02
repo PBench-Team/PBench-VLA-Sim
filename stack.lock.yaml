@@ -1,7 +1,13 @@
-schema: so101_stack_lock_v4
-so101_nexus:
-  repository: git@github.com:VLA-Bench/so101-nexus-mujoco.git
-  commit: c9cf2ff5d7426c105954d52ca6ba1071420ae366
+schema: so101_stack_lock_v5
+simulation:
+  engine: mujoco
+  python_package: mujoco
+  version: 3.5.0
+  robot_model:
+    name: robotstudio_so101
+    upstream_repository: https://github.com/google-deepmind/mujoco_menagerie.git
+    upstream_commit: 4c358ef9d9d7f32ca58b40b490884a0c1726a440
+    manifest_sha256: 19df30fe19d3dd5f9c1be1410f6fa2aecb9e13efa6e9a3febcfaf1405ee6ccd3
 starvla:
   repository: git@github.com:VLA-Bench/starVLA.git
   commit: ad222d673039d5ef52536a55b587fb7ab4d33e4d

@@ -113,8 +113,7 @@ v2 episode 混合。
 正式采集前先在 87 使用 7/7 worker 执行 1131 项 v2 策略矩阵：
 
 ```bash
-MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
-  --package so101-nexus-mujoco python -m tasks.microwave validate-v2 \
+MUJOCO_GL=egl uv run --locked python -m tasks.microwave validate-v2 \
   --output-dir ../artifacts/tasks/microwave/<timestamp>_diversity_s3_v2 \
   --max-workers 7
 ```
@@ -123,8 +122,7 @@ MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
 11 个独立 task shard，全部通过后按 task index 和计划槽位合并，并以 7 worker 验证完整 324 条数据：
 
 ```bash
-MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
-  --package so101-nexus-mujoco python -m tasks.microwave collect \
+MUJOCO_GL=egl uv run --locked python -m tasks.microwave collect \
   --dataset-root ../artifacts/datasets/sim/microwave/<timestamp>_real_quota_v2 \
   --max-workers 7
 ```
@@ -155,16 +153,14 @@ accepted episode；324 个 parquet、324 个 expert trace、972 个训练视频�
 运行冻结的多样性 S2 矩阵；CLI 默认并限制为最大 7 个 worker，本次冻结证据使用 7/7：
 
 ```bash
-MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
-  --package so101-nexus-mujoco python -m tasks.microwave \
+MUJOCO_GL=egl uv run --locked python -m tasks.microwave \
   --s2 --output-dir ../artifacts/tasks/microwave/<iteration> --max-workers 7
 ```
 
 重复 `--task` 可并行运行指定子集：
 
 ```bash
-MUJOCO_GL=egl uv run --project ../so101-nexus-mujoco \
-  --package so101-nexus-mujoco python -m tasks.microwave \
+MUJOCO_GL=egl uv run --locked python -m tasks.microwave \
   --task open_door --task pull_drawer \
   --output-dir ../artifacts/tasks/microwave/<iteration> --max-workers 7
 ```

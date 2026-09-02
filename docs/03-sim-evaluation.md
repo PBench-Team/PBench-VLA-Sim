@@ -1,13 +1,13 @@
 # 多 Provider 仿真闭环评测
 
-本项目在 Nexus Python 中运行任务场景、MuJoCo、视频和结果编排，在模型专属 Python 中运行
+本项目在自己的 uv 环境中运行任务场景、MuJoCo、视频和结果编排，在模型专属 Python 中运行
 Provider Worker。自动评测会从 checkpoint 握手发现全部训练数据集，确定性构造 train-seen 与
 heldout 计划，并让多个控制参数仿真进程共享一次模型加载。
 
 ## 运行边界
 
 ```text
-Nexus Python / 父 Runner
+项目 uv 环境 / 父 Runner
   自动 episode plan + 多个控制参数仿真子进程
                          │ private Unix broker, serial inference
                          ▼
@@ -45,6 +45,8 @@ Tic-Tac-Toe 的冻结分层/D4 orbit 防泄漏都保留在各自任务插件中�
 ```bash
 cd /work/pengkun/so101-vla-migration/so101-vla-project
 
+uv sync
+
 mkdir -p ~/.config/so101-sim-robot
 cp configs/so101-sim-robot/deployment.example.yaml \
   ~/.config/so101-sim-robot/deployment.yaml
@@ -64,8 +66,7 @@ starVLA 示例：
 前台运行 starVLA：
 ```bash
 cd /work/pengkun/so101-vla-migration/so101-vla-project
-source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
-so101-sim-robot run \
+uv run so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
   --task desk01_v2 \
   --provider starvla \
@@ -83,8 +84,7 @@ OpenPI 示例：
 ```bash
 nohup bash -c '
 cd /work/pengkun/so101-vla-migration/so101-vla-project
-source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
-so101-sim-robot run \
+uv run so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
   --task desk01_v2 \
   --provider openpi \
@@ -103,7 +103,7 @@ so101-sim-robot run \
 
 SmolVLA Provider 从 checkpoint 的 `dataset_control_contract` 自动选择 joint v1 或 EEF v2。可以把
 `--checkpoint` 指向数值 step 目录、`last` 符号链接或其 `pretrained_model` 子目录。EEF 的 FK、
-RPY 连续化、IK、关节限位和 EMA 都在 Nexus Runner；Worker 只加载 SmolVLA，并用 request-local
+RPY 连续化、IK、关节限位和 EMA 都在项目 Runner；Worker 只加载 SmolVLA，并用 request-local
 seed 生成显式 `[1,50,32]` noise。AMP 使用 BF16 autocast，不改变 checkpoint 权重精度。
 
 每个训练数据集默认抽取 25 条 train-seen 和 25 条 heldout。下面的后台启动方式同时保留外层
@@ -115,8 +115,7 @@ LOG_DIR=/work/pengkun/so101-vla-migration/artifacts/tasks/desk01_v2/20260812_smo
 mkdir -p "$LOG_DIR"
 nohup bash -c '
 cd /work/pengkun/so101-vla-migration/so101-vla-project
-source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
-so101-sim-robot run \
+uv run so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
   --task desk01_v2 \
   --provider smolvla \
@@ -164,7 +163,7 @@ Joint：
 ```bash
 cd /work/pengkun/so101-vla-migration/so101-vla-project
 
-../so101-nexus-mujoco/.venv/bin/so101-sim-robot run \
+uv run so101-sim-robot run \
   --config configs/so101-sim-robot/deployment.xiaomi-joint.yaml \
   --task desk01_v2 \
   --provider xiaomi \
@@ -179,7 +178,7 @@ EEF：
 ```bash
 cd /work/pengkun/so101-vla-migration/so101-vla-project
 
-../so101-nexus-mujoco/.venv/bin/so101-sim-robot run \
+uv run so101-sim-robot run \
   --config configs/so101-sim-robot/deployment.xiaomi-eef.yaml \
   --task desk01_v2 \
   --provider xiaomi \
@@ -234,8 +233,7 @@ manifest 与 split hash 不一致时会在运行前拒绝。
 ```bash
 cd /work/pengkun/so101-vla-migration/so101-vla-project
 STEP=19999
-source /work/pengkun/so101-vla-migration/so101-nexus-mujoco/.venv/bin/activate
-so101-sim-robot run \
+uv run so101-sim-robot run \
   --config ~/.config/so101-sim-robot/deployment.yaml \
   --task tic_tac_toe \
   --provider openpi \
@@ -302,7 +300,7 @@ DESK01 v2 suite 必须覆盖 `collection_plan.json` 中 D1–D5 的全部 task/l
 冻结后入口为：
 
 ```bash
-so101-sim-robot benchmark \
+uv run so101-sim-robot benchmark \
   --config ~/.config/so101-sim-robot/deployment.yaml \
   --task desk01_v2 \
   --suite desk01_v2_task_layout_smoke_v1 \
@@ -332,8 +330,9 @@ Provider 的 `spec.py` 负责 checkpoint 与启动参数，`worker.py` 负责模
 
 ```bash
 cd /work/pengkun/so101-vla-migration/so101-vla-project
-../so101-nexus-mujoco/.venv/bin/python -m pytest -q tests
-../so101-nexus-mujoco/.venv/bin/ruff check --select E4,E7,E9,F,I \
+uv sync --extra dev
+uv run python -m pytest -q tests
+uv run ruff check --select E4,E7,E9,F,I \
   src/so101_sim_robot tests/sim_robot tools/sim_robot
 ```
 

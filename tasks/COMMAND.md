@@ -6,18 +6,16 @@ Mac leader 遥操见 [`../docs/04-mac-sim-teleop.md`](../docs/04-mac-sim-teleop.
 
 ## 统一环境
 
-仿真验证和脚本专家采集都在 87 服务器执行。以下命令假定三个目录保持当前部署位置：
+仿真验证和脚本专家采集都在 87 服务器执行。以下命令假定项目与产物目录保持当前部署位置：
 
 ```bash
 PROJECT_ROOT=/work/pengkun/so101-vla-migration/so101-vla-project
-NEXUS_ROOT=/work/pengkun/so101-vla-migration/so101-nexus-mujoco
 ARTIFACTS_ROOT=/work/pengkun/so101-vla-migration/artifacts
 ARCHIVE_ROOT=/archive/public/pengkun/VLA/datasets_so101/sim
-PY="$NEXUS_ROOT/.venv/bin/python"
 RUN_ID="$(date +%Y%m%d%H%M)"
 
 cd "$PROJECT_ROOT"
-test -x "$PY"
+uv sync
 ```
 
 服务器无显示器，所有 MuJoCo 命令都要设置 `MUJOCO_GL=egl`。正式运行前先用 `nvidia-smi`
@@ -57,7 +55,7 @@ attempt 不推进配额，完整成功后直接写成 LeRobot v2.1。
 ```bash
 DESK_DATA="$ARTIFACTS_ROOT/datasets/sim/desk01_v2/${RUN_ID}_production"
 
-env MUJOCO_GL=egl "$PY" -m tasks.desk01_v2 collect \
+env MUJOCO_GL=egl uv run --locked python -m tasks.desk01_v2 collect \
   --output-root "$DESK_DATA" \
   --workers 3
 
@@ -69,7 +67,7 @@ jq '{complete, requested_tasks, requested_episodes, completed_tasks, successful_
 （使用新根目录，或确认目标 task 目录尚不存在）：
 
 ```bash
-env MUJOCO_GL=egl "$PY" -m tasks.desk01_v2 collect \
+env MUJOCO_GL=egl uv run --locked python -m tasks.desk01_v2 collect \
   --output-root "$DESK_DATA" \
   --scene D4 --task 0
 ```
@@ -87,7 +85,7 @@ env MUJOCO_GL=egl "$PY" -m tasks.desk01_v2 collect \
 ```bash
 TIC_S2="$ARTIFACTS_ROOT/tasks/tic_tac_toe/${RUN_ID}_scene_validation"
 
-env MUJOCO_GL=egl "$PY" -m tasks.tic_tac_toe s2 \
+env MUJOCO_GL=egl uv run --locked python -m tasks.tic_tac_toe s2 \
   --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
   --workers 4 \
   --output-dir "$TIC_S2"
@@ -105,7 +103,7 @@ mkdir -p "$TIC_SHARDS"
 
 for SHARD_INDEX in 0 1 2 3; do
   SHARD_NAME="$(printf 'shard_%02d' "$SHARD_INDEX")"
-  env MUJOCO_GL=egl "$PY" -m tasks.tic_tac_toe collect \
+  env MUJOCO_GL=egl uv run --locked python -m tasks.tic_tac_toe collect \
     --num-shards 4 \
     --shard-index "$SHARD_INDEX" \
     --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
@@ -122,7 +120,7 @@ test "$(find "$TIC_SHARDS" -path '*/meta/collection_manifest.json' | wc -l)" -eq
 find "$TIC_SHARDS" -path '*/meta/collection_manifest.json' \
   -exec jq -e '.automatic_checks_passed == true' {} \;
 
-env MUJOCO_GL=egl "$PY" -m tasks.tic_tac_toe merge \
+env MUJOCO_GL=egl uv run --locked python -m tasks.tic_tac_toe merge \
   --shard "$TIC_SHARDS/shard_00" \
   --shard "$TIC_SHARDS/shard_01" \
   --shard "$TIC_SHARDS/shard_02" \
@@ -150,7 +148,7 @@ Microwave 的验证证据和正式数据集必须使用同一个 `RUN_ID`。`val
 MW_EVIDENCE="$ARTIFACTS_ROOT/tasks/microwave/${RUN_ID}_diversity_s3_v2"
 MW_DATA="$ARTIFACTS_ROOT/datasets/sim/microwave/${RUN_ID}_real_quota_v2"
 
-env MUJOCO_GL=egl "$PY" -m tasks.microwave validate-v2 \
+env MUJOCO_GL=egl uv run --locked python -m tasks.microwave validate-v2 \
   --output-dir "$MW_EVIDENCE" \
   --max-workers 7
 ```
@@ -167,7 +165,7 @@ jq '{automatic_checks_passed, label_checks_passed, safety_checks_passed,
 报告全部通过时启动正式采集：
 
 ```bash
-env MUJOCO_GL=egl "$PY" -m tasks.microwave collect \
+env MUJOCO_GL=egl uv run --locked python -m tasks.microwave collect \
   --dataset-root "$MW_DATA" \
   --max-workers 7
 ```
@@ -175,7 +173,7 @@ env MUJOCO_GL=egl "$PY" -m tasks.microwave collect \
 如果完整策略报告存在已审查、已接受的失败，只有在负责人明确授权后才增加：
 
 ```bash
-env MUJOCO_GL=egl "$PY" -m tasks.microwave collect \
+env MUJOCO_GL=egl uv run --locked python -m tasks.microwave collect \
   --dataset-root "$MW_DATA" \
   --max-workers 7 \
   --allow-failed-strategy-validation
@@ -207,35 +205,35 @@ jq '{automatic_checks_passed, requested_episodes, successful_episodes,
 ```bash
 TOASTER_ALIGN="$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_covered_align"
 
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 catalog
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 baseline
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 covered
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 fit
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 catalog
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 baseline
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 covered
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 fit
 
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 align \
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 align \
   --scope covered --trajectories 3 \
   --max-workers 8 \
   --output-dir "$TOASTER_ALIGN"
 
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 probe \
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 probe \
   --layout 1 --task task3 \
   --output "$TOASTER_ALIGN/layout1_task3.mp4"
 
 TOASTER_DATA="$ARTIFACTS_ROOT/datasets/sim/toaster_v2/${RUN_ID}_inventory"
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 screen \
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 screen \
   --summary "$ARTIFACTS_ROOT/tasks/toaster_v2/202608311413_late_z_align/summary.json" \
   --output-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_clean_screen"
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 segments \
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 segments \
   --summary "$ARTIFACTS_ROOT/tasks/toaster_v2/202608311413_late_z_align/summary.json" \
   --variant-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/202608310020_full_export" \
   --output-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_segments"
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 stitch \
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 stitch \
   --segments "$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_segments/segments.jsonl" \
   --variant-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/202608310020_full_export" \
   --per-cell 32 \
   --max-workers 8 \
   --output-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_stitch"
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 collect \
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 collect \
   --screen "$ARTIFACTS_ROOT/tasks/toaster_v2/202609011245_clean_screen/screen.json" \
   --stitch "$ARTIFACTS_ROOT/tasks/toaster_v2/202609011245_task34_stitch/summary.json" \
   --stitch "$ARTIFACTS_ROOT/tasks/toaster_v2/202609011310_stitch/summary.json" \
@@ -254,7 +252,7 @@ env MUJOCO_GL=egl "$PY" -m tasks.toaster_v2 collect \
 统一加紧（不改 v2）：
 
 ```bash
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 eval \
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v3 eval \
   --policy frozen --scope covered --trajectories 3 \
   --max-workers 8 --no-video --grip-squeeze-rad 0.06 \
   --output-dir "$TOASTER_V3"
@@ -263,10 +261,10 @@ env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 eval \
 ```bash
 TOASTER_V3="$ARTIFACTS_ROOT/tasks/toaster_v3/${RUN_ID}_search_lower_covered"
 
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 catalog
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 propose
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v3 catalog
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v3 propose
 
-env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 search \
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v3 search \
   --scope covered --trajectories 3 \
   --max-workers 8 \
   --output-dir "$TOASTER_V3"
@@ -282,9 +280,9 @@ env MUJOCO_GL=egl "$PY" -m tasks.toaster_v3 search \
 ```bash
 TOASTER_S2="$ARTIFACTS_ROOT/tasks/toaster/${RUN_ID}_real_covered_s2"
 
-env MUJOCO_GL=egl "$PY" -m tasks.toaster catalog
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster catalog
 
-env MUJOCO_GL=egl "$PY" -m tasks.toaster s2 \
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster s2 \
   --max-workers 32 \
   --output-dir "$TOASTER_S2"
 
@@ -296,7 +294,7 @@ jq '{automatic_checks_passed, selected_checks_passed, counts,
 单案例调试并保存三视角视频：
 
 ```bash
-env MUJOCO_GL=egl "$PY" -m tasks.toaster probe \
+env MUJOCO_GL=egl uv run --locked python -m tasks.toaster probe \
   --layout 0 --task task2 \
   --output "$TOASTER_S2/layout0_task2.mp4"
 ```
