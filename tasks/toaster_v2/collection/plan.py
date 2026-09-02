@@ -1,7 +1,7 @@
-"""Build a collection plan from the completeness screen and stitch summaries.
+"""Build a collection plan from completeness and synthetic summaries.
 
 Whole clips fill a cell first, cleaner 3.7 rank first.  Semantically
-successful stitched clips fill the remainder up to the real-dataset quota.
+successful stitches fill next, then validated millimetre perturbations.
 Inventory past the cap is kept as backups.  3.7 flags do not exclude a clip.
 """
 
@@ -16,6 +16,7 @@ from tasks.toaster_v2.ids import LAYOUT_IDS, REAL_DATASET_QUOTA, TASK_IDS, quota
 
 SOURCE_WHOLE = "whole"
 SOURCE_STITCHED = "stitched"
+SOURCE_PERTURBED = "perturbed"
 
 
 @dataclass(frozen=True)
@@ -173,6 +174,7 @@ def _merge_stitch(
         rows.extend(payload.get("cases") or [])
     rows.sort(
         key=lambda row: (
+            0 if row.get("source", SOURCE_STITCHED) == SOURCE_STITCHED else 1,
             0 if row.get("clean") else 1,
             int(row.get("episode") or 0),
         )
@@ -190,7 +192,7 @@ def _merge_stitch(
     return {"cases": cases}
 
 
-def _stitched_candidates(
+def _synthetic_candidates(
     stitch: Mapping[str, Any] | None,
 ) -> dict[tuple[int, str], list[Candidate]]:
     by_cell: dict[tuple[int, str], list[Candidate]] = {}
@@ -202,12 +204,15 @@ def _stitched_candidates(
         layout_id = int(row["layout_id"])
         task_id = str(row["task_id"])
         sources = tuple(dict(item) for item in row.get("sources") or [])
+        source = str(row.get("source", SOURCE_STITCHED))
+        if source not in (SOURCE_STITCHED, SOURCE_PERTURBED):
+            continue
         clean = bool(row.get("clean", row.get("accepted", True)))
         by_cell.setdefault((layout_id, task_id), []).append(
             Candidate(
                 layout_id=layout_id,
                 task_id=task_id,
-                source=SOURCE_STITCHED,
+                source=source,
                 episode=int(row["episode"]),
                 rank=(),
                 sources=sources,
@@ -215,7 +220,13 @@ def _stitched_candidates(
             )
         )
     for rows in by_cell.values():
-        rows.sort(key=lambda row: (0 if row.clean else 1, row.episode))
+        rows.sort(
+            key=lambda row: (
+                0 if row.source == SOURCE_STITCHED else 1,
+                0 if row.clean else 1,
+                row.episode,
+            )
+        )
     return by_cell
 
 
@@ -229,14 +240,14 @@ def build_plan(
     screen_path: str | Path | None = None,
     stitch_path: str | Path | Sequence[str | Path] | None = None,
 ) -> CollectionPlan:
-    """Cap each cell at its real-dataset quota.  Whole clips before stitched."""
+    """Cap each cell at quota: whole, then stitched, then perturbed."""
 
     if limit is not None and limit < 1:
         raise ValueError("limit must be positive")
     selected_layouts = tuple(layout_ids) if layout_ids else LAYOUT_IDS
     selected_tasks = tuple(task_ids) if task_ids else TASK_IDS
     whole = _whole_candidates(screen)
-    stitched = _stitched_candidates(stitch)
+    synthetic = _synthetic_candidates(stitch)
     remaining = limit
     cells: list[CellPlan] = []
     for layout_id in selected_layouts:
@@ -248,7 +259,7 @@ def build_plan(
                 continue
             quota = int(tasks[task_id])
             inventory = list(whole.get((layout_id, task_id), ())) + list(
-                stitched.get((layout_id, task_id), ())
+                synthetic.get((layout_id, task_id), ())
             )
             take = min(quota, len(inventory))
             if remaining is not None:
@@ -295,6 +306,7 @@ def load_plan(
 
 __all__ = [
     "SOURCE_STITCHED",
+    "SOURCE_PERTURBED",
     "SOURCE_WHOLE",
     "Candidate",
     "CellPlan",

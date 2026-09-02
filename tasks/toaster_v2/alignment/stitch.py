@@ -13,7 +13,7 @@ import json
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from itertools import product
+from itertools import pairwise, product
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -22,7 +22,12 @@ from tasks.toaster_v2.alignment.run import DEFAULT_MAX_WORKERS, MAX_PARALLEL_CAS
 from tasks.toaster_v2.alignment.screen import clip_metrics, reject_reasons
 from tasks.toaster_v2.catalog import get_task
 from tasks.toaster_v2.ids import LAYOUT_IDS, REAL_DATASET_QUOTA
-from tasks.toaster_v2.replay.compose import stitch_clip, stitch_episode
+from tasks.toaster_v2.replay.compose import (
+    BRIDGE_DIRECT,
+    BRIDGE_MODES,
+    stitch_clip,
+    stitch_episode,
+)
 from tasks.toaster_v2.replay.segments import Segment, primitive_key, walk_spec
 
 STITCH_TASKS = ("task3", "task4", "task5", "task6")
@@ -35,10 +40,11 @@ class StitchPlan:
     layout_id: int
     task_id: str
     segments: tuple[Segment, ...]
+    bridge: str = BRIDGE_DIRECT
 
     @property
     def episode(self) -> int:
-        return stitch_episode(self.segments)
+        return stitch_episode(self.segments, bridge=self.bridge)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -46,6 +52,7 @@ class StitchPlan:
             "task_id": self.task_id,
             "episode": self.episode,
             "source": "stitched",
+            "bridge": self.bridge,
             "sources": [
                 {
                     "source_task": segment.source_task,
@@ -54,6 +61,7 @@ class StitchPlan:
                     "primitive": segment.primitive,
                     "first_frame": segment.first_frame,
                     "last_frame": segment.last_frame,
+                    "bridge": self.bridge,
                 }
                 for segment in self.segments
             ],
@@ -63,6 +71,15 @@ class StitchPlan:
 def _identity(segments: Sequence[Segment]) -> bool:
     keys = {(s.layout_id, s.source_task, s.episode) for s in segments}
     return len(keys) == 1
+
+
+def _has_linked_pair(segments: Sequence[Segment]) -> bool:
+    return any(
+        previous.source_task == current.source_task
+        and previous.episode == current.episode
+        and current.step_index == previous.step_index + 1
+        for previous, current in pairwise(segments)
+    )
 
 
 def _combo_rank(combo: Sequence[Segment]) -> tuple:
@@ -85,6 +102,8 @@ def iter_stitch_plans(
     limit: int | None = None,
     same_task: bool = False,
     require_foreign: bool = False,
+    bridge: str = BRIDGE_DIRECT,
+    linked_only: bool = False,
 ) -> tuple[StitchPlan, ...]:
     """Cartesian swaps for multi-step tasks, excluding the original mother clip."""
 
@@ -94,6 +113,8 @@ def iter_stitch_plans(
         raise ValueError("per_cell must be positive")
     if limit is not None and limit < 1:
         raise ValueError("limit must be positive")
+    if bridge not in BRIDGE_MODES:
+        raise ValueError(f"unknown stitch bridge {bridge!r}")
     cap = per_cell
     if cap is None and not same_task:
         cap = DEFAULT_CROSS_TASK_PER_CELL
@@ -129,6 +150,8 @@ def iter_stitch_plans(
                     segment.source_task == task_id for segment in combo
                 ):
                     continue
+                if linked_only and not _has_linked_pair(combo):
+                    continue
                 combos.append(combo)
             combos.sort(key=_combo_rank)
             if cap is not None:
@@ -139,6 +162,7 @@ def iter_stitch_plans(
                         layout_id=layout_id,
                         task_id=task_id,
                         segments=tuple(combo),
+                        bridge=bridge,
                     )
                 )
     plans.sort(
@@ -163,6 +187,8 @@ def iter_same_task_plans(
     layout_ids: Sequence[int] | None = None,
     per_cell: int | None = None,
     limit: int | None = None,
+    bridge: str = BRIDGE_DIRECT,
+    linked_only: bool = False,
 ) -> tuple[StitchPlan, ...]:
     """Cartesian same-task swaps, excluding the original mother clip."""
 
@@ -173,6 +199,8 @@ def iter_same_task_plans(
         per_cell=per_cell,
         limit=limit,
         same_task=True,
+        bridge=bridge,
+        linked_only=linked_only,
     )
 
 
@@ -183,6 +211,7 @@ def iter_promotion_plans(
     layout_ids: Sequence[int] | None = None,
     per_cell: int | None = None,
     limit: int | None = None,
+    bridge: str = BRIDGE_DIRECT,
 ) -> tuple[StitchPlan, ...]:
     """Replay a foreign one-step segment as a complete target task."""
 
@@ -192,6 +221,8 @@ def iter_promotion_plans(
         raise ValueError("per_cell must be positive")
     if limit is not None and limit < 1:
         raise ValueError("limit must be positive")
+    if bridge not in BRIDGE_MODES:
+        raise ValueError(f"unknown stitch bridge {bridge!r}")
     cap = DEFAULT_CROSS_TASK_PER_CELL if per_cell is None else per_cell
     plans: list[StitchPlan] = []
     for layout_id in selected_layouts:
@@ -216,6 +247,7 @@ def iter_promotion_plans(
                         layout_id=layout_id,
                         task_id=task_id,
                         segments=(segment,),
+                        bridge=bridge,
                     )
                 )
     plans.sort(
@@ -260,7 +292,12 @@ def _probe_plan(
         clip_for_episode(segment.layout_id, segment.source_task, segment.episode)
         for segment in segments
     )
-    stitched = stitch_clip(segments, clips, task_id=str(plan["task_id"]))
+    stitched = stitch_clip(
+        segments,
+        clips,
+        task_id=str(plan["task_id"]),
+        bridge=str(plan.get("bridge", BRIDGE_DIRECT)),
+    )
     output = None
     if video_dir is not None:
         output = (
@@ -338,6 +375,8 @@ def run_stitch(
     same_task: bool = False,
     promote: bool = True,
     require_foreign: bool = False,
+    bridge: str = BRIDGE_DIRECT,
+    linked_only: bool = False,
 ) -> dict[str, Any]:
     """Enumerate segment swaps / promotions and optionally replay them."""
 
@@ -357,6 +396,8 @@ def run_stitch(
             per_cell=per_cell,
             same_task=same_task,
             require_foreign=require_foreign,
+            bridge=bridge,
+            linked_only=linked_only,
         )
     )
     if promote:
@@ -367,6 +408,7 @@ def run_stitch(
                 task_ids=promo_tasks,
                 layout_ids=layout_ids,
                 per_cell=per_cell,
+                bridge=bridge,
             )
         )
     if limit is not None:
@@ -407,6 +449,11 @@ def run_stitch(
         "same_task": same_task,
         "promote": promote,
         "require_foreign": require_foreign,
+        "bridge": bridge,
+        "linked_only": linked_only,
+        "variant_dir": (
+            str(Path(variant_dir).resolve()) if variant_dir is not None else None
+        ),
         "compose_preview": previews,
         "dry_run": dry_run,
     }

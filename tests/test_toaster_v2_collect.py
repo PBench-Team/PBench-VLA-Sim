@@ -3,8 +3,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tasks.toaster_v2.collection.plan import SOURCE_STITCHED, SOURCE_WHOLE, build_plan, load_plan
+import numpy as np
+
+from tasks.toaster_v2.collection.plan import (
+    SOURCE_PERTURBED,
+    SOURCE_STITCHED,
+    SOURCE_WHOLE,
+    build_plan,
+    load_plan,
+)
 from tasks.toaster_v2.ids import REAL_DATASET_QUOTA
+from tasks.toaster_v2.replay.clips import Anchor, RealClip
 
 
 def _whole(layout_id: int, task_id: str, episodes: list[int]) -> list[dict]:
@@ -27,6 +36,7 @@ def _stitched_case(
     *,
     success: bool = True,
     accepted: bool | None = None,
+    bridge: str = "direct",
 ) -> dict:
     return {
         "layout_id": layout_id,
@@ -35,8 +45,18 @@ def _stitched_case(
         "success": success,
         "accepted": success if accepted is None else accepted,
         "sources": [
-            {"source_task": task_id, "episode": 10, "step_index": 0},
-            {"source_task": task_id, "episode": 20, "step_index": 1},
+            {
+                "source_task": task_id,
+                "episode": 10,
+                "step_index": 0,
+                "bridge": bridge,
+            },
+            {
+                "source_task": task_id,
+                "episode": 20,
+                "step_index": 1,
+                "bridge": bridge,
+            },
         ],
     }
 
@@ -90,6 +110,74 @@ def test_plan_includes_dirty_completeness_passers_after_clean_rank() -> None:
     plan = build_plan(screen, layout_ids=(0,), task_ids=("task1",))
     cell = plan.cells[0]
     assert [row.episode for row in cell.primaries[:3]] == [1, 2, 9]
+
+
+def test_plan_uses_perturbations_only_after_whole_and_stitched() -> None:
+    whole = _whole(0, "task3", [60])
+    synthetic = {
+        "cases": [
+            _stitched_case(0, "task3", 1_000_001),
+            {
+                "layout_id": 0,
+                "task_id": "task3",
+                "episode": 500_000_001,
+                "source": "perturbed",
+                "success": True,
+                "accepted": True,
+                "sources": [
+                    {
+                        "source_task": "task3",
+                        "episode": 60,
+                        "method": "uniform_contact_tool_shift_v1",
+                        "tool_shift_mm": [2.0, 0.0],
+                    }
+                ],
+            },
+        ]
+    }
+    plan = build_plan(
+        {"accepted_cases": whole},
+        synthetic,
+        layout_ids=(0,),
+        task_ids=("task3",),
+    )
+    assert [row.source for row in plan.cells[0].primaries[:3]] == [
+        SOURCE_WHOLE,
+        SOURCE_STITCHED,
+        SOURCE_PERTURBED,
+    ]
+
+
+def test_collection_reconstructs_a_perturbed_candidate(monkeypatch) -> None:
+    from tasks.toaster_v2.collection import runner
+
+    mother = RealClip(
+        episode=60,
+        layout=0,
+        task="task3",
+        fps=30,
+        anchors=(Anchor(20, "toaster", (0.12, 0.33), "mechanism"),),
+        joints_rad=np.zeros((40, 6)),
+        bias_m={},
+    )
+    monkeypatch.setattr(runner, "clip_for_episode", lambda *_args: mother)
+    clip = runner.reconstruct_clip(
+        {
+            "layout_id": 0,
+            "task_id": "task3",
+            "episode": 500_000_001,
+            "source": SOURCE_PERTURBED,
+            "sources": [
+                {
+                    "source_task": "task3",
+                    "episode": 60,
+                    "method": "uniform_contact_tool_shift_v1",
+                    "tool_shift_mm": [2.0, 0.0],
+                }
+            ],
+        }
+    )
+    assert clip.anchors[0].object_xy_m == (0.118, 0.33)
 
 
 def test_plan_merges_two_stitch_summaries_and_drops_duplicate_episodes(

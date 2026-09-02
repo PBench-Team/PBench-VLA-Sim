@@ -183,13 +183,46 @@ def _build_parser() -> argparse.ArgumentParser:
         help="drop combos whose every segment comes from the target task",
     )
     stitch.add_argument(
+        "--bridge",
+        choices=("direct", "home", "linked_direct", "linked_home"),
+        default="direct",
+        help="joint-space transition between stitched segments",
+    )
+    stitch.add_argument(
+        "--linked-only",
+        action="store_true",
+        help="only keep combinations with consecutive steps from one mother clip",
+    )
+    stitch.add_argument(
         "--no-promote",
         action="store_true",
         help="do not promote foreign one-step segments into single-step tasks",
     )
+    perturb = commands.add_parser(
+        "perturb",
+        help="replay millimetre-scale task-space variants of successful real clips",
+    )
+    perturb.add_argument("--screen", type=Path, required=True)
+    perturb.add_argument("--output-dir", type=Path)
+    perturb.add_argument(
+        "--task", choices=TASK_IDS, action="append", help="restrict task ids"
+    )
+    perturb.add_argument(
+        "--layout", type=int, choices=LAYOUT_IDS, action="append"
+    )
+    perturb.add_argument("--magnitude-mm", type=float, default=2.0)
+    perturb.add_argument("--sources-per-cell", type=int, default=1)
+    perturb.add_argument(
+        "--max-workers",
+        type=int,
+        choices=range(1, MAX_PARALLEL_CASES + 1),
+        default=DEFAULT_MAX_WORKERS,
+    )
+    perturb.add_argument("--video", action="store_true")
+    perturb.add_argument("--variant-dir", type=Path)
     collect = commands.add_parser(
         "collect",
-        help="replay semantically successful whole clips and stitches into LeRobot v2.1",
+        help="replay successful whole and validated synthetic clips into LeRobot v2.1",
     )
     collect.add_argument(
         "--screen",
@@ -201,7 +234,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--stitch",
         type=Path,
         action="append",
-        help="stitch summary.json; repeat to merge same-task and cross-task runs",
+        help="stitch or perturb summary.json; repeat to merge synthetic runs",
     )
     collect.add_argument("--output-dir", type=Path)
     collect.add_argument(
@@ -377,10 +410,33 @@ def main(argv: Sequence[str] | None = None) -> None:
             same_task=args.same_task,
             promote=not args.no_promote,
             require_foreign=args.foreign_only,
+            bridge=args.bridge,
+            linked_only=args.linked_only,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
         if report["planned"] == 0:
             raise SystemExit("no stitch plans")
+    elif args.command == "perturb":
+        from tasks.toaster_v2.alignment.perturb import run_perturb
+
+        if args.magnitude_mm <= 0.0:
+            raise SystemExit("magnitude-mm must be positive")
+        if args.sources_per_cell < 1:
+            raise SystemExit("sources-per-cell must be positive")
+        report = run_perturb(
+            args.screen,
+            output_dir=args.output_dir,
+            task_ids=args.task,
+            layout_ids=args.layout,
+            magnitude_mm=args.magnitude_mm,
+            sources_per_cell=args.sources_per_cell,
+            max_workers=args.max_workers,
+            record_video=args.video,
+            variant_dir=args.variant_dir,
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+        if report["planned"] == 0:
+            raise SystemExit("no perturbation jobs")
     elif args.command == "collect":
         from tasks.toaster_v2.collection.runner import run_collect
 

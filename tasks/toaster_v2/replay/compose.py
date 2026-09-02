@@ -13,6 +13,7 @@ from typing import Sequence
 
 import numpy as np
 
+from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.toaster_v2.replay.clips import Anchor, RealClip
 from tasks.toaster_v2.replay.segments import PLATEAU_LEAD_FRAMES, Segment
 
@@ -24,6 +25,33 @@ STITCH_EPISODE_BASE = 1_000_000
 # does not import MuJoCo.  Covers the warp trail after release and lifts the
 # pads off the placed slice before the joint-space bridge.
 RETREAT_FRAMES = 12
+BRIDGE_DIRECT = "direct"
+BRIDGE_HOME = "home"
+BRIDGE_LINKED_DIRECT = "linked_direct"
+BRIDGE_LINKED_HOME = "linked_home"
+BRIDGE_MODES = (
+    BRIDGE_DIRECT,
+    BRIDGE_HOME,
+    BRIDGE_LINKED_DIRECT,
+    BRIDGE_LINKED_HOME,
+)
+
+
+def _bridge_base(bridge: str) -> str:
+    if bridge == BRIDGE_LINKED_DIRECT:
+        return BRIDGE_DIRECT
+    if bridge == BRIDGE_LINKED_HOME:
+        return BRIDGE_HOME
+    return bridge
+
+
+def _linked_pair(previous: Segment, current: Segment) -> bool:
+    return (
+        previous.layout_id == current.layout_id
+        and previous.source_task == current.source_task
+        and previous.episode == current.episode
+        and current.step_index == previous.step_index + 1
+    )
 
 
 def joint_ramp(start: np.ndarray, end: np.ndarray) -> np.ndarray:
@@ -42,20 +70,24 @@ def joint_ramp(start: np.ndarray, end: np.ndarray) -> np.ndarray:
     return start + blend[:, None] * (end - start)
 
 
-def stitch_episode(segments: Sequence[Segment]) -> int:
+def stitch_episode(
+    segments: Sequence[Segment], *, bridge: str = BRIDGE_DIRECT
+) -> int:
     """Synthetic episode id that cannot collide with toaster_v21 (0-429)."""
 
     if not segments:
         raise ValueError("stitching needs at least one segment")
+    if bridge not in BRIDGE_MODES:
+        raise ValueError(f"unknown stitch bridge {bridge!r}")
     layout_id = int(segments[0].layout_id)
-    if len(segments) == 2:
+    if bridge == BRIDGE_DIRECT and len(segments) == 2:
         return (
             STITCH_EPISODE_BASE
             + layout_id * 100_000
             + int(segments[0].episode) * 1000
             + int(segments[1].episode)
         )
-    payload = "|".join(
+    payload = bridge + "|" + "|".join(
         f"{segment.source_task}:{segment.episode}:{segment.step_index}"
         for segment in segments
     )
@@ -138,6 +170,7 @@ def stitch_clip(
     clips: Sequence[RealClip],
     *,
     task_id: str,
+    bridge: str = BRIDGE_DIRECT,
 ) -> RealClip:
     """Contact joints and a short original retreat, joint-space ramp in between."""
 
@@ -145,6 +178,8 @@ def stitch_clip(
         raise ValueError("each segment needs its mother clip")
     if len(segments) < 1:
         raise ValueError("stitching needs at least one segment")
+    if bridge not in BRIDGE_MODES:
+        raise ValueError(f"unknown stitch bridge {bridge!r}")
     layout_id = int(segments[0].layout_id)
     fps = int(clips[0].fps)
     for segment, clip in zip(segments, clips):
@@ -158,30 +193,48 @@ def stitch_clip(
         if int(clip.fps) != fps:
             raise ValueError("stitched clips must share fps")
 
+    linked = bridge in (BRIDGE_LINKED_DIRECT, BRIDGE_LINKED_HOME)
+    groups: list[list[tuple[Segment, RealClip]]] = []
+    for segment, clip in zip(segments, clips):
+        if linked and groups and _linked_pair(groups[-1][-1][0], segment):
+            groups[-1].append((segment, clip))
+        else:
+            groups.append([(segment, clip)])
+
     pieces: list[np.ndarray] = []
     anchors: list[Anchor] = []
-    for index, (segment, clip) in enumerate(zip(segments, clips)):
-        first = int(segment.first_frame)
-        chunk = _copy_joints(clip, first, retreat_last_frame(clip, segment))
+    base_bridge = _bridge_base(bridge)
+    for index, group in enumerate(groups):
+        first_segment, clip = group[0]
+        last_segment = group[-1][0]
+        first = int(first_segment.first_frame)
+        chunk = _copy_joints(clip, first, retreat_last_frame(clip, last_segment))
         if index > 0:
-            ramp = joint_ramp(pieces[-1][-1], chunk[0])
+            if base_bridge == BRIDGE_HOME:
+                pieces.append(
+                    joint_ramp(pieces[-1][-1], np.asarray(ROBOT_INITIAL_QPOS_RAD))
+                )
+                ramp = joint_ramp(np.asarray(ROBOT_INITIAL_QPOS_RAD), chunk[0])
+            else:
+                ramp = joint_ramp(pieces[-1][-1], chunk[0])
             if len(ramp) > 1:
                 pieces.append(ramp[:-1])
         dest_start = int(sum(len(piece) for piece in pieces))
-        for anchor in _contact_anchors(clip, segment):
-            anchors.append(
-                Anchor(
-                    frame=dest_start + (int(anchor.frame) - first),
-                    owner=anchor.owner,
-                    object_xy_m=anchor.object_xy_m,
-                    kind=anchor.kind,
+        for segment, _clip in group:
+            for anchor in _contact_anchors(clip, segment):
+                anchors.append(
+                    Anchor(
+                        frame=dest_start + (int(anchor.frame) - first),
+                        owner=anchor.owner,
+                        object_xy_m=anchor.object_xy_m,
+                        kind=anchor.kind,
+                    )
                 )
-            )
         pieces.append(chunk)
 
     joints = np.vstack(pieces)
     return RealClip(
-        episode=stitch_episode(segments),
+        episode=stitch_episode(segments, bridge=bridge),
         layout=layout_id,
         task=task_id,
         fps=fps,
@@ -194,6 +247,11 @@ def stitch_clip(
 
 
 __all__ = [
+    "BRIDGE_DIRECT",
+    "BRIDGE_HOME",
+    "BRIDGE_LINKED_DIRECT",
+    "BRIDGE_LINKED_HOME",
+    "BRIDGE_MODES",
     "GRIP_JOINT",
     "MAX_JOINT_DELTA_PER_FRAME_RAD",
     "RETREAT_FRAMES",

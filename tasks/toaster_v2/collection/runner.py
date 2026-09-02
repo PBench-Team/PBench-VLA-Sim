@@ -25,6 +25,7 @@ from tasks.toaster_v2.alignment.run import DEFAULT_MAX_WORKERS, MAX_PARALLEL_CAS
 from tasks.toaster_v2.alignment.screen import clip_metrics, reject_reasons
 from tasks.toaster_v2.catalog import get_task
 from tasks.toaster_v2.collection.plan import (
+    SOURCE_PERTURBED,
     SOURCE_STITCHED,
     Candidate,
     CollectionPlan,
@@ -42,7 +43,8 @@ from tasks.toaster_v2.environment import make_env
 from tasks.toaster_v2.instance import instance_for_task
 from tasks.toaster_v2.layout import scene_for_layout
 from tasks.toaster_v2.replay.clips import clip_for_episode
-from tasks.toaster_v2.replay.compose import stitch_clip
+from tasks.toaster_v2.replay.compose import BRIDGE_DIRECT, stitch_clip
+from tasks.toaster_v2.replay.perturb import PERTURB_METHOD, perturb_clip
 from tasks.toaster_v2.replay.runner import replay_task
 from tasks.toaster_v2.replay.segments import segments_from_clip
 
@@ -69,7 +71,9 @@ def reconstruct_clip(candidate: Candidate | Mapping[str, Any]):
     if payload["source"] == SOURCE_STITCHED:
         segments = []
         clips = []
+        bridges = set()
         for source in payload.get("sources") or []:
+            bridges.add(str(source.get("bridge", BRIDGE_DIRECT)))
             source_task = str(source["source_task"])
             mother = clip_for_episode(
                 layout_id, source_task, int(source["episode"])
@@ -79,7 +83,22 @@ def reconstruct_clip(candidate: Candidate | Mapping[str, Any]):
                 segments_from_clip(mother, mother_spec)[int(source["step_index"])]
             )
             clips.append(mother)
-        return stitch_clip(segments, clips, task_id=task_id)
+        if len(bridges) > 1:
+            raise ValueError(f"stitched candidate mixes bridge modes: {sorted(bridges)}")
+        bridge = next(iter(bridges), BRIDGE_DIRECT)
+        return stitch_clip(segments, clips, task_id=task_id, bridge=bridge)
+    if payload["source"] == SOURCE_PERTURBED:
+        sources = list(payload.get("sources") or [])
+        if len(sources) != 1:
+            raise ValueError("perturbed candidate needs exactly one source clip")
+        source = sources[0]
+        if source.get("method") != PERTURB_METHOD:
+            raise ValueError(f"unknown perturbation method {source.get('method')!r}")
+        mother = clip_for_episode(
+            layout_id, str(source["source_task"]), int(source["episode"])
+        )
+        shift = tuple(float(value) for value in source["tool_shift_mm"])
+        return perturb_clip(mother, tool_shift_mm=shift)
     return clip_for_episode(layout_id, task_id, int(payload["episode"]))
 
 

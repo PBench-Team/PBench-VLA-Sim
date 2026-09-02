@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.toaster_v2.alignment.inventory import SegmentIndex, annotate_segment
 from tasks.toaster_v2.alignment.stitch import (
     iter_promotion_plans,
@@ -14,6 +15,8 @@ from tasks.toaster_v2.alignment.stitch import (
 from tasks.toaster_v2.catalog import get_task
 from tasks.toaster_v2.replay.clips import Anchor, RealClip
 from tasks.toaster_v2.replay.compose import (
+    BRIDGE_HOME,
+    BRIDGE_LINKED_DIRECT,
     RETREAT_FRAMES,
     joint_ramp,
     retreat_last_frame,
@@ -122,6 +125,46 @@ def test_stitch_copies_contact_joints_and_bakes_grip() -> None:
     assert stitched.anchors[-1].frame < stitched.frame_count - 1
 
 
+def test_home_bridge_returns_to_the_episode_start_pose_between_segments() -> None:
+    spec = get_task("task3")
+    first = _dual(10, joint0=0.0)
+    second = _dual(20, joint0=1.0)
+    segments = (
+        segments_from_clip(first, spec)[0],
+        segments_from_clip(second, spec)[1],
+    )
+    direct = stitch_clip(segments, (first, second), task_id="task3")
+    home = stitch_clip(
+        segments, (first, second), task_id="task3", bridge=BRIDGE_HOME
+    )
+
+    assert home.frame_count > direct.frame_count
+    assert home.episode != direct.episode
+    assert np.any(np.all(np.isclose(home.joints_rad, ROBOT_INITIAL_QPOS_RAD), axis=1))
+    assert all(source.kind in ("grasp", "release") for source in home.anchors)
+
+
+def test_linked_bridge_preserves_consecutive_steps_from_one_mother() -> None:
+    spec = get_task("task3")
+    clip = _dual(10, grip=0.06)
+    segments = segments_from_clip(clip, spec)
+    linked = stitch_clip(
+        segments,
+        (clip, clip),
+        task_id="task3",
+        bridge=BRIDGE_LINKED_DIRECT,
+    )
+
+    first = segments[0].first_frame
+    last = retreat_last_frame(clip, segments[-1])
+    expected = clip.joints_rad[first : last + 1].copy()
+    expected[:, 5] -= clip.grip_bias_rad
+    assert np.allclose(linked.joints_rad, expected)
+    assert [anchor.frame for anchor in linked.anchors] == [
+        anchor.frame - first for anchor in clip.anchors
+    ]
+
+
 def test_same_task_plans_include_dirty_but_successful_segments() -> None:
     spec = get_task("task3")
     clean = _clean_dual(10)
@@ -152,6 +195,52 @@ def test_same_task_plans_include_dirty_but_successful_segments() -> None:
     pairs = [tuple(segment.episode for segment in plan.segments) for plan in plans]
     assert (10, 20) in pairs
     assert (20, 10) in pairs
+
+
+def test_linked_only_keeps_a_consecutive_subtrajectory() -> None:
+    spec = get_task("task6")
+    segments = []
+    for episode in (10, 20):
+        clip = _clip(
+            episode,
+            1,
+            "task6",
+            (
+                Anchor(350, "toaster", (0.07, 0.34), "grasp"),
+                Anchor(450, "container", (-0.12, 0.16), "release"),
+            ),
+            471,
+        )
+        segments.extend(
+            annotate_segment(
+                segment,
+                spec.steps[segment.step_index],
+                step_success=True,
+                diagnostics={},
+                fps=30.0,
+            )
+            for segment in segments_from_clip(clip, spec)
+        )
+    index = SegmentIndex(segments)
+
+    plans = iter_stitch_plans(
+        index,
+        task_ids=("task6",),
+        layout_ids=(1,),
+        same_task=True,
+        linked_only=True,
+        bridge=BRIDGE_LINKED_DIRECT,
+    )
+
+    assert plans
+    assert all(
+        any(
+            left.episode == right.episode
+            and right.step_index == left.step_index + 1
+            for left, right in zip(plan.segments, plan.segments[1:])
+        )
+        for plan in plans
+    )
 
 
 def test_same_task_plans_skip_identity_and_foreign_tasks() -> None:

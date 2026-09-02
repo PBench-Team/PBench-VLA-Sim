@@ -2,7 +2,7 @@
 
 对齐 `toaster_v21` 真机数据集的仿真任务。旧目录 [`../toaster/`](../toaster/) 保留不改。
 本包跳过 S2。十格基线已在冻结布局上通过。完成度是采集与换段门禁；ACTION_SPEC 3.7 只做检测和排序，不挡入库。
-逐格采集份额见 [`INVENTORY.md`](INVENTORY.md)，结论见 [`STATUS.md`](STATUS.md)。配额 430，当前可写 **353**，还空 77。上一版数据集 **192** 条（3.7 门禁）。
+逐格采集份额见 [`INVENTORY.md`](INVENTORY.md)，结论见 [`STATUS.md`](STATUS.md)。配额 430；当前语义有效候选计划已满 **430**：300 whole + 106 stitched + 24 perturbed。已落盘数据集仍为 **353** 条。
 
 ## 合同
 
@@ -77,18 +77,28 @@ python -m tasks.toaster_v2 segments \
   --output-dir artifacts/tasks/toaster_v2/<timestamp>_segments
 python -m tasks.toaster_v2 stitch \
   --segments artifacts/tasks/toaster_v2/<timestamp>_segments/segments.jsonl \
-  --variant-dir artifacts/tasks/toaster_v2/202608310020_full_export \
-  --per-cell 32 \
+  --variant-dir artifacts/tasks/toaster_v2/202609012345_full_export_recovered \
+  --layout 0 --task task6 \
+  --bridge linked_direct --linked-only \
+  --per-cell 256 \
   --max-workers 8 \
   --output-dir artifacts/tasks/toaster_v2/<timestamp>_stitch
+python -m tasks.toaster_v2 perturb \
+  --screen artifacts/tasks/toaster_v2/<timestamp>_clean_screen/screen.json \
+  --variant-dir artifacts/tasks/toaster_v2/<timestamp>_full_export \
+  --layout 0 --task task6 \
+  --magnitude-mm 2 --sources-per-cell 3 \
+  --max-workers 8 \
+  --output-dir artifacts/tasks/toaster_v2/<timestamp>_perturb
 python -m tasks.toaster_v2 collect \
   --screen artifacts/tasks/toaster_v2/<timestamp>_clean_screen/screen.json \
   --stitch artifacts/tasks/toaster_v2/<timestamp>_task34_stitch/summary.json \
+  --stitch artifacts/tasks/toaster_v2/<timestamp>_perturb/summary.json \
   --variant-dir artifacts/tasks/toaster_v2/202608310020_full_export \
   --max-workers 8 \
   --output-dir artifacts/datasets/sim/toaster_v2/<timestamp>_inventory
 ```
 
-`fit` 只读 clip 锚点，给出每张桌子相对当前坐标的毫米级建议，不改 `layout.py`。本轮基线没有把候选写回五组坐标。
+`fit` 只读 clip 锚点，给出每张桌子相对当前坐标的毫米级建议，不改 `layout.py`。`linked_direct` / `linked_home` 会连续保留同一母 clip 的相邻 step，只在母轨迹切换处插桥；`--linked-only` 排除没有连续子轨迹的组合。`perturb` 只改接触任务空间目标，不加关节噪声；其结果仍需作为 synthetic summary 传给 `collect --stitch`，collection 会把它排在 whole 和 stitched 之后。
 
 无显示的服务器上设 `MUJOCO_GL=egl`。产物写到 `artifacts/tasks/toaster_v2/`。
