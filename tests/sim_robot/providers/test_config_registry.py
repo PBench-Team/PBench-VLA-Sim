@@ -18,9 +18,8 @@ def test_config_is_strict_and_registry_discovers_plugins(tmp_path: Path) -> None
     config_path.write_text(
         yaml.safe_dump(
             {
-                "schema_version": 4,
+                "schema_version": 5,
                 "output_root": str(tmp_path / "outputs"),
-                "dataset_roots": {"desk01_v2": str(tmp_path / "datasets")},
                 "providers": {
                     "test_provider": {
                         "project_root": str(tmp_path),
@@ -32,10 +31,9 @@ def test_config_is_strict_and_registry_discovers_plugins(tmp_path: Path) -> None
         ),
         encoding="utf-8",
     )
-    assert load_config(config_path)["output_root"] == str((tmp_path / "outputs").resolve())
-    assert load_config(config_path)["dataset_roots"] == {
-        "desk01_v2": str((tmp_path / "datasets").resolve())
-    }
+    assert load_config(config_path)["output_root"] == str(
+        (tmp_path / "outputs").resolve()
+    )
     assert provider_ids() == ["openpi", "smolvla", "starvla", "xiaomi"]
     value = yaml.safe_load(config_path.read_text())
     value["surprise"] = True
@@ -49,10 +47,9 @@ def test_config_rejects_removed_task_project_root(tmp_path: Path) -> None:
     config_path.write_text(
         yaml.safe_dump(
             {
-                "schema_version": 4,
+                "schema_version": 5,
                 "task_project_root": str(tmp_path),
                 "output_root": str(tmp_path / "outputs"),
-                "dataset_roots": {"desk01_v2": str(tmp_path / "datasets")},
                 "providers": {"test_provider": {}},
             }
         ),
@@ -62,50 +59,43 @@ def test_config_rejects_removed_task_project_root(tmp_path: Path) -> None:
         load_config(config_path)
 
 
-def test_config_requires_dataset_roots(tmp_path: Path) -> None:
+def test_config_rejects_removed_dataset_roots(tmp_path: Path) -> None:
     config_path = tmp_path / "deployment.yaml"
     config_path.write_text(
         yaml.safe_dump(
             {
-                "schema_version": 4,
+                "schema_version": 5,
                 "output_root": str(tmp_path / "outputs"),
+                "dataset_roots": {"desk01_v2": str(tmp_path / "datasets")},
                 "providers": {"test_provider": {}},
             }
         ),
         encoding="utf-8",
     )
-    with pytest.raises(ValueError, match="dataset_roots"):
+    with pytest.raises(ValueError, match="unknown keys: dataset_roots"):
         load_config(config_path)
 
 
-def test_schema_v4_normalizes_task_dataset_roots(tmp_path: Path) -> None:
+def test_schema_v5_has_no_dataset_sampling_configuration(tmp_path: Path) -> None:
     config_path = tmp_path / "deployment.yaml"
     config_path.write_text(
         yaml.safe_dump(
             {
-                "schema_version": 4,
+                "schema_version": 5,
                 "output_root": str(tmp_path / "outputs"),
-                "dataset_roots": {
-                    "desk01_v2": str(tmp_path / "desk"),
-                    "tic_tac_toe": str(tmp_path / "tic"),
-                },
                 "providers": {"test_provider": {}},
             }
         ),
         encoding="utf-8",
     )
     value = load_config(config_path)
-    assert value["schema_version"] == 4
-    assert value["dataset_roots"] == {
-        "desk01_v2": str((tmp_path / "desk").resolve()),
-        "tic_tac_toe": str((tmp_path / "tic").resolve()),
-    }
-    assert "dataset_root" not in value
+    assert value["schema_version"] == 5
+    assert "dataset_roots" not in value
 
     raw = yaml.safe_load(config_path.read_text())
-    raw["dataset_root"] = str(tmp_path / "legacy")
+    raw["dataset_roots"] = {"desk01_v2": str(tmp_path / "legacy")}
     config_path.write_text(yaml.safe_dump(raw), encoding="utf-8")
-    with pytest.raises(ValueError, match="unknown keys: dataset_root"):
+    with pytest.raises(ValueError, match="unknown keys: dataset_roots"):
         load_config(config_path)
 
 

@@ -5,84 +5,50 @@ import pytest
 from so101_sim_robot.cli import parse_args
 
 BASE = [
-    "run",
+    "benchmark",
+    "--suite",
+    "pbench_v1",
+    "--layout-file",
+    "/tmp/pbench.json",
     "--provider",
     "openpi",
     "--checkpoint",
     "/tmp/checkpoint",
     "--egl-device",
     "0",
-    "--control",
-    "8:1.0",
-    "--parallel-runs",
-    "1",
 ]
 
 
-def test_run_parses_explicit_control_pairs() -> None:
-    args = parse_args([*BASE, "--control", "4:0.8", "--egl-device", "1"])
-    assert args.controls == ((8, 1.0), (4, 0.8))
-    assert args.egl_device == [0, 1]
-    assert args.inference_batch_size == 1
-    assert args.inference_batch_wait_ms == 2.0
+def test_pbench_defaults_to_all_27_trials() -> None:
+    args = parse_args(BASE)
+    assert len(args.selected_trials) == 27
+    assert args.home_tolerances_rad == (0.04,) * 6
+    assert args.inference_seed == 42
+    assert args.model_gpu == [0]
 
 
-def test_run_parses_and_validates_inference_batching() -> None:
-    args = parse_args(
-        [
-            *BASE,
-            "--inference-batch-size",
-            "4",
-            "--inference-batch-wait-ms",
-            "0.5",
-        ]
-    )
-    assert args.inference_batch_size == 4
-    assert args.inference_batch_wait_ms == 0.5
+def test_task_and_round_selection_use_intersection() -> None:
+    args = parse_args([*BASE, "--task-id", "2-1", "--task-id", "3-3", "--round", "2"])
+    assert args.selected_trials == (("2-1", 2), ("3-3", 2))
+
+
+def test_home_tolerance_accepts_names_and_rejects_duplicates() -> None:
+    args = parse_args([*BASE, "--home-tolerance", "gripper=0.02"])
+    assert args.home_tolerances_rad[-1] == 0.02
     with pytest.raises(SystemExit):
-        parse_args([*BASE, "--inference-batch-wait-ms", "nan"])
+        parse_args(
+            [
+                *BASE,
+                "--home-tolerance",
+                "gripper=0.02",
+                "--home-tolerance",
+                "gripper=0.03",
+            ]
+        )
 
 
-def test_run_parses_tic_tac_toe_train_only_split() -> None:
-    args = parse_args([*BASE, "--task", "tic_tac_toe", "--split", "train_seen"])
-    assert args.task == "tic_tac_toe"
-    assert args.splits == ("train_seen",)
-    assert args.max_policy_steps == 500
-    assert args.final_settle_steps == 25
+def test_legacy_run_and_seed_arguments_are_removed() -> None:
     with pytest.raises(SystemExit):
-        parse_args([*BASE, "--split", "heldout", "--split", "heldout"])
-
-
-def test_run_applies_task_specific_control_limits() -> None:
-    desk = parse_args(BASE)
-    assert desk.max_policy_steps == 1000
-    assert desk.final_settle_steps == 100
+        parse_args(["run"])
     with pytest.raises(SystemExit):
-        parse_args([*BASE, "--task", "tic_tac_toe", "--max-policy-steps", "501"])
-    with pytest.raises(SystemExit):
-        parse_args([*BASE, "--task", "tic_tac_toe", "--final-settle-steps", "26"])
-
-
-def test_run_rejects_duplicate_or_suite_controls() -> None:
-    with pytest.raises(SystemExit):
-        parse_args([*BASE, "--control", "8:1.0"])
-    with pytest.raises(SystemExit):
-        parse_args([*BASE, "--suite", "desk01_v2_task_layout_smoke_v1"])
-
-
-def test_benchmark_retains_suite_interface() -> None:
-    args = parse_args(
-        [
-            "benchmark",
-            "--suite",
-            "desk01_v2_task_layout_smoke_v1",
-            "--provider",
-            "openpi",
-            "--checkpoint",
-            "/tmp/checkpoint",
-            "--egl-device",
-            "0",
-        ]
-    )
-    assert args.command == "benchmark"
-    assert args.suite == "desk01_v2_task_layout_smoke_v1"
+        parse_args([*BASE, "--selection-seed", "1"])

@@ -1,8 +1,5 @@
-schema_version: 4
+schema_version: 5
 output_root: /work/pengkun/so101-vla-migration/so101-vla-project/outputs
-dataset_roots:
-  desk01_v2: /datacache/VLA/datasets_so101/sim/desk01_v2
-  tic_tac_toe: /datacache/VLA/datasets_so101/sim/tic_tac_toe/202608091036_v1_fixed
 
 providers:
   starvla:

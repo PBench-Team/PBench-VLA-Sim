@@ -276,8 +276,8 @@ S2 人工验收通过后，才进入后续阶段：
 - S3：实现 `expert/expert.py` 与 `expert/collect.py`；每次 attempt 无论成败都写
   `meta/trials.jsonl`，数据集使用 LeRobot v2.0 + EEF 扩展，关节量全程弧度直存。
 - S4：每个新任务使用新数据集和新 run_id；开训前按实时 GPU 空闲情况决定路线与服务器。
-- S5：held-out 和 train-seen 都要跑；每 episode 写 `results.jsonl`，汇总写 `summary.json`，
-  成功与失败视频分开保存。
+- S5：按 PBench 显式布局运行选定 `task_id + round`；每个 trial 写一条
+  `results.jsonl`、一个连续三相机视频，汇总写 `summary.json`。
 - S6：更新任务卡与 `tasks/README.md` 看板，索引结论性小文件并记录 postmortem。
 
 弧度数据集与 v1 dataset-units 数据集/ckpt 不兼容，不能复用旧 unnorm key 或在旧 run 上续训。

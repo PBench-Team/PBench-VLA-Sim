@@ -30,9 +30,15 @@ contracts:
       - so101-sim-policy-v2
   worker_ipc: so101-sim-worker-v3
   broker_ipc: so101-sim-broker-v1
-  auto_plan: so101-sim-auto-plan-v1
-  sweep_run: so101-sim-sweep-run-v1
+  pbench_rules: so101-pbench-rules-v1
+  pbench_layouts: so101-pbench-layouts-v1
+  pbench_run: so101-pbench-run-v1
+  pbench_result: so101-pbench-result-v1
+  pbench_summary: so101-pbench-summary-v1
   sim_action:
     joint: so101-absolute-joint-mujoco-radians-v1
     eef: so101-absolute-eef-base-rpy-radians-v1
-benchmarks: {}
+benchmarks:
+  pbench_v1:
+    rules_source_sha256: c1d8a16fafc4d7882cc6cecdbcd0530d0e2ff528468fa3a439844944b635f73d
+    layout_template_sha256: 416e3735d18e43462823f0b9f8050ede6e955567a0d302a71ae85a2005a0a706

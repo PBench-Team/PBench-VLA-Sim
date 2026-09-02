@@ -1,7 +1,7 @@
 # SO101 VLA 项目仓
 
 本仓库统一管理 SO101 多任务仿真项目的 MuJoCo 3.5.0 环境、机器人与场景资产、任务定义、
-随机布局、成功判据、专家采集、固定 benchmark 和多 Provider 闭环评测。模型框架与训练配方由
+显式布局、成功判据、专家采集、PBench 和多 Provider 闭环评测。模型框架与训练配方由
 `starVLA`、OpenPI 等模型仓维护。评测 Runner 与模型 Worker 虽然同仓编排，仍使用独立 Python 环境运行。
 工作区跨仓协作与版本升级规则见 `docs/00-repository-maintenance.md`。
 
@@ -10,9 +10,10 @@
 ```text
 tasks/                    # 权威任务工作区；每个任务维护唯一环境、布局与成功判据
 src/so101_sim_robot/
-├── evaluation/           # plan、选择、benchmark/sweep 编排、摘要与持久化
+├── evaluation/           # PBench 编排与持久化
+├── pbench/               # 冻结规则、显式布局、连续 prompt、计分与汇总
 ├── simulation/           # 控制、观测与三相机单文件拼接视频原语
-├── tasks/                # 显式注册的 DESK01 v2 / Tic-Tac-Toe 评测插件
+├── tasks/                # 数据采集任务插件；PBench 不依赖单任务 checkpoint 声明
 ├── protocol/             # so101-sim-policy-v1 合同
 ├── providers/            # Provider API、registry 与模型专属 Worker
 └── runtime/              # Broker、IPC、framing、supervisor 与 Worker 基建
@@ -57,8 +58,8 @@ uv sync --extra studio
 uv sync --extra studio --extra teleop
 ```
 
-使用 `uv run so101-sim-robot run` 自动评测 checkpoint 的训练数据集，或用
-`uv run so101-sim-robot benchmark` 运行固定计划。
+使用 `uv run so101-sim-robot benchmark --suite pbench_v1` 运行显式布局的 9×3
+连续任务评测。旧 `run`、train-seen/heldout 抽样和布局 seed 已从 CLI 移除。
 
 协议、部署配置与运行示例见 [`docs/03-sim-evaluation.md`](docs/03-sim-evaluation.md)。
 Mac 本机使用 SO101 leader 采集仿真 LeRobot v2.1 数据见

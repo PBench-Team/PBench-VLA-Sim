@@ -1,0 +1,243 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+
+import numpy as np
+
+from so101_sim_robot.pbench import runner
+
+
+class _Arm:
+    def __init__(self) -> None:
+        self.current = np.zeros(6)
+        self.lo = np.full(6, -2.0)
+        self.hi = np.full(6, 2.0)
+        self.aids = np.arange(6)
+
+    def qpos(self) -> np.ndarray:
+        return self.current.copy()
+
+
+class _Scene:
+    def __init__(self) -> None:
+        self.model = SimpleNamespace(opt=SimpleNamespace(timestep=0.001))
+        self.data = SimpleNamespace(ctrl=np.zeros(6))
+        self.arm = _Arm()
+        self.env = self
+        self.closed = False
+        self.freeze_calls = 0
+
+    def freeze_initial_state(self) -> None:
+        self.freeze_calls += 1
+
+    def snapshot(self) -> dict:
+        return {"marker": self.freeze_calls, "qpos": self.arm.qpos().tolist()}
+
+    def evaluate(self, condition: dict) -> tuple[bool, dict]:
+        success = condition["kind"] != "gate_false"
+        return success, {"kind": condition["kind"]}
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class _Worker:
+    def __init__(self) -> None:
+        self.resets: list[str] = []
+        outside = np.array([0.10, 0, 0, 0, 0, 0], dtype=float)
+        self.actions = np.stack([outside, *([np.zeros(6)] * 25)])
+
+    def request(self, message_type: str, payload: dict) -> dict:
+        if message_type == "reset":
+            self.resets.append(payload["episode_id"])
+            return {"reset": True}
+        assert message_type == "infer"
+        return {"actions": self.actions.tolist(), "timing": {}}
+
+
+class _ObservationBuilder:
+    def __init__(self, *_args) -> None:
+        pass
+
+    def build(self, prompt: str) -> tuple[dict, dict]:
+        return {"prompt": prompt}, {"preprocess_ms": 0.0}
+
+
+class _Video:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.frames = 0
+
+    def capture(self, _env) -> None:
+        self.frames += 1
+
+    def close(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_bytes(b"video")
+
+
+def test_continuous_prompts_use_one_scene_and_skip_after_failed_gate(
+    monkeypatch, tmp_path: Path
+) -> None:
+    scene = _Scene()
+    scene_module = ModuleType("so101_sim_robot.pbench.scenes")
+    scene_module.make_scene = lambda _task_id, _layout: scene  # type: ignore[attr-defined]
+    base_module = ModuleType("tasks.common.scene_base")
+    base_module.ROBOT_INITIAL_QPOS_RAD = np.zeros(6)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "so101_sim_robot.pbench.scenes", scene_module)
+    monkeypatch.setitem(sys.modules, "tasks.common.scene_base", base_module)
+    monkeypatch.setattr(runner, "ObservationBuilder", _ObservationBuilder)
+    monkeypatch.setattr(runner, "CompositeVideoWriter", _Video)
+
+    def advance(_model, data, _steps) -> None:
+        scene.arm.current = np.asarray(data.ctrl, dtype=float).copy()
+
+    monkeypatch.setattr(runner, "advance_physics", advance)
+    worker = _Worker()
+    rule = {
+        "prompts": [
+            {
+                "id": "first",
+                "text": "first prompt",
+                "max_duration_s": 5.0,
+                "gate": [],
+                "nodes": [
+                    {
+                        "id": "first_node",
+                        "kind": "grasp",
+                        "weight": 0.5,
+                        "depends_on": [],
+                    }
+                ],
+            },
+            {
+                "id": "second",
+                "text": "second prompt",
+                "max_duration_s": 5.0,
+                "gate": [{"kind": "gate_false"}],
+                "nodes": [
+                    {
+                        "id": "second_node",
+                        "kind": "place",
+                        "weight": 0.5,
+                        "depends_on": ["first_node"],
+                    }
+                ],
+            },
+        ]
+    }
+    result, error = runner.run_trial(
+        task_id="2-1",
+        round_id=1,
+        rule=rule,
+        layout={},
+        trial_hash="hash",
+        worker=worker,
+        metadata={
+            "action_spec": {"representation": "joint_position", "dim": 6},
+            "chunk_size": 26,
+            "capabilities": {"inference_seed": False},
+        },
+        output_dir=tmp_path,
+        control={
+            "execute_horizon": 26,
+            "action_ema_alpha": 1.0,
+            "inference_seed": 42,
+            "home_tolerances_rad": [0.04] * 6,
+            "max_duration_s": None,
+        },
+    )
+    assert error is None
+    assert scene.freeze_calls == 1
+    assert scene.closed
+    assert worker.resets == ["2-1_round1_first"]
+    assert result["score"] == 0.5
+    assert result["prompts"][0]["termination"] == "policy_returned_home"
+    assert result["prompts"][1]["status"] == "skipped"
+    assert result["prompts"][1]["termination"] == "gate_failed"
+
+
+def test_timeout_uses_runner_home_without_scoring_that_phase(
+    monkeypatch, tmp_path: Path
+) -> None:
+    scene = _Scene()
+    scene_module = ModuleType("so101_sim_robot.pbench.scenes")
+    scene_module.make_scene = lambda _task_id, _layout: scene  # type: ignore[attr-defined]
+    base_module = ModuleType("tasks.common.scene_base")
+    base_module.ROBOT_INITIAL_QPOS_RAD = np.zeros(6)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "so101_sim_robot.pbench.scenes", scene_module)
+    monkeypatch.setitem(sys.modules, "tasks.common.scene_base", base_module)
+    monkeypatch.setattr(runner, "ObservationBuilder", _ObservationBuilder)
+    monkeypatch.setattr(runner, "CompositeVideoWriter", _Video)
+
+    def advance(_model, data, _steps) -> None:
+        scene.arm.current = np.asarray(data.ctrl, dtype=float).copy()
+
+    monkeypatch.setattr(runner, "advance_physics", advance)
+    auto_calls = []
+
+    def fake_auto_home(_scene, _home, _tolerances, *, capture) -> dict:
+        auto_calls.append(True)
+        _scene.arm.current = np.zeros(6)
+        capture()
+        return {
+            "success": True,
+            "interpolation_frames": 1,
+            "follow_frames": 25,
+        }
+
+    monkeypatch.setattr(runner, "auto_home", fake_auto_home)
+    rule = {
+        "prompts": [
+            {
+                "id": "only",
+                "text": "only prompt",
+                "max_duration_s": 5.0,
+                "gate": [],
+                "nodes": [
+                    {
+                        "id": "node",
+                        "kind": "grasp",
+                        "weight": 1.0,
+                        "depends_on": [],
+                    }
+                ],
+            }
+        ]
+    }
+    result, error = runner.run_trial(
+        task_id="1-1",
+        round_id=1,
+        rule=rule,
+        layout={},
+        trial_hash="hash",
+        worker=_Worker(),
+        metadata={
+            "action_spec": {"representation": "joint_position", "dim": 6},
+            "chunk_size": 26,
+            "capabilities": {"inference_seed": False},
+        },
+        output_dir=tmp_path,
+        control={
+            "execute_horizon": 26,
+            "action_ema_alpha": 1.0,
+            "inference_seed": 42,
+            "home_tolerances_rad": [0.04] * 6,
+            "max_duration_s": 0.12,
+        },
+    )
+    assert error is None
+    assert auto_calls == [True]
+    assert result["score"] == 1.0
+    assert result["prompts"][0]["termination"] == "timeout_auto_home"
+    assert result["prompts"][0]["return_method"] == "runner"
+
+
+def test_failed_runner_home_blocks_following_prompts() -> None:
+    assert (
+        runner._home_failure_reason("first", "runner_failed", {"success": True})
+        == "home_failed_after_first"
+    )
+    assert runner._home_failure_reason("first", "policy", {"success": True}) is None
