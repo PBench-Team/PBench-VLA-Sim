@@ -18,6 +18,7 @@ from tasks.desk01_v2.catalog import (
 )
 
 AssetRole = Literal["box", "block"]
+AssetOrientation = Literal["flat", "upright"]
 
 TABLE_X_BOUNDS_M = (-0.225, 0.225)
 TABLE_Y_BOUNDS_M = (0.0, 0.450)
@@ -29,6 +30,9 @@ BOX_WALL_M = 0.010
 MAX_LAYOUT_ATTEMPTS = 2_000
 MAX_POSE_ATTEMPTS_PER_ASSET = 250
 SAMPLING_MODES = ("task_layout", "task_layout_restricted")
+CUBOID_UPRIGHT_PROBABILITY = 0.40
+BLOCK_HEIGHT_M = 0.030
+CUBOID_UPRIGHT_HEIGHT_M = 0.050
 
 TASK_BLOCK_CENTER_Y_MAX_M = {"D4": 0.180}
 TASK_BOX_LAYOUTS_M: dict[str, dict[str, dict[str, tuple[float, float]]]] = {
@@ -63,12 +67,13 @@ TASK_BOX_LAYOUTS_M: dict[str, dict[str, dict[str, tuple[float, float]]]] = {
 
 @dataclass(frozen=True)
 class AssetPlacement:
-    """One catalog asset materialized at a planar pose."""
+    """One catalog asset materialized at a sampled pose."""
 
     asset_id: str
     role: AssetRole
     center_m: tuple[float, float, float]
     yaw_rad: float
+    orientation: AssetOrientation = "flat"
 
     @property
     def center_xy(self) -> np.ndarray:
@@ -80,7 +85,9 @@ class AssetPlacement:
             "role": self.role,
             "center_m": list(self.center_m),
             "yaw_rad": self.yaw_rad,
+            "orientation": self.orientation,
         }
+
 
 @dataclass(frozen=True)
 class SceneInstance:
@@ -118,6 +125,7 @@ class SceneInstance:
             "boxes": [item.to_dict() for item in self.boxes],
             "blocks": [item.to_dict() for item in self.blocks],
         }
+
 
 def task_layout_ids(scene: dict[str, Any], task_index: int) -> tuple[str, ...]:
     """Return the named box layouts allowed for one scene/task."""
@@ -203,7 +211,11 @@ INITIAL_ROBOT_EXCLUSION_RECTS_M = (
 )
 
 
-def _local_parts(role: AssetRole, attrs: dict[str, str]) -> tuple[_LocalRect, ...]:
+def _local_parts(
+    role: AssetRole,
+    attrs: dict[str, str],
+    orientation: AssetOrientation = "flat",
+) -> tuple[_LocalRect, ...]:
     if role == "box":
         half = (
             BOX_OUTER_X_M[attrs["size"]] / 2.0,
@@ -212,6 +224,9 @@ def _local_parts(role: AssetRole, attrs: dict[str, str]) -> tuple[_LocalRect, ..
         return (_LocalRect((0.0, 0.0), half),)
 
     shape = attrs["shape"]
+    if shape == "cuboid" and orientation == "upright":
+        extent_x = BLOCK_EXTENT_XY_M[shape][0]
+        return (_LocalRect((0.0, 0.0), (extent_x / 2.0, BLOCK_HEIGHT_M / 2.0)),)
     if shape == "l_block":
         # Matches tasks.assets.desk.model._block_collision_xml exactly.
         return (
@@ -225,10 +240,11 @@ def _local_parts(role: AssetRole, attrs: dict[str, str]) -> tuple[_LocalRect, ..
 def _initial_robot_collision_parts(
     role: AssetRole,
     attrs: dict[str, str],
+    orientation: AssetOrientation = "flat",
 ) -> tuple[_LocalRect, ...]:
     """Return asset solids in the robot's initial 0--60 mm height band."""
     if role == "block":
-        return _local_parts(role, attrs)
+        return _local_parts(role, attrs, orientation)
     outer_x = BOX_OUTER_X_M[attrs["size"]]
     outer_y = BOX_OUTER_Y_M[attrs["size"]]
     return (
@@ -310,7 +326,7 @@ def placement_parts(
             placement.yaw_rad,
             inflate_m=inflate_m,
         )
-        for part in _local_parts(placement.role, attrs)
+        for part in _local_parts(placement.role, attrs, placement.orientation)
     )
 
 
@@ -321,7 +337,7 @@ def placement_corners(
     """Return each exact footprint part as four world-space corners."""
     return tuple(
         _rect_corners(part, placement.center_xy, placement.yaw_rad)
-        for part in _local_parts(placement.role, attrs)
+        for part in _local_parts(placement.role, attrs, placement.orientation)
     )
 
 
@@ -354,7 +370,11 @@ def _placement_overlaps_initial_robot_proxy(
             placement.yaw_rad,
             inflate_m=inflate,
         )
-        for part in _initial_robot_collision_parts(placement.role, attrs)
+        for part in _initial_robot_collision_parts(
+            placement.role,
+            attrs,
+            placement.orientation,
+        )
     )
     robot_parts = tuple(
         _rect_world(
@@ -396,7 +416,11 @@ def _fits_table(placement: AssetPlacement, attrs: dict[str, str]) -> bool:
     corners = np.vstack(
         [
             _rect_corners(part, placement.center_xy, placement.yaw_rad)
-            for part in _local_parts(placement.role, attrs)
+            for part in _local_parts(
+                placement.role,
+                attrs,
+                placement.orientation,
+            )
         ]
     )
     return bool(
@@ -416,10 +440,14 @@ def _center_sampling_bounds(
     role: AssetRole,
     attrs: dict[str, str],
     yaw_rad: float,
+    orientation: AssetOrientation,
 ) -> tuple[tuple[float, float], tuple[float, float]] | None:
     origin = np.zeros(2)
     corners = np.vstack(
-        [_rect_corners(part, origin, yaw_rad) for part in _local_parts(role, attrs)]
+        [
+            _rect_corners(part, origin, yaw_rad)
+            for part in _local_parts(role, attrs, orientation)
+        ]
     )
     x_bounds = (
         TABLE_X_BOUNDS_M[0] + TABLE_EDGE_CLEARANCE_M - float(corners[:, 0].min()),
@@ -445,20 +473,70 @@ def _sample_pose(
     rng: np.random.Generator,
     role: AssetRole,
     attrs: dict[str, str],
+    orientation: AssetOrientation,
 ) -> AssetPlacement | None:
     yaw = float(rng.uniform(-math.pi, math.pi))
-    bounds = _center_sampling_bounds(role, attrs, yaw)
+    bounds = _center_sampling_bounds(role, attrs, yaw, orientation)
     if bounds is None:
         return None
     x_bounds, y_bounds = bounds
     x = float(rng.uniform(*x_bounds))
     y = float(rng.uniform(*y_bounds))
-    z = 0.0 if role == "box" else 0.015
+    if role == "box":
+        z = 0.0
+    elif orientation == "upright":
+        z = CUBOID_UPRIGHT_HEIGHT_M / 2.0
+    else:
+        z = BLOCK_HEIGHT_M / 2.0
     return AssetPlacement(
         asset_id=attrs["id"],
         role=role,
         center_m=(x, y, z),
         yaw_rad=yaw,
+        orientation=orientation,
+    )
+
+
+def _sample_orientation(
+    rng: np.random.Generator,
+    role: AssetRole,
+    attrs: dict[str, str],
+) -> AssetOrientation:
+    if role == "block" and attrs["shape"] == "cuboid":
+        return "upright" if float(rng.random()) < CUBOID_UPRIGHT_PROBABILITY else "flat"
+    return "flat"
+
+
+def block_rotation_matrix(
+    yaw_rad: float,
+    orientation: AssetOrientation,
+) -> np.ndarray:
+    """Return the block-local to world rotation for a sampled pose."""
+    c, s = math.cos(yaw_rad), math.sin(yaw_rad)
+    if orientation == "flat":
+        return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    if orientation == "upright":
+        return np.array([[c, 0.0, s], [s, 0.0, -c], [0.0, 1.0, 0.0]])
+    raise ValueError(f"unsupported block orientation {orientation!r}")
+
+
+def block_quaternion_wxyz(
+    yaw_rad: float,
+    orientation: AssetOrientation,
+) -> tuple[float, float, float, float]:
+    """Return ``Rz(yaw)`` or ``Rz(yaw) * Rx(pi/2)`` as a quaternion."""
+    half_yaw = yaw_rad / 2.0
+    c, s = math.cos(half_yaw), math.sin(half_yaw)
+    if orientation == "flat":
+        return (c, 0.0, 0.0, s)
+    if orientation != "upright":
+        raise ValueError(f"unsupported block orientation {orientation!r}")
+    half_roll = math.sqrt(0.5)
+    return (
+        c * half_roll,
+        c * half_roll,
+        s * half_roll,
+        s * half_roll,
     )
 
 
@@ -503,9 +581,10 @@ def instantiate_scene(
         placed: list[AssetPlacement] = list(boxes)
         for role, attrs in order:
             accepted = None
+            orientation = _sample_orientation(rng, role, attrs)
             for _ in range(MAX_POSE_ATTEMPTS_PER_ASSET):
                 proposal_count += 1
-                candidate = _sample_pose(rng, role, attrs)
+                candidate = _sample_pose(rng, role, attrs, orientation)
                 if candidate is None or not _fits_table(candidate, attrs):
                     rejections["outside_table"] += 1
                     continue
@@ -596,6 +675,13 @@ def validate_instance_geometry(
             errors.append(f"{item.asset_id}: pose contains non-finite values")
             continue
         attrs = attrs_by_id.get(item.asset_id)
+        if item.orientation == "upright" and (
+            item.role != "block" or attrs is None or attrs.get("shape") != "cuboid"
+        ):
+            errors.append(
+                f"{item.asset_id}: upright orientation is only valid for cuboids"
+            )
+            continue
         if attrs is not None and not _fits_table(item, attrs):
             errors.append(f"{item.asset_id}: oriented footprint leaves the table")
         if not _block_center_is_reachable(item):
@@ -648,12 +734,16 @@ def validate_instance_geometry(
 __all__ = [
     "ASSET_CLEARANCE_M",
     "BLOCK_REACH_RADIUS_M",
+    "CUBOID_UPRIGHT_PROBABILITY",
     "SAMPLING_MODES",
+    "TABLE_EDGE_CLEARANCE_M",
     "TASK_BLOCK_CENTER_Y_MAX_M",
     "TASK_BOX_LAYOUTS_M",
-    "TABLE_EDGE_CLEARANCE_M",
+    "AssetOrientation",
     "AssetPlacement",
     "SceneInstance",
+    "block_quaternion_wxyz",
+    "block_rotation_matrix",
     "instantiate_scene",
     "placement_corners",
     "placements_overlap",

@@ -276,6 +276,10 @@ def _aggregate_manifest(
         "reliability_target_met": reliability_target_met,
         "reliability_warning": reliability_warning,
         "sampling_mode": _same_value(manifests, "sampling_mode"),
+        "cuboid_upright_probability": _required_same_value(
+            manifests,
+            "cuboid_upright_probability",
+        ),
         "object_order": _same_value(manifests, "object_order", "left_to_right"),
         "layout_ids": sorted({str(row["layout_id"]) for row in selected_episodes}),
         "layout_id_counts": dict(

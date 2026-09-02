@@ -8,6 +8,8 @@ DESK01 v2 是当前唯一有效的桌面连续夹取与分拣任务。生产范�
 - `data/scenes.json`：D1–D5 资产、targets 与指令语义；该文件的 SHA-256 同时绑定采集数据和
   闭环评测。
 - `layout.py`：命名盒位、连续随机物块、碰撞间距与 D4 的 `y <= 0.180 m` 受限采样域。
+- 长方体每次布局独立按 40% 概率立放；立放时按 30×30×50 mm 高方块处理，使用正方体式
+  顶部双轴夹取并保持立放入盒，其余 60% 延续原平放策略。
 - `data/collection_plan.json`：每个 segment 的 layout、采样模式、seed、attempt 上限和成功配额。
 
 D1–D5 均只夹取有目标盒的物块，并按初始中心 `(x, block_id)` 从左到右执行。D4 的两个盒位
@@ -24,7 +26,8 @@ D1–D5 均只夹取有目标盒的物块，并按初始中心 `(x, block_id)` �
 - 仅完整成功且通过语义、回位、Parquet、trace、三路训练视频及可选 preview 哈希审核的
   episode 进入 LeRobot v2.1。每个 attempt 都写入 `meta/trials.jsonl`。
 - manifest 保持 `task=desk01_v2`、`scene_catalog_sha256`、`object_order=left_to_right` 和逐
-  episode `layout_id`；D4/D5 分段会自动合并并重新校验全部文件。
+  episode `layout_id` / `block_orientations`，并声明 `cuboid_upright_probability=0.40`；D4/D5
+  分段会自动合并并重新校验全部文件。
 
 ## 采集
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 
 @dataclass(frozen=True)
@@ -36,6 +36,7 @@ class PlacementCandidate:
     target_box_id: str
     center_m: tuple[float, float, float]
     yaw_rad: float
+    orientation: Literal["flat", "upright"] = "flat"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -43,6 +44,7 @@ class PlacementCandidate:
             "target_box_id": self.target_box_id,
             "center_m": list(self.center_m),
             "yaw_rad": self.yaw_rad,
+            "orientation": self.orientation,
         }
 
 

@@ -36,7 +36,11 @@ from tasks.desk01_v2.expert.models import (
     PlanningFailure,
 )
 from tasks.desk01_v2.layout import (
+    BLOCK_HEIGHT_M,
+    CUBOID_UPRIGHT_HEIGHT_M,
     AssetPlacement,
+    block_quaternion_wxyz,
+    block_rotation_matrix,
     placement_corners,
     placements_overlap,
 )
@@ -141,11 +145,16 @@ def _release_object_center_z_m(block, box: BoxInstance) -> float:
 def _local_grasp_library(
     shape: str,
     profile: str = "production",
+    orientation: str = "flat",
 ) -> tuple[
     tuple[str, tuple[float, float, float], tuple[float, float, float], float], ...
 ]:
     if profile not in {"production", "expanded_v2"}:
         raise ValueError(f"unsupported grasp profile {profile!r}")
+    if orientation not in {"flat", "upright"}:
+        raise ValueError(f"unsupported block orientation {orientation!r}")
+    if orientation == "upright" and shape != "cuboid":
+        raise ValueError("upright grasp strategy is only valid for cuboids")
     if profile == "expanded_v2":
         z_offsets = (0.0, 0.004, 0.008)
         if shape == "cube":
@@ -169,6 +178,29 @@ def _local_grasp_library(
                 )
             )
         if shape == "cuboid":
+            if orientation == "upright":
+                return tuple(
+                    (
+                        (
+                            f"upright_axis_{axis}_offset_{offset_mm:+d}mm_"
+                            f"height_{height_mm:+d}mm"
+                        ),
+                        (
+                            0.0 if axis == "x" else offset_mm / 1000.0,
+                            height_m,
+                            offset_mm / 1000.0 if axis == "x" else 0.0,
+                        ),
+                        (1.0, 0.0, 0.0) if axis == "x" else (0.0, 0.0, 1.0),
+                        0.030,
+                    )
+                    for axis in ("x", "z")
+                    for offset_mm in (-6, 0, 6)
+                    for height_mm, height_m in zip(
+                        (0, 4, 8),
+                        z_offsets,
+                        strict=True,
+                    )
+                )
             short_axis = tuple(
                 (
                     f"short_axis_x_offset_{offset_mm:+d}mm_height_{height_mm:+d}mm",
@@ -227,6 +259,21 @@ def _local_grasp_library(
             ("axis_y", (0.0, 0.0, GRASP_Z_OFFSET_M), (0.0, 1.0, 0.0), 0.030),
         )
     if shape == "cuboid":
+        if orientation == "upright":
+            return tuple(
+                (
+                    f"upright_axis_{axis}_offset_{offset_mm:+d}mm",
+                    (
+                        0.0 if axis == "x" else offset_mm / 1000.0,
+                        GRASP_Z_OFFSET_M,
+                        offset_mm / 1000.0 if axis == "x" else 0.0,
+                    ),
+                    (1.0, 0.0, 0.0) if axis == "x" else (0.0, 0.0, 1.0),
+                    0.030,
+                )
+                for axis in ("x", "z")
+                for offset_mm in (-6, 0, 6)
+            )
         return (
             (
                 "short_y_neg",
@@ -292,6 +339,7 @@ def _local_grasp_library(
 def _signed_local_grasp_library(
     shape: str,
     profile: str = "production",
+    orientation: str = "flat",
 ) -> tuple[
     tuple[str, tuple[float, float, float], tuple[float, float, float], float],
     ...,
@@ -301,6 +349,7 @@ def _signed_local_grasp_library(
     for candidate_id, point, axis, opening in _local_grasp_library(
         shape,
         profile,
+        orientation,
     ):
         for suffix, sign in (("pos", 1.0), ("neg", -1.0)):
             direction = f"fixed_{suffix}" if profile == "expanded_v2" else suffix
@@ -330,6 +379,7 @@ def generate_grasp_candidates(
     for candidate_id, local_point, local_axis, opening in _signed_local_grasp_library(
         block.shape,
         profile,
+        block.orientation,
     ):
         world_point = center + rotation @ np.asarray(local_point, dtype=float)
         world_axis = rotation @ np.asarray(local_axis, dtype=float)
@@ -354,6 +404,8 @@ def grasp_geometry_priority(grasp: GraspCandidate) -> int:
     """Prefer long, continuous faces after a candidate is feasible."""
     candidate_id = grasp.candidate_id
     if grasp.shape == "cuboid":
+        if candidate_id.startswith("upright_"):
+            return 0
         return int(not candidate_id.startswith(("short_", "short_axis_")))
     if grasp.shape == "l_block":
         order = (
@@ -426,12 +478,17 @@ def _placement_candidates_for_block(
     box = _box_by_name(env, target_box_id)
     attrs = {"id": block_id, "shape": block.shape}
     opening_half = box_opening_m(box.kind) / 2.0 - PLACE_EDGE_CLEARANCE_M
-    z = BOX_FLOOR_M + float(BLOCK_SPECS[block.shape]["extent_m"][2]) / 2.0
+    block_height_m = (
+        CUBOID_UPRIGHT_HEIGHT_M
+        if block.shape == "cuboid" and block.orientation == "upright"
+        else BLOCK_HEIGHT_M
+    )
+    z = BOX_FLOOR_M + block_height_m / 2.0
     preserve_yaw = math.remainder(
         block.yaw_rad - box.yaw_rad,
         2.0 * math.pi,
     )
-    if block.shape == "cube":
+    if block.shape == "cube" or block.orientation == "upright":
         relative_yaws = (preserve_yaw,)
     elif block.shape == "cuboid":
         # Keep both signed directions even though the footprint has 180°
@@ -463,6 +520,7 @@ def _placement_candidates_for_block(
             role="block",
             center_m=(box.center_xy[0], box.center_xy[1], z),
             yaw_rad=yaw,
+            orientation=block.orientation,
         )
         local_corners = np.vstack(
             [
@@ -498,6 +556,7 @@ def _placement_candidates_for_block(
                     target_box_id=target_box_id,
                     center_m=(float(world_xy[0]), float(world_xy[1]), z),
                     yaw_rad=float(yaw),
+                    orientation=block.orientation,
                 )
             )
     candidates.sort(
@@ -533,7 +592,10 @@ def plan_box_placement_options(
 
     arm = Arm(env.model, env.data)
     checker = KinematicCollisionChecker(env, arm)
-    entry_cache: dict[tuple[str, tuple[float, float, float], float], bool] = {}
+    entry_cache: dict[
+        tuple[str, tuple[float, float, float], float, str],
+        bool,
+    ] = {}
     per_box_options: list[tuple[dict[str, PlacementCandidate], ...]] = []
     # Stable ordering makes the later round-robin combination reproducible.
     for box_id, block_ids in sorted(
@@ -597,6 +659,7 @@ def plan_box_placement_options(
                 role="block",
                 center_m=candidate.center_m,
                 yaw_rad=candidate.yaw_rad,
+                orientation=candidate.orientation,
             )
             for other_id, other_candidate in assigned.items():
                 other = _block_by_name(env, other_id)
@@ -605,6 +668,7 @@ def plan_box_placement_options(
                     role="block",
                     center_m=other_candidate.center_m,
                     yaw_rad=other_candidate.yaw_rad,
+                    orientation=other_candidate.orientation,
                 )
                 if placements_overlap(
                     pose,
@@ -618,6 +682,7 @@ def plan_box_placement_options(
                 block_id,
                 candidate.center_m,
                 round(candidate.yaw_rad, 9),
+                candidate.orientation,
             )
             if entry_key not in entry_cache:
                 entry_cache[entry_key] = _placement_entry_is_free(
@@ -671,6 +736,7 @@ def plan_box_placement_options(
                         block_id,
                         candidate.center_m,
                         round(candidate.yaw_rad, 9),
+                        candidate.orientation,
                     )
                     for block_id, candidate in solution.items()
                 )
@@ -709,6 +775,7 @@ def plan_box_placement_options(
                         block_id,
                         candidate.center_m,
                         round(candidate.yaw_rad, 9),
+                        candidate.orientation,
                     )
                     for block_id, candidate in completion.items()
                 )
@@ -1045,12 +1112,15 @@ def _placement_entry_is_free(
         planning_stats.placement_entry_checks += 1
     block = _block_by_name(env, block_id)
     box = _box_by_name(env, placement.target_box_id)
-    c, s = math.cos(placement.yaw_rad), math.sin(placement.yaw_rad)
-    rotation = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    rotation = block_rotation_matrix(
+        placement.yaw_rad,
+        placement.orientation,
+    )
     start_q = arm.qpos()
     max_opening = _pad_span_m(arm, OPEN_GRIPPER_PCT) - 0.002
     for _, local_point, local_axis, required_opening in _signed_local_grasp_library(
-        block.shape
+        block.shape,
+        orientation=placement.orientation,
     ):
         if required_opening > max_opening:
             continue
@@ -1406,8 +1476,10 @@ def _plan_one_object(
 
         local_point = np.asarray(grasp.local_point_m)
         local_axis = np.asarray(grasp.local_pinch_axis)
-        c, s = math.cos(placement.yaw_rad), math.sin(placement.yaw_rad)
-        target_rotation = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+        target_rotation = block_rotation_matrix(
+            placement.yaw_rad,
+            placement.orientation,
+        )
         place_grasp_point = (
             np.asarray(placement.center_m) + target_rotation @ local_point
         )
@@ -1567,13 +1639,13 @@ def _set_block_pose(env, placement: PlacementCandidate) -> None:
         env.model, mujoco.mjtObj.mjOBJ_JOINT, f"{placement.block_id}_free"
     )
     address = int(env.model.jnt_qposadr[joint])
-    half_yaw = placement.yaw_rad / 2.0
+    quaternion = block_quaternion_wxyz(
+        placement.yaw_rad,
+        placement.orientation,
+    )
     env.data.qpos[address : address + 7] = [
         *placement.center_m,
-        math.cos(half_yaw),
-        0.0,
-        0.0,
-        math.sin(half_yaw),
+        *quaternion,
     ]
     velocity_address = int(env.model.jnt_dofadr[joint])
     env.data.qvel[velocity_address : velocity_address + 6] = 0.0
@@ -1614,6 +1686,7 @@ def _plan_episode_with_placements(
                     completed.block_id,
                     completed.placement.center_m,
                     round(completed.placement.yaw_rad, 9),
+                    completed.placement.orientation,
                 )
                 for completed in plans
             )
@@ -1621,6 +1694,7 @@ def _plan_episode_with_placements(
                 block_id,
                 placement.center_m,
                 round(placement.yaw_rad, 9),
+                placement.orientation,
                 completed_placements,
                 tuple(np.round(action_start, 9)),
                 tuple(sorted(excluded_grasp_candidates.get(block_id, set()))),

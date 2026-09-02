@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from tasks.assets.desk.model import BlockInstance, BoxInstance
 
 from tasks.desk01_v2.catalog import TASK_NAME, get_scene, scene_for_task
-from tasks.desk01_v2.layout import SceneInstance
+from tasks.desk01_v2.layout import SceneInstance, block_quaternion_wxyz
 
 
 @dataclass
@@ -92,6 +92,11 @@ def make_env(
             center_m=tuple(block_poses[block["id"]].center_m),
             color=block["color"],
             yaw_rad=block_poses[block["id"]].yaw_rad,
+            orientation=block_poses[block["id"]].orientation,
+            quaternion_wxyz=block_quaternion_wxyz(
+                block_poses[block["id"]].yaw_rad,
+                block_poses[block["id"]].orientation,
+            ),
         )
         for block in active_scene["blocks"]
     )

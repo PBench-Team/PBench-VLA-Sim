@@ -5,7 +5,7 @@ from __future__ import annotations
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import mujoco
 import numpy as np
@@ -107,6 +107,7 @@ class BlockInstance:
     center_m: tuple[float, float, float]
     color: str
     yaw_rad: float = 0.0
+    orientation: Literal["flat", "upright"] = "flat"
     quaternion_wxyz: tuple[float, float, float, float] | None = None
 
 

@@ -50,6 +50,7 @@ from tasks.desk01_v2.environment import make_env
 from tasks.desk01_v2.expert.execution import ACTION_HOLD_CONTROL_TICKS
 from tasks.desk01_v2.expert.fallback import execute_with_grasp_fallback
 from tasks.desk01_v2.expert.models import EpisodePlan
+from tasks.desk01_v2.layout import CUBOID_UPRIGHT_PROBABILITY
 
 
 @dataclass
@@ -289,6 +290,10 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
                     "layout_seed": layout_seed,
                     "sampling_mode": prepared.instance.sampling_mode,
                     "layout_id": prepared.instance.layout_id,
+                    "block_orientations": {
+                        block.asset_id: block.orientation
+                        for block in prepared.instance.blocks
+                    },
                 }
             )
             print(
@@ -409,6 +414,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         "reliability_target_met": reliability_target_met,
         "reliability_warning": reliability_warning,
         "sampling_mode": args.sampling_mode,
+        "cuboid_upright_probability": CUBOID_UPRIGHT_PROBABILITY,
         "object_order": "left_to_right",
         "layout_id": args.layout_id,
         "layout_ids": sorted(
