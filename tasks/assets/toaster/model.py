@@ -165,12 +165,33 @@ DYNAMIC_COLLISION = (
 
 @dataclass(frozen=True)
 class ToasterScene:
-    """Placement of the toaster and the connected two-part bread-box assembly."""
+    """Placement of the toaster and optional independent bread-box parts."""
 
     toaster_center_xy_m: tuple[float, float] = (0.124, 0.331)
     toaster_yaw_rad: float = 0.0
     bread_box_center_m: tuple[float, float, float] = (-0.116, 0.270, 0.005)
     bread_box_yaw_rad: float = float(np.pi / 2.0)
+    toaster_z_m: float = 0.0
+    front_box_position_m: tuple[float, float, float] | None = None
+    front_box_quaternion_wxyz: tuple[float, float, float, float] | None = None
+    rear_box_position_m: tuple[float, float, float] | None = None
+    rear_box_quaternion_wxyz: tuple[float, float, float, float] | None = None
+
+    def __post_init__(self) -> None:
+        overrides = (
+            self.front_box_position_m,
+            self.front_box_quaternion_wxyz,
+            self.rear_box_position_m,
+            self.rear_box_quaternion_wxyz,
+        )
+        if any(value is not None for value in overrides) and not all(
+            value is not None for value in overrides
+        ):
+            raise ValueError("independent toaster boxes require both complete poses")
+
+    @property
+    def independent_boxes(self) -> bool:
+        return self.front_box_position_m is not None
 
     def _bread_box_part_center_m(self, side: str) -> tuple[float, float, float]:
         local_x = BREAD_BOX_PART_LOCAL_CENTER_X_M[side]
@@ -184,11 +205,29 @@ class ToasterScene:
 
     @property
     def bread_box_left_center_m(self) -> tuple[float, float, float]:
+        if self.front_box_position_m is not None:
+            return self.front_box_position_m
         return self._bread_box_part_center_m("left")
 
     @property
     def bread_box_right_center_m(self) -> tuple[float, float, float]:
+        if self.rear_box_position_m is not None:
+            return self.rear_box_position_m
         return self._bread_box_part_center_m("right")
+
+    def bread_box_part_quaternion_wxyz(
+        self, side: str
+    ) -> tuple[float, float, float, float]:
+        if side == "left" and self.front_box_quaternion_wxyz is not None:
+            return self.front_box_quaternion_wxyz
+        if side == "right" and self.rear_box_quaternion_wxyz is not None:
+            return self.rear_box_quaternion_wxyz
+        half = self.bread_box_yaw_rad / 2.0
+        return (float(np.cos(half)), 0.0, 0.0, float(np.sin(half)))
+
+    def bread_box_part_yaw_rad(self, side: str) -> float:
+        w, _x, _y, z = self.bread_box_part_quaternion_wxyz(side)
+        return float(2.0 * np.arctan2(z, w))
 
 
 def _quat_z(yaw_rad: float) -> str:
@@ -285,7 +324,7 @@ def container_initial_bread_pose(
             center_z - BREAD_COLLISION_LOCAL_Z_M * cosine,
         ]
     )
-    yaw = scene.bread_box_yaw_rad
+    yaw = scene.bread_box_part_yaw_rad(side)
     cos_yaw, sin_yaw = float(np.cos(yaw)), float(np.sin(yaw))
     center = (
         scene.bread_box_left_center_m
@@ -421,7 +460,7 @@ def _toaster_xml(scene: ToasterScene) -> str:
     x, y = scene.toaster_center_xy_m
     pivot = ROCKER_PIVOT_M
     return f"""
-    <body name="toaster" pos="{x} {y} 0" quat="{_quat_z(scene.toaster_yaw_rad)}">
+    <body name="toaster" pos="{x} {y} {scene.toaster_z_m}" quat="{_quat_z(scene.toaster_yaw_rad)}">
       <geom name="toaster_base_plate_visual" type="mesh" mesh="toaster_base_plate"
             material="toaster_black" contype="0" conaffinity="0" group="2" mass="0"/>
       <geom name="toaster_body_visual" type="mesh" mesh="toaster_toaster_body"
@@ -552,6 +591,28 @@ def _bread_box_part_xml(side: str) -> str:
 
 
 def _bread_box_xml(scene: ToasterScene) -> str:
+    if scene.independent_boxes:
+        parts = []
+        for side, center in (
+            ("left", scene.bread_box_left_center_m),
+            ("right", scene.bread_box_right_center_m),
+        ):
+            mesh_name, mesh_offset_x, _half_width = BREAD_BOX_PARTS[side]
+            quaternion = scene.bread_box_part_quaternion_wxyz(side)
+            parts.append(
+                f"""
+    <body name="toaster_bread_box_{side}"
+          pos="{center[0]} {center[1]} {center[2]}"
+          quat="{quaternion[0]} {quaternion[1]} {quaternion[2]} {quaternion[3]}">
+      <geom name="toaster_bread_box_{side}_visual" type="mesh"
+            mesh="toaster_{mesh_name}"
+            pos="{mesh_offset_x} {BREAD_BOX_MESH_OFFSET_Y_M} 0"
+            material="toaster_grey"
+            contype="0" conaffinity="0" group="2" mass="0"/>
+      {_bread_box_collision_xml(side, mesh_offset_x)}
+    </body>"""
+            )
+        return "\n".join(parts)
     center = scene.bread_box_center_m
     return f"""
     <body name="toaster_bread_box_assembly"
@@ -640,43 +701,43 @@ def compile_model(model_name: str, scene: ToasterScene) -> mujoco.MjModel:
 __all__ = [
     "ARM_ACTUATOR_KV",
     "ARM_JOINT_DAMPING",
+    "BREAD_BOX_DIVIDER_LEAN_RAD",
+    "BREAD_BOX_FLOOR_TOP_LOCAL_Z_M",
+    "BREAD_BOX_MESH_OFFSET_Y_M",
+    "BREAD_BOX_OPENING_HALF_Y_M",
+    "BREAD_BOX_PANEL_LEAN_RAD",
+    "BREAD_BOX_PARTS",
+    "BREAD_BOX_PART_LOCAL_CENTER_X_M",
+    "BREAD_BOX_REST_PANEL_NORMAL",
+    "BREAD_BOX_REST_PANEL_OFFSET_M",
+    "BREAD_BOX_RIM_LOCAL_Z_M",
     "BREAD_CENTERS_M",
     "BREAD_COLLISION_HALF_X_M",
     "BREAD_COLLISION_HALF_Y_M",
     "BREAD_COLLISION_HALF_Z_M",
     "BREAD_COLLISION_LOCAL_Z_M",
     "BREAD_TILT_ANGLE_RAD",
-    "CONTAINER_BREAD_LEAN_RAD",
-    "BREAD_BOX_FLOOR_TOP_LOCAL_Z_M",
-    "BREAD_BOX_DIVIDER_LEAN_RAD",
-    "BREAD_BOX_MESH_OFFSET_Y_M",
-    "BREAD_BOX_PANEL_LEAN_RAD",
-    "BREAD_BOX_OPENING_HALF_Y_M",
-    "BREAD_BOX_PART_LOCAL_CENTER_X_M",
-    "BREAD_BOX_PARTS",
-    "BREAD_BOX_REST_PANEL_NORMAL",
-    "BREAD_BOX_REST_PANEL_OFFSET_M",
-    "BREAD_BOX_RIM_LOCAL_Z_M",
     "BUTTON_TRAVEL_M",
+    "CONTAINER_BREAD_LEAN_RAD",
     "ROCKER_RANGE_RAD",
     "SLIDER_HOME_LIFT_M",
     "SLIDER_RANGE_M",
     "SLIDER_RECESS_Z_M",
     "SLIDER_SHOE_Z_M",
-    "TOASTER_STATIC_COLLISION_ASSETS",
-    "TOASTER_SLOT_COLLISION_ASSETS",
-    "TOASTER_UPPER_ASSEMBLY_OFFSET_Z_M",
     "TILTED_TOASTER_BREAD_Z_M",
+    "TOASTER_SLOT_COLLISION_ASSETS",
     "TOASTER_SLOT_FLOOR_TOP_Z_M",
+    "TOASTER_STATIC_COLLISION_ASSETS",
     "TOASTER_TILTED_Y_OFFSET_M",
     "TOASTER_TILTED_Z_OFFSET_M",
+    "TOASTER_UPPER_ASSEMBLY_OFFSET_Z_M",
     "ToasterScene",
     "bread_box_collision_geom_names",
-    "container_initial_bread_pose",
-    "toaster_slot_collision_geom_names",
-    "toaster_static_collision_geom_names",
     "compile_model",
+    "container_initial_bread_pose",
     "scene_xml",
     "toaster_initial_bread_pose",
     "toaster_slot_center_m",
+    "toaster_slot_collision_geom_names",
+    "toaster_static_collision_geom_names",
 ]

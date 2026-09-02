@@ -25,7 +25,7 @@ def _microwave_env():
 
 
 def _toaster_env():
-    from tasks.toaster.environment import make_env
+    from tasks.toaster_v2.environment import make_env
 
     return make_env()
 
@@ -39,6 +39,40 @@ def _tic_tac_toe_env():
 
 SCENE_FACTORIES = [_desk_env, _microwave_env, _toaster_env, _tic_tac_toe_env]
 SCENE_IDS = ["desk", "microwave", "toaster", "tic_tac_toe"]
+
+CAMERA_NAMES = ("wrist_cam", "overhead_left_cam", "overhead_right_cam")
+
+
+def _camera_config(model: mujoco.MjModel) -> dict[str, tuple[np.ndarray, np.ndarray, float]]:
+    config = {}
+    for name in CAMERA_NAMES:
+        camera = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_CAMERA, name)
+        assert camera >= 0
+        config[name] = (
+            model.cam_pos[camera].copy(),
+            model.cam_quat[camera].copy(),
+            float(model.cam_fovy[camera]),
+        )
+    return config
+
+
+def test_formal_tasks_share_the_toaster_v2_camera_config() -> None:
+    reference_env = _toaster_env()
+    try:
+        reference = _camera_config(reference_env.model)
+    finally:
+        reference_env.close()
+
+    for factory in (_desk_env, _microwave_env, _tic_tac_toe_env):
+        env = factory()
+        try:
+            actual = _camera_config(env.model)
+            for name in CAMERA_NAMES:
+                np.testing.assert_allclose(actual[name][0], reference[name][0])
+                np.testing.assert_allclose(actual[name][1], reference[name][1])
+                assert actual[name][2] == pytest.approx(reference[name][2])
+        finally:
+            env.close()
 
 
 @pytest.mark.parametrize(

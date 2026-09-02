@@ -95,6 +95,7 @@ class BoxInstance:
     center_xy: tuple[float, float]
     color: str
     yaw_rad: float = 0.0
+    center_z_m: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -106,6 +107,7 @@ class BlockInstance:
     center_m: tuple[float, float, float]
     color: str
     yaw_rad: float = 0.0
+    quaternion_wxyz: tuple[float, float, float, float] | None = None
 
 
 def box_opening_m(kind: str) -> np.ndarray:
@@ -142,8 +144,8 @@ def box_interior(box: BoxInstance, clearance_m: float = 0.0) -> dict[str, object
         "x_max": float(world_corners[:, 0].max()),
         "y_min": float(world_corners[:, 1].min()),
         "y_max": float(world_corners[:, 1].max()),
-        "bottom_z": BOX_FLOOR_M,
-        "rim_z": BOX_HEIGHT_M,
+        "bottom_z": box.center_z_m + BOX_FLOOR_M,
+        "rim_z": box.center_z_m + BOX_HEIGHT_M,
     }
 
 
@@ -174,7 +176,7 @@ def _box_xml(box: BoxInstance) -> str:
     wall_z = BOX_FLOOR_M + (BOX_HEIGHT_M - BOX_FLOOR_M) / 2.0
     wall_half_z = (BOX_HEIGHT_M - BOX_FLOOR_M) / 2.0
     return f"""
-    <body name="{box.name}" pos="{x:.8f} {y:.8f} 0" quat="{quat}">
+    <body name="{box.name}" pos="{x:.8f} {y:.8f} {box.center_z_m:.8f}" quat="{quat}">
       <geom name="{box.name}_visual" type="mesh" mesh="desk_box_{box.kind}_visual"
             pos="{visual_pos[0]:.8f} {visual_pos[1]:.8f} 0"
             rgba="{COLORS[box.color]}" contype="0" conaffinity="0"
@@ -229,8 +231,12 @@ def _block_xml(block: BlockInstance) -> str:
     spec = BLOCK_SPECS[block.shape]
     extent = spec["extent_m"]
     center = block.center_m
-    half_yaw = block.yaw_rad / 2.0
-    quat = f"{np.cos(half_yaw):.9f} 0 0 {np.sin(half_yaw):.9f}"
+    if block.quaternion_wxyz is None:
+        half_yaw = block.yaw_rad / 2.0
+        quaternion = (np.cos(half_yaw), 0.0, 0.0, np.sin(half_yaw))
+    else:
+        quaternion = block.quaternion_wxyz
+    quat = " ".join(f"{value:.9f}" for value in quaternion)
     visual_pos = -extent / 2.0
     return f"""
     <body name="{block.name}" pos="{center[0]:.8f} {center[1]:.8f} {center[2]:.8f}"
@@ -251,7 +257,9 @@ def scene_xml(
 ) -> str:
     """Build a DESK_STL scene on the authoritative common table."""
     assets = _mesh_assets(boxes, blocks)
-    world = "\n".join([*(_box_xml(box) for box in boxes), *(_block_xml(b) for b in blocks)])
+    world = "\n".join(
+        [*(_box_xml(box) for box in boxes), *(_block_xml(b) for b in blocks)]
+    )
     return f"""
 <mujoco model="{model_name}">
   <option timestep="{DESK_PHYSICS_TIMESTEP_S}" gravity="0 0 -9.81" integrator="implicitfast"
@@ -291,7 +299,7 @@ def compile_model(
     finally:
         path.unlink(missing_ok=True)
 
-    apply_common_model_config(model, override_wrist_camera=False)
+    apply_common_model_config(model)
     # The included SO101 model declares a 5 ms timestep after this scene's
     # <option>, so enforce the desk task's intended 1 ms physics rate here.
     model.opt.timestep = DESK_PHYSICS_TIMESTEP_S

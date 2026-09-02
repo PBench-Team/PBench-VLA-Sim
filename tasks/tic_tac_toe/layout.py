@@ -239,7 +239,9 @@ def world_to_board_xy(board: BoardInstance, world_xy: np.ndarray) -> np.ndarray:
 
 def cell_world_center(board: BoardInstance, cell: int) -> np.ndarray:
     xy = board_to_world_xy(board, cell_local_center(cell))
-    return np.array([xy[0], xy[1], PIECE_CENTER_Z_ON_BOARD_M], dtype=float)
+    return np.array(
+        [xy[0], xy[1], board.center_z_m + PIECE_CENTER_Z_ON_BOARD_M], dtype=float
+    )
 
 
 def cell_local_bounds(

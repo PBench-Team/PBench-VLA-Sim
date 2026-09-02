@@ -83,11 +83,13 @@ DYNAMIC_COLLISION = (
 
 @dataclass(frozen=True)
 class MicrowavePose:
-    """Initial articulation; appliance and tiramisu placement stay fixed."""
+    """Initial appliance root pose and articulation."""
 
     drawer_extension_m: float = 0.0
     door_angle_rad: float = 0.0
     lever_angle_rad: float = LEVER_VERTICAL_RAD
+    root_position_m: tuple[float, float, float] = MICROWAVE_ROOT_POSITION_M
+    root_yaw_rad: float = 0.0
 
     @property
     def right_door_angle_rad(self) -> float:
@@ -194,7 +196,8 @@ def assembly_xml(pose: MicrowavePose = DEFAULT_POSE) -> str:
     door_mesh = tuple(-value for value in DOOR_PIVOT_M)
     lever_mesh = tuple(-value for value in LEVER_PIVOT_M)
     return f"""
-    <body name="microwave" pos="{_vector(MICROWAVE_ROOT_POSITION_M)}">
+    <body name="microwave" pos="{_vector(pose.root_position_m)}"
+          quat="{math.cos(pose.root_yaw_rad / 2.0):.9f} 0 0 {math.sin(pose.root_yaw_rad / 2.0):.9f}">
       {_group_geoms(STATIC_PARTS, zero)}
       {_group_collision_geoms(STATIC_PARTS, zero, dynamic=False)}
       <body name="microwave_drawer">
@@ -345,7 +348,7 @@ def compile_model(
         model = mujoco.MjModel.from_xml_path(str(path))
     finally:
         path.unlink(missing_ok=True)
-    apply_common_model_config(model, override_wrist_camera=False)
+    apply_common_model_config(model)
     for asset_name in ("drawer", "door", "lever_knob"):
         for geom_name in collision_geom_names(asset_name):
             geom = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, geom_name)
@@ -369,9 +372,9 @@ __all__ = [
     "DOOR_PIVOT_M",
     "DOOR_RANGE_RAD",
     "DRAWER_FLOOR_TOP_LOCAL_Z_M",
+    "DRAWER_HANDLE_LOCAL_Y_M",
     "DRAWER_OPENING_CENTER_LOCAL_M",
     "DRAWER_OPENING_HALF_XY_M",
-    "DRAWER_HANDLE_LOCAL_Y_M",
     "DRAWER_RANGE_M",
     "DRAWER_RIM_LOCAL_Z_M",
     "LEVER_PIVOT_M",
@@ -379,9 +382,9 @@ __all__ = [
     "LEVER_UPPER_SITE_AT_RIGHT_M",
     "LEVER_VERTICAL_RAD",
     "MICROWAVE_ROOT_POSITION_M",
-    "MicrowavePose",
     "TIRAMISU_HALF_SIZE_M",
     "TIRAMISU_INITIAL_CENTER_M",
+    "MicrowavePose",
     "assembly_xml",
     "collision_geom_names",
     "compile_model",

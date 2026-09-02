@@ -62,6 +62,7 @@ COLORS = {
 class BoardInstance:
     center_xy: tuple[float, float]
     yaw_rad: float = 0.0
+    center_z_m: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,7 @@ class PieceInstance:
     center_m: tuple[float, float, float]
     yaw_rad: float = 0.0
     initial_cell: int | None = None
+    quaternion_wxyz: tuple[float, float, float, float] | None = None
 
 
 def _board_xml(board: BoardInstance) -> str:
@@ -123,14 +125,14 @@ def _board_xml(board: BoardInstance) -> str:
             f'<geom name="board_{name}" type="box" '
             f'size="{size[0]:.8f} {size[1]:.8f} {size[2]:.8f}" '
             f'pos="{pos[0]:.8f} {pos[1]:.8f} {pos[2]:.8f}" '
-            f'{STATIC_COLLISION}/>'
+            f"{STATIC_COLLISION}/>"
         )
         for name, size, pos in walls
     )
     return f"""
-    <body name="board" pos="{x:.8f} {y:.8f} 0" quat="{quat}">
+    <body name="board" pos="{x:.8f} {y:.8f} {board.center_z_m:.8f}" quat="{quat}">
       <geom name="board_visual" type="mesh" mesh="tic_tac_toe_board_visual"
-            pos="0 0 -0.015" rgba="{COLORS['board']}"
+            pos="0 0 -0.015" rgba="{COLORS["board"]}"
             contype="0" conaffinity="0" group="2" mass="0"/>
       <geom name="board_floor" type="box"
             size="{BOARD_EXTENT_M / 2.0:.8f} {BOARD_EXTENT_M / 2.0:.8f}
@@ -144,8 +146,12 @@ def _piece_xml(piece: PieceInstance) -> str:
     if piece.side not in {"black", "white"}:
         raise ValueError(f"unsupported piece side {piece.side!r}")
     center = piece.center_m
-    half_yaw = piece.yaw_rad / 2.0
-    quat = f"{np.cos(half_yaw):.9f} 0 0 {np.sin(half_yaw):.9f}"
+    if piece.quaternion_wxyz is None:
+        half_yaw = piece.yaw_rad / 2.0
+        quaternion = (np.cos(half_yaw), 0.0, 0.0, np.sin(half_yaw))
+    else:
+        quaternion = piece.quaternion_wxyz
+    quat = " ".join(f"{value:.9f}" for value in quaternion)
     return f"""
     <body name="{piece.name}"
           pos="{center[0]:.8f} {center[1]:.8f} {center[2]:.8f}"
@@ -206,7 +212,7 @@ def compile_model(
         model = mujoco.MjModel.from_xml_path(str(path))
     finally:
         path.unlink(missing_ok=True)
-    apply_common_model_config(model, override_wrist_camera=False)
+    apply_common_model_config(model)
     model.opt.timestep = PHYSICS_TIMESTEP_S
     return model
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import mujoco
@@ -16,10 +16,10 @@ from tasks.desk01_v2.layout import SceneInstance
 
 @dataclass
 class DeskEnv:
-    model: "mujoco.MjModel"
-    data: "mujoco.MjData"
-    boxes: tuple["BoxInstance", ...]
-    blocks: tuple["BlockInstance", ...]
+    model: mujoco.MjModel
+    data: mujoco.MjData
+    boxes: tuple[BoxInstance, ...]
+    blocks: tuple[BlockInstance, ...]
     scene: dict[str, Any]
     instance: SceneInstance
     _camera_renderer: Any = field(default=None, init=False, repr=False)
@@ -81,6 +81,7 @@ def make_env(
             center_xy=tuple(box_poses[box["id"]].center_m[:2]),
             color=box["color"],
             yaw_rad=box_poses[box["id"]].yaw_rad,
+            center_z_m=box_poses[box["id"]].center_m[2],
         )
         for box in active_scene["boxes"]
     )

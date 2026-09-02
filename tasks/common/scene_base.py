@@ -1,4 +1,4 @@
-"""所有 v2 任务共用的桌面、坐标系和双相机配置。"""
+"""所有正式任务共用的桌面、坐标系和三相机配置。"""
 
 from __future__ import annotations
 
@@ -214,20 +214,13 @@ def reset_task_data(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     mujoco.mj_forward(model, data)
 
 
-def apply_common_model_config(
-    model: mujoco.MjModel,
-    *,
-    override_wrist_camera: bool = True,
-) -> None:
-    """在编译后固定 SO101 朝向与全局滑动摩擦，并按需覆盖腕部相机内外参。"""
+def apply_common_model_config(model: mujoco.MjModel) -> None:
+    """在编译后统一 SO101 朝向、滑动摩擦和腕部相机内外参。"""
     base = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "base")
     yaw = np.radians(ROBOT_YAW_DEG) / 2.0
     model.body_pos[base] = [0.0, ROBOT_BASE_Y_M, 0.0]
     model.body_quat[base] = [np.cos(yaw), 0.0, 0.0, np.sin(yaw)]
     model.geom_friction[:, 0] = SLIDING_FRICTION
-
-    if not override_wrist_camera:
-        return
 
     camera = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_CAMERA, WRIST_CAMERA_NAME)
     if camera < 0:
