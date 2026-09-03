@@ -1,8 +1,7 @@
 # 任务命令手册
 
 本文只说明当前任务如何验证、采集和发布数据。任务语义、随机范围和成功判据仍以各任务的
-`README.md` 为准；闭环模型评测见 [`../docs/03-sim-evaluation.md`](../docs/03-sim-evaluation.md)，
-Mac leader 遥操见 [`../docs/04-mac-sim-teleop.md`](../docs/04-mac-sim-teleop.md)。
+`README.md` 为准；闭环模型评测见 [`../docs/03-sim-evaluation.md`](../docs/03-sim-evaluation.md)。
 
 ## 统一环境
 
@@ -43,9 +42,7 @@ artifacts/datasets/sim/<task>/<RUN_ID>_<description>/
 | `desk01_v2` | `collect` | 单命令 `--workers` | 自动写成 9 个 task 数据集 |
 | `tic_tac_toe` | `collect-all` | CLI 内部默认 4 shard / 4 worker | 自动合并并生成 1 个数据集 |
 | `microwave` | `validate-v2` 后 `collect` | CLI 内部固定 7 worker | 自动 preflight、采集、合并和验证 |
-| `toaster` | `s2`（历史） | CLI 内部最多 40 case | 旧实现，保留不改 |
 | `toaster_v2` | `collect` | CLI 内部最多 24 个 job | 上一版 192/196（3.7 门禁）。语义成功可采，见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md) |
-| `toaster_v3` | `search --scope covered` | CLI 内部最多 48 个 job | 不改动作；共享桌面只降不升；联合 (x,y,z) 44/82 |
 
 ## DESK01 v2
 
@@ -227,63 +224,6 @@ env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 collect \
 
 `fit` 只给出毫米级布局建议，不改 `layout.py`。五组布局坐标保持冻结。
 详见 [`toaster_v2/README.md`](toaster_v2/README.md) 与 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。
-
-## Toaster v3
-
-独立检测入口，不改 `toaster_v2`，不改数据集动作。五个布局共用一个桌面高度（**只允许降低或保持，不能抬高**），场景 XY 用按钮/滑杆/放置确定，夹取失败只动面包初始位。
-覆盖格 82 条：抬高已禁止。联合 (x, y, z) 扫描 **44/82**（共享高度 0 mm）。当前结论见 [`toaster_v3/STATUS.md`](toaster_v3/STATUS.md)。
-统一加紧（不改 v2）：
-
-```bash
-env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v3 eval \
-  --policy frozen --scope covered --trajectories 3 \
-  --max-workers 8 --no-video --grip-squeeze-rad 0.06 \
-  --output-dir "$TOASTER_V3"
-```
-
-```bash
-TOASTER_V3="$ARTIFACTS_ROOT/tasks/toaster_v3/${RUN_ID}_search_lower_covered"
-
-env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v3 catalog
-env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v3 propose
-
-env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v3 search \
-  --scope covered --trajectories 3 \
-  --max-workers 8 \
-  --output-dir "$TOASTER_V3"
-```
-
-桌面高度已锁在 ≤0 之后，用 `--skip-table-z` 只继续搜 XY。
-
-## Toaster（历史）
-
-旧 `tasks.toaster` 保留不改。当时处于 S2，只能生成策略、静态门禁和三视角审核证据。
-完整覆盖范围由旧 catalog 决定，范围外的 `(layout, task)` 会记入 `skipped_cases`。
-
-```bash
-TOASTER_S2="$ARTIFACTS_ROOT/tasks/toaster/${RUN_ID}_real_covered_s2"
-
-env MUJOCO_GL=egl uv run --locked python -m tasks.toaster catalog
-
-env MUJOCO_GL=egl uv run --locked python -m tasks.toaster s2 \
-  --max-workers 32 \
-  --output-dir "$TOASTER_S2"
-
-jq '{automatic_checks_passed, selected_checks_passed, counts,
-     failed_cases, skipped_cases, manual_review_status}' \
-  "$TOASTER_S2/validation_report.json"
-```
-
-单案例调试并保存三视角视频：
-
-```bash
-env MUJOCO_GL=egl uv run --locked python -m tasks.toaster probe \
-  --layout 0 --task task2 \
-  --output "$TOASTER_S2/layout0_task2.mp4"
-```
-
-自动检查通过后仍需人工审片，才能进入 S3。当前状态见
-[`toaster/S2_STATUS.md`](toaster/S2_STATUS.md)。
 
 ## 发布到归档目录
 

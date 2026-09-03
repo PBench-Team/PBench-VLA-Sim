@@ -34,8 +34,6 @@ uv sync
 ```bash
 uv sync                         # 仿真、评测、采集
 uv sync --extra dev             # 测试与静态检查
-uv sync --extra studio          # Web Studio
-uv sync --extra studio --extra teleop  # Mac 物理 leader
 ```
 
 所有入口都从项目目录使用 `uv run`：

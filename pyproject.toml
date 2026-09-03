@@ -23,8 +23,6 @@ dev = ["pytest>=8.0", "ruff>=0.9"]
 collision-assets = ["coacd==1.0.11", "scipy>=1.14", "trimesh==4.11.2"]
 # tools/toaster_export_clips.py reads the real LeRobot dataset; Mac only.
 real-clips = ["pandas>=2.2", "pyarrow>=16"]
-studio = ["fastapi>=0.115", "uvicorn>=0.30", "opencv-python>=4.8"]
-teleop = ["lerobot[feetech]>=0.5.0,<0.6"]
 
 [project.scripts]
 so101-sim-robot = "so101_sim_robot.cli:main"

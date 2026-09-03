@@ -6,7 +6,7 @@ from so101_sim_robot.evaluation.session import build_provenance
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGE = ROOT / "src/so101_sim_robot"
-ACTIVE_PYTHON_ROOTS = (ROOT / "src", ROOT / "tasks", ROOT / "sim_collect_studio")
+ACTIVE_PYTHON_ROOTS = (ROOT / "src", ROOT / "tasks")
 
 
 def _python_text(root: Path) -> str:

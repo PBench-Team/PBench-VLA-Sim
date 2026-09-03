@@ -50,20 +50,16 @@ uv sync
 uv run python -m tasks.desk01_v2 collect --help
 ```
 
-测试、Web Studio 和物理 leader 按需安装 extra：
+测试依赖按需安装：
 
 ```bash
 uv sync --extra dev
-uv sync --extra studio
-uv sync --extra studio --extra teleop
 ```
 
 使用 `uv run so101-sim-robot benchmark --suite pbench_v1` 运行显式布局的 9×3
 连续任务评测。旧 `run`、train-seen/heldout 抽样和布局 seed 已从 CLI 移除。
 
 协议、部署配置与运行示例见 [`docs/03-sim-evaluation.md`](docs/03-sim-evaluation.md)。
-Mac 本机使用 SO101 leader 采集仿真 LeRobot v2.1 数据见
-[`docs/04-mac-sim-teleop.md`](docs/04-mac-sim-teleop.md)。
 
 训练使用 `starVLA` 的 Python 3.10 conda 环境；配方保存在 StarVLA 的 `examples/`：
 
