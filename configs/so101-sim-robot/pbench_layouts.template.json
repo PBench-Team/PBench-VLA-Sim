@@ -2,14 +2,965 @@
   "schema": "so101-pbench-layouts-v1",
   "suite_id": "pbench_v1",
   "trials": {
-    "1-1": {},
-    "1-2": {},
-    "1-3": {},
-    "2-1": {},
-    "2-2": {},
-    "2-3": {},
-    "3-1": {},
-    "3-2": {},
-    "3-3": {}
+    "1-1": {
+      "1": {
+        "board": {
+          "position_m": [0.1, 0.3, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "pieces": [
+          {
+            "id": "black_piece",
+            "color": "black",
+            "initial_cell": null,
+            "pose": {
+              "position_m": [-0.14, 0.095, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "placed_2_black",
+            "color": "black",
+            "initial_cell": 2,
+            "pose": {
+              "position_m": [0.1655, 0.3655, 0.02],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "placed_4_black",
+            "color": "black",
+            "initial_cell": 4,
+            "pose": {
+              "position_m": [0.1, 0.3, 0.02],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "placed_5_white",
+            "color": "white",
+            "initial_cell": 5,
+            "pose": {
+              "position_m": [0.1655, 0.3, 0.02],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "placed_6_white",
+            "color": "white",
+            "initial_cell": 6,
+            "pose": {
+              "position_m": [0.0345, 0.2345, 0.02],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ]
+      },
+      "2": {
+        "board": {
+          "position_m": [0.1, 0.3, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "pieces": [
+          {
+            "id": "white_piece",
+            "color": "white",
+            "initial_cell": null,
+            "pose": {
+              "position_m": [-0.06, 0.135, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "placed_0_black",
+            "color": "black",
+            "initial_cell": 0,
+            "pose": {
+              "position_m": [0.0345, 0.3655, 0.02],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "placed_3_white",
+            "color": "white",
+            "initial_cell": 3,
+            "pose": {
+              "position_m": [0.0345, 0.3, 0.02],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "placed_4_black",
+            "color": "black",
+            "initial_cell": 4,
+            "pose": {
+              "position_m": [0.1, 0.3, 0.02],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ]
+      },
+      "3": {
+        "board": {
+          "position_m": [0.1, 0.3, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "pieces": [
+          {
+            "id": "black_piece",
+            "color": "black",
+            "initial_cell": null,
+            "pose": {
+              "position_m": [0.14, 0.095, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "placed_0_white",
+            "color": "white",
+            "initial_cell": 0,
+            "pose": {
+              "position_m": [0.0345, 0.3655, 0.02],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "placed_2_black",
+            "color": "black",
+            "initial_cell": 2,
+            "pose": {
+              "position_m": [0.1655, 0.3655, 0.02],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "placed_4_black",
+            "color": "black",
+            "initial_cell": 4,
+            "pose": {
+              "position_m": [0.1, 0.3, 0.02],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "placed_6_white",
+            "color": "white",
+            "initial_cell": 6,
+            "pose": {
+              "position_m": [0.0345, 0.2345, 0.02],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ]
+      }
+    },
+    "1-2": {
+      "1": {
+        "boxes": [
+          {
+            "id": "medium_red",
+            "size": "medium",
+            "color": "red",
+            "pose": {
+              "position_m": [-0.09, 0.27, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "small_yellow",
+            "size": "small",
+            "color": "yellow",
+            "pose": {
+              "position_m": [0.14, 0.27, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "id": "red_cuboid",
+            "shape": "cuboid",
+            "color": "red",
+            "pose": {
+              "position_m": [-0.125, 0.13, 0.025],
+              "quaternion_wxyz": [0.707106781, 0.707106781, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "red_l_block",
+            "shape": "l_block",
+            "color": "red",
+            "pose": {
+              "position_m": [0.175, 0.115, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "blue_cuboid",
+            "shape": "cuboid",
+            "color": "blue",
+            "pose": {
+              "position_m": [0.11, 0.175, 0.015],
+              "quaternion_wxyz": [0.923879533, 0.0, 0.0, 0.382683432]
+            }
+          },
+          {
+            "id": "green_cuboid",
+            "shape": "cuboid",
+            "color": "green",
+            "pose": {
+              "position_m": [-0.165, 0.075, 0.025],
+              "quaternion_wxyz": [0.707106781, 0.707106781, 0.0, 0.0]
+            }
+          }
+        ]
+      },
+      "2": {
+        "boxes": [
+          {
+            "id": "medium_red",
+            "size": "medium",
+            "color": "red",
+            "pose": {
+              "position_m": [-0.09, 0.27, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "small_yellow",
+            "size": "small",
+            "color": "yellow",
+            "pose": {
+              "position_m": [0.14, 0.27, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "id": "red_cuboid",
+            "shape": "cuboid",
+            "color": "red",
+            "pose": {
+              "position_m": [-0.13, 0.09, 0.015],
+              "quaternion_wxyz": [0.923879533, 0.0, 0.0, 0.382683432]
+            }
+          },
+          {
+            "id": "red_l_block",
+            "shape": "l_block",
+            "color": "red",
+            "pose": {
+              "position_m": [0.17, 0.075, 0.015],
+              "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+            }
+          },
+          {
+            "id": "blue_cuboid",
+            "shape": "cuboid",
+            "color": "blue",
+            "pose": {
+              "position_m": [0.115, 0.18, 0.025],
+              "quaternion_wxyz": [0.707106781, 0.707106781, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "green_cuboid",
+            "shape": "cuboid",
+            "color": "green",
+            "pose": {
+              "position_m": [0.115, 0.13, 0.015],
+              "quaternion_wxyz": [0.707106781, 0.0, 0.0, -0.707106781]
+            }
+          }
+        ]
+      },
+      "3": {
+        "boxes": [
+          {
+            "id": "medium_red",
+            "size": "medium",
+            "color": "red",
+            "pose": {
+              "position_m": [-0.09, 0.27, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "small_yellow",
+            "size": "small",
+            "color": "yellow",
+            "pose": {
+              "position_m": [0.14, 0.27, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "id": "red_cuboid",
+            "shape": "cuboid",
+            "color": "red",
+            "pose": {
+              "position_m": [0.115, 0.18, 0.025],
+              "quaternion_wxyz": [0.707106781, 0.707106781, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "red_l_block",
+            "shape": "l_block",
+            "color": "red",
+            "pose": {
+              "position_m": [-0.18, 0.095, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "blue_cuboid",
+            "shape": "cuboid",
+            "color": "blue",
+            "pose": {
+              "position_m": [-0.125, 0.115, 0.025],
+              "quaternion_wxyz": [0.707106781, 0.707106781, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "green_cuboid",
+            "shape": "cuboid",
+            "color": "green",
+            "pose": {
+              "position_m": [0.175, 0.115, 0.015],
+              "quaternion_wxyz": [0.923879533, 0.0, 0.0, -0.382683432]
+            }
+          }
+        ]
+      }
+    },
+    "1-3": {
+      "1": {
+        "boxes": [
+          {
+            "id": "small_red",
+            "size": "small",
+            "color": "red",
+            "pose": {
+              "position_m": [-0.06, 0.28, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "small_blue",
+            "size": "small",
+            "color": "blue",
+            "pose": {
+              "position_m": [0.14, 0.22, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "id": "red_cube",
+            "shape": "cube",
+            "color": "red",
+            "pose": {
+              "position_m": [-0.16, 0.165, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "yellow_cube",
+            "shape": "cube",
+            "color": "yellow",
+            "pose": {
+              "position_m": [-0.08, 0.125, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "blue_cube",
+            "shape": "cube",
+            "color": "blue",
+            "pose": {
+              "position_m": [0.1, 0.105, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ]
+      },
+      "2": {
+        "boxes": [
+          {
+            "id": "small_red",
+            "size": "small",
+            "color": "red",
+            "pose": {
+              "position_m": [-0.06, 0.28, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "small_blue",
+            "size": "small",
+            "color": "blue",
+            "pose": {
+              "position_m": [0.14, 0.22, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "id": "red_cube",
+            "shape": "cube",
+            "color": "red",
+            "pose": {
+              "position_m": [0.17, 0.08, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "yellow_cube",
+            "shape": "cube",
+            "color": "yellow",
+            "pose": {
+              "position_m": [-0.15, 0.075, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "blue_cube",
+            "shape": "cube",
+            "color": "blue",
+            "pose": {
+              "position_m": [0.01, 0.145, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ]
+      },
+      "3": {
+        "boxes": [
+          {
+            "id": "small_red",
+            "size": "small",
+            "color": "red",
+            "pose": {
+              "position_m": [-0.06, 0.28, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "small_blue",
+            "size": "small",
+            "color": "blue",
+            "pose": {
+              "position_m": [0.14, 0.22, 0.0],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "id": "red_cube",
+            "shape": "cube",
+            "color": "red",
+            "pose": {
+              "position_m": [0.01, 0.145, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "yellow_cube",
+            "shape": "cube",
+            "color": "yellow",
+            "pose": {
+              "position_m": [0.17, 0.08, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "blue_cube",
+            "shape": "cube",
+            "color": "blue",
+            "pose": {
+              "position_m": [-0.16, 0.165, 0.015],
+              "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+            }
+          }
+        ]
+      }
+    },
+    "2-1": {
+      "1": {
+        "toaster": {
+          "position_m": [0.07, 0.342, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "front_box": {
+          "position_m": [-0.128, 0.1415, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "rear_box": {
+          "position_m": [-0.128, 0.1900395, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "breads": [
+          {
+            "id": "bread_left_slot",
+            "model_id": "left",
+            "pose": {
+              "position_m": [0.028, 0.33, 0.1300394],
+              "quaternion_wxyz": [0.984807753, 0.173648178, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "bread_front",
+            "model_id": "right",
+            "pose": {
+              "position_m": [-0.128, 0.1349974, 0.0346006],
+              "quaternion_wxyz": [0.942220781, 0.334992537, 0.0, 0.0]
+            }
+          }
+        ],
+        "mechanisms": {
+          "switch": "white",
+          "slider": "up"
+        }
+      },
+      "2": {
+        "toaster": {
+          "position_m": [0.07, 0.342, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "front_box": {
+          "position_m": [-0.128, 0.216421, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "rear_box": {
+          "position_m": [-0.128, 0.2649605, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "breads": [
+          {
+            "id": "bread_left_slot",
+            "model_id": "left",
+            "pose": {
+              "position_m": [0.028, 0.33, 0.1300394],
+              "quaternion_wxyz": [0.984807753, 0.173648178, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "bread_front",
+            "model_id": "right",
+            "pose": {
+              "position_m": [-0.128, 0.2099184, 0.0346006],
+              "quaternion_wxyz": [0.942220781, 0.334992537, 0.0, 0.0]
+            }
+          }
+        ],
+        "mechanisms": {
+          "switch": "white",
+          "slider": "up"
+        }
+      },
+      "3": {
+        "toaster": {
+          "position_m": [0.07, 0.342, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "front_box": {
+          "position_m": [-0.128, 0.1415, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "rear_box": {
+          "position_m": [-0.128, 0.2649605, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "breads": [
+          {
+            "id": "bread_left_slot",
+            "model_id": "left",
+            "pose": {
+              "position_m": [0.028, 0.33, 0.1300394],
+              "quaternion_wxyz": [0.984807753, 0.173648178, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "bread_front",
+            "model_id": "right",
+            "pose": {
+              "position_m": [-0.128, 0.1349974, 0.0346006],
+              "quaternion_wxyz": [0.942220781, 0.334992537, 0.0, 0.0]
+            }
+          }
+        ],
+        "mechanisms": {
+          "switch": "white",
+          "slider": "up"
+        }
+      }
+    },
+    "2-2": {
+      "1": {
+        "toaster": {
+          "position_m": [-0.045, 0.327, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "front_box": {
+          "position_m": [0.14, 0.124579, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "rear_box": {
+          "position_m": [0.14, 0.2480395, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "breads": [
+          {
+            "id": "bread_left_slot",
+            "model_id": "left",
+            "pose": {
+              "position_m": [-0.087, 0.315, 0.1300394],
+              "quaternion_wxyz": [0.984807753, 0.173648178, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "bread_right_slot",
+            "model_id": "right",
+            "pose": {
+              "position_m": [-0.003, 0.315, 0.1300394],
+              "quaternion_wxyz": [0.984807753, 0.173648178, 0.0, 0.0]
+            }
+          }
+        ],
+        "mechanisms": {
+          "switch": "white",
+          "slider": "up"
+        }
+      },
+      "2": {
+        "toaster": {
+          "position_m": [-0.045, 0.327, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "front_box": {
+          "position_m": [0.14, 0.1995, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "rear_box": {
+          "position_m": [0.14, 0.2480395, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "breads": [
+          {
+            "id": "bread_left_slot",
+            "model_id": "left",
+            "pose": {
+              "position_m": [-0.087, 0.315, 0.1300394],
+              "quaternion_wxyz": [0.984807753, 0.173648178, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "bread_right_slot",
+            "model_id": "right",
+            "pose": {
+              "position_m": [-0.003, 0.315, 0.1300394],
+              "quaternion_wxyz": [0.984807753, 0.173648178, 0.0, 0.0]
+            }
+          }
+        ],
+        "mechanisms": {
+          "switch": "white",
+          "slider": "up"
+        }
+      },
+      "3": {
+        "toaster": {
+          "position_m": [-0.045, 0.327, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "front_box": {
+          "position_m": [0.14, 0.124579, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "rear_box": {
+          "position_m": [0.14, 0.1731185, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "breads": [
+          {
+            "id": "bread_left_slot",
+            "model_id": "left",
+            "pose": {
+              "position_m": [-0.087, 0.315, 0.1300394],
+              "quaternion_wxyz": [0.984807753, 0.173648178, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "bread_right_slot",
+            "model_id": "right",
+            "pose": {
+              "position_m": [-0.003, 0.315, 0.1300394],
+              "quaternion_wxyz": [0.984807753, 0.173648178, 0.0, 0.0]
+            }
+          }
+        ],
+        "mechanisms": {
+          "switch": "white",
+          "slider": "up"
+        }
+      }
+    },
+    "2-3": {
+      "1": {
+        "toaster": {
+          "position_m": [-0.002, 0.33, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "front_box": {
+          "position_m": [0.166, 0.1405, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "rear_box": {
+          "position_m": [0.166, 0.2639605, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "breads": [
+          {
+            "id": "bread_front",
+            "model_id": "left",
+            "pose": {
+              "position_m": [0.166, 0.1339974, 0.0346006],
+              "quaternion_wxyz": [0.942220781, 0.334992537, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "bread_rear",
+            "model_id": "right",
+            "pose": {
+              "position_m": [0.166, 0.260864, 0.0356361],
+              "quaternion_wxyz": [0.952543834, 0.304401454, 0.0, 0.0]
+            }
+          }
+        ],
+        "mechanisms": {
+          "switch": "white",
+          "slider": "up"
+        }
+      },
+      "2": {
+        "toaster": {
+          "position_m": [-0.002, 0.33, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "front_box": {
+          "position_m": [0.166, 0.215421, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "rear_box": {
+          "position_m": [0.166, 0.2639605, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "breads": [
+          {
+            "id": "bread_front",
+            "model_id": "left",
+            "pose": {
+              "position_m": [0.166, 0.2089184, 0.0346006],
+              "quaternion_wxyz": [0.942220781, 0.334992537, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "bread_rear",
+            "model_id": "right",
+            "pose": {
+              "position_m": [0.166, 0.260864, 0.0356361],
+              "quaternion_wxyz": [0.952543834, 0.304401454, 0.0, 0.0]
+            }
+          }
+        ],
+        "mechanisms": {
+          "switch": "white",
+          "slider": "up"
+        }
+      },
+      "3": {
+        "toaster": {
+          "position_m": [-0.002, 0.33, 0.0],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "front_box": {
+          "position_m": [0.166, 0.1405, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "rear_box": {
+          "position_m": [0.166, 0.1890395, 0.005],
+          "quaternion_wxyz": [0.707106781, 0.0, 0.0, 0.707106781]
+        },
+        "breads": [
+          {
+            "id": "bread_front",
+            "model_id": "left",
+            "pose": {
+              "position_m": [0.166, 0.1339974, 0.0346006],
+              "quaternion_wxyz": [0.942220781, 0.334992537, 0.0, 0.0]
+            }
+          },
+          {
+            "id": "bread_rear",
+            "model_id": "right",
+            "pose": {
+              "position_m": [0.166, 0.185943, 0.0356361],
+              "quaternion_wxyz": [0.952543834, 0.304401454, 0.0, 0.0]
+            }
+          }
+        ],
+        "mechanisms": {
+          "switch": "white",
+          "slider": "up"
+        }
+      }
+    },
+    "3-1": {
+      "1": {
+        "microwave": {
+          "position_m": [0.05643297, 0.426, 0.077523112],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "tiramisu": {
+          "position_m": [-0.18, 0.115, 0.01185142],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 0.0,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      },
+      "2": {
+        "microwave": {
+          "position_m": [0.05643297, 0.426, 0.077523112],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "tiramisu": {
+          "position_m": [-0.13, 0.195, 0.01185142],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 0.0,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      },
+      "3": {
+        "microwave": {
+          "position_m": [0.05643297, 0.426, 0.077523112],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "tiramisu": {
+          "position_m": [0.16, 0.105, 0.01185142],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 0.0,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      }
+    },
+    "3-2": {
+      "1": {
+        "microwave": {
+          "position_m": [-0.01356703, 0.406, 0.077523112],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "tiramisu": {
+          "position_m": [-0.18, 0.115, 0.01185142],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 0.0,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      },
+      "2": {
+        "microwave": {
+          "position_m": [-0.01356703, 0.406, 0.077523112],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "tiramisu": {
+          "position_m": [-0.13, 0.195, 0.01185142],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 0.0,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      },
+      "3": {
+        "microwave": {
+          "position_m": [-0.01356703, 0.406, 0.077523112],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "tiramisu": {
+          "position_m": [0.16, 0.105, 0.01185142],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 0.0,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      }
+    },
+    "3-3": {
+      "1": {
+        "microwave": {
+          "position_m": [-0.07356703, 0.406, 0.077523112],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "tiramisu": {
+          "position_m": [-0.18, 0.135, 0.01185142],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 2.6179938779914944,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      },
+      "2": {
+        "microwave": {
+          "position_m": [-0.07356703, 0.406, 0.077523112],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "tiramisu": {
+          "position_m": [0.16, 0.105, 0.01185142],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 2.6179938779914944,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      },
+      "3": {
+        "microwave": {
+          "position_m": [-0.07356703, 0.406, 0.077523112],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "tiramisu": {
+          "position_m": [0.18, 0.325, 0.01185142],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 2.6179938779914944,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      }
+    }
   }
 }

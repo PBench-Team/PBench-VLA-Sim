@@ -6,7 +6,15 @@ import pytest
 
 pytest.importorskip("mujoco")
 
-from so101_sim_robot.pbench.scenes import make_scene
+from so101_sim_robot.pbench.rules import TASK_IDS
+from so101_sim_robot.pbench.scenes import (
+    TABLE_RGBA_GRAY,
+    TABLE_RGBA_ORANGE,
+    TABLE_RGBA_WHITE,
+    make_scene,
+    table_rgba_for_task,
+)
+from tasks.common.scene_base import TABLE_RGBA
 
 
 def _pose(position: list[float], yaw: float = 0.0) -> dict:
@@ -39,6 +47,52 @@ def _pose(position: list[float], yaw: float = 0.0) -> dict:
                 ],
             },
             "tic_tac_toe",
+        ),
+        (
+            "1-2",
+            {
+                "boxes": [
+                    {
+                        "id": "medium_red",
+                        "size": "medium",
+                        "color": "red",
+                        "pose": _pose([-0.12, 0.32, 0.0]),
+                    },
+                    {
+                        "id": "small_yellow",
+                        "size": "small",
+                        "color": "yellow",
+                        "pose": _pose([0.12, 0.32, 0.0]),
+                    },
+                ],
+                "blocks": [
+                    {
+                        "id": "red_cuboid",
+                        "shape": "cuboid",
+                        "color": "red",
+                        "pose": _pose([-0.12, 0.12, 0.015]),
+                    },
+                    {
+                        "id": "red_l_block",
+                        "shape": "l_block",
+                        "color": "red",
+                        "pose": _pose([-0.04, 0.12, 0.015]),
+                    },
+                    {
+                        "id": "blue_cuboid",
+                        "shape": "cuboid",
+                        "color": "blue",
+                        "pose": _pose([0.04, 0.12, 0.015]),
+                    },
+                    {
+                        "id": "green_cuboid",
+                        "shape": "cuboid",
+                        "color": "green",
+                        "pose": _pose([0.12, 0.12, 0.015]),
+                    },
+                ],
+            },
+            "desk",
         ),
         (
             "1-3",
@@ -125,5 +179,16 @@ def test_explicit_scene_instances_compile(
         assert scene.kind == expected_kind
         assert scene.model.nq > 0
         assert scene.model.opt.timestep == pytest.approx(0.001)
+        geom = int(scene.model.geom("table").id)
+        assert tuple(scene.model.geom_rgba[geom]) == pytest.approx(
+            table_rgba_for_task(task_id)
+        )
     finally:
         scene.close()
+
+
+def test_table_rgba_follows_task_column() -> None:
+    expected = {"1": TABLE_RGBA_ORANGE, "2": TABLE_RGBA_GRAY, "3": TABLE_RGBA_WHITE}
+    assert TABLE_RGBA_ORANGE == tuple(float(part) for part in TABLE_RGBA.split())
+    for task_id in TASK_IDS:
+        assert table_rgba_for_task(task_id) == expected[task_id.split("-")[1]]

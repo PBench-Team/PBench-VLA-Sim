@@ -9,7 +9,43 @@ from typing import Any
 import mujoco
 import numpy as np
 
+from tasks.common.scene_base import TABLE_RGBA
+
 from .layouts import yaw_from_pose
+
+
+def _rgba(value: str) -> tuple[float, float, float, float]:
+    parts = tuple(float(part) for part in value.split())
+    if len(parts) != 4:
+        raise ValueError(f"rgba must have 4 components, got {value!r}")
+    return parts
+
+
+# Column of the 3x3 suite: X-1 keeps the shared orange desk, X-2 gray, X-3 white.
+# Gray geom is pre-divided by scene lighting so eval cameras read ~sRGB 142,141,148.
+TABLE_RGBA_ORANGE = _rgba(TABLE_RGBA)
+TABLE_RGBA_GRAY = (0.358, 0.359, 0.377, 1.0)
+TABLE_RGBA_WHITE = (0.95, 0.95, 0.95, 1.0)
+_TABLE_RGBA_BY_COLUMN = {
+    "1": TABLE_RGBA_ORANGE,
+    "2": TABLE_RGBA_GRAY,
+    "3": TABLE_RGBA_WHITE,
+}
+
+
+def table_rgba_for_task(task_id: str) -> tuple[float, float, float, float]:
+    try:
+        column = task_id.split("-", 1)[1]
+        return _TABLE_RGBA_BY_COLUMN[column]
+    except (IndexError, KeyError) as error:
+        raise ValueError(f"unknown PBench table color for {task_id!r}") from error
+
+
+def _apply_table_rgba(model: mujoco.MjModel, task_id: str) -> None:
+    geom = int(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "table"))
+    if geom < 0:
+        raise KeyError("MuJoCo geom 'table' is missing")
+    model.geom_rgba[geom] = table_rgba_for_task(task_id)
 
 
 @dataclass
@@ -518,12 +554,22 @@ def _make_microwave(layout: dict[str, Any]) -> PBenchScene:
 
 def make_scene(task_id: str, layout: dict[str, Any]) -> PBenchScene:
     if task_id == "1-1":
-        return _make_tic_tac_toe(layout)
-    if task_id.startswith("1-"):
-        return _make_desk(layout)
-    if task_id.startswith("2-"):
-        return _make_toaster(layout)
-    return _make_microwave(layout)
+        scene = _make_tic_tac_toe(layout)
+    elif task_id.startswith("1-"):
+        scene = _make_desk(layout)
+    elif task_id.startswith("2-"):
+        scene = _make_toaster(layout)
+    else:
+        scene = _make_microwave(layout)
+    _apply_table_rgba(scene.model, task_id)
+    return scene
 
 
-__all__ = ["PBenchScene", "make_scene"]
+__all__ = [
+    "TABLE_RGBA_GRAY",
+    "TABLE_RGBA_ORANGE",
+    "TABLE_RGBA_WHITE",
+    "PBenchScene",
+    "make_scene",
+    "table_rgba_for_task",
+]

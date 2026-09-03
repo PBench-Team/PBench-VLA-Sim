@@ -49,9 +49,11 @@ uv run so101-sim-robot benchmark ... --round 2
 
 ## 布局合同
 
-模板位于 `configs/so101-sim-robot/pbench_layouts.template.json`。schema 固定为
-`so101-pbench-layouts-v1`，布局按 `trials.<task_id>.<round>` 保存。所有姿态使用世界坐标米和
-MuJoCo 顺序的 `quaternion_wxyz`，任何名字含 `seed` 的字段都会被拒绝。
+模板位于 `configs/so101-sim-robot/pbench_layouts.template.json`。按任务填布局时用
+`configs/so101-sim-robot/pbench_layout_prompt.md`，渲仿真图验收用
+`tools/sim_robot/render_pbench_layouts.py`。schema 固定为 `so101-pbench-layouts-v1`，
+布局按 `trials.<task_id>.<round>` 保存。所有姿态使用世界坐标米和 MuJoCo 顺序的
+`quaternion_wxyz`，任何名字含 `seed` 的字段都会被拒绝。
 
 通用姿态：
 
@@ -70,6 +72,9 @@ MuJoCo 顺序的 `quaternion_wxyz`，任何名字含 `seed` 的字段都会被�
   独立世界姿态，初态固定为白按钮、滑杆向上。
 - `3-*`：`microwave`、`tiramisu` 和门/抽屉/旋钮 `mechanisms`。Microwave 根位置与 yaw
   由布局设置。
+
+桌面颜色按列区分、三轮共用：`X-1` 保持公共橙色桌面，`X-2` 灰色，`X-3` 白色。训练任务场景
+仍使用橙色桌面，不受此规则影响。
 
 当前静态 CAD 装配只支持 yaw；若四元数带 roll/pitch，布局加载会明确拒绝。自由物体
 （棋子、DESK 物块、面包和提拉米苏）支持完整四元数。
