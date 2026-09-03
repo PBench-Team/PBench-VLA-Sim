@@ -25,3 +25,19 @@ def test_s2_cli_uses_frozen_split_by_default() -> None:
         "tasks/tic_tac_toe/data/v1_split_seed42.json"
     )
     assert args.workers == 4
+
+
+def test_collect_all_cli_defaults_to_four_parallel_shards() -> None:
+    args = _build_parser().parse_args(
+        [
+            "collect-all",
+            "--output-dir",
+            "dataset",
+            "--shard-root",
+            "shards",
+        ]
+    )
+    assert args.output_dir == Path("dataset")
+    assert args.shard_root == Path("shards")
+    assert args.num_shards == 4
+    assert args.workers == 4

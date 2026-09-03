@@ -44,10 +44,11 @@ python -m tasks.tic_tac_toe preflight \
   --shard-index 0 --num-shards 1 \
   --output-dir /path/to/artifacts/tasks/tic_tac_toe/<run>_production_preflight
 
-python -m tasks.tic_tac_toe collect \
-  --num-shards 4 --shard-index 0 \
+python -m tasks.tic_tac_toe collect-all \
+  --num-shards 4 --workers 4 \
   --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
-  --output-dir /path/to/shard_00
+  --shard-root /path/to/artifacts/tasks/tic_tac_toe/<run>_production_shards \
+  --output-dir /path/to/artifacts/datasets/sim/tic_tac_toe/<run>_production
 
 # 从冻结生产清单取前 15 条做小规模验收（棋盘位置为左后方 10、右后方 5）
 python -m tasks.tic_tac_toe collect \
@@ -55,14 +56,14 @@ python -m tasks.tic_tac_toe collect \
   --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
   --output-dir /path/to/artifacts/datasets/sim/tic_tac_toe/<run>_sample15
 
-python -m tasks.tic_tac_toe merge \
-  --shard /path/to/shard_00 --shard /path/to/shard_01 \
-  --shard /path/to/shard_02 --shard /path/to/shard_03 \
-  --output-dir /path/to/artifacts/datasets/sim/tic_tac_toe/<run>_production
+# 单分片调试或失败恢复时仍可使用 collect --shard-index/--num-shards，
+# 并用 merge 手动合并已通过门禁的完整分片。
 ```
 
 S2 自动检查 150 个生产布局、15 个代表性完整抓放和成功判定边界；preflight 与正式采集均由
-自动门禁控制。专家规划最多生成 6 个覆盖不同抓取与放置方向的静态候选，并在正式执行前通过
+自动门禁控制。`collect-all` 自动创建四个分片、并行等待全部分片通过、合并为最终数据集并执行
+150 条全量校验；任一分片失败时不会发布合并结果，证据保留在 `--shard-root`。专家规划最多生成
+6 个覆盖不同抓取与放置方向的静态候选，并在正式执行前通过
 无渲染物理资格验证；只有真实成功且无硬失败的候选才会进入 preflight 和采集。小规模试采统一
 使用生产计划的 `--limit`，每条 episode 保存三路原始视频和三画面 preview。
 

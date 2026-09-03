@@ -41,7 +41,7 @@ artifacts/datasets/sim/<task>/<RUN_ID>_<description>/
 | 任务 | 当前生产入口 | 并行方式 | 最终数据集 |
 | --- | --- | --- | --- |
 | `desk01_v2` | `collect` | 单命令 `--workers` | 自动写成 9 个 task 数据集 |
-| `tic_tac_toe` | `collect` 后 `merge` | 外部并行多个 shard | merge 后生成 1 个数据集 |
+| `tic_tac_toe` | `collect-all` | CLI 内部默认 4 shard / 4 worker | 自动合并并生成 1 个数据集 |
 | `microwave` | `validate-v2` 后 `collect` | CLI 内部固定 7 worker | 自动 preflight、采集、合并和验证 |
 | `toaster` | `s2`（历史） | CLI 内部最多 40 case | 旧实现，保留不改 |
 | `toaster_v2` | `collect` | CLI 内部最多 24 个 job | 上一版 192/196（3.7 门禁）。语义成功可采，见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md) |
@@ -77,8 +77,8 @@ env MUJOCO_GL=egl uv run --locked python -m tasks.desk01_v2 collect \
 
 ## Tic-Tac-Toe
 
-正式计划为 150 条。每个 shard 自己写完整 LeRobot 数据集，四个 shard 全部通过后再合并；
-最终 merge 会重新编号 episode、合并 metadata，并解码校验全部视频。
+正式计划为 150 条。`collect-all` 自动创建四个独立 LeRobot shard，并行等待全部 shard 通过后
+再合并；最终 merge 会重新编号 episode、合并 metadata，并解码校验全部视频。
 
 策略或场景变更后先运行 S2：
 
@@ -94,46 +94,29 @@ jq '{automatic_checks_passed, counts, failed_checks}' \
   "$TIC_S2/validation_report.json"
 ```
 
-四 shard 并行采集：
+四 shard 并行采集、合并和全量校验：
 
 ```bash
 TIC_SHARDS="$ARTIFACTS_ROOT/tasks/tic_tac_toe/${RUN_ID}_production_shards"
 TIC_DATA="$ARTIFACTS_ROOT/datasets/sim/tic_tac_toe/${RUN_ID}_production"
-mkdir -p "$TIC_SHARDS"
+env MUJOCO_GL=egl uv run --locked python -m tasks.tic_tac_toe collect-all \
+  --num-shards 4 \
+  --workers 4 \
+  --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
+  --shard-root "$TIC_SHARDS" \
+  --output-dir "$TIC_DATA"
 
-for SHARD_INDEX in 0 1 2 3; do
-  SHARD_NAME="$(printf 'shard_%02d' "$SHARD_INDEX")"
-  env MUJOCO_GL=egl uv run --locked python -m tasks.tic_tac_toe collect \
-    --num-shards 4 \
-    --shard-index "$SHARD_INDEX" \
-    --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
-    --output-dir "$TIC_SHARDS/$SHARD_NAME" \
-    >"$TIC_SHARDS/$SHARD_NAME.log" 2>&1 &
-done
-wait
-```
-
-`wait` 后必须检查四个 manifest，不能只根据进程已经退出就开始 merge：
-
-```bash
-test "$(find "$TIC_SHARDS" -path '*/meta/collection_manifest.json' | wc -l)" -eq 4
-find "$TIC_SHARDS" -path '*/meta/collection_manifest.json' \
-  -exec jq -e '.automatic_checks_passed == true' {} \;
-
-env MUJOCO_GL=egl uv run --locked python -m tasks.tic_tac_toe merge \
-  --shard "$TIC_SHARDS/shard_00" \
-  --shard "$TIC_SHARDS/shard_01" \
-  --shard "$TIC_SHARDS/shard_02" \
-  --shard "$TIC_SHARDS/shard_03" \
-  --output-dir "$TIC_DATA" \
-  --expected-episodes 150
+jq '{automatic_checks_passed, num_shards, workers, expected_episodes, failures, merge}' \
+  "$TIC_SHARDS/parallel_collection_report.json"
 
 jq '{automatic_checks_passed, scheduled_instances, saved_episodes, hard_failures, stop_reason}' \
   "$TIC_DATA/meta/collection_manifest.json"
 ```
 
-只有合并数据集的 `automatic_checks_passed=true` 才能发布。单 shard 内会依次尝试规划出的抓取
-候选；数据完整性错误或所有候选均失败才会使该 shard 失败。详细参数见
+任一 shard 失败时不会执行 merge，失败证据保留在 `TIC_SHARDS`；只有编排报告和合并数据集的
+`automatic_checks_passed=true` 才能发布。`collect` 和 `merge` 保留给单 shard 调试与失败恢复，
+不再作为正式生产主流程。单 shard 内会依次尝试规划出的抓取候选；数据完整性错误或所有候选
+均失败才会使该 shard 失败。详细参数见
 [`tic_tac_toe/README.md`](tic_tac_toe/README.md)。
 
 ## Microwave
