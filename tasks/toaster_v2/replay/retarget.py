@@ -64,14 +64,13 @@ SLOT_APPROACH_OPEN_LEAD_FRAMES = 25
 SLOT_APPROACH_OPEN_FADE_FRAMES = 8
 # The simulated toaster slot holds a slice at +20 deg; the container seats it
 # against its own printed wedge instead, at +39.1 deg in the front pocket and
-# +35.4 deg in the rear (ACTION_SPEC 1.2.1).  The real toaster slot leans its
+# +35.4 deg in the rear.  The real toaster slot leans its
 # slices at about +49 deg: the 20 deg slot seat was picked to make the
 # simulated grasp easy, never measured.  The clips record that angle per anchor
 # but the warp deliberately does not correct it: turning the tool about the
 # bread's long axis asks a 5-DoF arm for a tool yaw it cannot produce, and
 # measured 0.4-1.0 rad of unreachable wrist residual against 0.05 rad without.
 # The residual seat difference is absorbed by the slot placement gate instead.
-# Evidence: artifacts/tasks/toaster/202608261620_real_retarget/release_tilt.py.
 REAL_SLOT_SEAT_TILT_DEG = 49.0
 
 

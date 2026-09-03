@@ -3,8 +3,8 @@
 Multi-step tasks draw usable segments by (layout, primitive, pre-state).
 Cross-task borrowing is allowed.  Identity combinations (every segment from
 the same mother clip) are skipped.  One-step tasks can promote a foreign
-segment as a whole episode.  Completeness is the collection gate; ACTION_SPEC
-3.7 is re-measured as detection only.
+segment as a whole episode.  Completeness is the collection gate; 3.7 is
+re-measured as detection only.
 """
 
 from __future__ import annotations

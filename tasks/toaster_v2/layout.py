@@ -25,8 +25,7 @@ LAYOUT_MATCH_TOLERANCE_M = 0.050
 
 # Registered against toaster_v21.  These are the starting point for v2; a later
 # fine-tune may shift them by a few millimetres, then freeze the new five
-# values in place of these.  Evidence for the current numbers:
-# artifacts/tasks/toaster/202608261241_real_sim_layout_gap/
+# values in place of these.
 TOASTER_LAYOUTS: Mapping[int, ToasterScene] = MappingProxyType(
     {
         0: ToasterScene(

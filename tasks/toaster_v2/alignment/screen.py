@@ -1,4 +1,4 @@
-"""Detect ACTION_SPEC 3.7 cleanliness on completeness-passers.
+"""Detect 3.7 cleanliness on completeness-passers.
 
 Completeness is ``evaluate_task`` and is the collection gate.  These checks
 flag the six ways a clip can still finish while looking wrong on video.
@@ -15,17 +15,17 @@ from typing import Any, Mapping, Sequence
 
 from tasks.toaster_v2.ids import REAL_DATASET_QUOTA, TASK_IDS
 
-# ACTION_SPEC 3.7.2: 0.105 and 0.621 were sideways scrapes; the other 20
+# 3.7.2: 0.105 and 0.621 were sideways scrapes; the other 20
 # mechanism steps sat in 0.739-0.951.  0.70 is the gap, not a new number.
 MIN_MECHANISM_DRIVE = 0.70
-# ACTION_SPEC 3.7.3: a 16 N rim hit at 53 mm hid behind a 31 N floor landing.
+# 3.7.3: a 16 N rim hit at 53 mm hid behind a 31 N floor landing.
 # Passing clips' nonzero rim median is 3.5 N (a graze); 10 N is a real catch.
 MAX_RIM_N = 10.0
 MAX_STRAY_N = 10.0
-# ACTION_SPEC 3.7.6: the visible bystander knock was 13 N.  Light 1 N brushes
+# 3.7.6: the visible bystander knock was 13 N.  Light 1 N brushes
 # show up on 19 clips and barely move the other slice.
 MAX_BYSTANDER_N = 10.0
-# ACTION_SPEC 3.7.4: a clean pick closes on a slice that has not moved.  Settle
+# 3.7.4: a clean pick closes on a slice that has not moved.  Settle
 # plus pad contact already reads ~4.5 mm; 15 mm is past p95 of the 225 passers.
 MAX_GRASP_MOVED_MM = 15.0
 

@@ -21,15 +21,22 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Iterable, Sequence
 from itertools import combinations
 from pathlib import Path
-from typing import Iterable, Sequence
 
 import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+
+from tasks.toaster_v2.ids import (
+    CLIP_TASK_NAME,
+    TASK_IDS,
+    clip_stem,
+    layout_id_for_episode,
+)
 
 DEFAULT_DATASET = Path.home() / "so101_data/exports/toaster_v21"
 DEFAULT_CALIBRATION = (
@@ -74,40 +81,13 @@ CARRY_GAP_FRAMES = 15
 MAX_SELECTED_ANCHOR_ERROR_M = 0.050
 MIN_CARRY_SELECTION_MARGIN_M = 0.025
 
-# ACTION_SPEC 1.1: the dataset's own task_index is not the project's numbering.
-TASK_BY_DATASET_INDEX = {
-    0: "task3",
-    1: "task2",
-    2: "task4",
-    3: "task0",
-    4: "task1",
-    5: "task6",
-    6: "task7",
-    7: "task5",
-    8: "task9",
-    9: "task8",
-}
-
-# ACTION_SPEC 1.1.  The operator worked one scene at a time, so an episode's
-# layout follows from its number; the per-episode object positions that vary
-# *within* a layout are solved per anchor below, which is what actually drives
-# the replay.
-LAYOUT_EPISODE_RANGES = (
-    (0, 0, 121),
-    (1, 122, 148),
-    (2, 149, 171),
-    (4, 172, 220),
-    (3, 221, 287),
-    (1, 288, 429),
-)
-
 # An anchor answers "where would the owner have to be for the simulated seat to
 # sit under the jaws we actually measured".  Both components come from the seat,
 # except that the reference point runs up the slice's own 20 degree lean, so a
 # grasp taken high on a slice reports the same owner position as a low one.
 #
 # ``dz0`` is nonzero only for the containers, and only because the container
-# seat was re-modelled from 20 to 39.1/35.4 degrees (ACTION_SPEC 1.2.1) *after*
+# seat was re-modelled from 20 to 39.1/35.4 degrees after
 # the thirty clips were exported: it is the seat centre's height shift, carried
 # here verbatim so a new clip lands on the same footing as the calibrated ones.
 # Re-deriving it against today's seat would move every container anchor and
@@ -126,10 +106,25 @@ class ExportError(RuntimeError):
 
 
 def layout_for_episode(episode: int) -> int:
-    for layout_id, low, high in LAYOUT_EPISODE_RANGES:
-        if low <= episode <= high:
-            return layout_id
-    raise ExportError(f"episode {episode:06d} is outside every layout range")
+    try:
+        return layout_id_for_episode(episode)
+    except KeyError as error:
+        raise ExportError(str(error)) from error
+
+
+def dataset_task_id(task_index: int) -> str:
+    if isinstance(task_index, bool) or not isinstance(task_index, int):
+        raise ExportError(f"unknown toaster_v21 task_index {task_index!r}")
+    if not 0 <= task_index < len(TASK_IDS):
+        raise ExportError(f"unknown toaster_v21 task_index {task_index!r}")
+    try:
+        return TASK_IDS[task_index]
+    except IndexError as error:
+        raise ExportError(f"unknown toaster_v21 task_index {task_index!r}") from error
+
+
+def clip_filename(layout_id: int, task_id: str, episode: int) -> str:
+    return f"{clip_stem(layout_id, task_id)}_ep{episode:06d}.json"
 
 
 def load_calibration(path: Path) -> dict:
@@ -186,7 +181,7 @@ def select_transfer_spans(
     spans: Sequence[tuple[int, int]],
     joints_rad: np.ndarray,
     wanted: Sequence[tuple[str, str]],
-    solver: "SceneSolver",
+    solver: SceneSolver,
 ) -> tuple[list[tuple[int, int]], dict | None]:
     """Select an unambiguous carry subset when mechanism contact also closes.
 
@@ -242,7 +237,7 @@ def select_transfer_spans(
 def transfer_locations(spec) -> list[tuple[str, str]]:
     """``(kind, location)`` for each anchor a task's transfers need, in order."""
 
-    from tasks.toaster.catalog import BreadTransfer
+    from tasks.toaster_v2.catalog import BreadTransfer
 
     out: list[tuple[str, str]] = []
     for step in spec.steps:
@@ -260,11 +255,11 @@ class SceneSolver:
     """Turns a measured pose into the owner position that explains it."""
 
     def __init__(self, layout_id: int, task_id: str) -> None:
-        from tasks.toaster.catalog import get_task
-        from tasks.toaster.environment import make_env
-        from tasks.toaster.instance import instance_for_task, seated_bread_pose
-        from tasks.toaster.layout import scene_for_layout
-        from tasks.toaster.replay.retarget import ToolRetargeter
+        from tasks.toaster_v2.catalog import get_task
+        from tasks.toaster_v2.environment import make_env
+        from tasks.toaster_v2.instance import instance_for_task, seated_bread_pose
+        from tasks.toaster_v2.layout import scene_for_layout
+        from tasks.toaster_v2.replay.retarget import ToolRetargeter
 
         self.scene = scene_for_layout(layout_id)
         spec = get_task(task_id)
@@ -290,7 +285,7 @@ class SceneSolver:
         return (float(solved[0]), float(solved[1]))
 
     def jaw_elevation_deg(self, joints_rad: np.ndarray) -> float:
-        """Elevation of the closing direction; ACTION_SPEC 1.2's diagnostic only."""
+        """Elevation of the closing direction for clip diagnostics."""
 
         _, rotation, _ = self.tool.tool_pose(joints_rad)
         axis = rotation[:, 1]
@@ -318,10 +313,10 @@ def export_episode(
     inherited_mechanism: dict[tuple[int, str], list[dict]],
     layout_id: int | None = None,
 ) -> dict:
-    from tasks.toaster.catalog import get_task
+    from tasks.toaster_v2.catalog import get_task
 
     state, action, task_index = read_episode(dataset, episode)
-    task_id = TASK_BY_DATASET_INDEX[task_index]
+    task_id = dataset_task_id(task_index)
     # ``layout_id`` is the calibrated clip's own label, which is not always the
     # one the episode ranges give: layout3's task2/task3 clips are episodes
     # 000186/000187, inside layout4's range, warped 70 mm across.  Verification
@@ -385,7 +380,7 @@ def export_episode(
     payload = {
         "episode": int(episode),
         "layout": int(layout_id),
-        "task": task_id,
+        "task": CLIP_TASK_NAME[task_id],
         "task_index": task_index,
         "fps": 30,
         "anchors": anchors,
@@ -402,10 +397,12 @@ def export_episode(
 def reference_clips() -> dict[tuple[int, str], dict]:
     """The calibrated reference clip of every covered cell, keyed by cell."""
 
-    from tasks.toaster.replay.clips import CLIP_DIR
+    from tasks.toaster_v2.replay.clips import CLIP_DIR
+
+    task_by_legacy = {legacy: task_id for task_id, legacy in CLIP_TASK_NAME.items()}
 
     return {
-        (int(payload["layout"]), str(payload["task"])): payload
+        (int(payload["layout"]), task_by_legacy[str(payload["task"])]): payload
         for payload in (
             json.loads(path.read_text())
             for path in sorted(CLIP_DIR.glob("layout*_task*.json"))
@@ -524,18 +521,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         except ExportError as error:
             skipped.append({"episode": episode, "reason": str(error)})
             continue
-        if args.tasks and clip["task"] not in args.tasks:
+        task_id = dataset_task_id(int(clip["task_index"]))
+        if args.tasks and task_id not in args.tasks:
             continue
         if args.layouts and clip["layout"] not in args.layouts:
             continue
-        name = f"layout{clip['layout']}_{clip['task']}_ep{episode:06d}.json"
+        name = clip_filename(int(clip["layout"]), task_id, episode)
         (args.out / name).write_text(json.dumps(clip, separators=(",", ":")))
         manifest.append(
             {
                 "file": name,
                 "episode": episode,
                 "layout": clip["layout"],
-                "task": clip["task"],
+                "task": task_id,
                 "frames": len(clip["joints_rad"]),
                 "anchors": len(clip["anchors"]),
                 "is_reference": episode in reference_episodes,

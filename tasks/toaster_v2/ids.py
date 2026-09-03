@@ -1,8 +1,8 @@
 """toaster_v21 identity: episode ranges, task ids, quotas, and clip names.
 
-Task ids in this package are the dataset ``task_index`` values.  The older
-``tasks/toaster`` catalog used a different numbering; clip files on disk still
-carry those names, and ``CLIP_TASK_NAME`` is the only translation.
+Task ids in this package are the dataset ``task_index`` values.  The removed
+legacy catalog used a different numbering; clip files on disk still carry
+those names, and ``CLIP_TASK_NAME`` is the only translation.
 """
 
 from __future__ import annotations
@@ -113,7 +113,7 @@ BASELINE_CASES: tuple[tuple[int, str], ...] = (
     (4, "task7"),
 )
 
-# On-disk clip stems still use the old ``tasks/toaster`` catalog ids.
+# On-disk clip stems still use the removed legacy catalog ids.
 CLIP_TASK_NAME: Mapping[str, str] = MappingProxyType(
     {
         "task0": "task3",

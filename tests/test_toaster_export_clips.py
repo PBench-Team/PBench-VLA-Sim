@@ -3,7 +3,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tools.toaster_export_clips import ExportError, select_transfer_spans
+from tools.toaster_export_clips import (
+    ExportError,
+    clip_filename,
+    dataset_task_id,
+    layout_for_episode,
+    reference_clips,
+    select_transfer_spans,
+)
 
 
 class _Solver:
@@ -20,6 +27,35 @@ WANTED = (
     ("grasp", "rear_container"),
     ("release", "toaster_right_slot"),
 )
+
+
+def test_dataset_task_ids_are_not_renumbered() -> None:
+    assert dataset_task_id(0) == "task0"
+    assert dataset_task_id(3) == "task3"
+    assert dataset_task_id(9) == "task9"
+    with pytest.raises(ExportError, match="task_index"):
+        dataset_task_id(-1)
+    with pytest.raises(ExportError, match="task_index"):
+        dataset_task_id(10)
+
+
+def test_output_clip_names_keep_the_legacy_disk_contract() -> None:
+    assert clip_filename(0, "task3", 12) == "layout0_task0_ep000012.json"
+    assert clip_filename(1, "task7", 335) == "layout1_task5_ep000335.json"
+
+
+def test_reference_clips_are_keyed_by_dataset_task_id() -> None:
+    references = reference_clips()
+    assert references[(0, "task3")]["task"] == "task0"
+    assert references[(1, "task7")]["task"] == "task5"
+
+
+def test_layout_lookup_uses_the_v2_episode_contract() -> None:
+    assert layout_for_episode(171) == 2
+    assert layout_for_episode(172) == 4
+    assert layout_for_episode(288) == 1
+    with pytest.raises(ExportError, match="outside 0-429"):
+        layout_for_episode(430)
 
 
 def test_exact_carry_count_is_not_rescored() -> None:
