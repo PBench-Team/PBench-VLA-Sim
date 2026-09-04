@@ -96,16 +96,29 @@ def _grasp_place(
 
 
 _TTT_ROUNDS = {
-    1: ("black_far_center", "black_piece", 1),
-    2: ("white_near_right", "white_piece", 8),
-    3: ("black_middle_left", "black_piece", 3),
+    1: (
+        "black_far_center",
+        "black_piece",
+        1,
+        "Place the black cube in the far center cell.",
+    ),
+    2: (
+        "white_near_right",
+        "white_piece",
+        8,
+        "Place the white cube in the near right cell.",
+    ),
+    3: (
+        "black_middle_left",
+        "black_piece",
+        3,
+        "Place the black cube in the middle left cell.",
+    ),
 }
 
 
 def _ttt_round(round_id: int) -> dict[str, Any]:
-    variant, piece, cell = _TTT_ROUNDS[round_id]
-    color = piece.removesuffix("_piece")
-    text = f"Place the {color} piece in the {variant.replace('_', ' ')} square"
+    variant, piece, cell, text = _TTT_ROUNDS[round_id]
     return {
         "layout_kind": "tic_tac_toe",
         "variant": variant,
@@ -197,6 +210,7 @@ def _toaster_task_21() -> list[dict[str, Any]]:
             "toast_front",
             "Place the bread from the front box into the right toaster slot, then slide the gray lever on the left downward, and press the black button on the left",
             first,
+            max_duration_s=180.0,
         ),
         _prompt(
             "recover_left",
@@ -206,6 +220,7 @@ def _toaster_task_21() -> list[dict[str, Any]]:
                 {"kind": "milestone_latched", "node_id": "slider_down"},
                 {"kind": "milestone_latched", "node_id": "black_button"},
             ],
+            max_duration_s=180.0,
         ),
     ]
 
@@ -232,6 +247,7 @@ def _toaster_task_22() -> list[dict[str, Any]]:
                 *left_transfer,
                 *right_transfer,
             ],
+            max_duration_s=180.0,
         ),
         _prompt(
             "toast_front",
@@ -262,6 +278,7 @@ def _toaster_task_22() -> list[dict[str, Any]]:
                     "destination": "front_container",
                 },
             ],
+            max_duration_s=180.0,
             bind_target_nodes=("front_to_right_grasp", "front_to_right_place"),
         ),
     ]
@@ -298,6 +315,7 @@ def _toaster_task_23() -> list[dict[str, Any]]:
                     order_index=3,
                 ),
             ],
+            max_duration_s=180.0,
         )
     ]
 
@@ -346,24 +364,26 @@ def _microwave_prompts(long_three: bool) -> list[dict[str, Any]]:
     prompts = [
         _prompt(
             "open",
-            "Open the microwave door and pull out the drawer",
+            "Open the door of the microwave, then pull out the drawer",
             prompt1_nodes,
+            max_duration_s=180.0,
         ),
         _prompt(
             "load",
-            "Put the tiramisu in the drawer, push the drawer back, close the door, and turn the knob to the right",
+            "Put the tiramisu in the drawer, push the drawer back, close the door of the microwave, then turn the knob clockwise from the left to the right",
             prompt2_nodes,
             gate=[
                 {"kind": "milestone_latched", "node_id": "door_open_1"},
                 {"kind": "milestone_latched", "node_id": "drawer_open_1"},
             ],
+            max_duration_s=180.0,
         ),
     ]
     if long_three:
         prompts.append(
             _prompt(
                 "reopen",
-                "Turn the knob to the left, open the microwave door, and pull out the drawer",
+                "Turn the knob counterclockwise from the right to the left, open the door of the microwave, then pull out the drawer",
                 [
                     _node(
                         "knob_left", "mechanism", 0.1, target="knob", destination="left"
@@ -388,6 +408,7 @@ def _microwave_prompts(long_three: bool) -> list[dict[str, Any]]:
                     {"kind": "milestone_latched", "node_id": "door_close"},
                     {"kind": "milestone_latched", "node_id": "knob_right"},
                 ],
+                max_duration_s=180.0,
             )
         )
     return prompts
@@ -397,7 +418,7 @@ def _microwave_33() -> list[dict[str, Any]]:
     return [
         _prompt(
             "pull_drawer",
-            "Pull out the microwave drawer",
+            "Pull out the drawer",
             [
                 _node(
                     "drawer_open", "mechanism", 0.2, target="drawer", destination="open"
@@ -406,7 +427,7 @@ def _microwave_33() -> list[dict[str, Any]]:
         ),
         _prompt(
             "load",
-            "Put the tiramisu in the drawer, push the drawer back, close the door, and turn the knob to the right",
+            "Put the tiramisu in the drawer, push the drawer back, close the door of the microwave, then turn the knob clockwise from the left to the right",
             [
                 *_grasp_place(
                     "tiramisu",
@@ -438,6 +459,7 @@ def _microwave_33() -> list[dict[str, Any]]:
                 ),
             ],
             gate=[{"kind": "milestone_latched", "node_id": "drawer_open"}],
+            max_duration_s=180.0,
         ),
     ]
 
@@ -452,8 +474,9 @@ _TASKS: dict[str, dict[str, Any]] = {
                 "prompts": [
                     _prompt(
                         "sort",
-                        "Place the red rectangular block and red L-shaped block into the medium red box, and place the blue and green rectangular blocks into the small yellow box",
+                        "Place red rectangular block and red L-shaped block into the medium red box, and blue rectangular block and green rectangular block into the small yellow box",
                         deepcopy(_DESK_12_NODES),
+                        max_duration_s=180.0,
                     )
                 ],
             }
@@ -468,7 +491,7 @@ _TASKS: dict[str, dict[str, Any]] = {
                 "prompts": [
                     _prompt(
                         "sort",
-                        "Place the red cube into the small red box, place the yellow cube into the small blue box, and leave the blue cube on the desk",
+                        "Place red cube into the small red box and yellow cube into the small blue box, leave blue cube on the desk",
                         deepcopy(_DESK_13_NODES),
                     )
                 ],

@@ -38,11 +38,11 @@ CKPT=/archive/public/pengkun/VLA/checkpoints/openpi/pi05_pbench_so101_joint_full
   --layout-file "$LAYOUT" \
   --provider openpi \
   --checkpoint "$CKPT" \
-  --model-gpu 0 \
-  --egl-device 1 \
+  --model-gpu 3 \
+  --egl-device 2 \
   --parallel-trials 9 \
-  --inference-batch-size 4 \
-  --execute-horizon 50
+  --inference-batch-size 1 \
+  --execute-horizon 16
 ```
 
 `--parallel-trials` 是同时运行的独立 MuJoCo trial 数，允许用 `9` 路运行一轮或用 `27` 路
