@@ -407,6 +407,27 @@ def test_openpi_worker_declares_tic_tac_toe_single_dataset(tmp_path: Path) -> No
     }
 
 
+def test_openpi_worker_declares_pbench_training_task(tmp_path: Path) -> None:
+    config_name = "pi05_pbench_so101_joint_full"
+    checkpoint = _checkpoint(tmp_path, config_name)
+    data_home = _data_home(tmp_path)
+    modules = _fake_modules(
+        tmp_path,
+        FakePolicy(),
+        model_type=FakeModelType.PI05,
+        config_name=config_name,
+        repo_id="pbench_so101_joint_full",
+        repo_ids=("pbench_so101_joint_full",),
+    )
+    with (
+        mock.patch.dict(sys.modules, modules),
+        mock.patch.dict("os.environ", {"OPENPI_DATA_HOME": str(data_home)}),
+    ):
+        adapter = OpenPIWorkerAdapter(checkpoint, config_name)
+        adapter.load()
+    assert adapter.metadata["training_data"]["task"] == "pbench_v1"
+
+
 def test_openpi_worker_rejects_incompatible_policy_batch_api(tmp_path: Path) -> None:
     checkpoint = _checkpoint(tmp_path)
     data_home = _data_home(tmp_path)

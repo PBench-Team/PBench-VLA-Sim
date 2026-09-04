@@ -40,7 +40,12 @@ def build_parser() -> argparse.ArgumentParser:
     benchmark.add_argument("--provider", required=True)
     benchmark.add_argument("--checkpoint", type=Path, required=True)
     benchmark.add_argument("--model-gpu", type=int, action="append", default=[])
-    benchmark.add_argument("--egl-device", type=int, required=True)
+    benchmark.add_argument("--egl-device", type=int, action="append", required=True)
+    benchmark.add_argument("--parallel-trials", type=int, default=1)
+    benchmark.add_argument(
+        "--inference-batch-size", type=int, choices=(1, 2, 4), default=1
+    )
+    benchmark.add_argument("--inference-batch-wait-ms", type=float, default=2.0)
     benchmark.add_argument(
         "--task-id", choices=TASK_IDS, action="append", dest="task_ids"
     )
@@ -87,10 +92,19 @@ def _home_tolerances(values: Sequence[str]) -> tuple[float, ...]:
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.egl_device < 0 or any(value < 0 for value in args.model_gpu):
+    if any(value < 0 for value in args.egl_device) or any(
+        value < 0 for value in args.model_gpu
+    ):
         parser.error("GPU device ids must be non-negative")
     if not args.model_gpu:
-        args.model_gpu = [args.egl_device]
+        args.model_gpu = [args.egl_device[0]]
+    if args.parallel_trials <= 0:
+        parser.error("--parallel-trials must be positive")
+    if (
+        not math.isfinite(args.inference_batch_wait_ms)
+        or args.inference_batch_wait_ms < 0
+    ):
+        parser.error("--inference-batch-wait-ms must be finite and non-negative")
     if not math.isfinite(args.response_timeout) or args.response_timeout <= 0:
         parser.error("--response-timeout must be finite and positive")
     if args.max_duration_s is not None and (
@@ -121,7 +135,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(argv)
     os.environ["MUJOCO_GL"] = "egl"
-    os.environ["MUJOCO_EGL_DEVICE_ID"] = str(args.egl_device)
     from .evaluation.benchmark import run_evaluation
 
     run_evaluation(args, load_config(args.config))

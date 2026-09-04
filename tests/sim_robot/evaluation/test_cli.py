@@ -25,6 +25,40 @@ def test_pbench_defaults_to_all_27_trials() -> None:
     assert args.home_tolerances_rad == (0.04,) * 6
     assert args.inference_seed == 42
     assert args.model_gpu == [0]
+    assert args.egl_device == [0]
+    assert args.parallel_trials == 1
+    assert args.inference_batch_size == 1
+    assert args.inference_batch_wait_ms == 2.0
+
+
+def test_parallel_pbench_accepts_multiple_egl_devices_and_fixed_batch() -> None:
+    args = parse_args(
+        [
+            *BASE,
+            "--egl-device",
+            "2",
+            "--parallel-trials",
+            "9",
+            "--inference-batch-size",
+            "4",
+            "--inference-batch-wait-ms",
+            "3.5",
+        ]
+    )
+    assert args.egl_device == [0, 2]
+    assert args.model_gpu == [0]
+    assert args.parallel_trials == 9
+    assert args.inference_batch_size == 4
+    assert args.inference_batch_wait_ms == 3.5
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    (["--parallel-trials", "0"], ["--inference-batch-wait-ms", "-1"]),
+)
+def test_parallel_pbench_rejects_invalid_limits(arguments: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        parse_args([*BASE, *arguments])
 
 
 def test_task_and_round_selection_use_intersection() -> None:

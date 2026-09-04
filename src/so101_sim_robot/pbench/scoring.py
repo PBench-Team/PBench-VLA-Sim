@@ -1,9 +1,10 @@
-"""PBench milestone latching and home-return control."""
+"""PBench process tracking, terminal scoring, and home-return control."""
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -20,63 +21,201 @@ AUTO_HOME_FOLLOW_FRAMES = 250
 @dataclass
 class _NodeState:
     node: dict[str, Any]
+    prompt_id: str
     consecutive_frames: int = 0
     first_frame: int | None = None
     diagnostic: dict[str, Any] | None = None
+    grasp_baseline_z_m: float | None = None
+    preconditioned: bool = False
+    terminal_satisfied: bool | None = None
+    penalties: dict[str, float] = field(default_factory=dict)
 
     @property
     def latched(self) -> bool:
-        return self.first_frame is not None
+        if self.node["kind"] == "grasp":
+            return self.first_frame is not None
+        if self.node.get("terminal_only"):
+            return self.terminal_satisfied is True
+        return self.first_frame is not None and self.terminal_satisfied is True
+
+    @property
+    def multiplier(self) -> float:
+        return float(math.prod(self.penalties.values()))
+
+    def evaluation_node(self) -> dict[str, Any]:
+        result = dict(self.node)
+        if self.grasp_baseline_z_m is not None:
+            result["grasp_baseline_z_m"] = self.grasp_baseline_z_m
+        return result
 
 
 class MilestoneTracker:
-    """Latch score nodes once their dependency graph and debounce pass."""
+    """Track process events and score persistent nodes at prompt termination."""
 
     def __init__(self, prompts: Sequence[Mapping[str, Any]]) -> None:
-        nodes = [dict(node) for prompt in prompts for node in prompt["nodes"]]
-        self._states = {node["id"]: _NodeState(node) for node in nodes}
+        self._states = {
+            node["id"]: _NodeState(dict(node), str(prompt["id"]))
+            for prompt in prompts
+            for node in prompt["nodes"]
+        }
+
+    def is_latched(self, node_id: str) -> bool:
+        return self._states[node_id].latched
+
+    def bind_target(self, node_ids: Sequence[str], target: str) -> None:
+        for node_id in node_ids:
+            self._states[node_id].node["target"] = target
+
+    def _active(self, state: _NodeState, prompt_id: str) -> bool:
+        return bool(
+            state.prompt_id == prompt_id or state.node.get("scoring_window") == "trial"
+        )
+
+    def start_trial(self, object_height: Callable[[str], float]) -> None:
+        for state in self._states.values():
+            if (
+                state.node["kind"] == "grasp"
+                and state.node.get("scoring_window") == "trial"
+            ):
+                state.grasp_baseline_z_m = float(object_height(state.node["target"]))
+
+    def start_prompt(
+        self,
+        prompt_id: str,
+        evaluate: Callable[[Mapping[str, Any]], tuple[bool, dict[str, Any]]],
+        object_height: Callable[[str], float],
+    ) -> None:
+        for state in self._states.values():
+            if not self._active(state, prompt_id) or state.latched:
+                continue
+            state.consecutive_frames = 0
+            if (
+                state.prompt_id == prompt_id
+                and state.node["kind"] == "grasp"
+                and state.grasp_baseline_z_m is None
+            ):
+                state.grasp_baseline_z_m = float(object_height(state.node["target"]))
+            if state.prompt_id == prompt_id and state.node["kind"] == "mechanism":
+                success, diagnostic = evaluate(state.evaluation_node())
+                if success:
+                    state.preconditioned = True
+                    state.diagnostic = {
+                        **diagnostic,
+                        "reason": "target_satisfied_at_prompt_start",
+                    }
 
     def observe(
         self,
-        nodes: Sequence[Mapping[str, Any]],
+        prompt_id: str,
         frame: int,
         evaluate: Callable[[Mapping[str, Any]], tuple[bool, dict[str, Any]]],
     ) -> None:
-        for node in nodes:
-            state = self._states[node["id"]]
-            if state.latched or node.get("terminal_only"):
+        for state in self._states.values():
+            node = state.node
+            if (
+                not self._active(state, prompt_id)
+                or state.preconditioned
+                or node.get("terminal_only")
+                or (node["kind"] == "grasp" and state.latched)
+            ):
                 continue
             if not all(self._states[item].latched for item in node["depends_on"]):
                 state.consecutive_frames = 0
                 continue
-            success, diagnostic = evaluate(node)
+            success, diagnostic = evaluate(state.evaluation_node())
             state.diagnostic = diagnostic
             state.consecutive_frames = state.consecutive_frames + 1 if success else 0
-            if state.consecutive_frames >= DEBOUNCE_FRAMES:
+            if (
+                state.first_frame is None
+                and state.consecutive_frames >= DEBOUNCE_FRAMES
+            ):
                 state.first_frame = frame - DEBOUNCE_FRAMES + 1
 
     def finish_prompt(
         self,
-        nodes: Sequence[Mapping[str, Any]],
+        prompt_id: str,
         frame: int,
         evaluate: Callable[[Mapping[str, Any]], tuple[bool, dict[str, Any]]],
     ) -> None:
-        for node in nodes:
-            state = self._states[node["id"]]
-            if state.latched or not node.get("terminal_only"):
+        for state in self._states.values():
+            node = state.node
+            if state.prompt_id != prompt_id or state.preconditioned:
+                continue
+            if node["kind"] == "grasp":
                 continue
             if not all(self._states[item].latched for item in node["depends_on"]):
+                state.terminal_satisfied = False
                 continue
-            success, diagnostic = evaluate(node)
+            success, diagnostic = evaluate(state.evaluation_node())
             state.diagnostic = diagnostic
-            if success:
+            state.terminal_satisfied = success
+            if success and node.get("terminal_only") and state.first_frame is None:
                 state.first_frame = frame
+
+    def node_ids(self, prompt_id: str, kinds: set[str] | None = None) -> list[str]:
+        return [
+            node_id
+            for node_id, state in self._states.items()
+            if state.prompt_id == prompt_id
+            and (kinds is None or state.node["kind"] in kinds)
+        ]
+
+    def targets(self, prompt_id: str, kinds: set[str] | None = None) -> set[str]:
+        return {
+            str(self._states[node_id].node["target"])
+            for node_id in self.node_ids(prompt_id, kinds)
+            if "target" in self._states[node_id].node
+        }
+
+    def apply_penalty(
+        self,
+        node_ids: Sequence[str],
+        penalty_id: str,
+        factor: float,
+    ) -> None:
+        for node_id in node_ids:
+            self._states[node_id].penalties.setdefault(penalty_id, factor)
+
+    def apply_order_penalty(self, prompt_id: str) -> dict[str, Any] | None:
+        ordered = [
+            state
+            for state in self._states.values()
+            if state.prompt_id == prompt_id and "order_index" in state.node
+        ]
+        if not ordered:
+            return None
+        latched = [state for state in ordered if state.latched]
+        actual = sorted(
+            latched,
+            key=lambda state: (state.first_frame, state.node["order_index"]),
+        )
+        canonical = sorted(latched, key=lambda state: state.node["order_index"])
+        first_mismatch = next(
+            (
+                index
+                for index, (actual_state, canonical_state) in enumerate(
+                    zip(actual, canonical, strict=True)
+                )
+                if actual_state.node["id"] != canonical_state.node["id"]
+            ),
+            None,
+        )
+        penalized: list[str] = []
+        if first_mismatch is not None:
+            penalized = [state.node["id"] for state in canonical[first_mismatch:]]
+            self.apply_penalty(penalized, "toaster_order", 0.5)
+        return {
+            "actual": [state.node["id"] for state in actual],
+            "canonical": [state.node["id"] for state in canonical],
+            "first_mismatch_index": first_mismatch,
+            "penalized_nodes": penalized,
+        }
 
     @property
     def score(self) -> float:
         return float(
             sum(
-                float(state.node["weight"])
+                float(state.node["weight"]) * state.multiplier
                 for state in self._states.values()
                 if state.latched
             )
@@ -92,9 +231,112 @@ class MilestoneTracker:
                 "latched": state.latched,
                 "first_frame": state.first_frame,
                 "diagnostic": state.diagnostic,
+                "penalties": list(state.penalties),
+                "multiplier": state.multiplier,
+                "awarded": (
+                    float(state.node["weight"]) * state.multiplier
+                    if state.latched
+                    else 0.0
+                ),
+                "order_index": state.node.get("order_index"),
+                "grasp_baseline_z_m": state.grasp_baseline_z_m,
+                "preconditioned": state.preconditioned,
+                "terminal_satisfied": state.terminal_satisfied,
             }
             for state in self._states.values()
         ]
+
+
+class PenaltyTracker:
+    """Track PBench touch latches and finalize prompt-local order penalties."""
+
+    def __init__(
+        self,
+        task_id: str,
+        prompts: Sequence[Mapping[str, Any]],
+        milestones: MilestoneTracker,
+    ) -> None:
+        self.task_id = task_id
+        self._first_prompt_id = str(prompts[0]["id"])
+        self._milestones = milestones
+        self._states = {
+            str(prompt["id"]): {
+                "touch_latches": {},
+                "toaster_order": None,
+                "toaster_foreign_bread": None,
+                "blue_cube_touched": None,
+                "microwave_early_tiramisu": None,
+            }
+            for prompt in prompts
+        }
+        self._foreign_breads: dict[str, set[str]] = {}
+
+    @staticmethod
+    def _touch_result(frame: int, diagnostic: Mapping[str, Any]) -> dict[str, Any]:
+        return {"first_frame": frame, "diagnostic": dict(diagnostic)}
+
+    def begin_prompt(self, prompt_id: str, scene: Any) -> None:
+        if not self.task_id.startswith("2-"):
+            return
+        targets = self._milestones.targets(prompt_id, {"grasp", "place"})
+        self._foreign_breads[prompt_id] = set(scene.bread_ids()) - targets
+        self._states[prompt_id]["toaster_foreign_bread"] = {
+            "targets": sorted(targets),
+            "foreign_breads": sorted(self._foreign_breads[prompt_id]),
+            "touched_breads": {},
+        }
+
+    def observe(self, prompt_id: str, frame: int, scene: Any) -> None:
+        state = self._states[prompt_id]
+        if self.task_id == "1-3" and state["blue_cube_touched"] is None:
+            touched, diagnostic = scene.touched("blue_cube")
+            if touched:
+                value = self._touch_result(frame, diagnostic)
+                state["blue_cube_touched"] = value
+                state["touch_latches"]["blue_cube_touched"] = value
+                self._milestones.apply_penalty(
+                    ("blue_cube_remains",), "blue_cube_touched", 0.0
+                )
+
+        if self.task_id.startswith("2-"):
+            foreign_state = state["toaster_foreign_bread"]
+            for bread in self._foreign_breads.get(prompt_id, ()):
+                if bread in foreign_state["touched_breads"]:
+                    continue
+                touched, diagnostic = scene.touched(bread)
+                if touched:
+                    value = self._touch_result(frame, diagnostic)
+                    foreign_state["touched_breads"][bread] = value
+                    state["touch_latches"][f"toaster_foreign_bread:{bread}"] = value
+                    self._milestones.apply_penalty(
+                        self._milestones.node_ids(prompt_id, {"grasp", "place"}),
+                        "toaster_foreign_bread",
+                        0.5,
+                    )
+
+        if (
+            self.task_id.startswith("3-")
+            and prompt_id == self._first_prompt_id
+            and state["microwave_early_tiramisu"] is None
+        ):
+            touched, diagnostic = scene.touched("tiramisu")
+            if touched:
+                value = self._touch_result(frame, diagnostic)
+                state["microwave_early_tiramisu"] = value
+                state["touch_latches"]["microwave_early_tiramisu"] = value
+                self._milestones.apply_penalty(
+                    ("tiramisu_grasp", "tiramisu_place"),
+                    "microwave_early_tiramisu",
+                    0.5,
+                )
+
+    def finish_prompt(self, prompt_id: str) -> None:
+        self._states[prompt_id]["toaster_order"] = self._milestones.apply_order_penalty(
+            prompt_id
+        )
+
+    def result(self, prompt_id: str) -> dict[str, Any]:
+        return deepcopy(self._states[prompt_id])
 
 
 @dataclass
@@ -220,6 +462,7 @@ __all__ = [
     "HOME_HOLD_FRAMES",
     "HomeTracker",
     "MilestoneTracker",
+    "PenaltyTracker",
     "auto_home",
     "smoothstep_commands",
 ]

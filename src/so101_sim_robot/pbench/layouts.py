@@ -318,6 +318,7 @@ def validate_layouts(
             for prompt in rule_for(task_id, round_id)["prompts"]
             for node in prompt["nodes"]
             if node["kind"] in {"grasp", "place", "remain_on_desk"}
+            and not str(node["target"]).startswith("__bound_")
         }
         available = (
             {item["id"] for item in validated["pieces"]}
@@ -374,10 +375,12 @@ def validate_layouts(
         if task_id.startswith("3-"):
             mechanisms = validated["mechanisms"]
             door_open = mechanisms["door_angle_rad"] >= math.radians(70.0)
+            door_closed = mechanisms["door_angle_rad"] <= math.radians(5.0)
             drawer_closed = mechanisms["drawer_extension_m"] <= 0.010
             knob_left = mechanisms["knob_angle_rad"] <= math.radians(-80.0)
-            if not drawer_closed or not knob_left or (task_id == "3-3") != door_open:
-                expected_door = "open" if task_id == "3-3" else "closed"
+            expected_door = "open" if task_id == "3-3" else "closed"
+            door_valid = door_open if task_id == "3-3" else door_closed
+            if not drawer_closed or not knob_left or not door_valid:
                 raise ValueError(
                     f"{context} must start with drawer closed, knob left, and door {expected_door}"
                 )

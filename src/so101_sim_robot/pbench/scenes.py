@@ -140,6 +140,7 @@ class PBenchScene:
     blocks: tuple[Any, ...] = ()
     board: Any = None
     initial_heights_m: dict[str, float] = field(default_factory=dict)
+    _robot_geoms_cache: set[int] | None = field(default=None, init=False, repr=False)
 
     @property
     def model(self) -> mujoco.MjModel:
@@ -159,7 +160,73 @@ class PBenchScene:
             for logical, body in self.logical_bodies.items()
         }
 
-    def _grasp(self, target: str) -> tuple[bool, dict[str, Any]]:
+    def object_height(self, target: str) -> float:
+        mujoco.mj_forward(self.model, self.data)
+        return float(
+            self.data.xpos[_body_id(self.model, self.logical_bodies[target]), 2]
+        )
+
+    def bread_ids(self) -> tuple[str, ...]:
+        if self.kind != "toaster":
+            return ()
+        return tuple(self.logical_bodies)
+
+    def _robot_geoms(self) -> set[int]:
+        if self._robot_geoms_cache is None:
+            base = _body_id(self.model, "base")
+            robot_bodies = set()
+            for candidate in range(self.model.nbody):
+                cursor = candidate
+                while cursor > 0:
+                    if cursor == base:
+                        robot_bodies.add(candidate)
+                        break
+                    cursor = int(self.model.body_parentid[cursor])
+            self._robot_geoms_cache = {
+                geom
+                for geom in range(self.model.ngeom)
+                if int(self.model.geom_bodyid[geom]) in robot_bodies
+            }
+        return self._robot_geoms_cache
+
+    def touched(self, target: str) -> tuple[bool, dict[str, Any]]:
+        mujoco.mj_forward(self.model, self.data)
+        body_name = self.logical_bodies[target]
+        target_geoms = self.arm.body_geoms(body_name)
+        robot_geoms = self._robot_geoms()
+        contacts = []
+        for contact in self.data.contact:
+            geom1 = int(contact.geom1)
+            geom2 = int(contact.geom2)
+            if not (
+                (geom1 in target_geoms and geom2 in robot_geoms)
+                or (geom2 in target_geoms and geom1 in robot_geoms)
+            ):
+                continue
+            contacts.append(
+                {
+                    "target_geom": mujoco.mj_id2name(
+                        self.model,
+                        mujoco.mjtObj.mjOBJ_GEOM,
+                        geom1 if geom1 in target_geoms else geom2,
+                    ),
+                    "robot_geom": mujoco.mj_id2name(
+                        self.model,
+                        mujoco.mjtObj.mjOBJ_GEOM,
+                        geom1 if geom1 in robot_geoms else geom2,
+                    ),
+                    "position_m": np.asarray(contact.pos, dtype=float).tolist(),
+                }
+            )
+        return bool(contacts), {
+            "target": target,
+            "body": body_name,
+            "contacts": contacts,
+        }
+
+    def _grasp(
+        self, target: str, baseline_z_m: float | None
+    ) -> tuple[bool, dict[str, Any]]:
         body_name = self.logical_bodies[target]
         body_geoms = self.arm.body_geoms(body_name)
         contacts = {"static": False, "moving": False}
@@ -170,10 +237,16 @@ class PBenchScene:
             for side, pads in self.arm.pads.items():
                 contacts[side] |= bool(pair & set(pads))
         body = _body_id(self.model, body_name)
-        lift_m = float(self.data.xpos[body, 2]) - self.initial_heights_m[target]
+        baseline = (
+            float(baseline_z_m)
+            if baseline_z_m is not None
+            else self.initial_heights_m[target]
+        )
+        lift_m = float(self.data.xpos[body, 2]) - baseline
         return bool(all(contacts.values()) and lift_m >= 0.005), {
             "body": body_name,
             "pad_contacts": contacts,
+            "baseline_z_m": baseline,
             "lift_m": lift_m,
             "minimum_lift_m": 0.005,
         }
@@ -234,16 +307,7 @@ class PBenchScene:
             "angular_speed_rad_s": angular_speed,
         }
 
-    def _tic_tac_toe_place(
-        self, target: str, destination: int
-    ) -> tuple[bool, dict[str, Any]]:
-        active = self._tic_tac_toe_piece_metrics(target, destination)
-        active_success = bool(
-            active["inside_cell"]
-            and active["board_contact"]
-            and active["released"]
-            and active["stable"]
-        )
+    def board_state_preserved(self, target: str) -> dict[str, Any]:
         preplaced = {}
         board_preserved = True
         for item in self.layout["pieces"]:
@@ -260,11 +324,26 @@ class PBenchScene:
             metrics["preserved"] = preserved
             preplaced[item["id"]] = metrics
             board_preserved &= preserved
-        return bool(active_success and board_preserved), {
-            "active_piece": active,
-            "active_success": active_success,
+        return {
             "board_state_preserved": board_preserved,
             "preplaced_pieces": preplaced,
+        }
+
+    def _tic_tac_toe_place(
+        self, target: str, destination: int
+    ) -> tuple[bool, dict[str, Any]]:
+        active = self._tic_tac_toe_piece_metrics(target, destination)
+        active_success = bool(
+            active["inside_cell"]
+            and active["board_contact"]
+            and active["released"]
+            and active["stable"]
+        )
+        board = self.board_state_preserved(target)
+        return active_success, {
+            "active_piece": active,
+            "active_success": active_success,
+            **board,
         }
 
     def _desk_place(self, target: str, destination: str) -> tuple[bool, dict[str, Any]]:
@@ -304,6 +383,29 @@ class PBenchScene:
 
         metrics = tiramisu_placement_metrics(self.env)
         return bool(metrics["contained"]), metrics
+
+    def _front_container_has_bread(self) -> tuple[bool, dict[str, Any]]:
+        candidates = {
+            bread: diagnostic
+            for bread in self.bread_ids()
+            for success, diagnostic in [self._toaster_place(bread, "front_container")]
+            if success
+        }
+        bound_target = (
+            max(
+                candidates,
+                key=lambda bread: float(candidates[bread]["floor_support_fraction"]),
+            )
+            if candidates
+            else None
+        )
+        return bool(bound_target), {
+            "check": "front_container_has_bread",
+            "destination": "front_container",
+            "bound_target": bound_target,
+            "selection": "maximum_floor_support_fraction",
+            "candidates": candidates,
+        }
 
     def _mechanism(self, target: str, destination: str) -> tuple[bool, dict[str, Any]]:
         if self.kind == "toaster":
@@ -358,7 +460,10 @@ class PBenchScene:
         target = condition.get("target")
         destination = condition.get("destination")
         if kind == "grasp":
-            return self._grasp(str(target))
+            baseline = condition.get("grasp_baseline_z_m")
+            return self._grasp(
+                str(target), None if baseline is None else float(baseline)
+            )
         if kind == "place":
             if self.kind == "tic_tac_toe":
                 return self._tic_tac_toe_place(str(target), int(destination))
@@ -375,6 +480,11 @@ class PBenchScene:
             return self._toaster_place(str(target), str(destination))
         if kind == "tiramisu_at":
             return self._microwave_place()
+        if (
+            kind == "state_check"
+            and condition.get("check") == "front_container_has_bread"
+        ):
+            return self._front_container_has_bread()
         raise ValueError(f"unsupported PBench condition kind {kind!r}")
 
     def snapshot(self) -> dict[str, Any]:

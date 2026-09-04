@@ -32,12 +32,29 @@ class _Scene:
     def freeze_initial_state(self) -> None:
         self.freeze_calls += 1
 
+    def object_height(self, _target: str) -> float:
+        return 0.0
+
+    def bread_ids(self) -> tuple[str, ...]:
+        return ("bread_front", "bread_other")
+
+    def touched(self, target: str) -> tuple[bool, dict]:
+        return False, {"target": target}
+
+    def board_state_preserved(self, _target: str) -> dict:
+        return {"board_state_preserved": True, "preplaced_pieces": {}}
+
     def snapshot(self) -> dict:
         return {"marker": self.freeze_calls, "qpos": self.arm.qpos().tolist()}
 
     def evaluate(self, condition: dict) -> tuple[bool, dict]:
-        success = condition["kind"] != "gate_false"
-        return success, {"kind": condition["kind"]}
+        if condition["kind"] == "state_check":
+            return True, {
+                "bound_target": "bread_front",
+                "selection": "maximum_floor_support_fraction",
+                "candidates": {"bread_front": {"floor_support_fraction": 1.0}},
+            }
+        return True, {"kind": condition["kind"]}
 
     def close(self) -> None:
         self.closed = True
@@ -55,6 +72,13 @@ class _Worker:
             return {"reset": True}
         assert message_type == "infer"
         return {"actions": self.actions.tolist(), "timing": {}}
+
+
+class _TransientMechanismWorker(_Worker):
+    def __init__(self) -> None:
+        super().__init__()
+        outside = np.array([0.10, 0, 0, 0, 0, 0], dtype=float)
+        self.actions = np.stack([*([outside] * 3), *([np.zeros(6)] * 25)])
 
 
 class _ObservationBuilder:
@@ -108,6 +132,7 @@ def test_continuous_prompts_use_one_scene_and_skip_after_failed_gate(
                         "id": "first_node",
                         "kind": "grasp",
                         "weight": 0.5,
+                        "target": "piece",
                         "depends_on": [],
                     }
                 ],
@@ -116,7 +141,7 @@ def test_continuous_prompts_use_one_scene_and_skip_after_failed_gate(
                 "id": "second",
                 "text": "second prompt",
                 "max_duration_s": 5.0,
-                "gate": [{"kind": "gate_false"}],
+                "gate": [{"kind": "milestone_latched", "node_id": "second_node"}],
                 "nodes": [
                     {
                         "id": "second_node",
@@ -155,6 +180,8 @@ def test_continuous_prompts_use_one_scene_and_skip_after_failed_gate(
     assert worker.resets == ["2-1_round1_first"]
     assert result["score"] == 0.5
     assert result["prompts"][0]["termination"] == "policy_returned_home"
+    assert result["prompts"][0]["policy_end_frame"] == 26
+    assert result["prompts"][0]["terminal_eval_frame"] == 51
     assert result["prompts"][1]["status"] == "skipped"
     assert result["prompts"][1]["termination"] == "gate_failed"
 
@@ -201,6 +228,7 @@ def test_timeout_uses_runner_home_without_scoring_that_phase(
                         "id": "node",
                         "kind": "grasp",
                         "weight": 1.0,
+                        "target": "piece",
                         "depends_on": [],
                     }
                 ],
@@ -235,9 +263,245 @@ def test_timeout_uses_runner_home_without_scoring_that_phase(
     assert result["prompts"][0]["return_method"] == "runner"
 
 
+def test_transient_mechanism_state_is_not_scored_after_policy_returns_home(
+    monkeypatch, tmp_path: Path
+) -> None:
+    scene = _Scene()
+
+    def evaluate(condition: dict) -> tuple[bool, dict]:
+        success = bool(scene.arm.current[0] > 0.05)
+        return success, {"target_reached": success}
+
+    scene.evaluate = evaluate  # type: ignore[method-assign]
+    scene_module = ModuleType("so101_sim_robot.pbench.scenes")
+    scene_module.make_scene = lambda _task_id, _layout: scene  # type: ignore[attr-defined]
+    base_module = ModuleType("tasks.common.scene_base")
+    base_module.ROBOT_INITIAL_QPOS_RAD = np.zeros(6)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "so101_sim_robot.pbench.scenes", scene_module)
+    monkeypatch.setitem(sys.modules, "tasks.common.scene_base", base_module)
+    monkeypatch.setattr(runner, "ObservationBuilder", _ObservationBuilder)
+    monkeypatch.setattr(runner, "CompositeVideoWriter", _Video)
+
+    def advance(_model, data, _steps) -> None:
+        scene.arm.current = np.asarray(data.ctrl, dtype=float).copy()
+
+    monkeypatch.setattr(runner, "advance_physics", advance)
+    rule = {
+        "prompts": [
+            {
+                "id": "open",
+                "text": "open the door",
+                "max_duration_s": 5.0,
+                "gate": [],
+                "nodes": [
+                    {
+                        "id": "door_open",
+                        "kind": "mechanism",
+                        "weight": 1.0,
+                        "depends_on": [],
+                    }
+                ],
+            }
+        ]
+    }
+    result, error = runner.run_trial(
+        task_id="3-2",
+        round_id=1,
+        rule=rule,
+        layout={},
+        trial_hash="hash",
+        worker=_TransientMechanismWorker(),
+        metadata={
+            "action_spec": {"representation": "joint_position", "dim": 6},
+            "chunk_size": 28,
+            "capabilities": {"inference_seed": False},
+        },
+        output_dir=tmp_path,
+        control={
+            "execute_horizon": 28,
+            "action_ema_alpha": 1.0,
+            "inference_seed": 42,
+            "home_tolerances_rad": [0.04] * 6,
+            "max_duration_s": None,
+        },
+    )
+    assert error is None
+    assert result["score"] == 0.0
+    assert result["prompts"][0]["termination"] == "policy_returned_home"
+    milestone = result["milestones"][0]
+    assert milestone["first_frame"] == 1
+    assert milestone["terminal_satisfied"] is False
+    assert milestone["latched"] is False
+
+
+def test_runner_home_can_invalidate_terminal_mechanism_score(
+    monkeypatch, tmp_path: Path
+) -> None:
+    scene = _Scene()
+
+    def evaluate(condition: dict) -> tuple[bool, dict]:
+        success = bool(scene.arm.current[0] > 0.05)
+        return success, {"target_reached": success}
+
+    scene.evaluate = evaluate  # type: ignore[method-assign]
+    scene_module = ModuleType("so101_sim_robot.pbench.scenes")
+    scene_module.make_scene = lambda _task_id, _layout: scene  # type: ignore[attr-defined]
+    base_module = ModuleType("tasks.common.scene_base")
+    base_module.ROBOT_INITIAL_QPOS_RAD = np.zeros(6)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "so101_sim_robot.pbench.scenes", scene_module)
+    monkeypatch.setitem(sys.modules, "tasks.common.scene_base", base_module)
+    monkeypatch.setattr(runner, "ObservationBuilder", _ObservationBuilder)
+    monkeypatch.setattr(runner, "CompositeVideoWriter", _Video)
+
+    def advance(_model, data, _steps) -> None:
+        scene.arm.current = np.asarray(data.ctrl, dtype=float).copy()
+
+    monkeypatch.setattr(runner, "advance_physics", advance)
+
+    def fake_auto_home(_scene, _home, _tolerances, *, capture) -> dict:
+        _scene.data.ctrl[:] = 0.0
+        _scene.arm.current = np.zeros(6)
+        capture()
+        return {
+            "success": True,
+            "interpolation_frames": 1,
+            "follow_frames": 25,
+        }
+
+    monkeypatch.setattr(runner, "auto_home", fake_auto_home)
+    rule = {
+        "prompts": [
+            {
+                "id": "open",
+                "text": "open the door",
+                "max_duration_s": 5.0,
+                "gate": [],
+                "nodes": [
+                    {
+                        "id": "door_open",
+                        "kind": "mechanism",
+                        "weight": 1.0,
+                        "depends_on": [],
+                    }
+                ],
+            }
+        ]
+    }
+    result, error = runner.run_trial(
+        task_id="3-2",
+        round_id=1,
+        rule=rule,
+        layout={},
+        trial_hash="hash",
+        worker=_TransientMechanismWorker(),
+        metadata={
+            "action_spec": {"representation": "joint_position", "dim": 6},
+            "chunk_size": 28,
+            "capabilities": {"inference_seed": False},
+        },
+        output_dir=tmp_path,
+        control={
+            "execute_horizon": 28,
+            "action_ema_alpha": 1.0,
+            "inference_seed": 42,
+            "home_tolerances_rad": [0.04] * 6,
+            "max_duration_s": 0.12,
+        },
+    )
+    assert error is None
+    assert result["score"] == 0.0
+    prompt = result["prompts"][0]
+    assert prompt["termination"] == "timeout_auto_home"
+    assert prompt["policy_end_frame"] == 3
+    assert prompt["terminal_eval_frame"] == 54
+    milestone = result["milestones"][0]
+    assert milestone["first_frame"] == 1
+    assert milestone["terminal_satisfied"] is False
+    assert milestone["latched"] is False
+
+
 def test_failed_runner_home_blocks_following_prompts() -> None:
     assert (
         runner._home_failure_reason("first", "runner_failed", {"success": True})
         == "home_failed_after_first"
     )
     assert runner._home_failure_reason("first", "policy", {"success": True}) is None
+
+
+def test_state_gate_binds_runtime_target_for_following_prompt(
+    monkeypatch, tmp_path: Path
+) -> None:
+    scene = _Scene()
+    scene_module = ModuleType("so101_sim_robot.pbench.scenes")
+    scene_module.make_scene = lambda _task_id, _layout: scene  # type: ignore[attr-defined]
+    base_module = ModuleType("tasks.common.scene_base")
+    base_module.ROBOT_INITIAL_QPOS_RAD = np.zeros(6)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "so101_sim_robot.pbench.scenes", scene_module)
+    monkeypatch.setitem(sys.modules, "tasks.common.scene_base", base_module)
+    monkeypatch.setattr(runner, "ObservationBuilder", _ObservationBuilder)
+    monkeypatch.setattr(runner, "CompositeVideoWriter", _Video)
+
+    def advance(_model, data, _steps) -> None:
+        scene.arm.current = np.asarray(data.ctrl, dtype=float).copy()
+
+    monkeypatch.setattr(runner, "advance_physics", advance)
+    rule = {
+        "prompts": [
+            {
+                "id": "unload",
+                "text": "unload",
+                "max_duration_s": 5.0,
+                "gate": [],
+                "nodes": [
+                    {
+                        "id": "unload_done",
+                        "kind": "other",
+                        "weight": 0.5,
+                        "depends_on": [],
+                    }
+                ],
+            },
+            {
+                "id": "toast",
+                "text": "toast",
+                "max_duration_s": 5.0,
+                "gate": [{"kind": "state_check", "check": "front_container_has_bread"}],
+                "bind_target_nodes": ["front_grasp"],
+                "nodes": [
+                    {
+                        "id": "front_grasp",
+                        "kind": "grasp",
+                        "weight": 0.5,
+                        "target": "__bound_front_bread__",
+                        "depends_on": [],
+                    }
+                ],
+            },
+        ]
+    }
+    result, error = runner.run_trial(
+        task_id="2-2",
+        round_id=1,
+        rule=rule,
+        layout={},
+        trial_hash="hash",
+        worker=_Worker(),
+        metadata={
+            "action_spec": {"representation": "joint_position", "dim": 6},
+            "chunk_size": 26,
+            "capabilities": {"inference_seed": False},
+        },
+        output_dir=tmp_path,
+        control={
+            "execute_horizon": 26,
+            "action_ema_alpha": 1.0,
+            "inference_seed": 42,
+            "home_tolerances_rad": [0.04] * 6,
+            "max_duration_s": None,
+        },
+    )
+    assert error is None
+    assert result["score"] == 1.0
+    assert result["prompts"][1]["bound_target"]["id"] == "bread_front"
+    grasp = next(item for item in result["milestones"] if item["id"] == "front_grasp")
+    assert grasp["grasp_baseline_z_m"] == 0.0

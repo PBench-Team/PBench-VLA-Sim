@@ -25,7 +25,7 @@ from so101_sim_robot.simulation.observation import ObservationBuilder
 from so101_sim_robot.simulation.video import VIDEO_LAYOUT, CompositeVideoWriter
 
 from .results import RESULT_SCHEMA
-from .scoring import HomeTracker, MilestoneTracker, auto_home
+from .scoring import HomeTracker, MilestoneTracker, PenaltyTracker, auto_home
 
 SETTLE_FRAMES = 25
 
@@ -38,17 +38,53 @@ def _timing_sample(
         destination.append(float(value))
 
 
-def _gate(scene: Any, conditions: list[dict[str, Any]]) -> dict[str, Any]:
+def _gate(
+    scene: Any,
+    tracker: MilestoneTracker,
+    conditions: list[dict[str, Any]],
+) -> dict[str, Any]:
     diagnostics = []
     for condition in conditions:
-        success, diagnostic = scene.evaluate(condition)
-        diagnostics.append(
-            {"condition": condition, "success": success, "diagnostic": diagnostic}
-        )
+        kind = condition["kind"]
+        if kind == "milestone_latched":
+            node_id = str(condition["node_id"])
+            success = tracker.is_latched(node_id)
+            diagnostics.append(
+                {
+                    "kind": kind,
+                    "node_id": node_id,
+                    "success": success,
+                    "diagnostic": {"latched": success},
+                }
+            )
+        elif kind == "state_check":
+            success, diagnostic = scene.evaluate(condition)
+            diagnostics.append(
+                {
+                    "kind": kind,
+                    "check": condition["check"],
+                    "success": success,
+                    "diagnostic": diagnostic,
+                }
+            )
+        else:
+            raise ValueError(f"unsupported PBench gate kind {kind!r}")
     return {
         "success": all(item["success"] for item in diagnostics),
         "conditions": diagnostics,
     }
+
+
+def _bound_target(gate: Mapping[str, Any]) -> dict[str, Any] | None:
+    for condition in gate["conditions"]:
+        diagnostic = condition.get("diagnostic") or {}
+        if diagnostic.get("bound_target") is not None:
+            return {
+                "id": diagnostic["bound_target"],
+                "selection": diagnostic.get("selection"),
+                "candidates": diagnostic.get("candidates", {}),
+            }
+    return None
 
 
 def _home_now(scene: Any, home: np.ndarray, tolerances: np.ndarray) -> dict[str, Any]:
@@ -100,6 +136,8 @@ def run_trial(
     initial_state = None
     final_state = None
     tracker = MilestoneTracker(rule["prompts"])
+    penalties = PenaltyTracker(task_id, rule["prompts"], tracker)
+    board_state_preserved = None
     started = time.perf_counter()
     home = np.asarray(ROBOT_INITIAL_QPOS_RAD, dtype=np.float64)
     tolerances = np.asarray(control["home_tolerances_rad"], dtype=np.float64)
@@ -117,6 +155,7 @@ def run_trial(
                 f"PBench scene did not settle at robot home: {initial_home}"
             )
         scene.freeze_initial_state()
+        tracker.start_trial(scene.object_height)
         initial_state = scene.snapshot()
         observation_builder = ObservationBuilder(scene.env, scene.arm, metadata)
         eef_controller = (
@@ -141,10 +180,15 @@ def run_trial(
                         "gate": None,
                         "return_method": None,
                         "frames": 0,
+                        "policy_frames": 0,
+                        "policy_end_frame": None,
+                        "penalty_state": None,
+                        "terminal_eval_frame": None,
+                        "bound_target": None,
                     }
                 )
                 continue
-            gate = _gate(scene, prompt["gate"])
+            gate = _gate(scene, tracker, prompt["gate"])
             if not gate["success"]:
                 skip_remaining = f"gate_failed_before_{prompt['id']}"
                 prompt_results.append(
@@ -157,9 +201,23 @@ def run_trial(
                         "gate": gate,
                         "return_method": None,
                         "frames": 0,
+                        "policy_frames": 0,
+                        "policy_end_frame": None,
+                        "penalty_state": None,
+                        "terminal_eval_frame": None,
+                        "bound_target": None,
                     }
                 )
                 continue
+
+            bound_target = _bound_target(gate)
+            bind_target_nodes = prompt.get("bind_target_nodes", ())
+            if bind_target_nodes:
+                if bound_target is None:
+                    raise RuntimeError(
+                        f"PBench prompt {prompt['id']} gate did not bind a target"
+                    )
+                tracker.bind_target(bind_target_nodes, bound_target["id"])
 
             prompt_episode_id = f"{trial_id}_{prompt['id']}"
             worker.request(
@@ -168,6 +226,8 @@ def run_trial(
             home_tracker = HomeTracker(tolerances)
             ema_target = scene.arm.qpos()
             prompt_start_frame = frame
+            tracker.start_prompt(prompt["id"], scene.evaluate, scene.object_height)
+            penalties.begin_prompt(prompt["id"], scene)
             max_duration_s = float(
                 control.get("max_duration_s") or prompt["max_duration_s"]
             )
@@ -221,7 +281,8 @@ def run_trial(
                     advance_physics(scene.model, scene.data, PHYSICS_STEPS_PER_ACTION)
                     frame += 1
                     video.capture(scene.env)
-                    tracker.observe(prompt["nodes"], frame, scene.evaluate)
+                    tracker.observe(prompt["id"], frame, scene.evaluate)
+                    penalties.observe(prompt["id"], frame, scene)
                     if home_tracker.observe(scene.arm.qpos(), home):
                         termination = "policy_returned_home"
                         return_method = "policy"
@@ -231,7 +292,8 @@ def run_trial(
                 if returned_home:
                     break
 
-            tracker.finish_prompt(prompt["nodes"], frame, scene.evaluate)
+            policy_end_frame = frame
+            policy_frames = frame - prompt_start_frame
             if return_method == "none":
                 auto_home_result = auto_home(
                     scene,
@@ -256,6 +318,12 @@ def run_trial(
                 advance_physics(scene.model, scene.data, PHYSICS_STEPS_PER_ACTION)
                 frame += 1
                 video.capture(scene.env)
+            terminal_eval_frame = frame
+            tracker.finish_prompt(prompt["id"], frame, scene.evaluate)
+            penalties.finish_prompt(prompt["id"])
+            if task_id == "1-1":
+                target = next(iter(tracker.targets(prompt["id"], {"grasp"})))
+                board_state_preserved = scene.board_state_preserved(target)
             home_check = _home_now(scene, home, tolerances)
             prompt_result = {
                 "prompt_id": prompt["id"],
@@ -269,7 +337,12 @@ def run_trial(
                 "auto_home": auto_home_result,
                 "post_settle_home": home_check,
                 "frames": frame - prompt_start_frame,
+                "policy_frames": policy_frames,
+                "policy_end_frame": policy_end_frame,
                 "score_after_prompt": tracker.score,
+                "penalty_state": penalties.result(prompt["id"]),
+                "terminal_eval_frame": terminal_eval_frame,
+                "bound_target": bound_target,
             }
             prompt_results.append(prompt_result)
             skip_remaining = _home_failure_reason(
@@ -311,6 +384,7 @@ def run_trial(
         "success": bool(caught is None and math.isclose(score, 1.0, abs_tol=1e-9)),
         "prompts": prompt_results,
         "milestones": tracker.result(),
+        "board_state_preserved": board_state_preserved,
         "initial_layout": layout,
         "initial_state": initial_state,
         "final_state": final_state,

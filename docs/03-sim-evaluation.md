@@ -17,11 +17,20 @@ uv run so101-sim-robot benchmark \
   --provider openpi \
   --checkpoint /absolute/path/checkpoint \
   --model-gpu 7 \
-  --egl-device 6
+  --egl-device 6 \
+  --parallel-trials 9 \
+  --inference-batch-size 4
 ```
 
-未给 `--model-gpu` 时模型默认与 `--egl-device` 共用同一张 GPU；需要隔离模型和 MuJoCo
-渲染时可显式传 `--model-gpu <id>`。部署配置使用 schema v5，只保留输出根目录和 Provider 配置。
+`--parallel-trials` 是同时运行的独立 MuJoCo trial 数，允许用 `9` 路运行一轮或用 `27` 路
+运行完整套件。模型只加载一份，各 trial 通过 Broker 使用独立 session；
+`--inference-batch-size` 必须是 Provider 声明支持的 `1`、`2` 或 `4`。OpenPI 推荐先用
+`--parallel-trials 9 --inference-batch-size 4`，27 路会继续增加仿真和视频编码的 CPU/内存压力，
+但不会把单次模型 batch 提高到 4 以上。
+
+`--egl-device` 可重复传入，多 trial 按给定设备轮转；只传一次时所有环境共享该渲染 GPU。
+未给 `--model-gpu` 时模型默认使用第一个 `--egl-device`；需要隔离模型和 MuJoCo 渲染时可显式传
+`--model-gpu <id>`。部署配置使用 schema v5，只保留输出根目录和 Provider 配置。
 
 只运行任务 `2-1` 的三轮：
 
@@ -33,6 +42,15 @@ uv run so101-sim-robot benchmark ... --task-id 2-1
 
 ```bash
 uv run so101-sim-robot benchmark ... --round 2
+```
+
+一轮正好包含 9 个 trial，可一次并行运行：
+
+```bash
+uv run so101-sim-robot benchmark ... \
+  --round 1 \
+  --parallel-trials 9 \
+  --inference-batch-size 4
 ```
 
 同时给出 `--task-id` 和 `--round` 时取交集。无选择参数时必须提供完整 27 套布局，否则在
@@ -102,9 +120,11 @@ prompt 标记为 `skipped`，不再调用推理，但 trial 保留已获得分�
 - `3-1`/`3-2`：10 个节点各 0.1。
 - `3-3`：拉抽屉 0.2；夹取/放置各 0.1；关抽屉、关门、旋钮向右各 0.2。
 
-非终态节点连续满足 3 帧后锁分，之后状态回退不扣分。夹取要求目标同时接触两侧夹爪并相对
-初始承托高度抬升至少 5 mm。放置复用各任务已有 containment/support/released/stable 判据。
-`blue cube remains on desk` 只在 prompt 终止时检查，不会在初始帧得分。
+评分只读当前状态、不额外推进物理：夹取在策略控制帧上连续满足 3 帧后锁存；放置、机构和
+保持状态在机械臂回位并静置 25 帧后复核。持续状态必须由策略先达到且终态仍成立；Runner
+不能创造得分，但回位期间使状态回退会令该节点不得分。触碰惩罚仍只统计策略控制帧。
+
+逐格得分点、判别条件、子任务门禁、特殊情况减半规则的权威定义见 `04-pbench-scoring.md`。
 
 ## 输出与恢复
 
@@ -116,12 +136,15 @@ outputs/pbench_v1/<provider>/<model_config>/<model_run>/<timestamp_checkpoint_ho
 ├── summary.json
 ├── summary.md
 ├── worker.log
+├── jobs/<trial_id>/{config.json,result.json,runner.log}
 └── videos/<task_id>_round<round>.mp4
 ```
 
-每条结果使用 `so101-pbench-result-v1`，记录 trial 分数、prompt 终止原因、里程碑首次达成帧、
+每条结果使用 `so101-pbench-result-v3`，记录 trial 分数、prompt 终止原因、里程碑首次达成帧、
 回位方式、门禁诊断、跳过原因、显式初态和最终状态。`success` 仅表示该 trial 得到完整 1.0。
 
 摘要以分数为主，包含所选总分、按任务、按轮次和 9×3 矩阵。只有完整 27 项全部完成时才写
 正式 `/27` 成绩。恢复要求 `so101-pbench-run-v1`、选中规则、显式布局、控制参数、Provider
 握手和每个 trial hash 全部一致；旧 schema 不可恢复。
+并行数、EGL 设备与超时只写入 `scheduling_history`，可在恢复时调整；固定批推理配置会改变
+Provider 握手和推理路径，属于不可变配置。

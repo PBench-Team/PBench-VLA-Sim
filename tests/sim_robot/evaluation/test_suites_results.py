@@ -7,15 +7,18 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tasks.tic_tac_toe.layout import SAMPLING_MODE
 from so101_sim_robot.evaluation.plans import canonical_sha256, finalize_plan
-from so101_sim_robot.evaluation.results import build_summary, completed_result_is_reusable
+from so101_sim_robot.evaluation.results import (
+    build_summary,
+    completed_result_is_reusable,
+)
 from so101_sim_robot.evaluation.suites import validate_suite_source
 from so101_sim_robot.tasks.desk01_v2.plugin import CONTROL_DEFAULTS
 from so101_sim_robot.tasks.registry import load_task
 from so101_sim_robot.tasks.tic_tac_toe.plugin import (
     CONTROL_DEFAULTS as TIC_TAC_TOE_CONTROL_DEFAULTS,
 )
+from tasks.tic_tac_toe.layout import SAMPLING_MODE
 
 
 def source() -> dict:
@@ -108,11 +111,14 @@ def test_bundled_suite_files_match_stack_lock() -> None:
     root = Path(__file__).resolve().parents[3]
     locked = yaml.safe_load((root / "stack.lock.yaml").read_text(encoding="utf-8"))[
         "benchmarks"
-    ]
-    benchmark_dir = root / "src/so101_sim_robot/benchmarks"
+    ]["pbench_v1"]
     actual = {
-        path.stem: hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in benchmark_dir.glob("*.json")
+        "rules_source_sha256": hashlib.sha256(
+            (root / "src/so101_sim_robot/pbench/rules.py").read_bytes()
+        ).hexdigest(),
+        "layout_template_sha256": hashlib.sha256(
+            (root / "configs/so101-sim-robot/pbench_layouts.template.json").read_bytes()
+        ).hexdigest(),
     }
     assert actual == locked
 

@@ -40,5 +40,5 @@ contracts:
     eef: so101-absolute-eef-base-rpy-radians-v1
 benchmarks:
   pbench_v1:
-    rules_source_sha256: c1d8a16fafc4d7882cc6cecdbcd0530d0e2ff528468fa3a439844944b635f73d
-    layout_template_sha256: 416e3735d18e43462823f0b9f8050ede6e955567a0d302a71ae85a2005a0a706
+    rules_source_sha256: a4af0e7824d3ac05d59f7fd08290edd1c805a5e90859545ee34b2566660ec821
+    layout_template_sha256: 2cf1fab5c85d9fe54528b19a0337f28352ada23ce62f34824e83d735e9080079

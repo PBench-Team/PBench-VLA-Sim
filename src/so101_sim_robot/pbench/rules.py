@@ -21,12 +21,15 @@ def _node(
     destination: str | int | None = None,
     depends_on: tuple[str, ...] = (),
     terminal_only: bool = False,
+    order_index: int | None = None,
+    scoring_window: str = "prompt",
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "id": node_id,
         "kind": kind,
         "weight": weight,
         "depends_on": list(depends_on),
+        "scoring_window": scoring_window,
     }
     if target is not None:
         result["target"] = target
@@ -34,6 +37,8 @@ def _node(
         result["destination"] = destination
     if terminal_only:
         result["terminal_only"] = True
+    if order_index is not None:
+        result["order_index"] = order_index
     return result
 
 
@@ -44,14 +49,18 @@ def _prompt(
     *,
     gate: list[dict[str, Any]] | None = None,
     max_duration_s: float = DEFAULT_PROMPT_DURATION_S,
+    bind_target_nodes: tuple[str, ...] = (),
 ) -> dict[str, Any]:
-    return {
+    result = {
         "id": prompt_id,
         "text": text,
         "max_duration_s": max_duration_s,
         "gate": list(gate or ()),
         "nodes": nodes,
     }
+    if bind_target_nodes:
+        result["bind_target_nodes"] = list(bind_target_nodes)
+    return result
 
 
 def _grasp_place(
@@ -59,10 +68,20 @@ def _grasp_place(
     target: str,
     destination: str | int,
     weight: float,
+    *,
+    order_start: int | None = None,
+    scoring_window: str = "prompt",
 ) -> list[dict[str, Any]]:
     grasp = f"{prefix}_grasp"
     return [
-        _node(grasp, "grasp", weight, target=target),
+        _node(
+            grasp,
+            "grasp",
+            weight,
+            target=target,
+            order_index=order_start,
+            scoring_window=scoring_window,
+        ),
         _node(
             f"{prefix}_place",
             "place",
@@ -70,6 +89,8 @@ def _grasp_place(
             target=target,
             destination=destination,
             depends_on=(grasp,),
+            order_index=None if order_start is None else order_start + 1,
+            scoring_window=scoring_window,
         ),
     ]
 
@@ -119,7 +140,11 @@ _DESK_13_NODES = [
 
 def _toaster_task_21() -> list[dict[str, Any]]:
     front_transfer = _grasp_place(
-        "front_to_right", "bread_front", "toaster_right_slot", 0.125
+        "front_to_right",
+        "bread_front",
+        "toaster_right_slot",
+        0.125,
+        order_start=0,
     )
     first = [
         *front_transfer,
@@ -129,7 +154,7 @@ def _toaster_task_21() -> list[dict[str, Any]]:
             0.125,
             target="slider",
             destination="down",
-            depends_on=("front_to_right_place",),
+            order_index=2,
         ),
         _node(
             "black_button",
@@ -137,43 +162,48 @@ def _toaster_task_21() -> list[dict[str, Any]]:
             0.125,
             target="switch",
             destination="black",
-            depends_on=("slider_down",),
+            order_index=3,
         ),
     ]
     left_transfer = _grasp_place(
-        "left_to_rear", "bread_left_slot", "rear_container", 0.125
+        "left_to_rear",
+        "bread_left_slot",
+        "rear_container",
+        0.125,
+        order_start=2,
     )
-    left_transfer[0]["depends_on"] = ["slider_up"]
     second = [
-        _node("white_button", "mechanism", 0.125, target="switch", destination="white"),
+        _node(
+            "white_button",
+            "mechanism",
+            0.125,
+            target="switch",
+            destination="white",
+            order_index=0,
+        ),
         _node(
             "slider_up",
             "mechanism",
             0.125,
             target="slider",
             destination="up",
-            depends_on=("white_button",),
+            order_index=1,
         ),
         *left_transfer,
     ]
     return [
         _prompt(
             "toast_front",
-            "Place the bread from the front box into the right toaster slot, slide the gray lever down, and press the black button",
+            "Place the bread from the front box into the right toaster slot, then slide the gray lever on the left downward, and press the black button on the left",
             first,
         ),
         _prompt(
             "recover_left",
-            "Press the white button, lift the gray lever up, and place the bread from the left toaster slot into the back box",
+            "Press the white button on the right, then lift the gray lever on the left upward, and finally place the bread from the left toaster slot into the back box",
             second,
             gate=[
-                {
-                    "kind": "bread_at",
-                    "target": "bread_front",
-                    "destination": "toaster_right_slot",
-                },
-                {"kind": "mechanism_at", "target": "slider", "destination": "down"},
-                {"kind": "mechanism_at", "target": "switch", "destination": "black"},
+                {"kind": "milestone_latched", "node_id": "slider_down"},
+                {"kind": "milestone_latched", "node_id": "black_button"},
             ],
         ),
     ]
@@ -186,14 +216,17 @@ def _toaster_task_22() -> list[dict[str, Any]]:
     right_transfer = _grasp_place(
         "right_to_front", "bread_right_slot", "front_container", 0.125
     )
-    right_transfer[0]["depends_on"] = ["left_to_rear_place"]
     front_transfer = _grasp_place(
-        "front_to_right", "bread_right_slot", "toaster_right_slot", 0.125
+        "front_to_right",
+        "__bound_front_bread__",
+        "toaster_right_slot",
+        0.125,
+        order_start=0,
     )
     return [
         _prompt(
             "unload_slots",
-            "Place the bread from the left toaster slot into the back box and the bread from the right toaster slot into the front box",
+            "Place the bread slice on the left side of the bread machine into the back box, and the bread slice on the right side into the front box",
             [
                 *left_transfer,
                 *right_transfer,
@@ -201,7 +234,7 @@ def _toaster_task_22() -> list[dict[str, Any]]:
         ),
         _prompt(
             "toast_front",
-            "Place the bread from the front box into the right toaster slot, slide the gray lever down, and press the black button",
+            "Place the bread from the front box into the right toaster slot, then slide the gray lever on the left downward, and press the black button on the left",
             [
                 *front_transfer,
                 _node(
@@ -210,7 +243,7 @@ def _toaster_task_22() -> list[dict[str, Any]]:
                     0.125,
                     target="slider",
                     destination="down",
-                    depends_on=("front_to_right_place",),
+                    order_index=2,
                 ),
                 _node(
                     "black_button",
@@ -218,31 +251,33 @@ def _toaster_task_22() -> list[dict[str, Any]]:
                     0.125,
                     target="switch",
                     destination="black",
-                    depends_on=("slider_down",),
+                    order_index=3,
                 ),
             ],
             gate=[
                 {
-                    "kind": "bread_at",
-                    "target": "bread_left_slot",
-                    "destination": "rear_container",
-                },
-                {
-                    "kind": "bread_at",
-                    "target": "bread_right_slot",
+                    "kind": "state_check",
+                    "check": "front_container_has_bread",
                     "destination": "front_container",
                 },
             ],
+            bind_target_nodes=("front_to_right_grasp", "front_to_right_place"),
         ),
     ]
 
 
 def _toaster_task_23() -> list[dict[str, Any]]:
-    transfer = _grasp_place("rear_to_left", "bread_rear", "toaster_left_slot", 0.25)
+    transfer = _grasp_place(
+        "rear_to_left",
+        "bread_rear",
+        "toaster_left_slot",
+        0.25,
+        order_start=0,
+    )
     return [
         _prompt(
             "toast_rear",
-            "Place the bread from the back box into the left toaster slot, slide the gray lever down, and press the black button",
+            "Place the bread from the back box into the left toaster slot, then slide the gray lever on the left downward, and press the black button on the left",
             [
                 *transfer,
                 _node(
@@ -251,7 +286,7 @@ def _toaster_task_23() -> list[dict[str, Any]]:
                     0.25,
                     target="slider",
                     destination="down",
-                    depends_on=("rear_to_left_place",),
+                    order_index=2,
                 ),
                 _node(
                     "black_button",
@@ -259,7 +294,7 @@ def _toaster_task_23() -> list[dict[str, Any]]:
                     0.25,
                     target="switch",
                     destination="black",
-                    depends_on=("slider_down",),
+                    order_index=3,
                 ),
             ],
         )
@@ -275,18 +310,22 @@ def _microwave_prompts(long_three: bool) -> list[dict[str, Any]]:
             0.1,
             target="drawer",
             destination="open",
-            depends_on=("door_open_1",),
         ),
     ]
     prompt2_nodes = [
-        *_grasp_place("tiramisu", "tiramisu", "drawer", 0.1),
+        *_grasp_place(
+            "tiramisu",
+            "tiramisu",
+            "drawer",
+            0.1,
+            scoring_window="trial",
+        ),
         _node(
             "drawer_close",
             "mechanism",
             0.1,
             target="drawer",
             destination="closed",
-            depends_on=("tiramisu_place",),
         ),
         _node(
             "door_close",
@@ -294,7 +333,6 @@ def _microwave_prompts(long_three: bool) -> list[dict[str, Any]]:
             0.1,
             target="door",
             destination="closed",
-            depends_on=("drawer_close",),
         ),
         _node(
             "knob_right",
@@ -302,7 +340,6 @@ def _microwave_prompts(long_three: bool) -> list[dict[str, Any]]:
             0.1,
             target="knob",
             destination="right",
-            depends_on=("door_close",),
         ),
     ]
     prompts = [
@@ -316,8 +353,8 @@ def _microwave_prompts(long_three: bool) -> list[dict[str, Any]]:
             "Put the tiramisu in the drawer, push the drawer back, close the door, and turn the knob to the right",
             prompt2_nodes,
             gate=[
-                {"kind": "mechanism_at", "target": "door", "destination": "open"},
-                {"kind": "mechanism_at", "target": "drawer", "destination": "open"},
+                {"kind": "milestone_latched", "node_id": "door_open_1"},
+                {"kind": "milestone_latched", "node_id": "drawer_open_1"},
             ],
         ),
     ]
@@ -336,7 +373,6 @@ def _microwave_prompts(long_three: bool) -> list[dict[str, Any]]:
                         0.1,
                         target="door",
                         destination="open",
-                        depends_on=("knob_left",),
                     ),
                     _node(
                         "drawer_open_2",
@@ -344,18 +380,12 @@ def _microwave_prompts(long_three: bool) -> list[dict[str, Any]]:
                         0.1,
                         target="drawer",
                         destination="open",
-                        depends_on=("door_open_2",),
                     ),
                 ],
                 gate=[
-                    {"kind": "tiramisu_at", "destination": "drawer"},
-                    {
-                        "kind": "mechanism_at",
-                        "target": "drawer",
-                        "destination": "closed",
-                    },
-                    {"kind": "mechanism_at", "target": "door", "destination": "closed"},
-                    {"kind": "mechanism_at", "target": "knob", "destination": "right"},
+                    {"kind": "milestone_latched", "node_id": "drawer_close"},
+                    {"kind": "milestone_latched", "node_id": "door_close"},
+                    {"kind": "milestone_latched", "node_id": "knob_right"},
                 ],
             )
         )
@@ -377,14 +407,19 @@ def _microwave_33() -> list[dict[str, Any]]:
             "load",
             "Put the tiramisu in the drawer, push the drawer back, close the door, and turn the knob to the right",
             [
-                *_grasp_place("tiramisu", "tiramisu", "drawer", 0.1),
+                *_grasp_place(
+                    "tiramisu",
+                    "tiramisu",
+                    "drawer",
+                    0.1,
+                    scoring_window="trial",
+                ),
                 _node(
                     "drawer_close",
                     "mechanism",
                     0.2,
                     target="drawer",
                     destination="closed",
-                    depends_on=("tiramisu_place",),
                 ),
                 _node(
                     "door_close",
@@ -392,7 +427,6 @@ def _microwave_33() -> list[dict[str, Any]]:
                     0.2,
                     target="door",
                     destination="closed",
-                    depends_on=("drawer_close",),
                 ),
                 _node(
                     "knob_right",
@@ -400,10 +434,9 @@ def _microwave_33() -> list[dict[str, Any]]:
                     0.2,
                     target="knob",
                     destination="right",
-                    depends_on=("door_close",),
                 ),
             ],
-            gate=[{"kind": "mechanism_at", "target": "drawer", "destination": "open"}],
+            gate=[{"kind": "milestone_latched", "node_id": "drawer_open"}],
         ),
     ]
 
@@ -511,13 +544,16 @@ def validate_rules() -> None:
             node_ids = [node["id"] for node in nodes]
             if len(node_ids) != len(set(node_ids)):
                 raise ValueError(f"duplicate milestone id in {task_id}/round{round_id}")
-            known: set[str] = set()
-            for node in nodes:
-                if not set(node["depends_on"]) <= known:
+            for prompt in rule["prompts"]:
+                ordered = [
+                    node["order_index"]
+                    for node in prompt["nodes"]
+                    if "order_index" in node
+                ]
+                if ordered and sorted(ordered) != list(range(len(prompt["nodes"]))):
                     raise ValueError(
-                        f"forward milestone dependency in {task_id}: {node['id']}"
+                        f"non-contiguous order_index in {task_id}/{prompt['id']}"
                     )
-                known.add(node["id"])
             total_by_round.append(sum(float(node["weight"]) for node in nodes))
         if any(abs(total - 1.0) > 1e-9 for total in total_by_round):
             raise ValueError(f"PBench task {task_id} must score exactly 1.0 per round")

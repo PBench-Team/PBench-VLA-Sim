@@ -11,7 +11,7 @@ from so101_sim_robot.simulation.video import VIDEO_LAYOUT
 
 from .rules import ROUNDS, TASK_IDS
 
-RESULT_SCHEMA = "so101-pbench-result-v1"
+RESULT_SCHEMA = "so101-pbench-result-v3"
 SUMMARY_SCHEMA = "so101-pbench-summary-v1"
 
 

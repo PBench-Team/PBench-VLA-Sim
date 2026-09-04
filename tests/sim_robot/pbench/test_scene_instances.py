@@ -11,6 +11,7 @@ from so101_sim_robot.pbench.scenes import (
     TABLE_RGBA_GRAY,
     TABLE_RGBA_ORANGE,
     TABLE_RGBA_WHITE,
+    PBenchScene,
     make_scene,
     table_rgba_for_task,
 )
@@ -192,3 +193,30 @@ def test_table_rgba_follows_task_column() -> None:
     assert TABLE_RGBA_ORANGE == tuple(float(part) for part in TABLE_RGBA.split())
     for task_id in TASK_IDS:
         assert table_rgba_for_task(task_id) == expected[task_id.split("-")[1]]
+
+
+def test_tic_tac_toe_place_does_not_require_preplaced_pieces_preserved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scene = PBenchScene("tic_tac_toe", None, None, {}, {"pieces": []})
+    monkeypatch.setattr(
+        scene,
+        "_tic_tac_toe_piece_metrics",
+        lambda _target, _destination: {
+            "inside_cell": True,
+            "board_contact": True,
+            "released": True,
+            "stable": True,
+        },
+    )
+    monkeypatch.setattr(
+        scene,
+        "board_state_preserved",
+        lambda _target: {
+            "board_state_preserved": False,
+            "preplaced_pieces": {"piece": {"preserved": False}},
+        },
+    )
+    success, diagnostic = scene._tic_tac_toe_place("active", 1)
+    assert success is True
+    assert diagnostic["board_state_preserved"] is False
