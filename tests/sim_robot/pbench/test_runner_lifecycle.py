@@ -5,8 +5,10 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import numpy as np
+import pytest
 
 from so101_sim_robot.pbench import runner
+from so101_sim_robot.pbench.rules import rule_for
 
 
 class _Arm:
@@ -261,6 +263,114 @@ def test_timeout_uses_runner_home_without_scoring_that_phase(
     assert result["score"] == 1.0
     assert result["prompts"][0]["termination"] == "timeout_auto_home"
     assert result["prompts"][0]["return_method"] == "runner"
+
+
+def test_desk_13_timeout_does_not_award_blue_cube_remain(
+    monkeypatch, tmp_path: Path
+) -> None:
+    scene = _Scene()
+    scene_module = ModuleType("so101_sim_robot.pbench.scenes")
+    scene_module.make_scene = lambda _task_id, _layout: scene  # type: ignore[attr-defined]
+    base_module = ModuleType("tasks.common.scene_base")
+    base_module.ROBOT_INITIAL_QPOS_RAD = np.zeros(6)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "so101_sim_robot.pbench.scenes", scene_module)
+    monkeypatch.setitem(sys.modules, "tasks.common.scene_base", base_module)
+    monkeypatch.setattr(runner, "ObservationBuilder", _ObservationBuilder)
+    monkeypatch.setattr(runner, "CompositeVideoWriter", _Video)
+
+    def advance(_model, data, _steps) -> None:
+        scene.arm.current = np.asarray(data.ctrl, dtype=float).copy()
+
+    monkeypatch.setattr(runner, "advance_physics", advance)
+
+    def fake_auto_home(_scene, _home, _tolerances, *, capture) -> dict:
+        _scene.arm.current = np.zeros(6)
+        capture()
+        return {
+            "success": True,
+            "interpolation_frames": 1,
+            "follow_frames": 25,
+        }
+
+    monkeypatch.setattr(runner, "auto_home", fake_auto_home)
+    result, error = runner.run_trial(
+        task_id="1-3",
+        round_id=1,
+        rule=rule_for("1-3", 1),
+        layout={},
+        trial_hash="hash",
+        worker=_Worker(),
+        metadata={
+            "action_spec": {"representation": "joint_position", "dim": 6},
+            "chunk_size": 26,
+            "capabilities": {"inference_seed": False},
+        },
+        output_dir=tmp_path,
+        control={
+            "execute_horizon": 26,
+            "action_ema_alpha": 1.0,
+            "inference_seed": 42,
+            "home_tolerances_rad": [0.04] * 6,
+            "max_duration_s": 0.24,
+        },
+    )
+    assert error is None
+    remain = next(
+        item for item in result["milestones"] if item["id"] == "blue_cube_remains"
+    )
+    assert result["prompts"][0]["termination"] == "timeout_auto_home"
+    assert remain["terminal_satisfied"] is True
+    assert remain["awarded"] == 0.0
+    assert remain["penalties"] == ["not_policy_home"]
+    assert result["score"] == pytest.approx(0.6)
+
+
+def test_desk_13_policy_home_awards_blue_cube_remain(
+    monkeypatch, tmp_path: Path
+) -> None:
+    scene = _Scene()
+    scene_module = ModuleType("so101_sim_robot.pbench.scenes")
+    scene_module.make_scene = lambda _task_id, _layout: scene  # type: ignore[attr-defined]
+    base_module = ModuleType("tasks.common.scene_base")
+    base_module.ROBOT_INITIAL_QPOS_RAD = np.zeros(6)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "so101_sim_robot.pbench.scenes", scene_module)
+    monkeypatch.setitem(sys.modules, "tasks.common.scene_base", base_module)
+    monkeypatch.setattr(runner, "ObservationBuilder", _ObservationBuilder)
+    monkeypatch.setattr(runner, "CompositeVideoWriter", _Video)
+
+    def advance(_model, data, _steps) -> None:
+        scene.arm.current = np.asarray(data.ctrl, dtype=float).copy()
+
+    monkeypatch.setattr(runner, "advance_physics", advance)
+    result, error = runner.run_trial(
+        task_id="1-3",
+        round_id=1,
+        rule=rule_for("1-3", 1),
+        layout={},
+        trial_hash="hash",
+        worker=_Worker(),
+        metadata={
+            "action_spec": {"representation": "joint_position", "dim": 6},
+            "chunk_size": 26,
+            "capabilities": {"inference_seed": False},
+        },
+        output_dir=tmp_path,
+        control={
+            "execute_horizon": 26,
+            "action_ema_alpha": 1.0,
+            "inference_seed": 42,
+            "home_tolerances_rad": [0.04] * 6,
+            "max_duration_s": None,
+        },
+    )
+    assert error is None
+    remain = next(
+        item for item in result["milestones"] if item["id"] == "blue_cube_remains"
+    )
+    assert result["prompts"][0]["termination"] == "policy_returned_home"
+    assert remain["awarded"] == pytest.approx(0.4)
+    assert remain["penalties"] == []
+    assert result["score"] == pytest.approx(1.0)
 
 
 def test_transient_mechanism_state_is_not_scored_after_policy_returns_home(

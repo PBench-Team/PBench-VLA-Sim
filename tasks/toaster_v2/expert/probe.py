@@ -14,6 +14,7 @@ from tasks.common.scene_base import (
     CAMERA_WIDTH,
     TABLE_DEPTH_M,
     TaskCameraRenderer,
+    make_renderer,
 )
 from tasks.toaster_v2.catalog import get_task, is_covered
 from tasks.toaster_v2.environment import make_env
@@ -89,7 +90,7 @@ class AlignRecorder:
                 ffmpeg_params=["-threads", "1"],
             )
             self.video_paths["desk_top"] = str(path)
-            self.desk_top_renderer = mujoco.Renderer(
+            self.desk_top_renderer = make_renderer(
                 model,
                 height=CAMERA_HEIGHT,
                 width=CAMERA_WIDTH,

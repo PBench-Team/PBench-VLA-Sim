@@ -32,6 +32,11 @@ _TABLE_RGBA_BY_COLUMN = {
     "3": TABLE_RGBA_WHITE,
 }
 
+# PBench only asks the policy to expose the drawer, so it relaxes the microwave
+# task's 90 mm pull to 70 mm of the 110 mm travel.  The atomic microwave task and
+# its collection contract keep tasks.microwave.success.DRAWER_OPEN_MIN_M.
+PBENCH_DRAWER_OPEN_MIN_M = 0.070
+
 
 def table_rgba_for_task(task_id: str) -> tuple[float, float, float, float]:
     try:
@@ -430,7 +435,6 @@ class PBenchScene:
             DOOR_CLOSED_MAX_RAD,
             DOOR_OPEN_MIN_RAD,
             DRAWER_CLOSED_MAX_M,
-            DRAWER_OPEN_MIN_M,
             KNOB_LEFT_MAX_RAD,
             KNOB_RIGHT_MIN_RAD,
         )
@@ -444,7 +448,7 @@ class PBenchScene:
         checks = {
             ("door", "open"): value >= DOOR_OPEN_MIN_RAD,
             ("door", "closed"): value <= DOOR_CLOSED_MAX_RAD,
-            ("drawer", "open"): value >= DRAWER_OPEN_MIN_M,
+            ("drawer", "open"): value >= PBENCH_DRAWER_OPEN_MIN_M,
             ("drawer", "closed"): value <= DRAWER_CLOSED_MAX_M,
             ("knob", "left"): value <= KNOB_LEFT_MAX_RAD,
             ("knob", "right"): value >= KNOB_RIGHT_MIN_RAD,

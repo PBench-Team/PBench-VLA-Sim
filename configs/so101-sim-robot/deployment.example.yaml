@@ -18,20 +18,19 @@ providers:
     project_root: /work/pengkun/openpi
     python: /work/pengkun/openpi/.venv/bin/python
     checkpoint_roots:
-      - /datacache/VLA/checkpoints/openpi
+      - /archive/public/pengkun/VLA/checkpoints/openpi
     startup_timeout: 1200
     options:
       config_names:
-        - pi0_sim_so101_desk01_v2
-        - pi0_sim_so101_tic_tac_toe_full
-      data_home: /datacache/VLA/pretrained/openpi
+        - pi05_pbench_so101_joint_full
+      data_home: /archive/public/pengkun/VLA/pretrained/openpi
 
   smolvla:
     label: SmolVLA
     project_root: /work/pengkun/lerobot
     python: /home/pengkun/.conda/envs/lerobot/bin/python
     checkpoint_roots:
-      - /datacache/VLA/checkpoints/smolvla
+      - /archive/public/pengkun/VLA/checkpoints/smolvla
     startup_timeout: 1200
     options:
       training_task: desk01_v2

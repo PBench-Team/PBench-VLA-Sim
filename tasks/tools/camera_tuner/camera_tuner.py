@@ -56,6 +56,7 @@ from tasks.common.scene_base import (  # noqa: E402
     WRIST_POSITION_M,
     camera_xyaxes,
     horizontal_fov_deg,
+    make_renderer,
     third_person_axis,
 )
 
@@ -198,7 +199,7 @@ class TunerScene:
         self.env = environment.make_env(scene, instance=instance)
         self.model = self.env.model
         self.data = self.env.data
-        self.renderer = mujoco.Renderer(self.model, height=CAMERA_HEIGHT, width=CAMERA_WIDTH)
+        self.renderer = make_renderer(self.model)
         self.option = mujoco.MjvOption()
         self.option.geomgroup[3] = 0
         self._qpos_adr = []

@@ -43,6 +43,13 @@ SLIDING_FRICTION = 0.6
 
 CAMERA_WIDTH = 640
 CAMERA_HEIGHT = 480
+
+# MuJoCo 默认开 4x MSAA，而多重采样的解析步骤在不同进程、不同卡上会给出 ±1 LSB
+# 的像素差（一帧 307200 像素里约 40 个，全在几何边缘）。闭环评测里这点差异会被
+# 逐帧放大，两次同配置的 run 轨迹完全分叉、分数无法复现。统一关掉多重采样换取
+# 逐位一致的图像，代价是边缘出现锯齿；采集与评测走同一条渲染路径，不引入偏差。
+RENDER_OFFSAMPLES = 0
+
 WRIST_CAMERA_NAME = "wrist_cam"
 
 WRIST_FOVY_DEG = 90.0
@@ -250,6 +257,22 @@ def set_scene_near_clip(scene: mujoco.MjvScene, near_clip_m: float) -> None:
         camera.frustum_near = near_clip_m
 
 
+def make_renderer(
+    model: mujoco.MjModel,
+    *,
+    height: int = CAMERA_HEIGHT,
+    width: int = CAMERA_WIDTH,
+) -> mujoco.Renderer:
+    """构造离屏渲染器，统一套用 RENDER_OFFSAMPLES。
+
+    offsamples 只在渲染器分配帧缓冲时读取一次，必须先写模型再建渲染器，
+    所以本仓所有 mujoco.Renderer 都从这里出，不要直接构造。
+    """
+
+    model.vis.quality.offsamples = RENDER_OFFSAMPLES
+    return mujoco.Renderer(model, height=height, width=width)
+
+
 @dataclass
 class TaskCameraRenderer:
     """以固定 640×480 输出腕部与左右两个第三视角 RGB 图像。"""
@@ -257,9 +280,7 @@ class TaskCameraRenderer:
     model: mujoco.MjModel
 
     def __post_init__(self) -> None:
-        self._renderer = mujoco.Renderer(
-            self.model, height=CAMERA_HEIGHT, width=CAMERA_WIDTH
-        )
+        self._renderer = make_renderer(self.model)
         self._option = mujoco.MjvOption()
         self._option.geomgroup[3] = 0
 

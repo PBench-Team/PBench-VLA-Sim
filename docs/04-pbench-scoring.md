@@ -142,7 +142,8 @@
 | 抽屉（3-x） | `tiramisu_placement_metrics`：质心在抽屉开口俯视投影内 + 实体占比 ≥ 0.90 + 被抽屉承托 + 不接触桌面 + 脱离机械臂 + 静止。 |
 
 `place` node **硬依赖**同物体的 `grasp` node：`grasp` 未 latch 时 `place` 不评估、不得分。
-把物体推入目标而从未夹起，不给放置分。这是全文唯一保留的 node 间硬依赖。
+把物体推入目标而从未夹起，不给放置分。全文只有两处 node 间硬依赖，另一处是 1-3 的
+`blue_cube_remains` 依赖红/黄块的 `place`（§6.3）。
 
 放置分以所属 prompt 回位和静置后的终态为准：物体中途进入目标、随后又被碰出或仍与机械臂
 接触，均不计分。runner 仅在终态把物体送入目标也不计分，因为策略控制帧中没有 `first_frame`。
@@ -160,8 +161,12 @@
 | 面包机滑杆 | `SLIDER_JOINT_NAME` | `down`：≤ 行程下限 + 1 mm；`up`：≥ 行程上限 − 1 mm |
 | 面包机摇臂 | `ROCKER_JOINT_NAME` | `black`：≤ 0.01 rad；`white`：≥ 0.15 rad |
 | 微波炉门 | `microwave_right_door_joint` | `open`：≥ 70°；`closed`：≤ 5° |
-| 微波炉抽屉 | `microwave_drawer_joint` | `open`：≥ 0.090 m；`closed`：≤ 0.010 m |
+| 微波炉抽屉 | `microwave_drawer_joint` | `open`：≥ 0.070 m（最大行程 0.110 m）；`closed`：≤ 0.010 m |
 | 微波炉旋钮 | `microwave_lever_joint` | `left`：≤ −80°；`right`：≥ −10° |
+
+抽屉的 `open` 阈值是 PBench 专用的放宽值 `PBENCH_DRAWER_OPEN_MIN_M = 0.070`（`pbench/scenes.py`）：
+PBench 只要求把抽屉拉出来，不要求拉到采集带。微波炉原子任务与其采集合同仍用
+`tasks.microwave.success.DRAWER_OPEN_MIN_M = 0.090`，两者互不影响。
 
 **不需要跨越检查的前提**：布局校验强制初态（2-x 白键按下 + 滑杆向上；3-1/3-2 门关、
 3-3 门开，抽屉关、旋钮左），且门禁保证进入某子任务时相关机构必然停在对面终点。
@@ -198,6 +203,7 @@ auto-home 与静置不计——否则 runner 自己的插值路径扫过物体�
 | id | 触发条件 | 统计窗口 | 作用范围 | 系数 |
 | --- | --- | --- | --- | --- |
 | `blue_cube_touched` | 机器人触碰 `blue_cube` | 1-3 全部策略控制帧 | `blue_cube_remains` | **×0**（直接失败） |
+| `not_policy_home` | 1-3 本 prompt 不是以 `policy_returned_home` 结束 | 本 prompt 收尾 | `blue_cube_remains` | **×0**（直接失败） |
 | `toaster_order` | 面包机**涉及开关的子任务**内实际首次达成顺序与规范序不一致 | 本子任务策略控制帧 | 见 §5.1 | ×0.5 |
 | `toaster_foreign_bread` | 机器人触碰了本子任务 `grasp`/`place` 目标以外的面包片 | 本子任务策略控制帧 | 本子任务内全部 `grasp` 与 `place` node（`mechanism` 不受影响） | ×0.5 |
 | `microwave_early_tiramisu` | 机器人触碰过 `tiramisu` | **子任务一**策略控制帧 | `tiramisu_grasp` 与 `tiramisu_place` | ×0.5 |
@@ -218,6 +224,15 @@ auto-home 与静置不计——否则 runner 自己的插值路径扫过物体�
 
 终态复核时未完成的 node 不进入 A 和 C，所以漏掉中间某一步不会被判成顺序错误；中途达到但
 回位或静置后回退的 node 同样不进入。
+
+> **已知漏洞（待定，尚未修）**：A 和 C 都只由已完成的 node 构成，因此「只做了一个子集、
+> 子集内部相对顺序正确」永远不触发惩罚。2-1 里一个完全不碰面包的策略，子任务一拿
+> `slider_down` + `black_button` = 0.25 且无惩罚，门禁只查这两个机构因而放行，子任务二再拿
+> `white_button` + `slider_up` = 0.25，合计 0.5 且零惩罚；而四步全做完、只是先按了黑键的策略
+> 子任务一四个 node 全 ×0.5，只有 0.25。**做全了但顺序错反而不如跳过搬运只做机构**。
+> 同一根因还有次生情形：乱序动作自身失败（如先推滑杆但静置后回弹）时，该 node 不进入 A/C，
+> 违规随之消失。修法方向是 C 改用本子任务**全部**带 `order_index` 的 node、把「前置步骤缺失」
+> 也算作 mismatch，是否把缺失的 `place` 计入待定；在改动落地前，这类分数由人工复核。
 
 例（装载序列规范序 `夹取(0) → 放置(1) → 滑杆下(2) → 黑键(3)`）：
 
@@ -284,14 +299,17 @@ auto-home 与静置不计——否则 runner 自己的插值路径扫过物体�
 | --- | --- | --- | --- | --- |
 | `red_cube_grasp` / `_place` | grasp / place | 0.15 / 0.15 | `_grasp` | 目标 `small_red` |
 | `yellow_cube_grasp` / `_place` | grasp / place | 0.15 / 0.15 | `_grasp` | 目标 `small_blue` |
-| `blue_cube_remains` | remain_on_desk | 0.4 | — | **终态 node** |
+| `blue_cube_remains` | remain_on_desk | 0.4 | `red_cube_place` + `yellow_cube_place` | **终态 node** |
 
-`blue_cube_remains` 判据（在 prompt **终止那一帧**判一次，不静置、不去抖）：
+`blue_cube_remains` 判据（回位和静置后判一次，不去抖）：
 
-- 整个 prompt 的策略控制帧内机器人**从未直接触碰**过 `blue_cube`（§4.5，命中即 ×0 直接失败）；
+- 红块和黄块的 `place` 都已 latch（**硬依赖**：必须放入指定盒）；
+- 本 prompt 以 `policy_returned_home` 结束（`timeout_auto_home` / `timeout_auto_home_failed` 记 `not_policy_home` ×0）；
+- 整个 prompt 的策略控制帧内机器人**从未直接触碰**过 `blue_cube`（§4.5，命中即 ×0）；
 - 且蓝块不在任何盒内、接触桌面、脱离机械臂、静止。
 
-红/黄块的夹取放置不受蓝块触碰影响。
+「留在桌上」对齐采集完成协议：正动作做完后策略自己回 home，且从未碰蓝块。
+超时未碰不能当故意留下。runner 插值归位不算。红/黄块的夹取放置不受蓝块触碰或未回 home 影响。
 
 ## 7. 逐格规定：2-x 面包机
 
@@ -500,12 +518,15 @@ node 之间不再要求前向依赖闭合。
 判据刻意从简，以下几处是明确选择而非遗漏，人工复核时按此对照：
 
 1. **惩罚叠加取乘积**：同一 node 命中两条 ×0.5 → 0.25。
-2. **`place` 硬依赖 `grasp`**：推入目标而从未夹起不给放置分。这是全文唯一的 node 间硬依赖。
+2. **`place` 硬依赖 `grasp`**：推入目标而从未夹起不给放置分。
+   node 间硬依赖只有两处，另一处是 1-3 的 `blue_cube_remains` 依赖红/黄块 `place`（§6.3）。
 3. **2-2 子任务二目标运行时绑定**：按门禁检出的前盒面包片绑定，不写死 `bread_right_slot`。
 4. **机构 node 首帧已满足即判 0**（§4.3）：会让状态在 runner 阶段回退的机构拿不到分，
    按"分数只反映策略动作"处理，`preconditioned` 诊断留给人工复核。
 5. **1-1 不把预置棋子保持原状作为得分条件**，只记诊断（§4.2）。
 6. **微波炉子任务内无依赖、无顺序惩罚**（§8）。
-7. **runner 不创造过程成功或惩罚，但参与终态复核**（§3.4、§4.5）：runner 回位路径扫到物体
+7. **`toaster_order` 只比较已完成 node 的相对顺序**：跳过前置步骤不判顺序错误。这是
+   **已知漏洞**而非取舍，修法方向见 §5.1 的方框，落地前由人工复核。
+8. **runner 不创造过程成功或惩罚，但参与终态复核**（§3.4、§4.5）：runner 回位路径扫到物体
    不算触碰，单靠 runner 把机构或物体推到目标也不给分；反之，runner 使策略已达到的持续状态
    回退时，该 node 最终不得分。

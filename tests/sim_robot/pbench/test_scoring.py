@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from so101_sim_robot.pbench.results import RESULT_SCHEMA, build_summary, reusable_result
-from so101_sim_robot.pbench.rules import ROUNDS, TASK_IDS
+from so101_sim_robot.pbench.rules import ROUNDS, TASK_IDS, rule_for
 from so101_sim_robot.pbench.scoring import (
     HomeTracker,
     MilestoneTracker,
@@ -251,6 +251,83 @@ def test_foreign_bread_touch_halves_only_prompt_grasp_and_place() -> None:
     assert by_id["place"]["multiplier"] == 0.5
     assert by_id["switch"]["multiplier"] == 1.0
     assert penalties.result("toast")["toaster_foreign_bread"]["touched_breads"]
+
+
+def _latch_desk_13(milestones: MilestoneTracker, *, remain: bool = True) -> None:
+    evaluate = lambda node: (node["kind"] != "remain_on_desk" or remain, {})
+    milestones.start_prompt("sort", evaluate, lambda _target: 0.0)
+    for frame in range(1, 7):
+        milestones.observe("sort", frame, evaluate)
+    milestones.finish_prompt("sort", 7, evaluate)
+
+
+def test_blue_cube_remain_requires_policy_home() -> None:
+    prompts = rule_for("1-3", 1)["prompts"]
+    milestones = MilestoneTracker(prompts)
+    penalties = PenaltyTracker("1-3", prompts, milestones)
+    _latch_desk_13(milestones)
+    penalties.finish_prompt("sort", termination="timeout_auto_home")
+    remain = next(
+        item for item in milestones.result() if item["id"] == "blue_cube_remains"
+    )
+    assert remain["terminal_satisfied"] is True
+    assert remain["latched"] is True
+    assert remain["awarded"] == 0.0
+    assert remain["penalties"] == ["not_policy_home"]
+    assert penalties.result("sort")["not_policy_home"] == {
+        "termination": "timeout_auto_home",
+        "required": "policy_returned_home",
+    }
+    assert milestones.score == pytest.approx(0.6)
+
+
+def test_blue_cube_remain_scores_when_policy_returns_home() -> None:
+    prompts = rule_for("1-3", 1)["prompts"]
+    milestones = MilestoneTracker(prompts)
+    penalties = PenaltyTracker("1-3", prompts, milestones)
+    _latch_desk_13(milestones)
+    penalties.finish_prompt("sort", termination="policy_returned_home")
+    remain = next(
+        item for item in milestones.result() if item["id"] == "blue_cube_remains"
+    )
+    assert remain["awarded"] == pytest.approx(0.4)
+    assert remain["penalties"] == []
+    assert penalties.result("sort")["not_policy_home"] is None
+    assert milestones.score == pytest.approx(1.0)
+
+
+def test_blue_cube_remain_requires_red_and_yellow_place() -> None:
+    prompts = rule_for("1-3", 1)["prompts"]
+    milestones = MilestoneTracker(prompts)
+    penalties = PenaltyTracker("1-3", prompts, milestones)
+    evaluate = lambda node: (node["kind"] == "grasp", {})
+    milestones.start_prompt("sort", evaluate, lambda _target: 0.0)
+    for frame in range(1, 4):
+        milestones.observe("sort", frame, evaluate)
+    milestones.finish_prompt("sort", 4, lambda _node: (True, {}))
+    penalties.finish_prompt("sort", termination="policy_returned_home")
+    remain = next(
+        item for item in milestones.result() if item["id"] == "blue_cube_remains"
+    )
+    assert remain["terminal_satisfied"] is False
+    assert remain["latched"] is False
+    assert remain["awarded"] == 0.0
+    assert milestones.score == pytest.approx(0.3)
+
+
+def test_blue_cube_touch_zeros_remain_even_after_policy_home() -> None:
+    prompts = rule_for("1-3", 1)["prompts"]
+    milestones = MilestoneTracker(prompts)
+    penalties = PenaltyTracker("1-3", prompts, milestones)
+    _latch_desk_13(milestones)
+    penalties.observe("sort", 2, _TouchScene({"blue_cube"}))
+    penalties.finish_prompt("sort", termination="policy_returned_home")
+    remain = next(
+        item for item in milestones.result() if item["id"] == "blue_cube_remains"
+    )
+    assert remain["penalties"] == ["blue_cube_touched"]
+    assert remain["awarded"] == 0.0
+    assert milestones.score == pytest.approx(0.6)
 
 
 def test_home_requires_departure_then_25_consecutive_frames() -> None:

@@ -11,6 +11,8 @@ from tasks.desk01_v2.expert.planner import (
 )
 from tasks.desk01_v2.layout import (
     CUBOID_UPRIGHT_PROBABILITY,
+    block_quaternion_wxyz,
+    block_rotation_matrix,
     instantiate_scene,
     placement_corners,
 )
@@ -42,6 +44,23 @@ def test_cuboids_are_sampled_upright_with_forty_percent_probability() -> None:
     )
 
 
+def test_upright_cuboid_rotation_puts_the_visual_hole_on_the_table() -> None:
+    half = float(np.sqrt(0.5))
+    np.testing.assert_allclose(
+        block_quaternion_wxyz(0.0, "upright"),
+        (half, -half, 0.0, 0.0),
+        atol=1e-12,
+    )
+    for yaw in (0.0, 0.7, -1.2):
+        rotation = block_rotation_matrix(yaw, "upright")
+        np.testing.assert_allclose(rotation[:, 1], [0.0, 0.0, -1.0], atol=1e-12)
+        np.testing.assert_allclose(
+            rotation @ np.array([0.0, 0.025, 0.0]),
+            [0.0, 0.0, -0.025],
+            atol=1e-12,
+        )
+
+
 def test_upright_cuboid_uses_a_square_footprint_and_fifty_mm_height() -> None:
     scene, instance = _upright_d2_instance()
     placement = instance.placement("cuboid_yellow")
@@ -67,7 +86,8 @@ def test_upright_cuboid_uses_cube_style_top_grasps_and_stays_upright_on_place() 
         block_id = "cuboid_yellow"
         body = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_BODY, block_id)
         rotation = np.asarray(env.data.xmat[body], dtype=float).reshape(3, 3)
-        np.testing.assert_allclose(rotation[:, 1], [0.0, 0.0, 1.0], atol=1e-8)
+        # Local +Y is the visual-hole face; Rx(-pi/2) puts it against the table.
+        np.testing.assert_allclose(rotation[:, 1], [0.0, 0.0, -1.0], atol=1e-8)
 
         grasps = generate_grasp_candidates(env, block_id)
         assert len(grasps) == 12

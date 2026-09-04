@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import os
 import sys
 import types
 from enum import Enum
@@ -257,6 +258,28 @@ def test_openpi_spec_requires_exact_complete_step(tmp_path: Path) -> None:
     (checkpoint / "params/_METADATA").unlink()
     with pytest.raises(FileNotFoundError, match="marker"):
         plugin.validate_checkpoint(config, checkpoint)
+
+
+def test_openpi_spec_disables_xla_autotune_by_default(tmp_path: Path) -> None:
+    checkpoint = _checkpoint(tmp_path)
+    data_home = _data_home(tmp_path)
+    python = tmp_path / ".venv/bin/python"
+    python.parent.mkdir(parents=True)
+    python.symlink_to(sys.executable)
+    plugin = OpenPIPlugin()
+    config = plugin.validate_config(_raw_config(tmp_path, python, data_home))
+
+    with mock.patch.dict("os.environ", clear=False):
+        os.environ.pop("XLA_FLAGS", None)
+        launch = plugin.build_worker_launch(config, checkpoint, (7,))
+    assert launch.env["XLA_FLAGS"] == "--xla_gpu_autotune_level=0"
+
+    # 外部显式设的 XLA_FLAGS 排在后面；XLA 取最后一个同名 flag，仍然能覆盖默认值。
+    with mock.patch.dict("os.environ", {"XLA_FLAGS": "--xla_gpu_autotune_level=4"}):
+        launch = plugin.build_worker_launch(config, checkpoint, (7,))
+    assert launch.env["XLA_FLAGS"] == (
+        "--xla_gpu_autotune_level=0 --xla_gpu_autotune_level=4"
+    )
 
 
 def test_openpi_spec_rejects_bad_config(tmp_path: Path) -> None:

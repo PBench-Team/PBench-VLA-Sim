@@ -320,7 +320,7 @@ def run_trial(
                 video.capture(scene.env)
             terminal_eval_frame = frame
             tracker.finish_prompt(prompt["id"], frame, scene.evaluate)
-            penalties.finish_prompt(prompt["id"])
+            penalties.finish_prompt(prompt["id"], termination=termination)
             if task_id == "1-1":
                 target = next(iter(tracker.targets(prompt["id"], {"grasp"})))
                 board_state_preserved = scene.board_state_preserved(target)

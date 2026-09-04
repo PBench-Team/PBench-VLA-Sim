@@ -2,10 +2,23 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from so101_sim_robot.providers.api import ProviderDescriptor, WorkerLaunch
 from so101_sim_robot.providers.common import offline_env, validate_base_config
+
+# XLA 默认会为每个 GEMM 现场跑基准挑最快 kernel，挑中哪个受当时的机器负载影响，
+# 于是同一份权重在不同进程里会选到不同 kernel，动作差约 1e-4 rad——闭环里足够
+# 让轨迹分叉。关掉自动调优换取跨进程逐位一致的推理。
+DETERMINISTIC_XLA_FLAGS = "--xla_gpu_autotune_level=0"
+
+
+def _xla_flags() -> str:
+    """默认关掉 autotune；外部显式设的 XLA_FLAGS 排在后面，仍然能覆盖。"""
+
+    inherited = os.environ.get("XLA_FLAGS", "").strip()
+    return f"{DETERMINISTIC_XLA_FLAGS} {inherited}".strip()
 
 
 def _config_name(config: dict, checkpoint: Path) -> str:
@@ -98,6 +111,7 @@ class OpenPIPlugin:
                 "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
                 "HF_HUB_DISABLE_PROGRESS_BARS": "1",
                 "OPENPI_DATA_HOME": config["options"]["data_home"],
+                "XLA_FLAGS": _xla_flags(),
             }
         )
         return WorkerLaunch(

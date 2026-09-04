@@ -187,7 +187,7 @@ def _local_grasp_library(
                         ),
                         (
                             0.0 if axis == "x" else offset_mm / 1000.0,
-                            height_m,
+                            -height_m,
                             offset_mm / 1000.0 if axis == "x" else 0.0,
                         ),
                         (1.0, 0.0, 0.0) if axis == "x" else (0.0, 0.0, 1.0),
@@ -265,7 +265,7 @@ def _local_grasp_library(
                     f"upright_axis_{axis}_offset_{offset_mm:+d}mm",
                     (
                         0.0 if axis == "x" else offset_mm / 1000.0,
-                        GRASP_Z_OFFSET_M,
+                        -GRASP_Z_OFFSET_M,
                         offset_mm / 1000.0 if axis == "x" else 0.0,
                     ),
                     (1.0, 0.0, 0.0) if axis == "x" else (0.0, 0.0, 1.0),

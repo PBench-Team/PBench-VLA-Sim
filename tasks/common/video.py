@@ -12,13 +12,15 @@ import imageio
 import mujoco
 import numpy as np
 
+from tasks.common.scene_base import make_renderer
+
 __all__ = ["Recorder"]
 
 
 class Recorder:
     def __init__(self, model, lookat, distance, azimuth, elevation,
                  w=640, h=480, every=2):
-        self.renderer = mujoco.Renderer(model, height=h, width=w)
+        self.renderer = make_renderer(model, height=h, width=w)
         self.cam = mujoco.MjvCamera()
         self.cam.lookat[:] = lookat
         self.cam.distance = distance

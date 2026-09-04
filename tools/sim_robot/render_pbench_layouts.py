@@ -23,7 +23,7 @@ if str(SRC) not in sys.path:
 from so101_sim_robot.pbench.layouts import selected_trials, validate_layouts
 from so101_sim_robot.pbench.rules import ROUNDS, TASK_IDS
 from so101_sim_robot.pbench.scenes import make_scene
-from tasks.common.scene_base import THIRD_PERSON_CAMERA_NAMES
+from tasks.common.scene_base import THIRD_PERSON_CAMERA_NAMES, make_renderer
 
 SOURCE_TASK = {
     "1-1": "tic_tac_toe",
@@ -75,7 +75,7 @@ def render_trial(task_id: str, layout: dict) -> dict[str, np.ndarray]:
         mujoco.mj_forward(scene.model, scene.data)
         for _ in range(SETTLE_STEPS):
             mujoco.mj_step(scene.model, scene.data)
-        renderer = mujoco.Renderer(scene.model, height=HEIGHT, width=WIDTH)
+        renderer = make_renderer(scene.model, height=HEIGHT, width=WIDTH)
         option = _option()
         frames: dict[str, np.ndarray] = {}
         renderer.update_scene(scene.data, camera=_topdown_camera(), scene_option=option)

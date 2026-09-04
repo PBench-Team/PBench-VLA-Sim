@@ -248,7 +248,7 @@ class MilestoneTracker:
 
 
 class PenaltyTracker:
-    """Track PBench touch latches and finalize prompt-local order penalties."""
+    """Track PBench touch latches, 1-3 home-return, and prompt-local order penalties."""
 
     def __init__(
         self,
@@ -265,6 +265,7 @@ class PenaltyTracker:
                 "toaster_order": None,
                 "toaster_foreign_bread": None,
                 "blue_cube_touched": None,
+                "not_policy_home": None,
                 "microwave_early_tiramisu": None,
             }
             for prompt in prompts
@@ -330,9 +331,21 @@ class PenaltyTracker:
                     0.5,
                 )
 
-    def finish_prompt(self, prompt_id: str) -> None:
-        self._states[prompt_id]["toaster_order"] = self._milestones.apply_order_penalty(
-            prompt_id
+    def finish_prompt(
+        self, prompt_id: str, *, termination: str | None = None
+    ) -> None:
+        state = self._states[prompt_id]
+        state["toaster_order"] = self._milestones.apply_order_penalty(prompt_id)
+        if self.task_id != "1-3":
+            return
+        if termination == "policy_returned_home":
+            return
+        state["not_policy_home"] = {
+            "termination": termination,
+            "required": "policy_returned_home",
+        }
+        self._milestones.apply_penalty(
+            ("blue_cube_remains",), "not_policy_home", 0.0
         )
 
     def result(self, prompt_id: str) -> dict[str, Any]:

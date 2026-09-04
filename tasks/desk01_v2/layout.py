@@ -516,7 +516,8 @@ def block_rotation_matrix(
     if orientation == "flat":
         return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
     if orientation == "upright":
-        return np.array([[c, 0.0, s], [s, 0.0, -c], [0.0, 1.0, 0.0]])
+        # Rx(-pi/2) puts the cuboid visual hole (local +Y) against the table.
+        return np.array([[c, 0.0, -s], [s, 0.0, c], [0.0, -1.0, 0.0]])
     raise ValueError(f"unsupported block orientation {orientation!r}")
 
 
@@ -524,7 +525,7 @@ def block_quaternion_wxyz(
     yaw_rad: float,
     orientation: AssetOrientation,
 ) -> tuple[float, float, float, float]:
-    """Return ``Rz(yaw)`` or ``Rz(yaw) * Rx(pi/2)`` as a quaternion."""
+    """Return ``Rz(yaw)`` or ``Rz(yaw) * Rx(-pi/2)`` as a quaternion."""
     half_yaw = yaw_rad / 2.0
     c, s = math.cos(half_yaw), math.sin(half_yaw)
     if orientation == "flat":
@@ -534,8 +535,8 @@ def block_quaternion_wxyz(
     half_roll = math.sqrt(0.5)
     return (
         c * half_roll,
-        c * half_roll,
-        s * half_roll,
+        -c * half_roll,
+        -s * half_roll,
         s * half_roll,
     )
 
