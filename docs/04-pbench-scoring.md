@@ -136,14 +136,13 @@
 
 | 场景 | 判据 |
 | --- | --- |
-| 棋盘（1-1） | 棋子足印**完全**落在目标格内（margin `0.0005 m`）+ 接触棋盘 + 脱离机械臂 + 静止（线速度 ≤ 0.05 m/s，角速度 ≤ 0.5 rad/s）。 |
-| 桌面盒（1-2/1-3） | `containment_metrics`：质心在开口俯视投影内 + 实体占比 ≥ 0.5 + 被该盒承托 + 不再接触桌面 + 脱离机械臂 + 静止。 |
-| 面包槽/面包盒（2-x） | `bread_target_metrics`：座位**地板**对面包的向上支撑力 ≥ 该片自重的 20 %（接触点高度距地板 ≤ 10 mm）+ 脱离机械臂 + 静止。卡在边沿、靠在壁上、横躺在口上都不满足。 |
-| 抽屉（3-x） | `tiramisu_placement_metrics`：质心在抽屉开口俯视投影内 + 实体占比 ≥ 0.90 + 被抽屉承托 + 不接触桌面 + 脱离机械臂 + 静止。 |
+| 棋盘（1-1） | 棋子足印**完全**落在目标格内（margin `0.0005 m`）+ 接触棋盘 + 脱离机械臂。不要求静止。 |
+| 桌面盒（1-2/1-3） | 质心在开口俯视投影内 + 实体占比 ≥ 0.5 + 被该盒承托 + 不再接触桌面 + 脱离机械臂。不要求静止。 |
+| 面包槽/面包盒（2-x） | 座位**地板**对面包的向上支撑力 ≥ 该片自重的 20 %（接触点高度距地板 ≤ 10 mm）+ 脱离机械臂。不要求静止。卡在边沿、靠在壁上、横躺在口上都不满足。 |
+| 抽屉（3-x） | 质心在抽屉开口俯视投影内 + 实体占比 ≥ 0.90 + 被抽屉承托 + 不接触桌面 + 脱离机械臂。不要求静止。 |
 
 `place` node **硬依赖**同物体的 `grasp` node：`grasp` 未 latch 时 `place` 不评估、不得分。
-把物体推入目标而从未夹起，不给放置分。全文只有两处 node 间硬依赖，另一处是 1-3 的
-`blue_cube_remains` 依赖红/黄块的 `place`（§6.3）。
+把物体推入目标而从未夹起，不给放置分。全文只有这一处 node 间硬依赖。
 
 放置分以所属 prompt 回位和静置后的终态为准：物体中途进入目标、随后又被碰出或仍与机械臂
 接触，均不计分。runner 仅在终态把物体送入目标也不计分，因为策略控制帧中没有 `first_frame`。
@@ -162,7 +161,7 @@
 | 面包机摇臂 | `ROCKER_JOINT_NAME` | `black`：≤ 0.01 rad；`white`：≥ 0.15 rad |
 | 微波炉门 | `microwave_right_door_joint` | `open`：≥ 70°；`closed`：≤ 5° |
 | 微波炉抽屉 | `microwave_drawer_joint` | `open`：≥ 0.070 m（最大行程 0.110 m）；`closed`：≤ 0.010 m |
-| 微波炉旋钮 | `microwave_lever_joint` | `left`：≤ −80°；`right`：≥ −10° |
+| 微波炉旋钮 | `microwave_lever_joint` | 最大行程-90~0；`left`：≤ −80°；`right`：≥ −10° |
 
 抽屉的 `open` 阈值是 PBench 专用的放宽值 `PBENCH_DRAWER_OPEN_MIN_M = 0.070`（`pbench/scenes.py`）：
 PBench 只要求把抽屉拉出来，不要求拉到采集带。微波炉原子任务与其采集合同仍用
@@ -205,10 +204,17 @@ auto-home 与静置不计——否则 runner 自己的插值路径扫过物体�
 | `blue_cube_touched` | 机器人触碰 `blue_cube` | 1-3 全部策略控制帧 | `blue_cube_remains` | **×0**（直接失败） |
 | `not_policy_home` | 1-3 本 prompt 不是以 `policy_returned_home` 结束 | 本 prompt 收尾 | `blue_cube_remains` | **×0**（直接失败） |
 | `toaster_order` | 面包机**涉及开关的子任务**内实际首次达成顺序与规范序不一致 | 本子任务策略控制帧 | 见 §5.1 | ×0.5 |
-| `toaster_foreign_bread` | 机器人触碰了本子任务 `grasp`/`place` 目标以外的面包片 | 本子任务策略控制帧 | 本子任务内全部 `grasp` 与 `place` node（`mechanism` 不受影响） | ×0.5 |
+| `toaster_foreign_bread` | 本子任务 `grasp`/`place` 目标以外的面包片：连续接触 ≥ 1.0 s（25 帧）**或**不再接触本 prompt 起始座位的碰撞几何（底板/壁/口沿） | 本子任务策略控制帧 | 本子任务内全部 `grasp` 与 `place` node（`mechanism` 不受影响） | ×0.5 |
 | `microwave_early_tiramisu` | 机器人触碰过 `tiramisu` | **子任务一**策略控制帧 | `tiramisu_grasp` 与 `tiramisu_place` | ×0.5 |
 
 同一 node 命中多条 ×0.5 时**取乘积**（最低 0.25）。
+
+`toaster_foreign_bread` 不再对瞬时误触或盒内滑动扣分。接触计数按**连续策略控制帧**累加，
+中间断开则清零；满 25 帧（1.0 s @ 25 Hz）才 latch。位移不看欧氏距离，也不用放置用的
+「地板承托 ≥ 20%」：本 prompt 开始时与某座位碰撞几何（底板、壁、口沿）有接触的无关面包片，
+只要还在碰同一座位就不扣；只碰到另一座位立即 latch；连续 3 帧不再碰到起始座位
+（拿出、掉到桌上）也 latch。靠在原盒壁上、口沿上仍算在原容器里。两条任一成立即对本子任务
+全部 `grasp`/`place` ×0.5；短接触仍写入 `breads` 诊断，不进 `touched_breads`、不改分。
 
 ### 5.1 `toaster_order` 的判定
 
@@ -299,17 +305,16 @@ auto-home 与静置不计——否则 runner 自己的插值路径扫过物体�
 | --- | --- | --- | --- | --- |
 | `red_cube_grasp` / `_place` | grasp / place | 0.15 / 0.15 | `_grasp` | 目标 `small_red` |
 | `yellow_cube_grasp` / `_place` | grasp / place | 0.15 / 0.15 | `_grasp` | 目标 `small_blue` |
-| `blue_cube_remains` | remain_on_desk | 0.4 | `red_cube_place` + `yellow_cube_place` | **终态 node** |
+| `blue_cube_remains` | remain_on_desk | 0.4 | — | **终态 node** |
 
-`blue_cube_remains` 判据（回位和静置后判一次，不去抖）：
+`blue_cube_remains` 的 0.4 分**不依赖**红块、黄块是否放置成功。回位和静置后该 node 一律 latch，
+物理上是否仍在桌面只记诊断，不作为得分条件。实际得分只看两条惩罚：
 
-- 红块和黄块的 `place` 都已 latch（**硬依赖**：必须放入指定盒）；
 - 本 prompt 以 `policy_returned_home` 结束（`timeout_auto_home` / `timeout_auto_home_failed` 记 `not_policy_home` ×0）；
-- 整个 prompt 的策略控制帧内机器人**从未直接触碰**过 `blue_cube`（§4.5，命中即 ×0）；
-- 且蓝块不在任何盒内、接触桌面、脱离机械臂、静止。
+- 整个 prompt 的策略控制帧内机器人**从未直接触碰**过 `blue_cube`（§4.5，命中即 ×0）。
 
-「留在桌上」对齐采集完成协议：正动作做完后策略自己回 home，且从未碰蓝块。
-超时未碰不能当故意留下。runner 插值归位不算。红/黄块的夹取放置不受蓝块触碰或未回 home 影响。
+对齐采集完成协议：策略自己回 home，且从未碰蓝块。超时未碰不能当故意留下。
+runner 插值归位不算。红/黄块的夹取放置不受蓝块触碰或未回 home 影响。
 
 ## 7. 逐格规定：2-x 面包机
 
@@ -374,7 +379,7 @@ the back box, and the bread slice on the right side into the front box`
 **子任务二 gate**（否则直接结束）：
 
 - `state_check: 前盒内至少有一片面包`——即存在某片面包满足 §4.2 面包行判据于
-  `front_container`（被前盒地板承托 + 已释放 + 静止）。
+  `front_container`（被前盒地板承托 + 已释放，不要求静止）。
 
 > 明确：这是**实物状态**判定，不是"`right_to_front_place` 是否 latch"。得分在回位和静置后复核、
 > 门禁看静置之后的状态（§3.4），所以"放置得分点没拿到但面包最终稳在前盒里"是常见情形，
@@ -518,8 +523,8 @@ node 之间不再要求前向依赖闭合。
 判据刻意从简，以下几处是明确选择而非遗漏，人工复核时按此对照：
 
 1. **惩罚叠加取乘积**：同一 node 命中两条 ×0.5 → 0.25。
-2. **`place` 硬依赖 `grasp`**：推入目标而从未夹起不给放置分。
-   node 间硬依赖只有两处，另一处是 1-3 的 `blue_cube_remains` 依赖红/黄块 `place`（§6.3）。
+2. **`place` 硬依赖 `grasp`**：推入目标而从未夹起不给放置分。这是全文唯一的 node 间硬依赖。
+   1-3 的 `blue_cube_remains` 不依赖红/黄块 `place`（§6.3）。
 3. **2-2 子任务二目标运行时绑定**：按门禁检出的前盒面包片绑定，不写死 `bread_right_slot`。
 4. **机构 node 首帧已满足即判 0**（§4.3）：会让状态在 runner 阶段回退的机构拿不到分，
    按"分数只反映策略动作"处理，`preconditioned` 诊断留给人工复核。

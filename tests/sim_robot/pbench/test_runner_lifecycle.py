@@ -40,6 +40,15 @@ class _Scene:
     def bread_ids(self) -> tuple[str, ...]:
         return ("bread_front", "bread_other")
 
+    def object_position(self, _target: str) -> np.ndarray:
+        return np.zeros(3)
+
+    def bread_occupied_seats(self, _target: str) -> tuple[str, ...]:
+        return ()
+
+    def bread_seat(self, _target: str) -> str | None:
+        return None
+
     def touched(self, target: str) -> tuple[bool, dict]:
         return False, {"target": target}
 

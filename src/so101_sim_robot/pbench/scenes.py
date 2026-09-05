@@ -38,6 +38,29 @@ _TABLE_RGBA_BY_COLUMN = {
 PBENCH_DRAWER_OPEN_MIN_M = 0.070
 
 
+def _contained_without_rest(metrics: Mapping[str, Any]) -> bool:
+    """PBench place success: in the container/seat and released.  Motion is ignored."""
+
+    if "supported_by_floor" in metrics:
+        return bool(metrics["supported_by_floor"] and metrics["released"])
+    if "supported_by_box" in metrics:
+        return bool(
+            metrics["center_xy_inside"]
+            and metrics["solid_xy_fraction"]
+            >= float(metrics["minimum_solid_xy_fraction"])
+            and metrics["supported_by_box"]
+            and not metrics["table_contact"]
+            and metrics["released"]
+        )
+    return bool(
+        metrics["center_xy_inside"]
+        and metrics["solid_xy_fraction"] >= float(metrics["minimum_solid_xy_fraction"])
+        and metrics["supported_by_container"]
+        and not metrics["support_geom_contact"]
+        and metrics["released"]
+    )
+
+
 def table_rgba_for_task(task_id: str) -> tuple[float, float, float, float]:
     try:
         column = task_id.split("-", 1)[1]
@@ -166,15 +189,53 @@ class PBenchScene:
         }
 
     def object_height(self, target: str) -> float:
+        return float(self.object_position(target)[2])
+
+    def object_position(self, target: str) -> np.ndarray:
         mujoco.mj_forward(self.model, self.data)
-        return float(
-            self.data.xpos[_body_id(self.model, self.logical_bodies[target]), 2]
-        )
+        return np.asarray(
+            self.data.xpos[_body_id(self.model, self.logical_bodies[target])],
+            dtype=float,
+        ).copy()
 
     def bread_ids(self) -> tuple[str, ...]:
         if self.kind != "toaster":
             return ()
         return tuple(self.logical_bodies)
+
+    def bread_occupied_seats(self, target: str) -> tuple[str, ...]:
+        """Seats whose collision geoms currently touch the bread.
+
+        Floor, walls and rim all count.  This is not the place-success floor
+        support check: a slice leaning on the box wall is still in that box.
+        """
+        if self.kind != "toaster":
+            return ()
+        from tasks.toaster_v2.success import seat_geometry
+
+        mujoco.mj_forward(self.model, self.data)
+        bread_body = _body_id(self.model, self.logical_bodies[target])
+        occupied: list[str] = []
+        for name, seat in seat_geometry(self.env).items():
+            seat_geoms = seat["geoms"]
+            for contact in self.data.contact:
+                bodies = (
+                    int(self.model.geom_bodyid[int(contact.geom1)]),
+                    int(self.model.geom_bodyid[int(contact.geom2)]),
+                )
+                if bread_body not in bodies:
+                    continue
+                seat_geom = int(
+                    contact.geom2 if bodies[0] == bread_body else contact.geom1
+                )
+                if seat_geom in seat_geoms:
+                    occupied.append(name)
+                    break
+        return tuple(occupied)
+
+    def bread_seat(self, target: str) -> str | None:
+        occupied = self.bread_occupied_seats(target)
+        return occupied[0] if occupied else None
 
     def _robot_geoms(self) -> set[int]:
         if self._robot_geoms_cache is None:
@@ -339,10 +400,7 @@ class PBenchScene:
     ) -> tuple[bool, dict[str, Any]]:
         active = self._tic_tac_toe_piece_metrics(target, destination)
         active_success = bool(
-            active["inside_cell"]
-            and active["board_contact"]
-            and active["released"]
-            and active["stable"]
+            active["inside_cell"] and active["board_contact"] and active["released"]
         )
         board = self.board_state_preserved(target)
         return active_success, {
@@ -356,7 +414,7 @@ class PBenchScene:
 
         metrics = placement_metrics(self.model, self.data, self.boxes, self.blocks)
         value = metrics[target][destination]
-        return bool(value["in_box"]), value
+        return _contained_without_rest(value), value
 
     def _remain_on_desk(self, target: str) -> tuple[bool, dict[str, Any]]:
         from tasks.desk01_v2.success import placement_metrics
@@ -381,13 +439,13 @@ class PBenchScene:
         body_name = self.logical_bodies[target]
         bread = body_name.removeprefix("toaster_bread_")
         metrics = bread_target_metrics(self.env, bread, destination)
-        return bool(metrics["success"]), metrics
+        return _contained_without_rest(metrics), metrics
 
     def _microwave_place(self) -> tuple[bool, dict[str, Any]]:
         from tasks.microwave.success import tiramisu_placement_metrics
 
         metrics = tiramisu_placement_metrics(self.env)
-        return bool(metrics["contained"]), metrics
+        return _contained_without_rest(metrics), metrics
 
     def _front_container_has_bread(self) -> tuple[bool, dict[str, Any]]:
         candidates = {

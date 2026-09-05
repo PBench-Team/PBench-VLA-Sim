@@ -16,6 +16,8 @@ DEBOUNCE_FRAMES = 3
 HOME_HOLD_FRAMES = 25
 AUTO_HOME_MAX_DELTA_RAD = 0.02
 AUTO_HOME_FOLLOW_FRAMES = 250
+FOREIGN_BREAD_CONTACT_HOLD_FRAMES = 25
+FOREIGN_BREAD_UNSEATED_FRAMES = DEBOUNCE_FRAMES
 
 
 @dataclass
@@ -148,6 +150,9 @@ class MilestoneTracker:
                 continue
             success, diagnostic = evaluate(state.evaluation_node())
             state.diagnostic = diagnostic
+            if node["kind"] == "remain_on_desk":
+                # 1-3 的 0.4 分只由 policy-home / 触碰惩罚决定；桌面物理状态仅作诊断。
+                success = True
             state.terminal_satisfied = success
             if success and node.get("terminal_only") and state.first_frame is None:
                 state.first_frame = frame
@@ -276,14 +281,64 @@ class PenaltyTracker:
     def _touch_result(frame: int, diagnostic: Mapping[str, Any]) -> dict[str, Any]:
         return {"first_frame": frame, "diagnostic": dict(diagnostic)}
 
+    def _penalize_foreign_bread(
+        self,
+        prompt_id: str,
+        bread: str,
+        frame: int,
+        diagnostic: Mapping[str, Any],
+        reason: str,
+    ) -> None:
+        state = self._states[prompt_id]
+        foreign_state = state["toaster_foreign_bread"]
+        record = foreign_state["breads"][bread]
+        if reason not in record["reasons"]:
+            record["reasons"].append(reason)
+        if bread in foreign_state["penalized_breads"]:
+            return
+        foreign_state["penalized_breads"].append(bread)
+        value = self._touch_result(frame, diagnostic)
+        foreign_state["touched_breads"][bread] = value
+        state["touch_latches"][f"toaster_foreign_bread:{bread}"] = value
+        self._milestones.apply_penalty(
+            self._milestones.node_ids(prompt_id, {"grasp", "place"}),
+            "toaster_foreign_bread",
+            0.5,
+        )
+
     def begin_prompt(self, prompt_id: str, scene: Any) -> None:
         if not self.task_id.startswith("2-"):
             return
         targets = self._milestones.targets(prompt_id, {"grasp", "place"})
         self._foreign_breads[prompt_id] = set(scene.bread_ids()) - targets
+        breads = {}
+        for bread in self._foreign_breads[prompt_id]:
+            position = np.asarray(scene.object_position(bread), dtype=float).tolist()
+            occupied = list(scene.bread_occupied_seats(bread))
+            start_seat = occupied[0] if occupied else None
+            breads[bread] = {
+                "start_position_m": position,
+                "position_m": list(position),
+                "displacement_m": 0.0,
+                "start_seat": start_seat,
+                "seat": start_seat,
+                "occupied_seats": occupied,
+                "consecutive_contact_frames": 0,
+                "max_consecutive_contact_frames": 0,
+                "consecutive_unseated_frames": 0,
+                "first_contact_frame": None,
+                "contact_hold_frame": None,
+                "left_seat_frame": None,
+                "reasons": [],
+                "last_contact_diagnostic": None,
+            }
         self._states[prompt_id]["toaster_foreign_bread"] = {
             "targets": sorted(targets),
             "foreign_breads": sorted(self._foreign_breads[prompt_id]),
+            "contact_hold_frames": FOREIGN_BREAD_CONTACT_HOLD_FRAMES,
+            "unseated_frames": FOREIGN_BREAD_UNSEATED_FRAMES,
+            "breads": breads,
+            "penalized_breads": [],
             "touched_breads": {},
         }
 
@@ -302,17 +357,58 @@ class PenaltyTracker:
         if self.task_id.startswith("2-"):
             foreign_state = state["toaster_foreign_bread"]
             for bread in self._foreign_breads.get(prompt_id, ()):
-                if bread in foreign_state["touched_breads"]:
-                    continue
+                record = foreign_state["breads"][bread]
+                position = np.asarray(scene.object_position(bread), dtype=float)
+                start = np.asarray(record["start_position_m"], dtype=float)
+                displacement = float(np.linalg.norm(position - start))
+                record["position_m"] = position.tolist()
+                record["displacement_m"] = displacement
                 touched, diagnostic = scene.touched(bread)
                 if touched:
-                    value = self._touch_result(frame, diagnostic)
-                    foreign_state["touched_breads"][bread] = value
-                    state["touch_latches"][f"toaster_foreign_bread:{bread}"] = value
-                    self._milestones.apply_penalty(
-                        self._milestones.node_ids(prompt_id, {"grasp", "place"}),
-                        "toaster_foreign_bread",
-                        0.5,
+                    record["consecutive_contact_frames"] += 1
+                    record["last_contact_diagnostic"] = dict(diagnostic)
+                    if record["first_contact_frame"] is None:
+                        record["first_contact_frame"] = frame
+                    record["max_consecutive_contact_frames"] = max(
+                        int(record["max_consecutive_contact_frames"]),
+                        int(record["consecutive_contact_frames"]),
+                    )
+                else:
+                    record["consecutive_contact_frames"] = 0
+                if (
+                    record["consecutive_contact_frames"]
+                    >= FOREIGN_BREAD_CONTACT_HOLD_FRAMES
+                ):
+                    record["contact_hold_frame"] = frame
+                    self._penalize_foreign_bread(
+                        prompt_id, bread, frame, diagnostic, "sustained_contact"
+                    )
+                start_seat = record["start_seat"]
+                occupied = list(scene.bread_occupied_seats(bread))
+                record["occupied_seats"] = occupied
+                record["seat"] = occupied[0] if occupied else None
+                left_start_seat = False
+                if start_seat is None:
+                    record["consecutive_unseated_frames"] = 0
+                elif start_seat in occupied:
+                    record["consecutive_unseated_frames"] = 0
+                elif occupied:
+                    record["consecutive_unseated_frames"] = 0
+                    left_start_seat = True
+                else:
+                    record["consecutive_unseated_frames"] += 1
+                    left_start_seat = (
+                        record["consecutive_unseated_frames"]
+                        >= FOREIGN_BREAD_UNSEATED_FRAMES
+                    )
+                if left_start_seat:
+                    record["left_seat_frame"] = frame
+                    self._penalize_foreign_bread(
+                        prompt_id,
+                        bread,
+                        frame,
+                        record["last_contact_diagnostic"] or {"target": bread},
+                        "left_start_seat",
                     )
 
         if (
@@ -472,6 +568,8 @@ def auto_home(
 __all__ = [
     "AUTO_HOME_MAX_DELTA_RAD",
     "DEBOUNCE_FRAMES",
+    "FOREIGN_BREAD_CONTACT_HOLD_FRAMES",
+    "FOREIGN_BREAD_UNSEATED_FRAMES",
     "HOME_HOLD_FRAMES",
     "HomeTracker",
     "MilestoneTracker",

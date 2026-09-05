@@ -12,6 +12,7 @@ from so101_sim_robot.pbench.scenes import (
     TABLE_RGBA_ORANGE,
     TABLE_RGBA_WHITE,
     PBenchScene,
+    _contained_without_rest,
     make_scene,
     table_rgba_for_task,
 )
@@ -220,3 +221,59 @@ def test_tic_tac_toe_place_does_not_require_preplaced_pieces_preserved(
     success, diagnostic = scene._tic_tac_toe_place("active", 1)
     assert success is True
     assert diagnostic["board_state_preserved"] is False
+
+
+def test_tic_tac_toe_place_does_not_require_rest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scene = PBenchScene("tic_tac_toe", None, None, {}, {"pieces": []})
+    monkeypatch.setattr(
+        scene,
+        "_tic_tac_toe_piece_metrics",
+        lambda _target, _destination: {
+            "inside_cell": True,
+            "board_contact": True,
+            "released": True,
+            "stable": False,
+        },
+    )
+    monkeypatch.setattr(
+        scene,
+        "board_state_preserved",
+        lambda _target: {"board_state_preserved": True, "preplaced_pieces": {}},
+    )
+    success, diagnostic = scene._tic_tac_toe_place("active", 1)
+    assert success is True
+    assert diagnostic["active_piece"]["stable"] is False
+
+
+def test_contained_without_rest_ignores_motion() -> None:
+    toaster = {
+        "supported_by_floor": True,
+        "released": True,
+        "stable": False,
+    }
+    desk = {
+        "center_xy_inside": True,
+        "solid_xy_fraction": 0.8,
+        "minimum_solid_xy_fraction": 0.5,
+        "supported_by_box": True,
+        "table_contact": False,
+        "released": True,
+        "stable": False,
+    }
+    drawer = {
+        "center_xy_inside": True,
+        "solid_xy_fraction": 0.95,
+        "minimum_solid_xy_fraction": 0.9,
+        "supported_by_container": True,
+        "support_geom_contact": False,
+        "released": True,
+        "stable": False,
+    }
+    assert _contained_without_rest(toaster) is True
+    assert _contained_without_rest({**toaster, "supported_by_floor": False}) is False
+    assert _contained_without_rest(desk) is True
+    assert _contained_without_rest({**desk, "table_contact": True}) is False
+    assert _contained_without_rest(drawer) is True
+    assert _contained_without_rest({**drawer, "released": False}) is False

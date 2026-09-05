@@ -85,10 +85,7 @@ def test_rules_match_pbench_scoring_windows_gates_and_order() -> None:
     desk_13 = {
         node["id"]: node for node in rule_for("1-3", 1)["prompts"][0]["nodes"]
     }
-    assert desk_13["blue_cube_remains"]["depends_on"] == [
-        "red_cube_place",
-        "yellow_cube_place",
-    ]
+    assert desk_13["blue_cube_remains"]["depends_on"] == []
     assert desk_13["blue_cube_remains"]["terminal_only"] is True
 
     toaster = rule_for("2-1", 1)["prompts"]

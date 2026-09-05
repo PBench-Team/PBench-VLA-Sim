@@ -146,7 +146,6 @@ _DESK_13_NODES = [
         "remain_on_desk",
         0.4,
         target="blue_cube",
-        depends_on=("red_cube_place", "yellow_cube_place"),
         terminal_only=True,
     ),
 ]

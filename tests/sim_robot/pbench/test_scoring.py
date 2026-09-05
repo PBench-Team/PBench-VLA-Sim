@@ -8,6 +8,8 @@ import pytest
 from so101_sim_robot.pbench.results import RESULT_SCHEMA, build_summary, reusable_result
 from so101_sim_robot.pbench.rules import ROUNDS, TASK_IDS, rule_for
 from so101_sim_robot.pbench.scoring import (
+    FOREIGN_BREAD_CONTACT_HOLD_FRAMES,
+    FOREIGN_BREAD_UNSEATED_FRAMES,
     HomeTracker,
     MilestoneTracker,
     PenaltyTracker,
@@ -212,8 +214,21 @@ def test_order_penalty_uses_latch_order_and_penalties_multiply() -> None:
 
 
 class _TouchScene:
-    def __init__(self, touched: set[str]) -> None:
-        self._touched = touched
+    def __init__(
+        self,
+        touched: set[str] | None = None,
+        positions: dict[str, list[float]] | None = None,
+        seats: dict[str, str | None] | None = None,
+    ) -> None:
+        self._touched = set(touched or ())
+        self.positions = positions or {
+            "target": [0.0, 0.0, 0.0],
+            "foreign": [0.0, 0.0, 0.0],
+        }
+        self.seats = seats or {
+            "target": "toaster_right_slot",
+            "foreign": "rear_container",
+        }
 
     def bread_ids(self) -> tuple[str, ...]:
         return ("target", "foreign")
@@ -221,9 +236,24 @@ class _TouchScene:
     def touched(self, target: str) -> tuple[bool, dict]:
         return target in self._touched, {"target": target}
 
+    def object_position(self, target: str) -> np.ndarray:
+        return np.asarray(self.positions[target], dtype=float)
 
-def test_foreign_bread_touch_halves_only_prompt_grasp_and_place() -> None:
-    nodes = [
+    def bread_occupied_seats(self, target: str) -> tuple[str, ...]:
+        seat = self.seats.get(target)
+        if seat is None:
+            return ()
+        if isinstance(seat, str):
+            return (seat,)
+        return tuple(seat)
+
+    def bread_seat(self, target: str) -> str | None:
+        occupied = self.bread_occupied_seats(target)
+        return occupied[0] if occupied else None
+
+
+def _toaster_prompt() -> list[dict]:
+    return [
         {
             "id": "grasp",
             "kind": "grasp",
@@ -240,17 +270,129 @@ def test_foreign_bread_touch_halves_only_prompt_grasp_and_place() -> None:
         },
         {"id": "switch", "kind": "mechanism", "weight": 0.4, "depends_on": []},
     ]
-    prompts = [{"id": "toast", "nodes": nodes}]
+
+
+def _foreign_penalties(scene: _TouchScene) -> tuple[MilestoneTracker, PenaltyTracker]:
+    prompts = [{"id": "toast", "nodes": _toaster_prompt()}]
     milestones = MilestoneTracker(prompts)
     penalties = PenaltyTracker("2-3", prompts, milestones)
-    scene = _TouchScene({"foreign"})
     penalties.begin_prompt("toast", scene)
+    return milestones, penalties
+
+
+def test_foreign_bread_brief_touch_does_not_penalize() -> None:
+    scene = _TouchScene({"foreign"})
+    milestones, penalties = _foreign_penalties(scene)
     penalties.observe("toast", 5, scene)
     by_id = {item["id"]: item for item in milestones.result()}
+    foreign = penalties.result("toast")["toaster_foreign_bread"]
+    assert by_id["grasp"]["penalties"] == []
+    assert by_id["place"]["multiplier"] == 1.0
+    assert by_id["switch"]["multiplier"] == 1.0
+    assert foreign["touched_breads"] == {}
+    assert foreign["breads"]["foreign"]["first_contact_frame"] == 5
+    assert foreign["breads"]["foreign"]["consecutive_contact_frames"] == 1
+
+
+def test_foreign_bread_sustained_contact_halves_grasp_and_place() -> None:
+    scene = _TouchScene({"foreign"})
+    milestones, penalties = _foreign_penalties(scene)
+    for frame in range(1, FOREIGN_BREAD_CONTACT_HOLD_FRAMES + 1):
+        penalties.observe("toast", frame, scene)
+    by_id = {item["id"]: item for item in milestones.result()}
+    foreign = penalties.result("toast")["toaster_foreign_bread"]
     assert by_id["grasp"]["penalties"] == ["toaster_foreign_bread"]
     assert by_id["place"]["multiplier"] == 0.5
     assert by_id["switch"]["multiplier"] == 1.0
-    assert penalties.result("toast")["toaster_foreign_bread"]["touched_breads"]
+    assert foreign["penalized_breads"] == ["foreign"]
+    assert foreign["breads"]["foreign"]["reasons"] == ["sustained_contact"]
+    assert foreign["touched_breads"]
+
+
+def test_foreign_bread_contact_counter_resets_after_break() -> None:
+    scene = _TouchScene({"foreign"})
+    milestones, penalties = _foreign_penalties(scene)
+    hold = FOREIGN_BREAD_CONTACT_HOLD_FRAMES
+    for frame in range(1, hold):
+        penalties.observe("toast", frame, scene)
+    scene._touched.clear()
+    penalties.observe("toast", hold, scene)
+    scene._touched.add("foreign")
+    for frame in range(hold + 1, 2 * hold):
+        penalties.observe("toast", frame, scene)
+    by_id = {item["id"]: item for item in milestones.result()}
+    foreign = penalties.result("toast")["toaster_foreign_bread"]
+    assert by_id["grasp"]["penalties"] == []
+    assert foreign["penalized_breads"] == []
+    assert foreign["breads"]["foreign"]["max_consecutive_contact_frames"] == hold - 1
+
+
+def test_foreign_bread_still_in_start_seat_if_leaning_on_same_and_other() -> None:
+    scene = _TouchScene()
+    milestones, penalties = _foreign_penalties(scene)
+    scene.seats["foreign"] = ("rear_container", "front_container")
+    penalties.observe("toast", 3, scene)
+    by_id = {item["id"]: item for item in milestones.result()}
+    foreign = penalties.result("toast")["toaster_foreign_bread"]
+    assert by_id["grasp"]["penalties"] == []
+    assert foreign["penalized_breads"] == []
+    assert "rear_container" in foreign["breads"]["foreign"]["occupied_seats"]
+
+
+def test_foreign_bread_in_container_slide_does_not_penalize() -> None:
+    scene = _TouchScene()
+    milestones, penalties = _foreign_penalties(scene)
+    scene.positions["foreign"] = [0.10, 0.0, 0.0]
+    penalties.observe("toast", 3, scene)
+    by_id = {item["id"]: item for item in milestones.result()}
+    foreign = penalties.result("toast")["toaster_foreign_bread"]
+    assert by_id["grasp"]["penalties"] == []
+    assert foreign["penalized_breads"] == []
+    assert foreign["breads"]["foreign"]["seat"] == "rear_container"
+
+
+def test_foreign_bread_relocated_to_other_seat_halves_grasp_and_place() -> None:
+    scene = _TouchScene()
+    milestones, penalties = _foreign_penalties(scene)
+    scene.seats["foreign"] = "front_container"
+    penalties.observe("toast", 3, scene)
+    by_id = {item["id"]: item for item in milestones.result()}
+    foreign = penalties.result("toast")["toaster_foreign_bread"]
+    assert by_id["grasp"]["penalties"] == ["toaster_foreign_bread"]
+    assert by_id["place"]["multiplier"] == 0.5
+    assert by_id["switch"]["multiplier"] == 1.0
+    assert foreign["breads"]["foreign"]["reasons"] == ["left_start_seat"]
+    assert foreign["breads"]["foreign"]["seat"] == "front_container"
+
+
+def test_foreign_bread_brief_unseat_does_not_penalize() -> None:
+    scene = _TouchScene()
+    milestones, penalties = _foreign_penalties(scene)
+    scene.seats["foreign"] = None
+    for frame in range(1, FOREIGN_BREAD_UNSEATED_FRAMES):
+        penalties.observe("toast", frame, scene)
+    scene.seats["foreign"] = "rear_container"
+    penalties.observe("toast", FOREIGN_BREAD_UNSEATED_FRAMES, scene)
+    by_id = {item["id"]: item for item in milestones.result()}
+    foreign = penalties.result("toast")["toaster_foreign_bread"]
+    assert by_id["grasp"]["penalties"] == []
+    assert foreign["penalized_breads"] == []
+    assert foreign["breads"]["foreign"]["consecutive_unseated_frames"] == 0
+
+
+def test_foreign_bread_unseated_halves_grasp_and_place() -> None:
+    scene = _TouchScene()
+    milestones, penalties = _foreign_penalties(scene)
+    scene.seats["foreign"] = None
+    for frame in range(1, FOREIGN_BREAD_UNSEATED_FRAMES + 1):
+        penalties.observe("toast", frame, scene)
+    by_id = {item["id"]: item for item in milestones.result()}
+    foreign = penalties.result("toast")["toaster_foreign_bread"]
+    assert by_id["grasp"]["penalties"] == ["toaster_foreign_bread"]
+    assert foreign["breads"]["foreign"]["reasons"] == ["left_start_seat"]
+    assert foreign["breads"]["foreign"]["consecutive_unseated_frames"] == (
+        FOREIGN_BREAD_UNSEATED_FRAMES
+    )
 
 
 def _latch_desk_13(milestones: MilestoneTracker, *, remain: bool = True) -> None:
@@ -296,23 +438,25 @@ def test_blue_cube_remain_scores_when_policy_returns_home() -> None:
     assert milestones.score == pytest.approx(1.0)
 
 
-def test_blue_cube_remain_requires_red_and_yellow_place() -> None:
+def test_blue_cube_remain_does_not_require_red_and_yellow_place() -> None:
     prompts = rule_for("1-3", 1)["prompts"]
     milestones = MilestoneTracker(prompts)
     penalties = PenaltyTracker("1-3", prompts, milestones)
-    evaluate = lambda node: (node["kind"] == "grasp", {})
+    evaluate = lambda node: (False, {"on_desk": False})
     milestones.start_prompt("sort", evaluate, lambda _target: 0.0)
     for frame in range(1, 4):
         milestones.observe("sort", frame, evaluate)
-    milestones.finish_prompt("sort", 4, lambda _node: (True, {}))
+    milestones.finish_prompt("sort", 4, evaluate)
     penalties.finish_prompt("sort", termination="policy_returned_home")
     remain = next(
         item for item in milestones.result() if item["id"] == "blue_cube_remains"
     )
-    assert remain["terminal_satisfied"] is False
-    assert remain["latched"] is False
-    assert remain["awarded"] == 0.0
-    assert milestones.score == pytest.approx(0.3)
+    assert remain["depends_on"] == []
+    assert remain["terminal_satisfied"] is True
+    assert remain["latched"] is True
+    assert remain["awarded"] == pytest.approx(0.4)
+    assert remain["diagnostic"] == {"on_desk": False}
+    assert milestones.score == pytest.approx(0.4)
 
 
 def test_blue_cube_touch_zeros_remain_even_after_policy_home() -> None:
