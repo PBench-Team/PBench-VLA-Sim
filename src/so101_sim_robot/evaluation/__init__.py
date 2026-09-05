@@ -1,1 +1,1 @@
-"""Evaluation planning, orchestration, persistence, and summaries."""
+"""PBench evaluation orchestration, persistence, and summaries."""

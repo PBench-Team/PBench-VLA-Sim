@@ -152,14 +152,4 @@ class ObservationBuilder:
         )
 
 
-def build_observation(
-    env: Any,
-    arm: Any,
-    prompt: str,
-    metadata: dict,
-) -> tuple[dict, dict]:
-    """Compatibility wrapper for callers that build stateless joint observations."""
-    return ObservationBuilder(env, arm, metadata).build(prompt)
-
-
-__all__ = ["ObservationBuilder", "RAW_CAMERA_KEYS", "build_observation", "encode_image"]
+__all__ = ["ObservationBuilder", "RAW_CAMERA_KEYS", "encode_image"]

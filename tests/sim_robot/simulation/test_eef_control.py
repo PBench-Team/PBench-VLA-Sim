@@ -5,8 +5,6 @@ import pytest
 
 from so101_sim_robot.simulation.eef_control import EefActionController
 from so101_sim_robot.simulation.observation import ObservationBuilder
-from so101_sim_robot.tasks.api import EpisodeRequest
-from so101_sim_robot.tasks.desk01_v2.episode import run_episode
 from tasks.common.arm import Arm
 from tasks.common.eef_pose import EefPoseHelper
 from tasks.desk01_v2.catalog import get_scene
@@ -106,79 +104,3 @@ def test_eef_ik_reconstructs_reachable_fk_targets_and_bounds_unreachable() -> No
         assert not unreachable.converged
     finally:
         env.close()
-
-
-def test_fake_eef_worker_runs_closed_loop_and_records_ik_diagnostics(
-    tmp_path,
-    monkeypatch,
-) -> None:
-    from tasks.desk01_v2.environment import DeskEnv
-
-    monkeypatch.setattr(
-        DeskEnv,
-        "render_cameras",
-        lambda self: {
-            "wrist_camera": np.zeros((32, 32, 3), dtype=np.uint8),
-            "overhead_left_camera": np.zeros((32, 32, 3), dtype=np.uint8),
-            "overhead_right_camera": np.zeros((32, 32, 3), dtype=np.uint8),
-        },
-    )
-
-    class Worker:
-        def request(self, message_type, payload):
-            if message_type == "reset":
-                return {"reset": True}
-            state = np.asarray(payload["states"]["eef_pose"], dtype=np.float32)
-            return {
-                "actions": np.repeat(state[None, :], 50, axis=0),
-                "timing": {"model_inference_ms": 1.0},
-            }
-
-    metadata = {
-        "observation_spec": {
-            "images": [
-                {
-                    "role": role,
-                    "target_size": [32, 32],
-                    "geometry": "resize",
-                    "color_space": "RGB",
-                    "encoding": {"format": "png"},
-                }
-                for role in ("wrist", "left_rear", "right_rear")
-            ],
-            "states": ["eef_pose"],
-            "prompt": True,
-        },
-        "action_spec": {"representation": "eef_pose", "dim": 7},
-        "chunk_size": 50,
-        "capabilities": {"inference_seed": True},
-    }
-    outcome = run_episode(
-        EpisodeRequest(
-            spec={
-                "episode_id": "fake_eef_D1",
-                "scene_id": "D1",
-                "task_index": 0,
-                "layout_seed": 1400000,
-                "sampling_mode": "task_layout",
-                "layout_id": "blue_left_red_right",
-            },
-            worker=Worker(),
-            metadata=metadata,
-            output_dir=tmp_path,
-            control={
-                "execute_horizon": 1,
-                "action_ema_alpha": 0.5,
-                "max_policy_steps": 1,
-                "final_settle_steps": 0,
-                "inference_seed": 42,
-            },
-            video_policy="none",
-        )
-    )
-    assert outcome.error is None
-    assert outcome.result["status"] == "completed"
-    assert outcome.result["policy_steps"] == 1
-    assert outcome.result["ik_nonconverged_steps"] == 0
-    assert outcome.result["ik_held_steps"] == 0
-    assert outcome.result["ik_solve"]["count"] == 1

@@ -45,21 +45,12 @@ def test_common_layers_do_not_import_concrete_tasks() -> None:
         for path in (PACKAGE / layer).rglob("*.py"):
             text = path.read_text(encoding="utf-8")
             if (
-                "so101_sim_robot.tasks.desk01_v2" in text
-                or "so101_sim_robot.tasks.tic_tac_toe" in text
+                "so101_sim_robot.tasks" in text
                 or "tasks.desk01_v2" in text
                 or "tasks.tic_tac_toe" in text
             ):
                 offenders.append(path.relative_to(PACKAGE).as_posix())
     assert offenders == []
-
-
-def test_tasks_do_not_import_evaluation_or_each_other() -> None:
-    task_root = PACKAGE / "tasks"
-    assert "so101_sim_robot.evaluation" not in _python_text(task_root)
-    assert "so101_sim_robot.protocol" not in _python_text(task_root)
-    assert "tasks.tic_tac_toe" not in _python_text(task_root / "desk01_v2")
-    assert "tasks.desk01_v2" not in _python_text(task_root / "tic_tac_toe")
 
 
 def test_production_code_does_not_import_tools() -> None:
@@ -99,6 +90,19 @@ def test_removed_internal_modules_are_not_retained_as_shims() -> None:
         "sweep_job.py",
     }
     assert {path.name for path in PACKAGE.iterdir() if path.is_file()} & removed == set()
+    assert not (PACKAGE / "tasks").exists()
+    removed_evaluation = {
+        "control.py",
+        "job.py",
+        "plans.py",
+        "report.py",
+        "results.py",
+        "selection.py",
+        "suites.py",
+        "sweep.py",
+    }
+    evaluation = PACKAGE / "evaluation"
+    assert {path.name for path in evaluation.iterdir() if path.is_file()} & removed_evaluation == set()
 
 
 def test_provenance_records_the_project_once() -> None:

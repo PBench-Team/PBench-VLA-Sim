@@ -1,4 +1,4 @@
-"""Shared evaluation repository, Provider, provenance, and resume setup."""
+"""Shared evaluation repository, Provider, and provenance setup."""
 
 from __future__ import annotations
 
@@ -11,11 +11,10 @@ from typing import Any
 import yaml
 
 from so101_sim_robot import __version__
-from so101_sim_robot.evaluation.storage import git_metadata, load_json, utc_now
+from so101_sim_robot.evaluation.storage import git_metadata
 from so101_sim_robot.providers.api import ProviderPlugin
 from so101_sim_robot.providers.registry import load_provider
 
-RUN_SCHEMA = "so101-sim-evaluation-run-v1"
 GENERIC_CHECKPOINT_DIRECTORIES = {"checkpoint", "checkpoints", "ckpt", "ckpts"}
 
 
@@ -109,56 +108,11 @@ def build_provenance(repo_root: Path, provider_root: Path) -> dict[str, Any]:
     }
 
 
-def new_run_config(
-    *,
-    mode: str,
-    immutable: dict[str, Any],
-    provider_metadata: dict[str, Any],
-    warmup: Any,
-    provenance: dict[str, Any],
-    scheduling: dict[str, Any],
-) -> dict[str, Any]:
-    return {
-        "schema": RUN_SCHEMA,
-        "mode": mode,
-        "created_at": utc_now(),
-        "immutable": immutable,
-        "provider_metadata": provider_metadata,
-        "warmup": warmup,
-        "provenance": provenance,
-        "scheduling_history": [scheduling],
-    }
-
-
-def load_resume_config(
-    path: Path,
-    *,
-    immutable: dict[str, Any],
-    provider_metadata: dict[str, Any],
-    scheduling: dict[str, Any],
-) -> dict[str, Any]:
-    previous = load_json(path)
-    if previous.get("schema") != RUN_SCHEMA:
-        raise ValueError(
-            f"resume run schema must be {RUN_SCHEMA}; legacy runs require the old "
-            "checkout or a new output directory"
-        )
-    if previous.get("immutable") != immutable:
-        raise ValueError("resume immutable configuration does not match")
-    if previous.get("provider_metadata") != provider_metadata:
-        raise ValueError("resume Provider handshake does not match")
-    previous.setdefault("scheduling_history", []).append(scheduling)
-    return previous
-
-
 __all__ = [
-    "RUN_SCHEMA",
     "PreparedProvider",
     "RepositoryPaths",
     "build_provenance",
     "checkpoint_output_parts",
-    "load_resume_config",
-    "new_run_config",
     "prepare_provider",
     "repository_paths",
 ]

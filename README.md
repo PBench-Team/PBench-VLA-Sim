@@ -13,7 +13,6 @@ src/so101_sim_robot/
 ├── evaluation/           # PBench 编排与持久化
 ├── pbench/               # 冻结规则、显式布局、连续 prompt、计分与汇总
 ├── simulation/           # 控制、观测与三相机单文件拼接视频原语
-├── tasks/                # 数据采集任务插件；PBench 不依赖单任务 checkpoint 声明
 ├── protocol/             # so101-sim-policy-v1 合同
 ├── providers/            # Provider API、registry 与模型专属 Worker
 └── runtime/              # Broker、IPC、framing、supervisor 与 Worker 基建
@@ -23,9 +22,8 @@ configs/                  # 服务器部署配置示例
 docs/                     # 项目说明
 ```
 
-`src/so101_sim_robot/tasks/<task>` 只实现评测插件与任务专属计划/指标，根目录
-`tasks/<task>` 始终是任务环境、初始化和成功判据的唯一权威实现。评测编排不导入具体任务，模型库
-依赖只允许出现在 `providers/<provider>/worker.py`。
+根目录 `tasks/<task>` 始终是任务环境、初始化和成功判据的唯一权威实现。评测编排不导入
+具体任务插件，模型库依赖只允许出现在 `providers/<provider>/worker.py`。
 
 默认评测输出按 `<provider>/<model_config>/<model_run>/<timestamp_checkpoint>/` 分层，同时保留模型
 配置、训练运行和 checkpoint step。所有任务统一将 `wrist | left_rear | right_rear` 横向拼接为一个

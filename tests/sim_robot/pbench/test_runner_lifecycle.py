@@ -104,6 +104,138 @@ class _Video:
         self.path.write_bytes(b"video")
 
 
+@pytest.mark.parametrize("unreachable", [False, True], ids=["reachable", "unreachable"])
+def test_eef_trial_executes_bounded_ik_commands(
+    monkeypatch, tmp_path: Path, unreachable: bool
+) -> None:
+    from so101_sim_robot.pbench import scenes
+
+    layout = {"boxes": [], "blocks": []}
+    scene = scenes.make_scene("1-2", layout)
+    monkeypatch.setattr(scenes, "make_scene", lambda *_args: scene)
+    monkeypatch.setattr(
+        scene.env,
+        "render_cameras",
+        lambda: {
+            name: np.zeros((32, 32, 3), dtype=np.uint8)
+            for name in (
+                "wrist_camera",
+                "overhead_left_camera",
+                "overhead_right_camera",
+            )
+        },
+    )
+    monkeypatch.setattr(runner, "CompositeVideoWriter", _Video)
+    solutions = []
+    commands = []
+    executed = []
+    observations = []
+    resets = []
+    solve = runner.EefActionController.solve
+    commit = runner.EefActionController.commit
+    advance = runner.advance_physics
+
+    def record_solve(controller, target):
+        previous = controller.previous_command.copy()
+        result = solve(controller, target)
+        if result.held:
+            np.testing.assert_array_equal(result.command, previous)
+        solutions.append(result)
+        return result
+
+    def record_commit(controller, command):
+        commands.append(command.copy())
+        commit(controller, command)
+
+    def record_advance(model, data, steps):
+        if len(executed) < len(commands):
+            command = data.ctrl[scene.arm.aids].copy()
+            np.testing.assert_array_equal(command, commands[-1])
+            executed.append(command)
+        advance(model, data, steps)
+
+    monkeypatch.setattr(runner.EefActionController, "solve", record_solve)
+    monkeypatch.setattr(runner.EefActionController, "commit", record_commit)
+    monkeypatch.setattr(runner, "advance_physics", record_advance)
+
+    class Worker:
+        def request(self, message_type, payload):
+            if message_type == "reset":
+                resets.append(payload["episode_id"])
+                return {"reset": True}
+            assert message_type == "infer"
+            state = np.asarray(payload["states"]["eef_pose"])
+            assert state.shape == (7,)
+            assert np.isfinite(state).all()
+            assert set(payload["images"]) == {"wrist", "left_rear", "right_rear"}
+            observations.append(state.copy())
+            target = state.copy()
+            if unreachable:
+                target[:3] = [10.0, 10.0, 10.0]
+            return {"actions": target[None, :].tolist(), "timing": {}}
+
+    try:
+        result, error = runner.run_trial(
+            task_id="1-2",
+            round_id=1,
+            layout=layout,
+            trial_hash="eef-test",
+            rule={
+                "prompts": [
+                    {
+                        "id": "hold",
+                        "text": "Hold position",
+                        "max_duration_s": 0.08,
+                        "gate": [],
+                        "nodes": [],
+                    }
+                ]
+            },
+            worker=Worker(),
+            output_dir=tmp_path,
+            metadata={
+                "observation_spec": {
+                    "images": [
+                        {
+                            "role": role,
+                            "target_size": [32, 32],
+                            "geometry": "resize",
+                            "color_space": "RGB",
+                            "encoding": {"format": "png"},
+                        }
+                        for role in ("wrist", "left_rear", "right_rear")
+                    ],
+                    "states": ["eef_pose"],
+                    "prompt": True,
+                },
+                "action_spec": {"representation": "eef_pose", "dim": 7},
+                "chunk_size": 1,
+                "capabilities": {"inference_seed": True},
+            },
+            control={
+                "execute_horizon": 1,
+                "action_ema_alpha": 0.5,
+                "inference_seed": 42,
+                "home_tolerances_rad": [0.04] * 6,
+                "max_duration_s": None,
+            },
+        )
+        assert error is None
+        assert result["status"] == "completed"
+        assert result["inference_calls"] == len(observations) == len(solutions) == 2
+        assert resets == ["1-2_round1_hold"]
+        assert result["prompts"][0]["policy_frames"] == 2
+        assert len(commands) == len(executed) == 2
+        for command in [*commands, scene.data.ctrl[scene.arm.aids]]:
+            assert np.isfinite(command).all()
+            assert np.all(command >= scene.arm.lo)
+            assert np.all(command <= scene.arm.hi)
+        assert all(solution.converged != unreachable for solution in solutions)
+        assert (tmp_path / result["video_path"]).is_file()
+    finally:
+        scene.close()
+
+
 def test_continuous_prompts_use_one_scene_and_skip_after_failed_gate(
     monkeypatch, tmp_path: Path
 ) -> None:

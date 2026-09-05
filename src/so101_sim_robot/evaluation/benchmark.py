@@ -8,7 +8,7 @@ import signal
 import subprocess
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
 
@@ -45,7 +45,7 @@ def _new_output_dir(
     checkpoint: Path,
     execute_horizon: int,
 ) -> Path:
-    timestamp = datetime.now(UTC).strftime("%Y%m%d%H%M%S")
+    timestamp = datetime.now().astimezone().strftime("%Y%m%d%H%M%S")
     model_config_id, model_run_id, checkpoint_id = checkpoint_output_parts(checkpoint)
     return (
         root

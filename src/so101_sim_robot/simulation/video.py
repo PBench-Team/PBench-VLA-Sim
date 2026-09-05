@@ -67,20 +67,10 @@ class CompositeVideoWriter:
         self._writer.close()
 
 
-def video_destination(
-    output_dir: Path,
-    video_prefix: Path,
-    spec: dict[str, Any],
-    status: str,
-) -> Path:
-    return output_dir / "videos" / video_prefix / status / f"{spec['episode_id']}.mp4"
-
-
 __all__ = [
     "VIDEO_CONTRACT",
     "VIDEO_LAYOUT",
     "VIDEO_ROLES",
     "CompositeVideoWriter",
     "compose_video_frame",
-    "video_destination",
 ]
