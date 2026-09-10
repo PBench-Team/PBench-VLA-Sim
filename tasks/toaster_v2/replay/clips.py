@@ -20,6 +20,8 @@ from tasks.toaster_v2.ids import CLIP_TASK_NAME, clip_stem
 
 CLIP_DIR = Path(__file__).resolve().parents[2] / "assets" / "toaster" / "real_clips"
 VARIANT_DIR = CLIP_DIR / "variants"
+# 430 条母轨迹的完整导出，冻结候选库与正式采集用的就是这一套。
+FULL_EXPORT_DIR = CLIP_DIR / "full_export"
 # Override the extra-clip directory without touching the baked variants.
 # Completeness / collection of the full export set this to that directory.
 VARIANT_DIR_ENV = "TOASTER_V2_VARIANT_DIR"
@@ -210,6 +212,7 @@ def available_clips() -> tuple[tuple[int, str], ...]:
 __all__ = [
     "Anchor",
     "CLIP_DIR",
+    "FULL_EXPORT_DIR",
     "RealClip",
     "VARIANT_DIR",
     "VARIANT_DIR_ENV",

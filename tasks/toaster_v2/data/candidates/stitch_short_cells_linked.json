@@ -1,0 +1,2488 @@
+{
+  "task_name": "toaster_v2",
+  "phase": "segment_stitch",
+  "source": "stitched",
+  "bridge": "linked_direct",
+  "same_task": false,
+  "linked_only": true,
+  "require_foreign": false,
+  "promote": true,
+  "cases": [
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 514367491,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 88,
+          "first_frame": 92,
+          "last_frame": 205,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 88,
+          "first_frame": 206,
+          "last_frame": 357,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 90,
+          "first_frame": 329,
+          "last_frame": 473,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 667640334,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 88,
+          "first_frame": 92,
+          "last_frame": 205,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 88,
+          "first_frame": 206,
+          "last_frame": 357,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 424,
+          "last_frame": 593,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 592978323,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 90,
+          "first_frame": 62,
+          "last_frame": 184,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 90,
+          "first_frame": 185,
+          "last_frame": 328,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 85,
+          "first_frame": 357,
+          "last_frame": 510,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 158113443,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 90,
+          "first_frame": 62,
+          "last_frame": 184,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 90,
+          "first_frame": 185,
+          "last_frame": 328,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 98,
+          "first_frame": 380,
+          "last_frame": 550,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 432100609,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 90,
+          "first_frame": 62,
+          "last_frame": 184,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 90,
+          "first_frame": 185,
+          "last_frame": 328,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 424,
+          "last_frame": 593,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 498346955,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 92,
+          "first_frame": 78,
+          "last_frame": 210,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 88,
+          "first_frame": 206,
+          "last_frame": 357,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 88,
+          "first_frame": 358,
+          "last_frame": 510,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 38766751,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 92,
+          "first_frame": 78,
+          "last_frame": 210,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 96,
+          "first_frame": 179,
+          "last_frame": 310,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 96,
+          "first_frame": 311,
+          "last_frame": 442,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 15929313,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 93,
+          "first_frame": 74,
+          "last_frame": 187,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 98,
+          "first_frame": 210,
+          "last_frame": 379,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 98,
+          "first_frame": 380,
+          "last_frame": 550,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 430937119,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 97,
+          "first_frame": 81,
+          "last_frame": 209,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 85,
+          "first_frame": 204,
+          "last_frame": 356,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 85,
+          "first_frame": 357,
+          "last_frame": 510,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 700452855,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 97,
+          "first_frame": 81,
+          "last_frame": 209,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 88,
+          "first_frame": 206,
+          "last_frame": 357,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 88,
+          "first_frame": 358,
+          "last_frame": 510,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 143310529,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 97,
+          "first_frame": 81,
+          "last_frame": 209,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 96,
+          "first_frame": 179,
+          "last_frame": 310,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 96,
+          "first_frame": 311,
+          "last_frame": 442,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 193915988,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 99,
+          "first_frame": 77,
+          "last_frame": 204,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 90,
+          "first_frame": 185,
+          "last_frame": 328,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 90,
+          "first_frame": 329,
+          "last_frame": 473,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 256522913,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 83,
+          "last_frame": 253,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 85,
+          "first_frame": 204,
+          "last_frame": 356,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 85,
+          "first_frame": 357,
+          "last_frame": 510,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 611874173,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 83,
+          "last_frame": 253,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 96,
+          "first_frame": 179,
+          "last_frame": 310,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 96,
+          "first_frame": 311,
+          "last_frame": 442,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 265533141,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 83,
+          "last_frame": 253,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 98,
+          "first_frame": 210,
+          "last_frame": 379,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 98,
+          "first_frame": 380,
+          "last_frame": 550,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 165023644,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 83,
+          "last_frame": 253,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 254,
+          "last_frame": 423,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 85,
+          "first_frame": 357,
+          "last_frame": 510,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 21201763,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 83,
+          "last_frame": 253,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 254,
+          "last_frame": 423,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 88,
+          "first_frame": 358,
+          "last_frame": 510,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 270430453,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 83,
+          "last_frame": 253,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 254,
+          "last_frame": 423,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 90,
+          "first_frame": 329,
+          "last_frame": 473,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 621594039,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 83,
+          "last_frame": 253,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 254,
+          "last_frame": 423,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 96,
+          "first_frame": 311,
+          "last_frame": 442,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 450658694,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 83,
+          "last_frame": 253,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 100,
+          "first_frame": 254,
+          "last_frame": 423,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 98,
+          "first_frame": 380,
+          "last_frame": 550,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 2,
+      "task_id": "task5",
+      "episode": 278108403,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 165,
+          "first_frame": 138,
+          "last_frame": 266,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 167,
+          "first_frame": 231,
+          "last_frame": 395,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 167,
+          "first_frame": 396,
+          "last_frame": 561,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 2,
+      "task_id": "task5",
+      "episode": 18084073,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 166,
+          "first_frame": 124,
+          "last_frame": 295,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 167,
+          "first_frame": 231,
+          "last_frame": 395,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 167,
+          "first_frame": 396,
+          "last_frame": 561,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 2,
+      "task_id": "task5",
+      "episode": 276774433,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 166,
+          "first_frame": 124,
+          "last_frame": 295,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 168,
+          "first_frame": 253,
+          "last_frame": 418,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 168,
+          "first_frame": 419,
+          "last_frame": 584,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 299835825,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 124,
+          "last_frame": 232,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 233,
+          "last_frame": 387,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 411,
+          "last_frame": 565,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 612133954,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 124,
+          "last_frame": 232,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 233,
+          "last_frame": 387,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 404,
+          "last_frame": 560,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 405630284,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 124,
+          "last_frame": 232,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 233,
+          "last_frame": 387,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 386,
+          "last_frame": 524,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 118438665,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 124,
+          "last_frame": 232,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 233,
+          "last_frame": 387,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 363,
+          "last_frame": 498,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 568032521,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 124,
+          "last_frame": 232,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 233,
+          "last_frame": 387,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 391,
+          "last_frame": 552,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 614067289,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 124,
+          "last_frame": 232,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 256,
+          "last_frame": 410,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 411,
+          "last_frame": 565,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 434537697,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 124,
+          "last_frame": 232,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 247,
+          "last_frame": 403,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 404,
+          "last_frame": 560,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 475753662,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 124,
+          "last_frame": 232,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 247,
+          "last_frame": 385,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 386,
+          "last_frame": 524,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 46044591,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 124,
+          "last_frame": 232,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 227,
+          "last_frame": 362,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 363,
+          "last_frame": 498,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 347701947,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 124,
+          "last_frame": 232,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 230,
+          "last_frame": 390,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 391,
+          "last_frame": 552,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 324582748,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 133,
+          "last_frame": 255,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 247,
+          "last_frame": 385,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 386,
+          "last_frame": 524,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 33774799,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 78,
+          "last_frame": 246,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 233,
+          "last_frame": 387,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 388,
+          "last_frame": 542,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 287729881,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 78,
+          "last_frame": 246,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 256,
+          "last_frame": 410,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 411,
+          "last_frame": 565,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 224154249,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 78,
+          "last_frame": 246,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 247,
+          "last_frame": 403,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 404,
+          "last_frame": 560,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 339634828,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 78,
+          "last_frame": 246,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 247,
+          "last_frame": 385,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 388,
+          "last_frame": 542,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 8751513,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 78,
+          "last_frame": 246,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 247,
+          "last_frame": 385,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 411,
+          "last_frame": 565,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 228874483,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 78,
+          "last_frame": 246,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 247,
+          "last_frame": 385,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 404,
+          "last_frame": 560,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 572777480,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 78,
+          "last_frame": 246,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 247,
+          "last_frame": 385,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 363,
+          "last_frame": 498,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 249562345,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 78,
+          "last_frame": 246,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 247,
+          "last_frame": 385,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 391,
+          "last_frame": 552,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 691853125,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 78,
+          "last_frame": 246,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 227,
+          "last_frame": 362,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 363,
+          "last_frame": 498,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 626594238,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 78,
+          "last_frame": 246,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 230,
+          "last_frame": 390,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 391,
+          "last_frame": 552,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 689977753,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 96,
+          "last_frame": 226,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 233,
+          "last_frame": 387,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 388,
+          "last_frame": 542,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 535974586,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 96,
+          "last_frame": 226,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 256,
+          "last_frame": 410,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 411,
+          "last_frame": 565,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 22294975,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 96,
+          "last_frame": 226,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 247,
+          "last_frame": 403,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 404,
+          "last_frame": 560,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 378516608,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 96,
+          "last_frame": 226,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 227,
+          "last_frame": 362,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 388,
+          "last_frame": 542,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 374703463,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 96,
+          "last_frame": 226,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 227,
+          "last_frame": 362,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 411,
+          "last_frame": 565,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 344618639,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 96,
+          "last_frame": 226,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 227,
+          "last_frame": 362,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 404,
+          "last_frame": 560,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 280536090,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 96,
+          "last_frame": 226,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 227,
+          "last_frame": 362,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 386,
+          "last_frame": 524,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 121154941,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 96,
+          "last_frame": 226,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 227,
+          "last_frame": 362,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 391,
+          "last_frame": 552,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 659628032,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 96,
+          "last_frame": 226,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 230,
+          "last_frame": 390,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 391,
+          "last_frame": 552,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 106651329,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 233,
+          "last_frame": 387,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 388,
+          "last_frame": 542,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 86147780,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 256,
+          "last_frame": 410,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 411,
+          "last_frame": 565,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 119444382,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 247,
+          "last_frame": 403,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 404,
+          "last_frame": 560,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 673202598,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 247,
+          "last_frame": 385,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 386,
+          "last_frame": 524,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 370552724,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 227,
+          "last_frame": 362,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 363,
+          "last_frame": 498,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 221817437,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 230,
+          "last_frame": 390,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 391,
+          "last_frame": 552,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 173410745,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 197,
+          "last_frame": 345,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 172,
+          "first_frame": 388,
+          "last_frame": 542,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 456484791,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 197,
+          "last_frame": 345,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 173,
+          "first_frame": 411,
+          "last_frame": 565,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 412211401,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 197,
+          "last_frame": 345,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 174,
+          "first_frame": 404,
+          "last_frame": 560,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 371363904,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 197,
+          "last_frame": 345,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 176,
+          "first_frame": 386,
+          "last_frame": 524,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 115665551,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 197,
+          "last_frame": 345,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 177,
+          "first_frame": 363,
+          "last_frame": 498,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task5",
+      "episode": 634785098,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 81,
+          "last_frame": 196,
+          "primitive": "bread:left:front_container->toaster_right_slot",
+          "source_task": "task5",
+          "step_index": 0
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 180,
+          "first_frame": 197,
+          "last_frame": 345,
+          "primitive": "slider:down",
+          "source_task": "task5",
+          "step_index": 1
+        },
+        {
+          "bridge": "linked_direct",
+          "episode": 179,
+          "first_frame": 391,
+          "last_frame": 552,
+          "primitive": "press:black",
+          "source_task": "task5",
+          "step_index": 2
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_short_cells_linked/summary.json",
+    "source_sha256": "09642618b9c2709ca163e7d12618c2eddc1c7b3eb2f21244e02c6e178d04b407",
+    "source_cases": 198,
+    "frozen_cases": 65
+  }
+}

@@ -1,0 +1,3875 @@
+{
+ "clips": [
+  {
+   "file": "layout0_task3_ep000000.json",
+   "episode": 0,
+   "layout": 0,
+   "task": "task0",
+   "frames": 316,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000001.json",
+   "episode": 1,
+   "layout": 0,
+   "task": "task1",
+   "frames": 302,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout0_task3_ep000002.json",
+   "episode": 2,
+   "layout": 0,
+   "task": "task0",
+   "frames": 327,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000003.json",
+   "episode": 3,
+   "layout": 0,
+   "task": "task1",
+   "frames": 325,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000004.json",
+   "episode": 4,
+   "layout": 0,
+   "task": "task0",
+   "frames": 334,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000005.json",
+   "episode": 5,
+   "layout": 0,
+   "task": "task1",
+   "frames": 308,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000006.json",
+   "episode": 6,
+   "layout": 0,
+   "task": "task0",
+   "frames": 336,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000007.json",
+   "episode": 7,
+   "layout": 0,
+   "task": "task1",
+   "frames": 301,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000008.json",
+   "episode": 8,
+   "layout": 0,
+   "task": "task0",
+   "frames": 299,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000009.json",
+   "episode": 9,
+   "layout": 0,
+   "task": "task1",
+   "frames": 247,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000010.json",
+   "episode": 10,
+   "layout": 0,
+   "task": "task0",
+   "frames": 284,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000011.json",
+   "episode": 11,
+   "layout": 0,
+   "task": "task1",
+   "frames": 244,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000012.json",
+   "episode": 12,
+   "layout": 0,
+   "task": "task0",
+   "frames": 250,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000013.json",
+   "episode": 13,
+   "layout": 0,
+   "task": "task1",
+   "frames": 243,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000014.json",
+   "episode": 14,
+   "layout": 0,
+   "task": "task0",
+   "frames": 263,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000015.json",
+   "episode": 15,
+   "layout": 0,
+   "task": "task1",
+   "frames": 243,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000016.json",
+   "episode": 16,
+   "layout": 0,
+   "task": "task0",
+   "frames": 245,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000017.json",
+   "episode": 17,
+   "layout": 0,
+   "task": "task1",
+   "frames": 239,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000018.json",
+   "episode": 18,
+   "layout": 0,
+   "task": "task0",
+   "frames": 254,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000019.json",
+   "episode": 19,
+   "layout": 0,
+   "task": "task1",
+   "frames": 222,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000020.json",
+   "episode": 20,
+   "layout": 0,
+   "task": "task0",
+   "frames": 268,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000021.json",
+   "episode": 21,
+   "layout": 0,
+   "task": "task1",
+   "frames": 228,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000022.json",
+   "episode": 22,
+   "layout": 0,
+   "task": "task0",
+   "frames": 271,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000023.json",
+   "episode": 23,
+   "layout": 0,
+   "task": "task1",
+   "frames": 303,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000024.json",
+   "episode": 24,
+   "layout": 0,
+   "task": "task0",
+   "frames": 294,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout0_task2_ep000025.json",
+   "episode": 25,
+   "layout": 0,
+   "task": "task1",
+   "frames": 249,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000026.json",
+   "episode": 26,
+   "layout": 0,
+   "task": "task0",
+   "frames": 266,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000027.json",
+   "episode": 27,
+   "layout": 0,
+   "task": "task1",
+   "frames": 275,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000028.json",
+   "episode": 28,
+   "layout": 0,
+   "task": "task0",
+   "frames": 248,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000029.json",
+   "episode": 29,
+   "layout": 0,
+   "task": "task1",
+   "frames": 250,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000030.json",
+   "episode": 30,
+   "layout": 0,
+   "task": "task0",
+   "frames": 254,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000031.json",
+   "episode": 31,
+   "layout": 0,
+   "task": "task1",
+   "frames": 210,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000032.json",
+   "episode": 32,
+   "layout": 0,
+   "task": "task0",
+   "frames": 240,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000033.json",
+   "episode": 33,
+   "layout": 0,
+   "task": "task1",
+   "frames": 261,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000034.json",
+   "episode": 34,
+   "layout": 0,
+   "task": "task0",
+   "frames": 269,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000035.json",
+   "episode": 35,
+   "layout": 0,
+   "task": "task1",
+   "frames": 248,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000036.json",
+   "episode": 36,
+   "layout": 0,
+   "task": "task0",
+   "frames": 257,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000037.json",
+   "episode": 37,
+   "layout": 0,
+   "task": "task1",
+   "frames": 224,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task3_ep000038.json",
+   "episode": 38,
+   "layout": 0,
+   "task": "task0",
+   "frames": 239,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task2_ep000039.json",
+   "episode": 39,
+   "layout": 0,
+   "task": "task1",
+   "frames": 234,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000040.json",
+   "episode": 40,
+   "layout": 0,
+   "task": "task2",
+   "frames": 295,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout0_task4_ep000041.json",
+   "episode": 41,
+   "layout": 0,
+   "task": "task2",
+   "frames": 258,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000042.json",
+   "episode": 42,
+   "layout": 0,
+   "task": "task2",
+   "frames": 269,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000043.json",
+   "episode": 43,
+   "layout": 0,
+   "task": "task2",
+   "frames": 273,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000044.json",
+   "episode": 44,
+   "layout": 0,
+   "task": "task2",
+   "frames": 263,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000045.json",
+   "episode": 45,
+   "layout": 0,
+   "task": "task2",
+   "frames": 252,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000046.json",
+   "episode": 46,
+   "layout": 0,
+   "task": "task2",
+   "frames": 219,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000047.json",
+   "episode": 47,
+   "layout": 0,
+   "task": "task2",
+   "frames": 215,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000048.json",
+   "episode": 48,
+   "layout": 0,
+   "task": "task2",
+   "frames": 218,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000049.json",
+   "episode": 49,
+   "layout": 0,
+   "task": "task2",
+   "frames": 233,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000050.json",
+   "episode": 50,
+   "layout": 0,
+   "task": "task2",
+   "frames": 265,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000051.json",
+   "episode": 51,
+   "layout": 0,
+   "task": "task2",
+   "frames": 245,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000052.json",
+   "episode": 52,
+   "layout": 0,
+   "task": "task2",
+   "frames": 218,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000053.json",
+   "episode": 53,
+   "layout": 0,
+   "task": "task2",
+   "frames": 210,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000054.json",
+   "episode": 54,
+   "layout": 0,
+   "task": "task2",
+   "frames": 236,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000055.json",
+   "episode": 55,
+   "layout": 0,
+   "task": "task2",
+   "frames": 233,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000056.json",
+   "episode": 56,
+   "layout": 0,
+   "task": "task2",
+   "frames": 205,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000057.json",
+   "episode": 57,
+   "layout": 0,
+   "task": "task2",
+   "frames": 243,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000058.json",
+   "episode": 58,
+   "layout": 0,
+   "task": "task2",
+   "frames": 227,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task4_ep000059.json",
+   "episode": 59,
+   "layout": 0,
+   "task": "task2",
+   "frames": 244,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task0_ep000060.json",
+   "episode": 60,
+   "layout": 0,
+   "task": "task3",
+   "frames": 733,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task1_ep000061.json",
+   "episode": 61,
+   "layout": 0,
+   "task": "task4",
+   "frames": 613,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task0_ep000062.json",
+   "episode": 62,
+   "layout": 0,
+   "task": "task3",
+   "frames": 572,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task1_ep000063.json",
+   "episode": 63,
+   "layout": 0,
+   "task": "task4",
+   "frames": 693,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task0_ep000064.json",
+   "episode": 64,
+   "layout": 0,
+   "task": "task3",
+   "frames": 494,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task1_ep000065.json",
+   "episode": 65,
+   "layout": 0,
+   "task": "task4",
+   "frames": 516,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task0_ep000066.json",
+   "episode": 66,
+   "layout": 0,
+   "task": "task3",
+   "frames": 570,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task1_ep000067.json",
+   "episode": 67,
+   "layout": 0,
+   "task": "task4",
+   "frames": 747,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task0_ep000068.json",
+   "episode": 68,
+   "layout": 0,
+   "task": "task3",
+   "frames": 572,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task0_ep000069.json",
+   "episode": 69,
+   "layout": 0,
+   "task": "task3",
+   "frames": 540,
+   "anchors": 4,
+   "is_reference": true
+  },
+  {
+   "file": "layout0_task1_ep000070.json",
+   "episode": 70,
+   "layout": 0,
+   "task": "task4",
+   "frames": 601,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task0_ep000071.json",
+   "episode": 71,
+   "layout": 0,
+   "task": "task3",
+   "frames": 666,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task1_ep000072.json",
+   "episode": 72,
+   "layout": 0,
+   "task": "task4",
+   "frames": 478,
+   "anchors": 4,
+   "is_reference": true
+  },
+  {
+   "file": "layout0_task0_ep000073.json",
+   "episode": 73,
+   "layout": 0,
+   "task": "task3",
+   "frames": 634,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task1_ep000074.json",
+   "episode": 74,
+   "layout": 0,
+   "task": "task4",
+   "frames": 440,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task0_ep000075.json",
+   "episode": 75,
+   "layout": 0,
+   "task": "task3",
+   "frames": 554,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task1_ep000076.json",
+   "episode": 76,
+   "layout": 0,
+   "task": "task4",
+   "frames": 489,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task0_ep000077.json",
+   "episode": 77,
+   "layout": 0,
+   "task": "task3",
+   "frames": 487,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task1_ep000078.json",
+   "episode": 78,
+   "layout": 0,
+   "task": "task4",
+   "frames": 481,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task0_ep000079.json",
+   "episode": 79,
+   "layout": 0,
+   "task": "task3",
+   "frames": 570,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task1_ep000080.json",
+   "episode": 80,
+   "layout": 0,
+   "task": "task4",
+   "frames": 481,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000081.json",
+   "episode": 81,
+   "layout": 0,
+   "task": "task5",
+   "frames": 680,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000082.json",
+   "episode": 82,
+   "layout": 0,
+   "task": "task5",
+   "frames": 581,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000083.json",
+   "episode": 83,
+   "layout": 0,
+   "task": "task5",
+   "frames": 556,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000084.json",
+   "episode": 84,
+   "layout": 0,
+   "task": "task5",
+   "frames": 553,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000085.json",
+   "episode": 85,
+   "layout": 0,
+   "task": "task5",
+   "frames": 511,
+   "anchors": 2,
+   "is_reference": true
+  },
+  {
+   "file": "layout0_task6_ep000086.json",
+   "episode": 86,
+   "layout": 0,
+   "task": "task5",
+   "frames": 500,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000087.json",
+   "episode": 87,
+   "layout": 0,
+   "task": "task5",
+   "frames": 511,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000088.json",
+   "episode": 88,
+   "layout": 0,
+   "task": "task5",
+   "frames": 511,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000089.json",
+   "episode": 89,
+   "layout": 0,
+   "task": "task5",
+   "frames": 554,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000090.json",
+   "episode": 90,
+   "layout": 0,
+   "task": "task5",
+   "frames": 474,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000091.json",
+   "episode": 91,
+   "layout": 0,
+   "task": "task5",
+   "frames": 521,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000092.json",
+   "episode": 92,
+   "layout": 0,
+   "task": "task5",
+   "frames": 493,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000093.json",
+   "episode": 93,
+   "layout": 0,
+   "task": "task5",
+   "frames": 477,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000094.json",
+   "episode": 94,
+   "layout": 0,
+   "task": "task5",
+   "frames": 519,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000095.json",
+   "episode": 95,
+   "layout": 0,
+   "task": "task5",
+   "frames": 493,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000096.json",
+   "episode": 96,
+   "layout": 0,
+   "task": "task5",
+   "frames": 443,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000097.json",
+   "episode": 97,
+   "layout": 0,
+   "task": "task5",
+   "frames": 521,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000098.json",
+   "episode": 98,
+   "layout": 0,
+   "task": "task5",
+   "frames": 551,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000099.json",
+   "episode": 99,
+   "layout": 0,
+   "task": "task5",
+   "frames": 484,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000100.json",
+   "episode": 100,
+   "layout": 0,
+   "task": "task5",
+   "frames": 594,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task6_ep000101.json",
+   "episode": 101,
+   "layout": 0,
+   "task": "task5",
+   "frames": 575,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000102.json",
+   "episode": 102,
+   "layout": 0,
+   "task": "task6",
+   "frames": 708,
+   "anchors": 2,
+   "is_reference": true
+  },
+  {
+   "file": "layout0_task7_ep000103.json",
+   "episode": 103,
+   "layout": 0,
+   "task": "task6",
+   "frames": 668,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000104.json",
+   "episode": 104,
+   "layout": 0,
+   "task": "task6",
+   "frames": 638,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000105.json",
+   "episode": 105,
+   "layout": 0,
+   "task": "task6",
+   "frames": 621,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000106.json",
+   "episode": 106,
+   "layout": 0,
+   "task": "task6",
+   "frames": 608,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000107.json",
+   "episode": 107,
+   "layout": 0,
+   "task": "task6",
+   "frames": 561,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000108.json",
+   "episode": 108,
+   "layout": 0,
+   "task": "task6",
+   "frames": 560,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000109.json",
+   "episode": 109,
+   "layout": 0,
+   "task": "task6",
+   "frames": 656,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000110.json",
+   "episode": 110,
+   "layout": 0,
+   "task": "task6",
+   "frames": 569,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000111.json",
+   "episode": 111,
+   "layout": 0,
+   "task": "task6",
+   "frames": 640,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000112.json",
+   "episode": 112,
+   "layout": 0,
+   "task": "task6",
+   "frames": 653,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000113.json",
+   "episode": 113,
+   "layout": 0,
+   "task": "task6",
+   "frames": 601,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000114.json",
+   "episode": 114,
+   "layout": 0,
+   "task": "task6",
+   "frames": 691,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000115.json",
+   "episode": 115,
+   "layout": 0,
+   "task": "task6",
+   "frames": 609,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000116.json",
+   "episode": 116,
+   "layout": 0,
+   "task": "task6",
+   "frames": 786,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000117.json",
+   "episode": 117,
+   "layout": 0,
+   "task": "task6",
+   "frames": 713,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000118.json",
+   "episode": 118,
+   "layout": 0,
+   "task": "task6",
+   "frames": 731,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000119.json",
+   "episode": 119,
+   "layout": 0,
+   "task": "task6",
+   "frames": 649,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000120.json",
+   "episode": 120,
+   "layout": 0,
+   "task": "task6",
+   "frames": 642,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout0_task7_ep000121.json",
+   "episode": 121,
+   "layout": 0,
+   "task": "task6",
+   "frames": 671,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task6_ep000122.json",
+   "episode": 122,
+   "layout": 1,
+   "task": "task5",
+   "frames": 638,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task6_ep000123.json",
+   "episode": 123,
+   "layout": 1,
+   "task": "task5",
+   "frames": 620,
+   "anchors": 2,
+   "is_reference": true
+  },
+  {
+   "file": "layout1_task6_ep000124.json",
+   "episode": 124,
+   "layout": 1,
+   "task": "task5",
+   "frames": 550,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task6_ep000125.json",
+   "episode": 125,
+   "layout": 1,
+   "task": "task5",
+   "frames": 485,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task6_ep000126.json",
+   "episode": 126,
+   "layout": 1,
+   "task": "task5",
+   "frames": 604,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task6_ep000127.json",
+   "episode": 127,
+   "layout": 1,
+   "task": "task5",
+   "frames": 610,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task6_ep000128.json",
+   "episode": 128,
+   "layout": 1,
+   "task": "task5",
+   "frames": 538,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task6_ep000129.json",
+   "episode": 129,
+   "layout": 1,
+   "task": "task5",
+   "frames": 577,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task6_ep000130.json",
+   "episode": 130,
+   "layout": 1,
+   "task": "task5",
+   "frames": 508,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task6_ep000131.json",
+   "episode": 131,
+   "layout": 1,
+   "task": "task5",
+   "frames": 531,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task6_ep000132.json",
+   "episode": 132,
+   "layout": 1,
+   "task": "task5",
+   "frames": 582,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000133.json",
+   "episode": 133,
+   "layout": 1,
+   "task": "task6",
+   "frames": 745,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000134.json",
+   "episode": 134,
+   "layout": 1,
+   "task": "task6",
+   "frames": 746,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000135.json",
+   "episode": 135,
+   "layout": 1,
+   "task": "task6",
+   "frames": 711,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000136.json",
+   "episode": 136,
+   "layout": 1,
+   "task": "task6",
+   "frames": 744,
+   "anchors": 2,
+   "is_reference": true
+  },
+  {
+   "file": "layout1_task7_ep000137.json",
+   "episode": 137,
+   "layout": 1,
+   "task": "task6",
+   "frames": 708,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000138.json",
+   "episode": 138,
+   "layout": 1,
+   "task": "task6",
+   "frames": 639,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000139.json",
+   "episode": 139,
+   "layout": 1,
+   "task": "task6",
+   "frames": 633,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000140.json",
+   "episode": 140,
+   "layout": 1,
+   "task": "task6",
+   "frames": 658,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000141.json",
+   "episode": 141,
+   "layout": 1,
+   "task": "task6",
+   "frames": 551,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000142.json",
+   "episode": 142,
+   "layout": 1,
+   "task": "task6",
+   "frames": 616,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000143.json",
+   "episode": 143,
+   "layout": 1,
+   "task": "task6",
+   "frames": 714,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000144.json",
+   "episode": 144,
+   "layout": 1,
+   "task": "task6",
+   "frames": 655,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000145.json",
+   "episode": 145,
+   "layout": 1,
+   "task": "task6",
+   "frames": 583,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000146.json",
+   "episode": 146,
+   "layout": 1,
+   "task": "task6",
+   "frames": 619,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000147.json",
+   "episode": 147,
+   "layout": 1,
+   "task": "task6",
+   "frames": 645,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task7_ep000148.json",
+   "episode": 148,
+   "layout": 1,
+   "task": "task6",
+   "frames": 744,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000149.json",
+   "episode": 149,
+   "layout": 2,
+   "task": "task6",
+   "frames": 686,
+   "anchors": 2,
+   "is_reference": true
+  },
+  {
+   "file": "layout2_task7_ep000150.json",
+   "episode": 150,
+   "layout": 2,
+   "task": "task6",
+   "frames": 737,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000151.json",
+   "episode": 151,
+   "layout": 2,
+   "task": "task6",
+   "frames": 777,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000152.json",
+   "episode": 152,
+   "layout": 2,
+   "task": "task6",
+   "frames": 672,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000153.json",
+   "episode": 153,
+   "layout": 2,
+   "task": "task6",
+   "frames": 708,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000154.json",
+   "episode": 154,
+   "layout": 2,
+   "task": "task6",
+   "frames": 661,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000155.json",
+   "episode": 155,
+   "layout": 2,
+   "task": "task6",
+   "frames": 693,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000156.json",
+   "episode": 156,
+   "layout": 2,
+   "task": "task6",
+   "frames": 737,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000157.json",
+   "episode": 157,
+   "layout": 2,
+   "task": "task6",
+   "frames": 698,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000158.json",
+   "episode": 158,
+   "layout": 2,
+   "task": "task6",
+   "frames": 834,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000159.json",
+   "episode": 159,
+   "layout": 2,
+   "task": "task6",
+   "frames": 714,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000160.json",
+   "episode": 160,
+   "layout": 2,
+   "task": "task6",
+   "frames": 593,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000161.json",
+   "episode": 161,
+   "layout": 2,
+   "task": "task6",
+   "frames": 762,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task7_ep000162.json",
+   "episode": 162,
+   "layout": 2,
+   "task": "task6",
+   "frames": 831,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task6_ep000163.json",
+   "episode": 163,
+   "layout": 2,
+   "task": "task5",
+   "frames": 567,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task6_ep000164.json",
+   "episode": 164,
+   "layout": 2,
+   "task": "task5",
+   "frames": 563,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task6_ep000165.json",
+   "episode": 165,
+   "layout": 2,
+   "task": "task5",
+   "frames": 620,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task6_ep000166.json",
+   "episode": 166,
+   "layout": 2,
+   "task": "task5",
+   "frames": 647,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task6_ep000167.json",
+   "episode": 167,
+   "layout": 2,
+   "task": "task5",
+   "frames": 562,
+   "anchors": 2,
+   "is_reference": true
+  },
+  {
+   "file": "layout2_task6_ep000168.json",
+   "episode": 168,
+   "layout": 2,
+   "task": "task5",
+   "frames": 585,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task6_ep000169.json",
+   "episode": 169,
+   "layout": 2,
+   "task": "task5",
+   "frames": 549,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task6_ep000170.json",
+   "episode": 170,
+   "layout": 2,
+   "task": "task5",
+   "frames": 517,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout2_task6_ep000171.json",
+   "episode": 171,
+   "layout": 2,
+   "task": "task5",
+   "frames": 543,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task6_ep000172.json",
+   "episode": 172,
+   "layout": 4,
+   "task": "task5",
+   "frames": 543,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task6_ep000173.json",
+   "episode": 173,
+   "layout": 4,
+   "task": "task5",
+   "frames": 566,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task6_ep000174.json",
+   "episode": 174,
+   "layout": 4,
+   "task": "task5",
+   "frames": 561,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task6_ep000175.json",
+   "episode": 175,
+   "layout": 4,
+   "task": "task5",
+   "frames": 501,
+   "anchors": 2,
+   "is_reference": true
+  },
+  {
+   "file": "layout4_task6_ep000176.json",
+   "episode": 176,
+   "layout": 4,
+   "task": "task5",
+   "frames": 525,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task6_ep000177.json",
+   "episode": 177,
+   "layout": 4,
+   "task": "task5",
+   "frames": 499,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task6_ep000178.json",
+   "episode": 178,
+   "layout": 4,
+   "task": "task5",
+   "frames": 498,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task6_ep000179.json",
+   "episode": 179,
+   "layout": 4,
+   "task": "task5",
+   "frames": 553,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task6_ep000180.json",
+   "episode": 180,
+   "layout": 4,
+   "task": "task5",
+   "frames": 495,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task3_ep000181.json",
+   "episode": 181,
+   "layout": 4,
+   "task": "task0",
+   "frames": 237,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout4_task2_ep000182.json",
+   "episode": 182,
+   "layout": 4,
+   "task": "task1",
+   "frames": 233,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout4_task3_ep000183.json",
+   "episode": 183,
+   "layout": 4,
+   "task": "task0",
+   "frames": 215,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task2_ep000184.json",
+   "episode": 184,
+   "layout": 4,
+   "task": "task1",
+   "frames": 207,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task3_ep000185.json",
+   "episode": 185,
+   "layout": 4,
+   "task": "task0",
+   "frames": 236,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task2_ep000186.json",
+   "episode": 186,
+   "layout": 4,
+   "task": "task1",
+   "frames": 193,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task3_ep000187.json",
+   "episode": 187,
+   "layout": 4,
+   "task": "task0",
+   "frames": 212,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task2_ep000188.json",
+   "episode": 188,
+   "layout": 4,
+   "task": "task1",
+   "frames": 192,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task3_ep000189.json",
+   "episode": 189,
+   "layout": 4,
+   "task": "task0",
+   "frames": 243,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task2_ep000190.json",
+   "episode": 190,
+   "layout": 4,
+   "task": "task1",
+   "frames": 203,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task3_ep000191.json",
+   "episode": 191,
+   "layout": 4,
+   "task": "task0",
+   "frames": 214,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task2_ep000192.json",
+   "episode": 192,
+   "layout": 4,
+   "task": "task1",
+   "frames": 203,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task3_ep000193.json",
+   "episode": 193,
+   "layout": 4,
+   "task": "task0",
+   "frames": 201,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task2_ep000194.json",
+   "episode": 194,
+   "layout": 4,
+   "task": "task1",
+   "frames": 203,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task1_ep000195.json",
+   "episode": 195,
+   "layout": 4,
+   "task": "task4",
+   "frames": 596,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task1_ep000196.json",
+   "episode": 196,
+   "layout": 4,
+   "task": "task4",
+   "frames": 508,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task0_ep000197.json",
+   "episode": 197,
+   "layout": 4,
+   "task": "task3",
+   "frames": 550,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task1_ep000198.json",
+   "episode": 198,
+   "layout": 4,
+   "task": "task4",
+   "frames": 561,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task0_ep000199.json",
+   "episode": 199,
+   "layout": 4,
+   "task": "task3",
+   "frames": 600,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task1_ep000200.json",
+   "episode": 200,
+   "layout": 4,
+   "task": "task4",
+   "frames": 603,
+   "anchors": 4,
+   "is_reference": true
+  },
+  {
+   "file": "layout4_task0_ep000201.json",
+   "episode": 201,
+   "layout": 4,
+   "task": "task3",
+   "frames": 562,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task1_ep000202.json",
+   "episode": 202,
+   "layout": 4,
+   "task": "task4",
+   "frames": 555,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task1_ep000203.json",
+   "episode": 203,
+   "layout": 4,
+   "task": "task4",
+   "frames": 560,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task0_ep000204.json",
+   "episode": 204,
+   "layout": 4,
+   "task": "task3",
+   "frames": 539,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task1_ep000205.json",
+   "episode": 205,
+   "layout": 4,
+   "task": "task4",
+   "frames": 664,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task0_ep000206.json",
+   "episode": 206,
+   "layout": 4,
+   "task": "task3",
+   "frames": 594,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task1_ep000207.json",
+   "episode": 207,
+   "layout": 4,
+   "task": "task4",
+   "frames": 622,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task0_ep000208.json",
+   "episode": 208,
+   "layout": 4,
+   "task": "task3",
+   "frames": 632,
+   "anchors": 4,
+   "is_reference": true
+  },
+  {
+   "file": "layout4_task1_ep000209.json",
+   "episode": 209,
+   "layout": 4,
+   "task": "task4",
+   "frames": 614,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task0_ep000210.json",
+   "episode": 210,
+   "layout": 4,
+   "task": "task3",
+   "frames": 631,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task1_ep000211.json",
+   "episode": 211,
+   "layout": 4,
+   "task": "task4",
+   "frames": 566,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task5_ep000212.json",
+   "episode": 212,
+   "layout": 4,
+   "task": "task7",
+   "frames": 453,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task5_ep000213.json",
+   "episode": 213,
+   "layout": 4,
+   "task": "task7",
+   "frames": 325,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task5_ep000214.json",
+   "episode": 214,
+   "layout": 4,
+   "task": "task7",
+   "frames": 334,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout4_task5_ep000215.json",
+   "episode": 215,
+   "layout": 4,
+   "task": "task7",
+   "frames": 330,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task5_ep000216.json",
+   "episode": 216,
+   "layout": 4,
+   "task": "task7",
+   "frames": 432,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task5_ep000217.json",
+   "episode": 217,
+   "layout": 4,
+   "task": "task7",
+   "frames": 512,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task5_ep000218.json",
+   "episode": 218,
+   "layout": 4,
+   "task": "task7",
+   "frames": 401,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task5_ep000219.json",
+   "episode": 219,
+   "layout": 4,
+   "task": "task7",
+   "frames": 389,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout4_task5_ep000220.json",
+   "episode": 220,
+   "layout": 4,
+   "task": "task7",
+   "frames": 346,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000221.json",
+   "episode": 221,
+   "layout": 3,
+   "task": "task3",
+   "frames": 647,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000222.json",
+   "episode": 222,
+   "layout": 3,
+   "task": "task4",
+   "frames": 622,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000223.json",
+   "episode": 223,
+   "layout": 3,
+   "task": "task3",
+   "frames": 669,
+   "anchors": 4,
+   "is_reference": true
+  },
+  {
+   "file": "layout3_task1_ep000224.json",
+   "episode": 224,
+   "layout": 3,
+   "task": "task4",
+   "frames": 643,
+   "anchors": 4,
+   "is_reference": true
+  },
+  {
+   "file": "layout3_task0_ep000225.json",
+   "episode": 225,
+   "layout": 3,
+   "task": "task3",
+   "frames": 565,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000226.json",
+   "episode": 226,
+   "layout": 3,
+   "task": "task4",
+   "frames": 602,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000227.json",
+   "episode": 227,
+   "layout": 3,
+   "task": "task3",
+   "frames": 535,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000228.json",
+   "episode": 228,
+   "layout": 3,
+   "task": "task4",
+   "frames": 603,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000229.json",
+   "episode": 229,
+   "layout": 3,
+   "task": "task3",
+   "frames": 616,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000230.json",
+   "episode": 230,
+   "layout": 3,
+   "task": "task4",
+   "frames": 546,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000231.json",
+   "episode": 231,
+   "layout": 3,
+   "task": "task3",
+   "frames": 638,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000232.json",
+   "episode": 232,
+   "layout": 3,
+   "task": "task4",
+   "frames": 557,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000233.json",
+   "episode": 233,
+   "layout": 3,
+   "task": "task3",
+   "frames": 565,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000234.json",
+   "episode": 234,
+   "layout": 3,
+   "task": "task4",
+   "frames": 601,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000235.json",
+   "episode": 235,
+   "layout": 3,
+   "task": "task3",
+   "frames": 624,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000236.json",
+   "episode": 236,
+   "layout": 3,
+   "task": "task4",
+   "frames": 555,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000237.json",
+   "episode": 237,
+   "layout": 3,
+   "task": "task3",
+   "frames": 614,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000238.json",
+   "episode": 238,
+   "layout": 3,
+   "task": "task4",
+   "frames": 575,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000239.json",
+   "episode": 239,
+   "layout": 3,
+   "task": "task3",
+   "frames": 566,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000240.json",
+   "episode": 240,
+   "layout": 3,
+   "task": "task4",
+   "frames": 588,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000241.json",
+   "episode": 241,
+   "layout": 3,
+   "task": "task3",
+   "frames": 602,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task3_ep000242.json",
+   "episode": 242,
+   "layout": 3,
+   "task": "task0",
+   "frames": 235,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task2_ep000243.json",
+   "episode": 243,
+   "layout": 3,
+   "task": "task1",
+   "frames": 225,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task3_ep000244.json",
+   "episode": 244,
+   "layout": 3,
+   "task": "task0",
+   "frames": 201,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task2_ep000245.json",
+   "episode": 245,
+   "layout": 3,
+   "task": "task1",
+   "frames": 202,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout3_task3_ep000246.json",
+   "episode": 246,
+   "layout": 3,
+   "task": "task0",
+   "frames": 227,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task2_ep000247.json",
+   "episode": 247,
+   "layout": 3,
+   "task": "task1",
+   "frames": 223,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task3_ep000248.json",
+   "episode": 248,
+   "layout": 3,
+   "task": "task0",
+   "frames": 245,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout3_task9_ep000249.json",
+   "episode": 249,
+   "layout": 3,
+   "task": "task8",
+   "frames": 359,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task8_ep000250.json",
+   "episode": 250,
+   "layout": 3,
+   "task": "task9",
+   "frames": 409,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task9_ep000251.json",
+   "episode": 251,
+   "layout": 3,
+   "task": "task8",
+   "frames": 381,
+   "anchors": 2,
+   "is_reference": true
+  },
+  {
+   "file": "layout3_task9_ep000252.json",
+   "episode": 252,
+   "layout": 3,
+   "task": "task8",
+   "frames": 345,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task9_ep000253.json",
+   "episode": 253,
+   "layout": 3,
+   "task": "task8",
+   "frames": 356,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000254.json",
+   "episode": 254,
+   "layout": 3,
+   "task": "task3",
+   "frames": 552,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task9_ep000255.json",
+   "episode": 255,
+   "layout": 3,
+   "task": "task8",
+   "frames": 333,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task8_ep000256.json",
+   "episode": 256,
+   "layout": 3,
+   "task": "task9",
+   "frames": 384,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task8_ep000257.json",
+   "episode": 257,
+   "layout": 3,
+   "task": "task9",
+   "frames": 408,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task9_ep000258.json",
+   "episode": 258,
+   "layout": 3,
+   "task": "task8",
+   "frames": 368,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task9_ep000259.json",
+   "episode": 259,
+   "layout": 3,
+   "task": "task8",
+   "frames": 394,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task9_ep000260.json",
+   "episode": 260,
+   "layout": 3,
+   "task": "task8",
+   "frames": 387,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task8_ep000261.json",
+   "episode": 261,
+   "layout": 3,
+   "task": "task9",
+   "frames": 430,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task9_ep000262.json",
+   "episode": 262,
+   "layout": 3,
+   "task": "task8",
+   "frames": 447,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task9_ep000263.json",
+   "episode": 263,
+   "layout": 3,
+   "task": "task8",
+   "frames": 412,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task8_ep000264.json",
+   "episode": 264,
+   "layout": 3,
+   "task": "task9",
+   "frames": 432,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task8_ep000265.json",
+   "episode": 265,
+   "layout": 3,
+   "task": "task9",
+   "frames": 442,
+   "anchors": 2,
+   "is_reference": true
+  },
+  {
+   "file": "layout3_task8_ep000266.json",
+   "episode": 266,
+   "layout": 3,
+   "task": "task9",
+   "frames": 427,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task8_ep000267.json",
+   "episode": 267,
+   "layout": 3,
+   "task": "task9",
+   "frames": 373,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task8_ep000268.json",
+   "episode": 268,
+   "layout": 3,
+   "task": "task9",
+   "frames": 420,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task8_ep000269.json",
+   "episode": 269,
+   "layout": 3,
+   "task": "task9",
+   "frames": 392,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000270.json",
+   "episode": 270,
+   "layout": 3,
+   "task": "task4",
+   "frames": 632,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000271.json",
+   "episode": 271,
+   "layout": 3,
+   "task": "task3",
+   "frames": 612,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000272.json",
+   "episode": 272,
+   "layout": 3,
+   "task": "task4",
+   "frames": 580,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000273.json",
+   "episode": 273,
+   "layout": 3,
+   "task": "task3",
+   "frames": 541,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000274.json",
+   "episode": 274,
+   "layout": 3,
+   "task": "task4",
+   "frames": 581,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000275.json",
+   "episode": 275,
+   "layout": 3,
+   "task": "task3",
+   "frames": 516,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000276.json",
+   "episode": 276,
+   "layout": 3,
+   "task": "task4",
+   "frames": 673,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000277.json",
+   "episode": 277,
+   "layout": 3,
+   "task": "task4",
+   "frames": 606,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000278.json",
+   "episode": 278,
+   "layout": 3,
+   "task": "task3",
+   "frames": 645,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000279.json",
+   "episode": 279,
+   "layout": 3,
+   "task": "task4",
+   "frames": 623,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000280.json",
+   "episode": 280,
+   "layout": 3,
+   "task": "task3",
+   "frames": 609,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000281.json",
+   "episode": 281,
+   "layout": 3,
+   "task": "task4",
+   "frames": 589,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000282.json",
+   "episode": 282,
+   "layout": 3,
+   "task": "task3",
+   "frames": 636,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000283.json",
+   "episode": 283,
+   "layout": 3,
+   "task": "task4",
+   "frames": 552,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000284.json",
+   "episode": 284,
+   "layout": 3,
+   "task": "task3",
+   "frames": 558,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000285.json",
+   "episode": 285,
+   "layout": 3,
+   "task": "task4",
+   "frames": 526,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task0_ep000286.json",
+   "episode": 286,
+   "layout": 3,
+   "task": "task3",
+   "frames": 500,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout3_task1_ep000287.json",
+   "episode": 287,
+   "layout": 3,
+   "task": "task4",
+   "frames": 499,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task8_ep000288.json",
+   "episode": 288,
+   "layout": 1,
+   "task": "task9",
+   "frames": 442,
+   "anchors": 2,
+   "is_reference": true
+  },
+  {
+   "file": "layout1_task8_ep000289.json",
+   "episode": 289,
+   "layout": 1,
+   "task": "task9",
+   "frames": 375,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task8_ep000290.json",
+   "episode": 290,
+   "layout": 1,
+   "task": "task9",
+   "frames": 368,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task8_ep000291.json",
+   "episode": 291,
+   "layout": 1,
+   "task": "task9",
+   "frames": 361,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task8_ep000292.json",
+   "episode": 292,
+   "layout": 1,
+   "task": "task9",
+   "frames": 352,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task8_ep000293.json",
+   "episode": 293,
+   "layout": 1,
+   "task": "task9",
+   "frames": 349,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task8_ep000294.json",
+   "episode": 294,
+   "layout": 1,
+   "task": "task9",
+   "frames": 316,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task9_ep000295.json",
+   "episode": 295,
+   "layout": 1,
+   "task": "task8",
+   "frames": 436,
+   "anchors": 2,
+   "is_reference": true
+  },
+  {
+   "file": "layout1_task9_ep000296.json",
+   "episode": 296,
+   "layout": 1,
+   "task": "task8",
+   "frames": 369,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task9_ep000297.json",
+   "episode": 297,
+   "layout": 1,
+   "task": "task8",
+   "frames": 319,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task9_ep000298.json",
+   "episode": 298,
+   "layout": 1,
+   "task": "task8",
+   "frames": 389,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task9_ep000299.json",
+   "episode": 299,
+   "layout": 1,
+   "task": "task8",
+   "frames": 428,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task9_ep000300.json",
+   "episode": 300,
+   "layout": 1,
+   "task": "task8",
+   "frames": 351,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task9_ep000301.json",
+   "episode": 301,
+   "layout": 1,
+   "task": "task8",
+   "frames": 340,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task9_ep000302.json",
+   "episode": 302,
+   "layout": 1,
+   "task": "task8",
+   "frames": 370,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task9_ep000303.json",
+   "episode": 303,
+   "layout": 1,
+   "task": "task8",
+   "frames": 375,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task9_ep000304.json",
+   "episode": 304,
+   "layout": 1,
+   "task": "task8",
+   "frames": 379,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task8_ep000305.json",
+   "episode": 305,
+   "layout": 1,
+   "task": "task9",
+   "frames": 383,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task8_ep000306.json",
+   "episode": 306,
+   "layout": 1,
+   "task": "task9",
+   "frames": 354,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task8_ep000307.json",
+   "episode": 307,
+   "layout": 1,
+   "task": "task9",
+   "frames": 286,
+   "anchors": 2,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task1_ep000308.json",
+   "episode": 308,
+   "layout": 1,
+   "task": "task4",
+   "frames": 659,
+   "anchors": 4,
+   "is_reference": true
+  },
+  {
+   "file": "layout1_task0_ep000309.json",
+   "episode": 309,
+   "layout": 1,
+   "task": "task3",
+   "frames": 521,
+   "anchors": 4,
+   "is_reference": true
+  },
+  {
+   "file": "layout1_task1_ep000310.json",
+   "episode": 310,
+   "layout": 1,
+   "task": "task4",
+   "frames": 514,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task0_ep000311.json",
+   "episode": 311,
+   "layout": 1,
+   "task": "task3",
+   "frames": 442,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task1_ep000312.json",
+   "episode": 312,
+   "layout": 1,
+   "task": "task4",
+   "frames": 507,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task0_ep000313.json",
+   "episode": 313,
+   "layout": 1,
+   "task": "task3",
+   "frames": 450,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task1_ep000314.json",
+   "episode": 314,
+   "layout": 1,
+   "task": "task4",
+   "frames": 464,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task0_ep000315.json",
+   "episode": 315,
+   "layout": 1,
+   "task": "task3",
+   "frames": 507,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task1_ep000316.json",
+   "episode": 316,
+   "layout": 1,
+   "task": "task4",
+   "frames": 504,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task0_ep000317.json",
+   "episode": 317,
+   "layout": 1,
+   "task": "task3",
+   "frames": 427,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task1_ep000318.json",
+   "episode": 318,
+   "layout": 1,
+   "task": "task4",
+   "frames": 410,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task0_ep000319.json",
+   "episode": 319,
+   "layout": 1,
+   "task": "task3",
+   "frames": 406,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task1_ep000320.json",
+   "episode": 320,
+   "layout": 1,
+   "task": "task4",
+   "frames": 428,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task0_ep000321.json",
+   "episode": 321,
+   "layout": 1,
+   "task": "task3",
+   "frames": 409,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task1_ep000322.json",
+   "episode": 322,
+   "layout": 1,
+   "task": "task4",
+   "frames": 445,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task0_ep000323.json",
+   "episode": 323,
+   "layout": 1,
+   "task": "task3",
+   "frames": 404,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task0_ep000324.json",
+   "episode": 324,
+   "layout": 1,
+   "task": "task3",
+   "frames": 369,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task0_ep000325.json",
+   "episode": 325,
+   "layout": 1,
+   "task": "task3",
+   "frames": 378,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task1_ep000326.json",
+   "episode": 326,
+   "layout": 1,
+   "task": "task4",
+   "frames": 434,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task0_ep000327.json",
+   "episode": 327,
+   "layout": 1,
+   "task": "task3",
+   "frames": 464,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task1_ep000328.json",
+   "episode": 328,
+   "layout": 1,
+   "task": "task4",
+   "frames": 495,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task0_ep000329.json",
+   "episode": 329,
+   "layout": 1,
+   "task": "task3",
+   "frames": 396,
+   "anchors": 4,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task2_ep000330.json",
+   "episode": 330,
+   "layout": 1,
+   "task": "task1",
+   "frames": 214,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout1_task3_ep000331.json",
+   "episode": 331,
+   "layout": 1,
+   "task": "task0",
+   "frames": 194,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout1_task2_ep000332.json",
+   "episode": 332,
+   "layout": 1,
+   "task": "task1",
+   "frames": 201,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task3_ep000333.json",
+   "episode": 333,
+   "layout": 1,
+   "task": "task0",
+   "frames": 201,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task2_ep000334.json",
+   "episode": 334,
+   "layout": 1,
+   "task": "task1",
+   "frames": 189,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task3_ep000335.json",
+   "episode": 335,
+   "layout": 1,
+   "task": "task0",
+   "frames": 192,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task2_ep000336.json",
+   "episode": 336,
+   "layout": 1,
+   "task": "task1",
+   "frames": 180,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task3_ep000337.json",
+   "episode": 337,
+   "layout": 1,
+   "task": "task0",
+   "frames": 196,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task2_ep000338.json",
+   "episode": 338,
+   "layout": 1,
+   "task": "task1",
+   "frames": 175,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task3_ep000339.json",
+   "episode": 339,
+   "layout": 1,
+   "task": "task0",
+   "frames": 175,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task2_ep000340.json",
+   "episode": 340,
+   "layout": 1,
+   "task": "task1",
+   "frames": 178,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task3_ep000341.json",
+   "episode": 341,
+   "layout": 1,
+   "task": "task0",
+   "frames": 188,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task2_ep000342.json",
+   "episode": 342,
+   "layout": 1,
+   "task": "task1",
+   "frames": 179,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task3_ep000343.json",
+   "episode": 343,
+   "layout": 1,
+   "task": "task0",
+   "frames": 176,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task2_ep000344.json",
+   "episode": 344,
+   "layout": 1,
+   "task": "task1",
+   "frames": 178,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task3_ep000345.json",
+   "episode": 345,
+   "layout": 1,
+   "task": "task0",
+   "frames": 202,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task2_ep000346.json",
+   "episode": 346,
+   "layout": 1,
+   "task": "task1",
+   "frames": 167,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task3_ep000347.json",
+   "episode": 347,
+   "layout": 1,
+   "task": "task0",
+   "frames": 192,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task2_ep000348.json",
+   "episode": 348,
+   "layout": 1,
+   "task": "task1",
+   "frames": 188,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000349.json",
+   "episode": 349,
+   "layout": 1,
+   "task": "task7",
+   "frames": 317,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout1_task4_ep000350.json",
+   "episode": 350,
+   "layout": 1,
+   "task": "task2",
+   "frames": 245,
+   "anchors": 1,
+   "is_reference": true
+  },
+  {
+   "file": "layout1_task5_ep000351.json",
+   "episode": 351,
+   "layout": 1,
+   "task": "task7",
+   "frames": 295,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000352.json",
+   "episode": 352,
+   "layout": 1,
+   "task": "task2",
+   "frames": 213,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000353.json",
+   "episode": 353,
+   "layout": 1,
+   "task": "task7",
+   "frames": 264,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000354.json",
+   "episode": 354,
+   "layout": 1,
+   "task": "task2",
+   "frames": 235,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000355.json",
+   "episode": 355,
+   "layout": 1,
+   "task": "task7",
+   "frames": 305,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000356.json",
+   "episode": 356,
+   "layout": 1,
+   "task": "task2",
+   "frames": 233,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000357.json",
+   "episode": 357,
+   "layout": 1,
+   "task": "task7",
+   "frames": 249,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000358.json",
+   "episode": 358,
+   "layout": 1,
+   "task": "task2",
+   "frames": 214,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000359.json",
+   "episode": 359,
+   "layout": 1,
+   "task": "task7",
+   "frames": 255,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000360.json",
+   "episode": 360,
+   "layout": 1,
+   "task": "task2",
+   "frames": 227,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000361.json",
+   "episode": 361,
+   "layout": 1,
+   "task": "task7",
+   "frames": 250,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000362.json",
+   "episode": 362,
+   "layout": 1,
+   "task": "task2",
+   "frames": 250,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000363.json",
+   "episode": 363,
+   "layout": 1,
+   "task": "task7",
+   "frames": 289,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000364.json",
+   "episode": 364,
+   "layout": 1,
+   "task": "task2",
+   "frames": 229,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000365.json",
+   "episode": 365,
+   "layout": 1,
+   "task": "task7",
+   "frames": 240,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000366.json",
+   "episode": 366,
+   "layout": 1,
+   "task": "task2",
+   "frames": 211,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000367.json",
+   "episode": 367,
+   "layout": 1,
+   "task": "task7",
+   "frames": 271,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000368.json",
+   "episode": 368,
+   "layout": 1,
+   "task": "task2",
+   "frames": 208,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000369.json",
+   "episode": 369,
+   "layout": 1,
+   "task": "task7",
+   "frames": 256,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000370.json",
+   "episode": 370,
+   "layout": 1,
+   "task": "task2",
+   "frames": 202,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000371.json",
+   "episode": 371,
+   "layout": 1,
+   "task": "task7",
+   "frames": 277,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000372.json",
+   "episode": 372,
+   "layout": 1,
+   "task": "task2",
+   "frames": 207,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000373.json",
+   "episode": 373,
+   "layout": 1,
+   "task": "task7",
+   "frames": 267,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000374.json",
+   "episode": 374,
+   "layout": 1,
+   "task": "task2",
+   "frames": 224,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000375.json",
+   "episode": 375,
+   "layout": 1,
+   "task": "task7",
+   "frames": 280,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000376.json",
+   "episode": 376,
+   "layout": 1,
+   "task": "task2",
+   "frames": 219,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000377.json",
+   "episode": 377,
+   "layout": 1,
+   "task": "task7",
+   "frames": 264,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000378.json",
+   "episode": 378,
+   "layout": 1,
+   "task": "task2",
+   "frames": 220,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000379.json",
+   "episode": 379,
+   "layout": 1,
+   "task": "task7",
+   "frames": 271,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000380.json",
+   "episode": 380,
+   "layout": 1,
+   "task": "task2",
+   "frames": 185,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000381.json",
+   "episode": 381,
+   "layout": 1,
+   "task": "task7",
+   "frames": 205,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000382.json",
+   "episode": 382,
+   "layout": 1,
+   "task": "task2",
+   "frames": 162,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000383.json",
+   "episode": 383,
+   "layout": 1,
+   "task": "task7",
+   "frames": 225,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000384.json",
+   "episode": 384,
+   "layout": 1,
+   "task": "task2",
+   "frames": 201,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000385.json",
+   "episode": 385,
+   "layout": 1,
+   "task": "task7",
+   "frames": 253,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000386.json",
+   "episode": 386,
+   "layout": 1,
+   "task": "task2",
+   "frames": 190,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000387.json",
+   "episode": 387,
+   "layout": 1,
+   "task": "task7",
+   "frames": 234,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000388.json",
+   "episode": 388,
+   "layout": 1,
+   "task": "task2",
+   "frames": 189,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000389.json",
+   "episode": 389,
+   "layout": 1,
+   "task": "task7",
+   "frames": 224,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000390.json",
+   "episode": 390,
+   "layout": 1,
+   "task": "task2",
+   "frames": 181,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000391.json",
+   "episode": 391,
+   "layout": 1,
+   "task": "task7",
+   "frames": 222,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000392.json",
+   "episode": 392,
+   "layout": 1,
+   "task": "task2",
+   "frames": 209,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000393.json",
+   "episode": 393,
+   "layout": 1,
+   "task": "task7",
+   "frames": 246,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000394.json",
+   "episode": 394,
+   "layout": 1,
+   "task": "task2",
+   "frames": 195,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000395.json",
+   "episode": 395,
+   "layout": 1,
+   "task": "task7",
+   "frames": 237,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000396.json",
+   "episode": 396,
+   "layout": 1,
+   "task": "task2",
+   "frames": 202,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000397.json",
+   "episode": 397,
+   "layout": 1,
+   "task": "task7",
+   "frames": 251,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000398.json",
+   "episode": 398,
+   "layout": 1,
+   "task": "task2",
+   "frames": 185,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000399.json",
+   "episode": 399,
+   "layout": 1,
+   "task": "task7",
+   "frames": 275,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000400.json",
+   "episode": 400,
+   "layout": 1,
+   "task": "task2",
+   "frames": 193,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000401.json",
+   "episode": 401,
+   "layout": 1,
+   "task": "task7",
+   "frames": 244,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000402.json",
+   "episode": 402,
+   "layout": 1,
+   "task": "task2",
+   "frames": 187,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000403.json",
+   "episode": 403,
+   "layout": 1,
+   "task": "task7",
+   "frames": 243,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000404.json",
+   "episode": 404,
+   "layout": 1,
+   "task": "task2",
+   "frames": 226,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000405.json",
+   "episode": 405,
+   "layout": 1,
+   "task": "task7",
+   "frames": 243,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000406.json",
+   "episode": 406,
+   "layout": 1,
+   "task": "task2",
+   "frames": 195,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000407.json",
+   "episode": 407,
+   "layout": 1,
+   "task": "task7",
+   "frames": 242,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000408.json",
+   "episode": 408,
+   "layout": 1,
+   "task": "task2",
+   "frames": 189,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000409.json",
+   "episode": 409,
+   "layout": 1,
+   "task": "task7",
+   "frames": 252,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000410.json",
+   "episode": 410,
+   "layout": 1,
+   "task": "task2",
+   "frames": 206,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000411.json",
+   "episode": 411,
+   "layout": 1,
+   "task": "task7",
+   "frames": 227,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000412.json",
+   "episode": 412,
+   "layout": 1,
+   "task": "task2",
+   "frames": 201,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000413.json",
+   "episode": 413,
+   "layout": 1,
+   "task": "task7",
+   "frames": 218,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000414.json",
+   "episode": 414,
+   "layout": 1,
+   "task": "task2",
+   "frames": 201,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000415.json",
+   "episode": 415,
+   "layout": 1,
+   "task": "task7",
+   "frames": 218,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000416.json",
+   "episode": 416,
+   "layout": 1,
+   "task": "task2",
+   "frames": 186,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000417.json",
+   "episode": 417,
+   "layout": 1,
+   "task": "task7",
+   "frames": 227,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000418.json",
+   "episode": 418,
+   "layout": 1,
+   "task": "task2",
+   "frames": 184,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000419.json",
+   "episode": 419,
+   "layout": 1,
+   "task": "task7",
+   "frames": 248,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000420.json",
+   "episode": 420,
+   "layout": 1,
+   "task": "task2",
+   "frames": 188,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000421.json",
+   "episode": 421,
+   "layout": 1,
+   "task": "task7",
+   "frames": 196,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000422.json",
+   "episode": 422,
+   "layout": 1,
+   "task": "task2",
+   "frames": 193,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000423.json",
+   "episode": 423,
+   "layout": 1,
+   "task": "task7",
+   "frames": 266,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000424.json",
+   "episode": 424,
+   "layout": 1,
+   "task": "task2",
+   "frames": 213,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000425.json",
+   "episode": 425,
+   "layout": 1,
+   "task": "task7",
+   "frames": 317,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000426.json",
+   "episode": 426,
+   "layout": 1,
+   "task": "task2",
+   "frames": 202,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000427.json",
+   "episode": 427,
+   "layout": 1,
+   "task": "task7",
+   "frames": 241,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task4_ep000428.json",
+   "episode": 428,
+   "layout": 1,
+   "task": "task2",
+   "frames": 208,
+   "anchors": 1,
+   "is_reference": false
+  },
+  {
+   "file": "layout1_task5_ep000429.json",
+   "episode": 429,
+   "layout": 1,
+   "task": "task7",
+   "frames": 258,
+   "anchors": 1,
+   "is_reference": false
+  }
+ ],
+ "skipped": []
+}

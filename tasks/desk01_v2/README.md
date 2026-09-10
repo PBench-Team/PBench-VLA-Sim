@@ -1,7 +1,7 @@
 # DESK01 v2
 
-DESK01 v2 是当前唯一有效的桌面连续夹取与分拣任务。生产范围固定为 D1–D5、9 个 task、
-每 task 50 条成功 episode，总计 450 条。
+DESK01 v2 是当前唯一有效的桌面连续夹取与分拣任务。生产范围固定为 D1–D5、9 个 task，
+逐 task 配额对齐真机数据集 `desk01_v21`（`collection_plan.REAL_DATASET_QUOTA`），总计 422 条。
 
 ## 权威配置
 
@@ -13,7 +13,9 @@ DESK01 v2 是当前唯一有效的桌面连续夹取与分拣任务。生产范�
 - `data/collection_plan.json`：每个 segment 的 layout、采样模式、seed、attempt 上限和成功配额。
 
 D1–D5 均只夹取有目标盒的物块，并按初始中心 `(x, block_id)` 从左到右执行。D4 的两个盒位
-按 20→30 条采集，D5 的中右/中左盒位也按 20→30 条采集；失败 attempt 不推进 segment 配额。
+按 20→30 条采集，D5 的中右/中左盒位也按 20→30 条采集；两个配额与真机不同的 task 按同一
+左右比例缩放：D4 task2 为 8→13（21 条），D5 task1 为 20→31（51 条）。失败 attempt 不推进
+segment 配额。
 
 ## 执行与数据合同
 

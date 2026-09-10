@@ -1,0 +1,63 @@
+{
+  "task_name": "toaster_v2",
+  "screen": {
+    "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/screen/screen.json",
+    "source_sha256": "54e09548cfde37c03807fcb7dd439b29ba6586840b5e105a96df7e564211bda6"
+  },
+  "stitch": [
+    {
+      "file": "stitch_same_task.json",
+      "cases": 183,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_same_task/summary.json",
+      "source_sha256": "b7b73fe046898f29e072dbd60aac2a9cbf21778beee3d4d8a38ac482340a4bf4"
+    },
+    {
+      "file": "stitch_cross.json",
+      "cases": 152,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_cross/summary.json",
+      "source_sha256": "847662ada120e4a7855b72666e5dc2e02cf62272be3b612050ac2d5d7d4eca57"
+    },
+    {
+      "file": "stitch_l0_task6_linked.json",
+      "cases": 25,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_l0_task6_linked/summary.json",
+      "source_sha256": "e9997480eb610625cf17e949a1350e50a09ef1bf443607be22fd19a49418a864"
+    },
+    {
+      "file": "stitch_short_cells_deep.json",
+      "cases": 136,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_short_cells_deep/summary.json",
+      "source_sha256": "975c68ea710b9cce901ea881657658098243195f9a70d6405c5d253d2468c0d8"
+    },
+    {
+      "file": "stitch_short_cells_linked.json",
+      "cases": 65,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_short_cells_linked/summary.json",
+      "source_sha256": "09642618b9c2709ca163e7d12618c2eddc1c7b3eb2f21244e02c6e178d04b407"
+    },
+    {
+      "file": "stitch_native_same_task.json",
+      "cases": 283,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091913_continuous_stitch_diagnose/native_same_task/summary.json",
+      "source_sha256": "90c583777726a65a15956cb76fdff15b7cd9151c27128f13e8aedf78fec7b592"
+    },
+    {
+      "file": "perturb_l0_three.json",
+      "cases": 58,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/perturb_l0_three/summary.json",
+      "source_sha256": "a9bfe12fb2aa139fc90073b2957861e37f16981bcdee49c25319e56d4c7229aa"
+    },
+    {
+      "file": "perturb_l1_three.json",
+      "cases": 101,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/perturb_l1_three/summary.json",
+      "source_sha256": "d38f72d86a7e0f5855eb8552f779fc00b5e64eab6fd19c3d914ea05f23bea887"
+    },
+    {
+      "file": "perturb_l3.json",
+      "cases": 67,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/perturb_l3/summary.json",
+      "source_sha256": "ecda15bfa56a478d9374fbe9b6a0ebb878332bec2c0dc9e5bdc2de9dd990ad66"
+    }
+  ]
+}

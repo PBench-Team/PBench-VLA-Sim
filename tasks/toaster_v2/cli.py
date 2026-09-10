@@ -228,14 +228,14 @@ def _build_parser() -> argparse.ArgumentParser:
     collect.add_argument(
         "--screen",
         type=Path,
-        required=True,
-        help="screen.json from the cleanliness command",
+        help="screen.json (default: the frozen candidate library in tasks/toaster_v2/data/candidates)",
     )
     collect.add_argument(
         "--stitch",
         type=Path,
         action="append",
-        help="stitch or perturb summary.json; repeat to merge synthetic runs",
+        help="stitch or perturb summary.json; repeat to merge synthetic runs "
+        "(default: the frozen candidate library)",
     )
     collect.add_argument("--output-dir", type=Path)
     collect.add_argument(
@@ -272,7 +272,7 @@ def _build_parser() -> argparse.ArgumentParser:
     collect.add_argument(
         "--variant-dir",
         type=Path,
-        help="extra-clip directory (default: baked variants / TOASTER_V2_VARIANT_DIR)",
+        help="extra-clip directory (default: the frozen 430 条母轨迹 full_export)",
     )
     pack = commands.add_parser(
         "pack-staging",
@@ -439,21 +439,29 @@ def main(argv: Sequence[str] | None = None) -> None:
         if report["planned"] == 0:
             raise SystemExit("no perturbation jobs")
     elif args.command == "collect":
+        from tasks.toaster_v2.collection.plan import (
+            FROZEN_SCREEN,
+            frozen_stitch_paths,
+        )
         from tasks.toaster_v2.collection.runner import run_collect
+        from tasks.toaster_v2.replay.clips import FULL_EXPORT_DIR
 
         if args.limit is not None and args.limit < 1:
             raise SystemExit("limit must be positive")
+        screen_path = args.screen or FROZEN_SCREEN
+        stitch_path = args.stitch or list(frozen_stitch_paths())
+        variant_dir = args.variant_dir or FULL_EXPORT_DIR
         report = run_collect(
-            args.screen,
+            screen_path,
             output_dir=args.output_dir,
-            stitch_path=args.stitch,
+            stitch_path=stitch_path,
             layout_ids=args.layout,
             task_ids=args.task,
             max_workers=args.max_workers,
             limit=args.limit,
             dry_run=args.dry_run,
             save_preview=not args.no_preview,
-            variant_dir=args.variant_dir,
+            variant_dir=variant_dir,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
         if args.dry_run:

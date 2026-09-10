@@ -1,0 +1,5325 @@
+{
+  "task_name": "toaster_v2",
+  "phase": "segment_stitch",
+  "source": "stitched",
+  "bridge": "direct",
+  "same_task": true,
+  "linked_only": false,
+  "require_foreign": false,
+  "promote": true,
+  "cases": [
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1411315,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 82,
+          "last_frame": 189,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 285,
+          "last_frame": 405,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1411317,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 82,
+          "last_frame": 189,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 317,
+          "first_frame": 238,
+          "last_frame": 341,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1411319,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 82,
+          "last_frame": 189,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 220,
+          "last_frame": 316,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1411321,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 82,
+          "last_frame": 189,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 220,
+          "last_frame": 323,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1411324,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 82,
+          "last_frame": 189,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 207,
+          "last_frame": 296,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1411327,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 82,
+          "last_frame": 189,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 261,
+          "last_frame": 372,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1413311,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 313,
+          "first_frame": 77,
+          "last_frame": 178,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 255,
+          "last_frame": 356,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1413315,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 313,
+          "first_frame": 77,
+          "last_frame": 178,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 285,
+          "last_frame": 405,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1413319,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 313,
+          "first_frame": 77,
+          "last_frame": 178,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 220,
+          "last_frame": 316,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1413321,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 313,
+          "first_frame": 77,
+          "last_frame": 178,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 220,
+          "last_frame": 323,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1413324,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 313,
+          "first_frame": 77,
+          "last_frame": 178,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 207,
+          "last_frame": 296,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1413327,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 313,
+          "first_frame": 77,
+          "last_frame": 178,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 261,
+          "last_frame": 372,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1415309,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 75,
+          "last_frame": 207,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 309,
+          "first_frame": 303,
+          "last_frame": 415,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1415313,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 75,
+          "last_frame": 207,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 313,
+          "first_frame": 239,
+          "last_frame": 343,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1415319,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 75,
+          "last_frame": 207,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 220,
+          "last_frame": 316,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1417311,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 317,
+          "first_frame": 82,
+          "last_frame": 181,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 255,
+          "last_frame": 356,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1417315,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 317,
+          "first_frame": 82,
+          "last_frame": 181,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 285,
+          "last_frame": 405,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1417319,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 317,
+          "first_frame": 82,
+          "last_frame": 181,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 220,
+          "last_frame": 316,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1417321,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 317,
+          "first_frame": 82,
+          "last_frame": 181,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 220,
+          "last_frame": 323,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1417324,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 317,
+          "first_frame": 82,
+          "last_frame": 181,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 207,
+          "last_frame": 296,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1417327,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 317,
+          "first_frame": 82,
+          "last_frame": 181,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 261,
+          "last_frame": 372,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1419311,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 68,
+          "last_frame": 167,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 255,
+          "last_frame": 356,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1419315,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 68,
+          "last_frame": 167,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 285,
+          "last_frame": 405,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1419321,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 68,
+          "last_frame": 167,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 220,
+          "last_frame": 323,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1419324,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 68,
+          "last_frame": 167,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 207,
+          "last_frame": 296,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1419327,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 68,
+          "last_frame": 167,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 261,
+          "last_frame": 372,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1421309,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 69,
+          "last_frame": 169,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 309,
+          "first_frame": 303,
+          "last_frame": 415,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1421311,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 69,
+          "last_frame": 169,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 255,
+          "last_frame": 356,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1421315,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 69,
+          "last_frame": 169,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 285,
+          "last_frame": 405,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1421319,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 69,
+          "last_frame": 169,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 220,
+          "last_frame": 316,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1421324,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 69,
+          "last_frame": 169,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 207,
+          "last_frame": 296,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1421327,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 69,
+          "last_frame": 169,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 261,
+          "last_frame": 372,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1423311,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 323,
+          "first_frame": 64,
+          "last_frame": 159,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 255,
+          "last_frame": 356,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1423315,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 323,
+          "first_frame": 64,
+          "last_frame": 159,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 285,
+          "last_frame": 405,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1423319,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 323,
+          "first_frame": 64,
+          "last_frame": 159,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 220,
+          "last_frame": 316,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1423321,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 323,
+          "first_frame": 64,
+          "last_frame": 159,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 220,
+          "last_frame": 323,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1423324,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 323,
+          "first_frame": 64,
+          "last_frame": 159,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 207,
+          "last_frame": 296,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1423327,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 323,
+          "first_frame": 64,
+          "last_frame": 159,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 261,
+          "last_frame": 372,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1424309,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 65,
+          "last_frame": 162,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 309,
+          "first_frame": 303,
+          "last_frame": 415,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1424311,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 65,
+          "last_frame": 162,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 255,
+          "last_frame": 356,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1424315,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 65,
+          "last_frame": 162,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 285,
+          "last_frame": 405,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1424319,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 65,
+          "last_frame": 162,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 220,
+          "last_frame": 316,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1424321,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 65,
+          "last_frame": 162,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 220,
+          "last_frame": 323,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1424327,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 65,
+          "last_frame": 162,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 261,
+          "last_frame": 372,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1425309,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 325,
+          "first_frame": 60,
+          "last_frame": 147,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 309,
+          "first_frame": 303,
+          "last_frame": 415,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1425311,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 325,
+          "first_frame": 60,
+          "last_frame": 147,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 255,
+          "last_frame": 356,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1425315,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 325,
+          "first_frame": 60,
+          "last_frame": 147,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 285,
+          "last_frame": 405,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1425319,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 325,
+          "first_frame": 60,
+          "last_frame": 147,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 220,
+          "last_frame": 316,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1425321,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 325,
+          "first_frame": 60,
+          "last_frame": 147,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 220,
+          "last_frame": 323,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1425324,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 325,
+          "first_frame": 60,
+          "last_frame": 147,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 207,
+          "last_frame": 296,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1425327,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 325,
+          "first_frame": 60,
+          "last_frame": 147,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 261,
+          "last_frame": 372,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1427311,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 67,
+          "last_frame": 169,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 255,
+          "last_frame": 356,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1427315,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 67,
+          "last_frame": 169,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 285,
+          "last_frame": 405,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1427319,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 67,
+          "last_frame": 169,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 220,
+          "last_frame": 316,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1427321,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 67,
+          "last_frame": 169,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 220,
+          "last_frame": 323,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1427324,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 67,
+          "last_frame": 169,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 207,
+          "last_frame": 296,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1429311,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 329,
+          "first_frame": 65,
+          "last_frame": 155,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 311,
+          "first_frame": 255,
+          "last_frame": 356,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1429315,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 329,
+          "first_frame": 65,
+          "last_frame": 155,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 315,
+          "first_frame": 285,
+          "last_frame": 405,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1429319,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 329,
+          "first_frame": 65,
+          "last_frame": 155,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 319,
+          "first_frame": 220,
+          "last_frame": 316,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1429321,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 329,
+          "first_frame": 65,
+          "last_frame": 155,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 321,
+          "first_frame": 220,
+          "last_frame": 323,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1429324,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 329,
+          "first_frame": 65,
+          "last_frame": 155,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 324,
+          "first_frame": 207,
+          "last_frame": 296,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task3",
+      "episode": 1429327,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 329,
+          "first_frame": 65,
+          "last_frame": 155,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 327,
+          "first_frame": 261,
+          "last_frame": 372,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task4",
+      "episode": 1408322,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 308,
+          "first_frame": 144,
+          "last_frame": 287,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 322,
+          "first_frame": 199,
+          "last_frame": 358,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task4",
+      "episode": 1412320,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 312,
+          "first_frame": 113,
+          "last_frame": 238,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 320,
+          "first_frame": 221,
+          "last_frame": 353,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task4",
+      "episode": 1412322,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 312,
+          "first_frame": 113,
+          "last_frame": 238,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 322,
+          "first_frame": 199,
+          "last_frame": 358,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task4",
+      "episode": 1418320,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 318,
+          "first_frame": 69,
+          "last_frame": 164,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 320,
+          "first_frame": 221,
+          "last_frame": 353,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 1,
+      "task_id": "task4",
+      "episode": 1422320,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 322,
+          "first_frame": 70,
+          "last_frame": 159,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 320,
+          "first_frame": 221,
+          "last_frame": 353,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task3",
+      "episode": 1523286,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 223,
+          "first_frame": 107,
+          "last_frame": 254,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 286,
+          "first_frame": 288,
+          "last_frame": 388,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task3",
+      "episode": 1571286,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 271,
+          "first_frame": 135,
+          "last_frame": 259,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 286,
+          "first_frame": 288,
+          "last_frame": 388,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1524222,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 113,
+          "last_frame": 299,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 222,
+          "first_frame": 344,
+          "last_frame": 484,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1524226,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 113,
+          "last_frame": 299,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 307,
+          "last_frame": 457,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1524228,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 113,
+          "last_frame": 299,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 343,
+          "last_frame": 474,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1524230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 113,
+          "last_frame": 299,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1524238,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 113,
+          "last_frame": 299,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 306,
+          "last_frame": 447,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1524270,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 113,
+          "last_frame": 299,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 358,
+          "last_frame": 497,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1524272,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 113,
+          "last_frame": 299,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 317,
+          "last_frame": 470,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1524277,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 113,
+          "last_frame": 299,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 277,
+          "first_frame": 333,
+          "last_frame": 471,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1524281,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 113,
+          "last_frame": 299,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 336,
+          "last_frame": 456,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1524283,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 113,
+          "last_frame": 299,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 308,
+          "last_frame": 432,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1526222,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 111,
+          "last_frame": 255,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 222,
+          "first_frame": 344,
+          "last_frame": 484,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1526228,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 111,
+          "last_frame": 255,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 343,
+          "last_frame": 474,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1526230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 111,
+          "last_frame": 255,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1526238,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 111,
+          "last_frame": 255,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 306,
+          "last_frame": 447,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1526272,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 111,
+          "last_frame": 255,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 317,
+          "last_frame": 470,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1526277,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 111,
+          "last_frame": 255,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 277,
+          "first_frame": 333,
+          "last_frame": 471,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1526281,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 111,
+          "last_frame": 255,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 336,
+          "last_frame": 456,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1526283,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 111,
+          "last_frame": 255,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 308,
+          "last_frame": 432,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1528222,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 123,
+          "last_frame": 277,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 222,
+          "first_frame": 344,
+          "last_frame": 484,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1528224,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 123,
+          "last_frame": 277,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 386,
+          "last_frame": 516,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1528226,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 123,
+          "last_frame": 277,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 307,
+          "last_frame": 457,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1528230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 123,
+          "last_frame": 277,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1528238,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 123,
+          "last_frame": 277,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 306,
+          "last_frame": 447,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1528270,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 123,
+          "last_frame": 277,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 358,
+          "last_frame": 497,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1528272,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 123,
+          "last_frame": 277,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 317,
+          "last_frame": 470,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1528276,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 123,
+          "last_frame": 277,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 276,
+          "first_frame": 379,
+          "last_frame": 531,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1528277,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 123,
+          "last_frame": 277,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 277,
+          "first_frame": 333,
+          "last_frame": 471,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1528281,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 123,
+          "last_frame": 277,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 336,
+          "last_frame": 456,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1528283,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 123,
+          "last_frame": 277,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 308,
+          "last_frame": 432,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1530226,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 98,
+          "last_frame": 256,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 307,
+          "last_frame": 457,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1530281,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 98,
+          "last_frame": 256,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 336,
+          "last_frame": 456,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1538222,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 79,
+          "last_frame": 219,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 222,
+          "first_frame": 344,
+          "last_frame": 484,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1538224,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 79,
+          "last_frame": 219,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 386,
+          "last_frame": 516,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1538226,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 79,
+          "last_frame": 219,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 307,
+          "last_frame": 457,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1538228,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 79,
+          "last_frame": 219,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 343,
+          "last_frame": 474,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1538230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 79,
+          "last_frame": 219,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1538272,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 79,
+          "last_frame": 219,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 317,
+          "last_frame": 470,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1538277,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 79,
+          "last_frame": 219,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 277,
+          "first_frame": 333,
+          "last_frame": 471,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1538281,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 79,
+          "last_frame": 219,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 336,
+          "last_frame": 456,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1538283,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 79,
+          "last_frame": 219,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 308,
+          "last_frame": 432,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1570222,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 109,
+          "last_frame": 268,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 222,
+          "first_frame": 344,
+          "last_frame": 484,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1570226,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 109,
+          "last_frame": 268,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 307,
+          "last_frame": 457,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1570228,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 109,
+          "last_frame": 268,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 343,
+          "last_frame": 474,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1570230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 109,
+          "last_frame": 268,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1570238,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 109,
+          "last_frame": 268,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 306,
+          "last_frame": 447,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1570272,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 109,
+          "last_frame": 268,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 317,
+          "last_frame": 470,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1570277,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 109,
+          "last_frame": 268,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 277,
+          "first_frame": 333,
+          "last_frame": 471,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1570281,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 109,
+          "last_frame": 268,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 336,
+          "last_frame": 456,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1570283,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 109,
+          "last_frame": 268,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 308,
+          "last_frame": 432,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1572222,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 109,
+          "last_frame": 251,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 222,
+          "first_frame": 344,
+          "last_frame": 484,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1572224,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 109,
+          "last_frame": 251,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 386,
+          "last_frame": 516,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1572226,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 109,
+          "last_frame": 251,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 307,
+          "last_frame": 457,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1572228,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 109,
+          "last_frame": 251,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 343,
+          "last_frame": 474,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1572230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 109,
+          "last_frame": 251,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1572238,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 109,
+          "last_frame": 251,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 306,
+          "last_frame": 447,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1572270,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 109,
+          "last_frame": 251,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 358,
+          "last_frame": 497,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1572276,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 109,
+          "last_frame": 251,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 276,
+          "first_frame": 379,
+          "last_frame": 531,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1572277,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 109,
+          "last_frame": 251,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 277,
+          "first_frame": 333,
+          "last_frame": 471,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1572283,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 109,
+          "last_frame": 251,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 308,
+          "last_frame": 432,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574222,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 222,
+          "first_frame": 344,
+          "last_frame": 484,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574224,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 386,
+          "last_frame": 516,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574226,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 307,
+          "last_frame": 457,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574228,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 343,
+          "last_frame": 474,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574238,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 306,
+          "last_frame": 447,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574270,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 358,
+          "last_frame": 497,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574272,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 317,
+          "last_frame": 470,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574276,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 276,
+          "first_frame": 379,
+          "last_frame": 531,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574277,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 277,
+          "first_frame": 333,
+          "last_frame": 471,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574281,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 336,
+          "last_frame": 456,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1574283,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 274,
+          "first_frame": 101,
+          "last_frame": 246,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 308,
+          "last_frame": 432,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1576224,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 276,
+          "first_frame": 124,
+          "last_frame": 293,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 386,
+          "last_frame": 516,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1576226,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 276,
+          "first_frame": 124,
+          "last_frame": 293,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 307,
+          "last_frame": 457,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1576228,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 276,
+          "first_frame": 124,
+          "last_frame": 293,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 343,
+          "last_frame": 474,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1576230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 276,
+          "first_frame": 124,
+          "last_frame": 293,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1576238,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 276,
+          "first_frame": 124,
+          "last_frame": 293,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 306,
+          "last_frame": 447,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1577222,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 277,
+          "first_frame": 113,
+          "last_frame": 247,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 222,
+          "first_frame": 344,
+          "last_frame": 484,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1577270,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 277,
+          "first_frame": 113,
+          "last_frame": 247,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 358,
+          "last_frame": 497,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579222,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 222,
+          "first_frame": 344,
+          "last_frame": 484,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579224,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 224,
+          "first_frame": 386,
+          "last_frame": 516,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579226,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 307,
+          "last_frame": 457,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579228,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 343,
+          "last_frame": 474,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579238,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 306,
+          "last_frame": 447,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579270,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 358,
+          "last_frame": 497,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579272,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 272,
+          "first_frame": 317,
+          "last_frame": 470,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579276,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 276,
+          "first_frame": 379,
+          "last_frame": 531,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579277,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 277,
+          "first_frame": 333,
+          "last_frame": 471,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579281,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 336,
+          "last_frame": 456,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1579283,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 279,
+          "first_frame": 128,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 308,
+          "last_frame": 432,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1581226,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 121,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 226,
+          "first_frame": 307,
+          "last_frame": 457,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1581228,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 121,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 343,
+          "last_frame": 474,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1581230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 121,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1581238,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 121,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 306,
+          "last_frame": 447,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1581270,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 281,
+          "first_frame": 121,
+          "last_frame": 272,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 270,
+          "first_frame": 358,
+          "last_frame": 497,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1583228,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 113,
+          "last_frame": 242,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 228,
+          "first_frame": 343,
+          "last_frame": 474,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1583230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 113,
+          "last_frame": 242,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1583238,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 113,
+          "last_frame": 242,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 238,
+          "first_frame": 306,
+          "last_frame": 447,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1583277,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 283,
+          "first_frame": 113,
+          "last_frame": 242,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 277,
+          "first_frame": 333,
+          "last_frame": 471,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task4",
+      "episode": 1587230,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 287,
+          "first_frame": 93,
+          "last_frame": 231,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 230,
+          "first_frame": 319,
+          "last_frame": 435,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task3",
+      "episode": 1597199,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 197,
+          "first_frame": 101,
+          "last_frame": 220,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 199,
+          "first_frame": 307,
+          "last_frame": 478,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task3",
+      "episode": 1597204,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 197,
+          "first_frame": 101,
+          "last_frame": 220,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 204,
+          "first_frame": 313,
+          "last_frame": 412,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task3",
+      "episode": 1599204,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 199,
+          "first_frame": 113,
+          "last_frame": 225,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 204,
+          "first_frame": 313,
+          "last_frame": 412,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task3",
+      "episode": 1601199,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 201,
+          "first_frame": 93,
+          "last_frame": 220,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 199,
+          "first_frame": 307,
+          "last_frame": 478,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task3",
+      "episode": 1601204,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 201,
+          "first_frame": 93,
+          "last_frame": 220,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 204,
+          "first_frame": 313,
+          "last_frame": 412,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task3",
+      "episode": 1604199,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 204,
+          "first_frame": 94,
+          "last_frame": 220,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 199,
+          "first_frame": 307,
+          "last_frame": 478,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task3",
+      "episode": 1606199,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 206,
+          "first_frame": 100,
+          "last_frame": 224,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 199,
+          "first_frame": 307,
+          "last_frame": 478,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task3",
+      "episode": 1606204,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 206,
+          "first_frame": 100,
+          "last_frame": 224,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 204,
+          "first_frame": 313,
+          "last_frame": 412,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task3",
+      "episode": 1608199,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 208,
+          "first_frame": 125,
+          "last_frame": 274,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 199,
+          "first_frame": 307,
+          "last_frame": 478,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task3",
+      "episode": 1610199,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 210,
+          "first_frame": 126,
+          "last_frame": 259,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 199,
+          "first_frame": 307,
+          "last_frame": 478,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task3",
+      "episode": 1610204,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 210,
+          "first_frame": 126,
+          "last_frame": 259,
+          "primitive": "bread:left:front_container->toaster_left_slot",
+          "source_task": "task3",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 204,
+          "first_frame": 313,
+          "last_frame": 412,
+          "primitive": "bread:right:rear_container->toaster_right_slot",
+          "source_task": "task3",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 4,
+      "task_id": "task4",
+      "episode": 1602200,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 202,
+          "first_frame": 88,
+          "last_frame": 220,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 200,
+          "first_frame": 300,
+          "last_frame": 467,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task4",
+      "episode": 1607200,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 207,
+          "first_frame": 88,
+          "last_frame": 260,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 200,
+          "first_frame": 300,
+          "last_frame": 467,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 4,
+      "task_id": "task4",
+      "episode": 1609200,
+      "source": "stitched",
+      "sources": [
+        {
+          "bridge": "direct",
+          "episode": 209,
+          "first_frame": 109,
+          "last_frame": 264,
+          "primitive": "bread:left:toaster_left_slot->rear_container",
+          "source_task": "task4",
+          "step_index": 0
+        },
+        {
+          "bridge": "direct",
+          "episode": 200,
+          "first_frame": 300,
+          "last_frame": 467,
+          "primitive": "bread:right:toaster_right_slot->front_container",
+          "source_task": "task4",
+          "step_index": 1
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_same_task/summary.json",
+    "source_sha256": "b7b73fe046898f29e072dbd60aac2a9cbf21778beee3d4d8a38ac482340a4bf4",
+    "source_cases": 496,
+    "frozen_cases": 183
+  }
+}

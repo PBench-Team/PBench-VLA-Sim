@@ -18,6 +18,11 @@ from typing import Any, Mapping, Sequence
 
 from tasks.toaster_v2.ids import LAYOUT_IDS, REAL_DATASET_QUOTA, TASK_IDS, quota_total
 
+# 冻结在仓库里的候选库：screen 是整条真机回放的完整性/清洁度报告，
+# stitch_* / perturb_* 是合成候选，均由 tools/toaster_freeze_candidates.py 精简写入。
+CANDIDATES_DIR = Path(__file__).resolve().parents[1] / "data" / "candidates"
+FROZEN_SCREEN = CANDIDATES_DIR / "screen.json"
+
 SOURCE_WHOLE = "whole"
 SOURCE_STITCHED = "stitched"
 SOURCE_PERTURBED = "perturbed"
@@ -341,6 +346,17 @@ def build_plan(
     )
 
 
+def frozen_stitch_paths() -> tuple[Path, ...]:
+    """冻结候选库里的全部合成 summary，顺序确定。"""
+    return tuple(
+        sorted(
+            path
+            for path in CANDIDATES_DIR.glob("*.json")
+            if path.name.startswith(("stitch_", "perturb_"))
+        )
+    )
+
+
 def load_plan(
     screen_path: Path,
     stitch_path: Path | Sequence[Path] | None = None,
@@ -363,6 +379,8 @@ def load_plan(
 
 
 __all__ = [
+    "CANDIDATES_DIR",
+    "FROZEN_SCREEN",
     "SOURCE_STITCHED",
     "SOURCE_PERTURBED",
     "SOURCE_WHOLE",
@@ -370,5 +388,6 @@ __all__ = [
     "CellPlan",
     "CollectionPlan",
     "build_plan",
+    "frozen_stitch_paths",
     "load_plan",
 ]

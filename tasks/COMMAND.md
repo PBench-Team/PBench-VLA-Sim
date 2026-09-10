@@ -46,7 +46,7 @@ artifacts/datasets/sim/<task>/<RUN_ID>_<description>/
 
 ## DESK01 v2
 
-全量生产计划包含 D1-D5、9 个 task、450 条成功 episode。一次命令会采集全部 task；普通失败
+全量生产计划包含 D1-D5、9 个 task、422 条成功 episode（逐 task 对齐真机）。一次命令会采集全部 task；普通失败
 attempt 不推进配额，完整成功后直接写成 LeRobot v2.1。
 
 ```bash
@@ -60,7 +60,7 @@ jq '{complete, requested_tasks, requested_episodes, completed_tasks, successful_
   "$DESK_DATA/collection_summary.json"
 ```
 
-完成条件是 `complete=true`、`completed_tasks=9`、`successful_episodes=450`。独立采集一个 task
+完成条件是 `complete=true`、`completed_tasks=9`、`successful_episodes=422`。独立采集一个 task
 （使用新根目录，或确认目标 task 目录尚不存在）：
 
 ```bash
@@ -213,14 +213,15 @@ env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 stitch \
   --per-cell 32 \
   --max-workers 8 \
   --output-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_stitch"
+# 正式采集：不带 --screen/--stitch/--variant-dir 就使用仓库里冻结的候选库与母轨迹
 env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 collect \
-  --screen "$ARTIFACTS_ROOT/tasks/toaster_v2/202609011245_clean_screen/screen.json" \
-  --stitch "$ARTIFACTS_ROOT/tasks/toaster_v2/202609011245_task34_stitch/summary.json" \
-  --stitch "$ARTIFACTS_ROOT/tasks/toaster_v2/202609011310_stitch/summary.json" \
-  --variant-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/202608310020_full_export" \
   --max-workers 8 \
   --output-dir "$TOASTER_DATA"
 ```
+
+冻结候选库位于 `tasks/toaster_v2/data/candidates/`，母轨迹位于
+`tasks/assets/toaster/real_clips/full_export/`；上面的 `screen` / `segments` / `stitch`
+只在需要重建候选库时才跑，重建后用 `tools/toaster_freeze_candidates.py` 重新冻结。
 
 `fit` 只给出毫米级布局建议，不改 `layout.py`。五组布局坐标保持冻结。
 详见 [`toaster_v2/README.md`](toaster_v2/README.md) 与 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。

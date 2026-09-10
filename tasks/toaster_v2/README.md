@@ -10,6 +10,9 @@
 - **五个布局，面包机和容器固定。** 允许为了对齐真机轨迹做一次微调，但定下来的只能是五组坐标，禁止按 episode / clip 改场景。本轮冻结的是注册值本身，没有改坐标。
 - **优先级：先位置，后轨迹。** 位置已冻结；剩余残差走 `replay.correction`。
 - **配额 430 条**，格子与真机逐格对应，见 `ids.REAL_DATASET_QUOTA`。
+- **候选库与母轨迹进仓库。** 430 条计划的输入冻结在 `data/candidates/`，母轨迹在
+  `tasks/assets/toaster/real_clips/full_export/`；`collect` 不带参数即用这两套，
+  见 [`data/candidates/README.md`](data/candidates/README.md)。
 
 布局与真机 episode：
 

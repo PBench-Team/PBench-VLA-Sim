@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from tasks.desk01_v2.catalog import TASK_NAME, get_scene, load_scenes
@@ -16,8 +18,21 @@ from tasks.desk01_v2.layout import (
 PLAN_PATH = Path(__file__).resolve().parent / "data" / "collection_plan.json"
 PLAN_SCHEMA = "desk01_v2_collection_plan_v2"
 OBJECT_ORDER = "left_to_right"
-EPISODES_PER_TASK = 50
-TOTAL_EPISODES = 450
+# 逐 task 对齐真机数据集 desk01_v21（422 条，9 个 task 与仿真 instruction 一一对应）。
+REAL_DATASET_QUOTA: Mapping[tuple[str, int], int] = MappingProxyType(
+    {
+        ("D1", 0): 50,
+        ("D1", 1): 50,
+        ("D2", 0): 50,
+        ("D3", 0): 50,
+        ("D4", 0): 50,
+        ("D4", 1): 50,
+        ("D4", 2): 21,
+        ("D5", 0): 50,
+        ("D5", 1): 51,
+    }
+)
+TOTAL_EPISODES = sum(REAL_DATASET_QUOTA.values())
 
 
 def load_collection_plan(path: Path = PLAN_PATH) -> dict[str, Any]:
@@ -90,8 +105,11 @@ def _validate_collection_plan(plan: dict[str, Any]) -> list[str]:
                     errors.append(f"{tag}: seed must be non-negative and unique")
                 seeds.add(seed)
                 task_total += episodes
-            if task_total != EPISODES_PER_TASK:
-                errors.append(f"{tag}: segments must total {EPISODES_PER_TASK}")
+            quota = REAL_DATASET_QUOTA.get((scene_id, task_index))
+            if quota is None:
+                errors.append(f"{tag}: no real-dataset quota")
+            elif task_total != quota:
+                errors.append(f"{tag}: segments must total {quota}")
             total += task_total
     if total != TOTAL_EPISODES:
         errors.append(f"plan must contain {TOTAL_EPISODES} episodes")
@@ -121,9 +139,9 @@ def get_task_plan(
 
 
 __all__ = [
-    "EPISODES_PER_TASK",
     "OBJECT_ORDER",
     "PLAN_PATH",
+    "REAL_DATASET_QUOTA",
     "TOTAL_EPISODES",
     "get_task_plan",
     "load_collection_plan",
