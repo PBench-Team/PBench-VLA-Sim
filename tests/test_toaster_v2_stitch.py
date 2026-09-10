@@ -17,8 +17,11 @@ from tasks.toaster_v2.replay.clips import Anchor, RealClip
 from tasks.toaster_v2.replay.compose import (
     BRIDGE_HOME,
     BRIDGE_LINKED_DIRECT,
+    BRIDGE_NATIVE,
+    HOME_RETURN_DIST_RAD,
     RETREAT_FRAMES,
     joint_ramp,
+    native_first_frame,
     retreat_last_frame,
     stitch_clip,
     stitch_episode,
@@ -92,6 +95,103 @@ def test_joint_ramp_reaches_the_end_and_skips_the_start() -> None:
     assert not np.allclose(ramp[0], start)
 
 
+def test_native_preserves_the_mother_approach_and_anchor_offsets() -> None:
+    clip = _dual(10, grip=0.06)
+    segment = segments_from_clip(clip, get_task("task3"))[0]
+    first = native_first_frame(clip, segment)
+    assert first == segment.first_frame - clip.fps
+    stitched = stitch_clip((segment,), (clip,), task_id="task3", bridge=BRIDGE_NATIVE)
+    expected = clip.joints_rad[first:retreat_last_frame(clip, segment) + 1].copy()
+    expected[:, 5] -= clip.grip_bias_rad
+    np.testing.assert_allclose(stitched.joints_rad, expected)
+    assert stitched.anchors[0].frame == segment.grasp_frame - first
+    assert stitched.episode != stitch_episode((segment,))
+
+
+def test_native_approach_does_not_borrow_previous_release_or_rest() -> None:
+    clip = _dual(10)
+    segment = segments_from_clip(clip, get_task("task3"))[1]
+    assert native_first_frame(clip, segment) == 200 + RETREAT_FRAMES + 1
+    clip.joints_rad[220] = ROBOT_INITIAL_QPOS_RAD
+    assert native_first_frame(clip, segment) == 221
+
+
+def test_native_approach_does_not_borrow_a_mechanism_step() -> None:
+    clip = _clip(
+        10, 0, "task6",
+        (
+            Anchor(300, "toaster", (0.12, 0.33), "grasp"),
+            Anchor(380, "container", (-0.10, 0.27), "release"),
+        ),
+        421,
+    )
+    bread = segments_from_clip(clip, get_task("task6"))[-1]
+    assert native_first_frame(clip, bread) == bread.first_frame
+
+
+def test_native_keeps_same_mother_steps_continuous() -> None:
+    clip = _dual(10)
+    segments = segments_from_clip(clip, get_task("task3"))
+    stitched = stitch_clip(segments, (clip, clip), task_id="task3", bridge=BRIDGE_NATIVE)
+    first = native_first_frame(clip, segments[0])
+    last = retreat_last_frame(clip, segments[-1])
+    np.testing.assert_allclose(stitched.joints_rad, clip.joints_rad[first:last + 1])
+    assert [a.frame for a in stitched.anchors] == [a.frame - first for a in clip.anchors]
+
+
+def test_native_rejects_an_internal_rest_visit() -> None:
+    import pytest
+
+    clip = _dual(10)
+    clip.joints_rad[220] = ROBOT_INITIAL_QPOS_RAD
+    segments = segments_from_clip(clip, get_task("task3"))
+    with pytest.raises(ValueError, match="crosses rest"):
+        stitch_clip(segments, (clip, clip), task_id="task3", bridge=BRIDGE_NATIVE)
+
+
+def test_probe_reports_rejected_native_transition(monkeypatch) -> None:
+    from tasks.toaster_v2.alignment.stitch import StitchPlan, _plan_payload, _probe_plan
+    from tasks.toaster_v2.replay import clips
+
+    clip = _dual(10)
+    clip.joints_rad[220] = ROBOT_INITIAL_QPOS_RAD
+    segments = segments_from_clip(clip, get_task("task3"))
+    monkeypatch.setattr(clips, "clip_for_episode", lambda *_args: clip)
+    plan = StitchPlan(1, "task3", segments, bridge=BRIDGE_NATIVE)
+    result = _probe_plan(_plan_payload(plan), None)
+    assert result["accepted"] is False
+    assert result["success"] is False
+    assert "crosses rest" in result["error"]
+
+
+def test_collection_reconstructs_native_approach_identically(monkeypatch) -> None:
+    from tasks.toaster_v2.collection import runner
+
+    mothers = {10: _dual(10, grip=0.06), 20: _dual(20)}
+    monkeypatch.setattr(runner, "clip_for_episode", lambda _layout, _task, ep: mothers[ep])
+    spec = get_task("task3")
+    segments = (
+        segments_from_clip(mothers[10], spec)[0],
+        segments_from_clip(mothers[20], spec)[1],
+    )
+    expected = stitch_clip(
+        segments, tuple(mothers.values()), task_id="task3", bridge=BRIDGE_NATIVE
+    )
+    reconstructed = runner.reconstruct_clip(
+        {
+            "layout_id": 1, "task_id": "task3", "source": "stitched",
+            "sources": [
+                {"source_task": "task3", "episode": ep, "step_index": step,
+                 "bridge": BRIDGE_NATIVE}
+                for step, ep in enumerate(mothers)
+            ],
+        }
+    )
+    assert reconstructed.episode == expected.episode
+    assert reconstructed.anchors == expected.anchors
+    np.testing.assert_array_equal(reconstructed.joints_rad, expected.joints_rad)
+
+
 def test_stitch_copies_contact_joints_and_bakes_grip() -> None:
     spec = get_task("task3")
     first = _dual(10, grip=0.06, joint0=0.0)
@@ -125,7 +225,17 @@ def test_stitch_copies_contact_joints_and_bakes_grip() -> None:
     assert stitched.anchors[-1].frame < stitched.frame_count - 1
 
 
-def test_home_bridge_returns_to_the_episode_start_pose_between_segments() -> None:
+def _mid_home_visit(joints: np.ndarray) -> bool:
+    dist = np.max(
+        np.abs(joints[:, :5] - np.asarray(ROBOT_INITIAL_QPOS_RAD[:5])),
+        axis=1,
+    )
+    if dist.size < 80:
+        return bool(np.any(dist < HOME_RETURN_DIST_RAD))
+    return bool(np.any(dist[20:-40] < HOME_RETURN_DIST_RAD))
+
+
+def test_home_bridge_does_not_return_to_rest_between_segments() -> None:
     spec = get_task("task3")
     first = _dual(10, joint0=0.0)
     second = _dual(20, joint0=1.0)
@@ -138,10 +248,81 @@ def test_home_bridge_returns_to_the_episode_start_pose_between_segments() -> Non
         segments, (first, second), task_id="task3", bridge=BRIDGE_HOME
     )
 
-    assert home.frame_count > direct.frame_count
     assert home.episode != direct.episode
-    assert np.any(np.all(np.isclose(home.joints_rad, ROBOT_INITIAL_QPOS_RAD), axis=1))
+    assert home.frame_count == direct.frame_count
+    assert np.allclose(home.joints_rad, direct.joints_rad)
+    assert not _mid_home_visit(home.joints_rad)
     assert all(source.kind in ("grasp", "release") for source in home.anchors)
+
+
+def _mechanism_clip_with_return_home(episode: int, *, joint0: float = 0.0) -> RealClip:
+    spec_frames = 400
+    home = np.asarray(ROBOT_INITIAL_QPOS_RAD, dtype=float)
+    away = home + np.array([0.9, 0.9, 0.8, 0.8, 0.6, 0.0])
+    away[0] += joint0
+    joints = np.broadcast_to(away, (spec_frames, 6)).copy()
+    return_start = 320
+    blend = np.linspace(0.0, 1.0, spec_frames - return_start)
+    joints[return_start:] = away + blend[:, None] * (home - away)
+    return RealClip(
+        episode=episode,
+        layout=0,
+        task="task5",
+        fps=30,
+        anchors=(
+            Anchor(80, "container", (-0.10, 0.27), "grasp"),
+            Anchor(200, "toaster", (0.12, 0.33), "release"),
+        ),
+        joints_rad=joints,
+        bias_m={},
+        grip_bias_rad=0.0,
+    )
+
+
+def test_last_mechanism_window_drops_the_original_return_home() -> None:
+    spec = get_task("task5")
+    home = np.asarray(ROBOT_INITIAL_QPOS_RAD, dtype=float)
+    clip = _mechanism_clip_with_return_home(10)
+    _bread, _slider, press = segments_from_clip(clip, spec)
+    until = retreat_last_frame(clip, press)
+    assert press.last_frame == clip.frame_count - 1
+    assert until < press.last_frame
+    assert np.max(np.abs(clip.joints_rad[-1, :5] - home[:5])) < HOME_RETURN_DIST_RAD
+    stitched = stitch_clip((press,), (clip,), task_id="task5")
+    raw = press.last_frame - press.first_frame + 1
+    assert stitched.frame_count == until - press.first_frame + 1
+    assert stitched.frame_count < raw
+
+
+def test_native_last_mechanism_does_not_keep_frames_inside_home_region() -> None:
+    clip = _mechanism_clip_with_return_home(10)
+    press = segments_from_clip(clip, get_task("task5"))[-1]
+    assert native_first_frame(clip, press) == press.first_frame
+    stitched = stitch_clip((press,), (clip,), task_id="task5", bridge=BRIDGE_NATIVE)
+    dist = np.max(
+        np.abs(stitched.joints_rad[:, :5] - np.asarray(ROBOT_INITIAL_QPOS_RAD[:5])),
+        axis=1,
+    )
+    assert np.all(dist > HOME_RETURN_DIST_RAD)
+
+
+def test_same_task_home_stitch_does_not_concatenate_rest_visits() -> None:
+    spec = get_task("task5")
+    bread_clip = _mechanism_clip_with_return_home(10, joint0=0.0)
+    slider_clip = _mechanism_clip_with_return_home(20, joint0=0.4)
+    press_clip = _mechanism_clip_with_return_home(30, joint0=0.8)
+    segs = (
+        segments_from_clip(bread_clip, spec)[0],
+        segments_from_clip(slider_clip, spec)[1],
+        segments_from_clip(press_clip, spec)[2],
+    )
+    clips = (bread_clip, slider_clip, press_clip)
+    direct = stitch_clip(segs, clips, task_id="task5")
+    home = stitch_clip(segs, clips, task_id="task5", bridge=BRIDGE_HOME)
+    assert home.frame_count == direct.frame_count
+    assert not _mid_home_visit(home.joints_rad)
+    press_until = retreat_last_frame(press_clip, segs[2])
+    assert press_until < segs[2].last_frame
 
 
 def test_linked_bridge_preserves_consecutive_steps_from_one_mother() -> None:

@@ -2,9 +2,9 @@
 
 数字只在本文件维护。合同见 [`README.md`](README.md)，结论见 [`STATUS.md`](STATUS.md)。
 
-- 日期：2026-09-02
-- 已落盘数据集：`artifacts/datasets/sim/toaster_v2/202609011545_inventory/`，**353** 条，`automatic_checks_passed=true`。
-- 当前候选计划：`artifacts/datasets/sim/toaster_v2/202609021040_recovered_linked_direct_perturb_dry/collection_plan.json`，**430/430**。L0 task6 由 3 whole + 17 stitched 满额，不使用扰动。
+- 日期：2026-09-09
+- 独立 native 验收集已落盘 31/31 条、13,721 帧：`artifacts/datasets/sim/toaster_v2/202609091953_native_acceptance/`（87）。人工验收待定，未覆盖已有数据集；下表仍为 430 条候选份额，不代表全部已落盘。
+- 当前候选计划：`artifacts/tasks/toaster_v2/202609092034_quality_diversity_plan/collection_plan.json`，**430/430**，同质量内优先来源多样性。逐格来源份额与 clean 数量不变；旧验收集不是新计划的完整入选清单。
 
 ## 任务步骤
 
@@ -28,12 +28,12 @@
 | 配额 | 430 | 31 格对齐真机 |
 | 已导出 | 430 | 419 条原导出 + 11 条锚点残差恢复 |
 | 整 clip | 300 | 冻结布局完整重放语义成功；186 条过程干净 |
-| 重接份额 | 106 | direct/home/linked 成功候选按格封顶后的入选数 |
-| ±2 mm 扰动份额 | 24 | 仅补其他格；L0 task6 不再使用扰动 |
-| **当前计划** | **430** | whole → stitched → perturbed；254 条过程干净 |
+| 重接份额 | 113 | 今日 direct/linked 与 native 成功候选按格封顶后的入选数 |
+| ±2 mm 扰动份额 | 17 | 仅补其他格；L0 task6 不使用扰动 |
+| **当前计划** | **430** | whole → stitched → perturbed；261 条过程干净 |
 | **当前缺口** | **0** | 31 格全部达到配额 |
 
-重接原始运行：direct 同任务 175/468、direct 跨任务 146/431；home 同任务 186/344、L0 跨任务 21/108、L1 task5 0/32；L0 task6 linked direct 23/54、linked home 22/54。正式计划只使用 linked direct，linked home 留作备份。表中的 106 是去重、按来源优先级和逐格配额封顶后的份额。
+去掉段间 home 后，今日基准计划为 414/430，缺 16 条。native 在同样 372 个组合上成功 283 条（direct 为 116 条），补齐全部缺额。恢复与退化明细见 `STATUS.md` 所列 `comparison.json`；表中的 113 是去重、来源排序和逐格封顶后的份额，不能直接把各轮成功数相加。
 
 ## 保守采集份额
 
@@ -44,9 +44,9 @@
 | 0 | task0 | 20 | 16 | 0 | 4 | 20 | 0 |
 | 0 | task1 | 20 | 20 | 0 | 0 | 20 | 0 |
 | 0 | task2 | 20 | 20 | 0 | 0 | 20 | 0 |
-| 0 | task3 | 11 | 2 | 5 | 4 | 11 | 0 |
-| 0 | task4 | 10 | 3 | 6 | 1 | 10 | 0 |
-| 0 | task5 | 21 | 6 | 13 | 2 | 21 | 0 |
+| 0 | task3 | 11 | 2 | 8 | 1 | 11 | 0 |
+| 0 | task4 | 10 | 3 | 7 | 0 | 10 | 0 |
+| 0 | task5 | 21 | 6 | 15 | 0 | 21 | 0 |
 | 0 | task6 | 20 | 3 | 17 | 0 | 20 | 0 |
 | 1 | task0 | 9 | 9 | 0 | 0 | 9 | 0 |
 | 1 | task1 | 10 | 10 | 0 | 0 | 10 | 0 |
@@ -69,16 +69,15 @@
 | 4 | task0 | 7 | 7 | 0 | 0 | 7 | 0 |
 | 4 | task1 | 7 | 7 | 0 | 0 | 7 | 0 |
 | 4 | task3 | 7 | 3 | 4 | 0 | 7 | 0 |
-| 4 | task4 | 10 | 2 | 7 | 1 | 10 | 0 |
+| 4 | task4 | 10 | 2 | 8 | 0 | 10 | 0 |
 | 4 | task5 | 9 | 6 | 3 | 0 | 9 | 0 |
 | 4 | task7 | 9 | 9 | 0 | 0 | 9 | 0 |
-| | **合计** | **430** | **300** | **106** | **24** | **430** | **0** |
+| | **合计** | **430** | **300** | **113** | **17** | **430** | **0** |
 
 ## Linked 子轨迹
 
-- `linked_direct` / `linked_home` 连续复制同一母 clip 的相邻 step，不在同源边界插桥；只在母轨迹切换处使用 direct 或 home bridge。
-- L0 task6 共枚举 54 个至少含一组连续相邻 step 的组合：45 个连续“白键→上滑”前缀，9 个连续“上滑→搬运”后缀。
-- linked direct 通过 23 条，linked home 通过 22 条，均为 0 clean。正式计划从 direct 中选 16 条，加旧重接 1 条和 whole 3 条达到 20；另有 15 条 direct 备份。
+- `linked_direct` / `linked_home` / `native` 连续复制同一母 clip 的相邻 step，不在同源边界插桥；当前所有模式都不主动插入 home 绕行。
+- 今日 L0 task6 linked direct 通过 25/58，均为 0 clean。当前计划保留该格 3 whole + 17 stitched；本轮 native 只验证双搬运 task3/task4，没有替换该格。
 
 ## 扰动边界
 

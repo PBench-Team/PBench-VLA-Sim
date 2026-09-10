@@ -13,6 +13,7 @@ from tasks.toaster_v2.alignment.run import (
     MAX_PARALLEL_CASES,
 )
 from tasks.toaster_v2.ids import LAYOUT_IDS, TASK_IDS, TRAJECTORY_SAMPLE_COUNT
+from tasks.toaster_v2.replay.compose import BRIDGE_MODES
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -184,9 +185,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     stitch.add_argument(
         "--bridge",
-        choices=("direct", "home", "linked_direct", "linked_home"),
+        choices=BRIDGE_MODES,
         default="direct",
-        help="joint-space transition between stitched segments",
+        help="transition strategy; native preserves the mother clip's approach",
     )
     stitch.add_argument(
         "--linked-only",

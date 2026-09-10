@@ -2,7 +2,7 @@
 
 对齐 `toaster_v21` 真机数据集的仿真任务，是当前唯一的 toaster 任务实现。
 本包跳过 S2。十格基线已在冻结布局上通过。完成度是采集与换段门禁；3.7 干净度规则只做检测和排序，不挡入库。
-逐格采集份额见 [`INVENTORY.md`](INVENTORY.md)，结论见 [`STATUS.md`](STATUS.md)。配额 430；当前语义有效候选计划已满 **430**：300 whole + 106 stitched + 24 perturbed。已落盘数据集仍为 **353** 条。
+逐格采集份额和当前缺额见 [`INVENTORY.md`](INVENTORY.md)，验证结论与产物见 [`STATUS.md`](STATUS.md)。候选计划与已落盘数据集分别统计，不能互相替代。
 
 ## 合同
 
@@ -99,6 +99,12 @@ python -m tasks.toaster_v2 collect \
   --output-dir artifacts/datasets/sim/toaster_v2/<timestamp>_inventory
 ```
 
-`fit` 只读 clip 锚点，给出每张桌子相对当前坐标的毫米级建议，不改 `layout.py`。`linked_direct` / `linked_home` 会连续保留同一母 clip 的相邻 step，只在母轨迹切换处插桥；`--linked-only` 排除没有连续子轨迹的组合。`perturb` 只改接触任务空间目标，不加关节噪声；其结果仍需作为 synthetic summary 传给 `collect --stitch`，collection 会把它排在 whole 和 stitched 之后。
+`fit` 只读 clip 锚点，给出每张桌子相对当前坐标的毫米级建议，不改 `layout.py`。`linked_direct` / `linked_home` 会连续保留同一母 clip 的相邻 step，只在母轨迹切换处插桥；`--linked-only` 排除没有连续子轨迹的组合。`home` / `linked_home` 仅保留旧模式名和 ID，当前不再插入中途回 home。
+
+双搬运换段可用 `--bridge native`：保留母轨迹抓取 plateau 前最多 1 秒的原始接近运动，同源相邻步骤连续复制，只在换母轨迹处插值。接近段不得跨越上一释放/撤离、机构动作或 home；合成序列中任何进入 home 阈值的帧都会拒绝。它不是无碰撞规划器，必须重新跑完整物理与语义检查；干净度仍单独记录。模式随 `sources[].bridge` 保存，采集端使用相同策略重建，不复用旧模式的成功标记。
+
+`perturb` 只改接触任务空间目标，不加关节噪声；其结果仍需作为 synthetic summary 传给 `collect --stitch`，collection 会把它排在 whole 和 stitched 之后。
+
+候选排序使用 `quality_then_source_diversity_v1`：来源优先级仍为 whole → stitched → perturbed，来源内部保持 clean 优先与已有质量评分。仅在同等质量内，先减少相同母片段组合重复，再优先覆盖少用的步骤来源、平衡复用次数；最后以 episode ID 决定顺序。同一组合的不同 bridge、同一母轨迹的不同扰动不视为独立来源，但不会删除，库存不足时仍可入选。计数逐格独立，并考虑已选 whole 的母 episode；备选继续相同排序。这是来源多样性，不是几何轨迹距离优化。
 
 无显示的服务器上设 `MUJOCO_GL=egl`。产物写到 `artifacts/tasks/toaster_v2/`。

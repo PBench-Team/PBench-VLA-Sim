@@ -11,6 +11,7 @@ from pathlib import Path
 from .config import load_config
 from .pbench.layouts import selected_trials
 from .pbench.rules import ROUNDS, SUITE_ID, TASK_IDS
+from .simulation.control import ACTION_INTERPOLATION_MODES, ARM_DYNAMICS_MODES
 
 JOINT_NAMES = (
     "shoulder_pan",
@@ -56,6 +57,21 @@ def build_parser() -> argparse.ArgumentParser:
     benchmark.add_argument("--max-duration-s", type=float)
     benchmark.add_argument("--execute-horizon", type=int, default=8)
     benchmark.add_argument("--action-ema-alpha", type=float, default=1.0)
+    benchmark.add_argument(
+        "--action-interpolation",
+        choices=ACTION_INTERPOLATION_MODES,
+        default="hold",
+        help="hold: 一个动作保持 40 ms（默认，历史语义）；"
+        "linear: 前 20 ms 发本动作、后 20 ms 发与下一动作的中点，"
+        "按线性斜坡假设去补采集端那个没进数据集的 50 Hz 控制值",
+    )
+    benchmark.add_argument(
+        "--arm-dynamics",
+        choices=ARM_DYNAMICS_MODES,
+        default="eval",
+        help="eval: 用评测场景资产里的机械臂参数（默认）；"
+        "collect: 换成该任务采集时用的那一套。只有 desk01_v2（1-2 / 1-3）不同",
+    )
     benchmark.add_argument("--inference-seed", type=int, default=42)
     benchmark.add_argument("--response-timeout", type=float, default=300.0)
     destinations = benchmark.add_mutually_exclusive_group()

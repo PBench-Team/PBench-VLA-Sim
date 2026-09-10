@@ -30,7 +30,7 @@
 ```bash
 CONFIG=configs/so101-sim-robot/deployment.example.yaml
 LAYOUT=configs/so101-sim-robot/pbench_layouts.template.json
-CKPT=/archive/public/pengkun/VLA/checkpoints/openpi/pi05_pbench_so101_joint_full/pbench_so101_joint_full_4gpu_50k_01/49999
+CKPT=/archive/public/pengkun/VLA/checkpoints/openpi/pi05_pbench_so101_joint_full/pbench_so101_joint_full_4gpu_50k_01/30000
 
 .venv/bin/so101-sim-robot benchmark \
   --config "$CONFIG" \
@@ -38,11 +38,11 @@ CKPT=/archive/public/pengkun/VLA/checkpoints/openpi/pi05_pbench_so101_joint_full
   --layout-file "$LAYOUT" \
   --provider openpi \
   --checkpoint "$CKPT" \
-  --model-gpu 3 \
-  --egl-device 2 \
-  --parallel-trials 9 \
+  --model-gpu 1 \
+  --egl-device 1 \
+  --parallel-trials 18 \
   --inference-batch-size 1 \
-  --execute-horizon 16
+  --execute-horizon 50
 ```
 
 `--parallel-trials` 是同时运行的独立 MuJoCo trial 数，允许用 `9` 路运行一轮或用 `27` 路
@@ -89,6 +89,42 @@ uv run so101-sim-robot benchmark ... \
 ```
 
 每个 prompt 使用冻结规则中的最大时长；`--max-duration-s` 可对本次命令统一覆盖。
+
+### 评测端与采集端还剩哪处不一致
+
+**机械臂参数：已经没有差异。** 四个任务的机械臂参数逐条比对过（dof damping /
+frictionloss / armature、actuator kp / kv / forcerange、ctrlrange、jnt_range 与
+`opt.*`），两端完全一致。desk01_v2 的专家原本会在 `execute_episode_plan` 里就地把
+前 5 个关节的 damping 抬到 2.0、actuator kv 抬到 4.0，2026-09-09 删掉了：D4 上的
+2×2 消融显示，下发节拍统一到 20 ms 之后高阻尼只剩 1.5 倍减抖收益，却换来 23% 的
+跟踪滞后、desk01_v2 独有的特例和 toaster 跟不动的标定耦合
+（`artifacts/tasks/desk01_v2/202609092124_arm_damping_ablation/`）。
+
+`--arm-dynamics collect` 因此退化成历史开关：它现在什么都不改，只是让老的输出目录
+名和 `--resume` 继续可用。比对脚本
+`artifacts/tasks/common/202609091657_control_cadence_ablation/arm_parameter_audit.py`。
+
+**下发节拍：仍然不一致**，见下节。
+
+### 动作在 40 ms 窗口里怎么下发
+
+`--action-interpolation` 默认 `hold`：一个动作在整个 40 ms 窗口里保持不变。这是评测
+一直以来的语义。
+
+采集端四个任务统一按 `tasks/common/cadence.py` 的 `ACTION_HOLD_CONTROL_TICKS = 1`
+每 20 ms 换一次 ctrl、每 2 个 tick 写一帧数据集，中间那个控制值不进数据集，所以四个
+任务在这一项上都与评测不一致（desk01_v2 在 2026-09-09 之前是按 40 ms 保持的，那时
+只有它对齐）。
+
+`linear` 是一个实验开关：前 20 ms 发本动作，后 20 ms 发它与下一动作的中点，用来补
+采集端那个每 20 ms 更新、但没进数据集的控制值。它假设专家在两个采样点之间走线性
+斜坡 —— 段边界和夹爪跳变处不成立。离线重放显示它峰值误差反而更大，只在需要 A/B
+时打开，不要当默认。
+执行片段的最后一个动作没有后继，会退回保持；EEF 动作不支持（IK 依赖当前仿真状态，
+提前一拍算不出来）。
+
+打开后 `control.action_interpolation` 会写进 `config.json`，输出目录名也带 `_linear`
+后缀；默认值不写入，老的输出目录照样 `--resume`。
 
 ## 输出与恢复
 

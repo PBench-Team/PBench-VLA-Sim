@@ -13,6 +13,7 @@ import numpy as np
 
 from tasks.assets.tic_tac_toe.model import CUBE_HALF_M
 from tasks.common.arm import SUBSTEPS, Arm
+from tasks.common.cadence import CONTROL_TICKS_PER_SAMPLE
 from tasks.common.scene_base import TaskCameraRenderer
 from tasks.tic_tac_toe.environment import TicTacToeEnv
 from tasks.tic_tac_toe.expert.quality import (
@@ -27,7 +28,12 @@ from tasks.tic_tac_toe.layout import board_to_world_xy, cell_local_center
 CARRY_OBJECT_CENTER_Z_M = 0.120
 RELEASE_OBJECT_CENTER_Z_M = 0.028
 RETURN_CLEARANCE_FIXED_PAD_Z_M = 0.145
-RETURN_MAX_JOINT_DELTA_PER_FRAME_RAD = 0.020
+# Segment length follows the joint distance to cover, the same way
+# ``desk01_v2.expert.execution`` derives it, so that a far cell costs more
+# control ticks than a near one instead of every cell costing the same.
+MAX_JOINT_DELTA_PER_FRAME_RAD = 0.020
+GRASP_MAX_JOINT_DELTA_PER_FRAME_RAD = 0.010
+MINIMUM_SEGMENT_FRAMES = 12
 RETURN_CLEARANCE_MINIMUM_FRAMES = 16
 RETURN_HOME_MINIMUM_FRAMES = 45
 PLACE_PINCH_AXIS_DEGREES = tuple(float(value) for value in range(0, 180, 10))
@@ -50,6 +56,12 @@ CELL_TARGET_OFFSET_LOCAL_M = {
     7: (0.0, 0.005),
     8: (0.0, 0.005),
 }
+
+
+def _align_action_frames(frames: int) -> int:
+    """Round a control-tick budget up to the 25 Hz dataset cadence."""
+    every = CONTROL_TICKS_PER_SAMPLE
+    return ((frames + every - 1) // every) * every
 
 
 @dataclass(frozen=True)
@@ -866,18 +878,18 @@ class TicTacToePickPlaceProbe:
                 if max_candidates == 2 and different_grasp:
                     break
                 same_grasp_different_place = any(
-                    alternate.grasp_angle_deg
-                    == primary_candidate.grasp_angle_deg
-                    and
-                    _undirected_axis_distance_deg(
+                    alternate.grasp_angle_deg == primary_candidate.grasp_angle_deg
+                    and _undirected_axis_distance_deg(
                         alternate.place_angle_deg,
                         primary_candidate.place_angle_deg,
                     )
                     >= 20.0
                     for _, alternate in ranked
                 )
-                if max_candidates <= 3 and same_grasp_different_place and (
-                    len(pick_options) == 1 or different_grasp
+                if (
+                    max_candidates <= 3
+                    and same_grasp_different_place
+                    and (len(pick_options) == 1 or different_grasp)
                 ):
                     break
         ranked.sort(key=lambda row: row[0])
@@ -930,10 +942,14 @@ class TicTacToePickPlaceProbe:
             start_q=pregrasp_q,
         )
         self.recorder.set_stage("grasp_validation_approach")
-        self.arm.move_ctrl(pregrasp_q, frames=40)
+        self._move_capped(
+            pregrasp_q, max_delta_per_frame=GRASP_MAX_JOINT_DELTA_PER_FRAME_RAD
+        )
         self.arm.step_frames(10)
         self.recorder.set_stage("grasp_validation_descend")
-        self.arm.move_ctrl(grasp_q, frames=40)
+        self._move_capped(
+            grasp_q, max_delta_per_frame=GRASP_MAX_JOINT_DELTA_PER_FRAME_RAD
+        )
         self.arm.step_frames(10)
         axis = self.grasp_axis()
         self.recorder.set_stage("grasp_validation_close")
@@ -971,7 +987,9 @@ class TicTacToePickPlaceProbe:
                 start_q=self.arm.qpos(),
             )
             self.recorder.set_stage("grasp_validation_lift")
-            self.arm.move_ctrl(lift_q, frames=40)
+            self._move_capped(
+                lift_q, max_delta_per_frame=GRASP_MAX_JOINT_DELTA_PER_FRAME_RAD
+            )
             self.arm.step_frames(10)
             if self.recorder.pre_release_loss:
                 failure = "pre_release_loss"
@@ -998,8 +1016,7 @@ class TicTacToePickPlaceProbe:
         steps = max(
             2,
             math.ceil(
-                float(np.max(np.abs(target - start)))
-                / RETURN_MAX_JOINT_DELTA_PER_FRAME_RAD
+                float(np.max(np.abs(target - start))) / MAX_JOINT_DELTA_PER_FRAME_RAD
             ),
         )
         return all(
@@ -1010,12 +1027,14 @@ class TicTacToePickPlaceProbe:
             for alpha in np.linspace(0.0, 1.0, steps + 1)
         )
 
-    def _move_return_target(
+    def _move_capped(
         self,
         target_q: np.ndarray,
         *,
-        minimum_frames: int,
+        max_delta_per_frame: float = MAX_JOINT_DELTA_PER_FRAME_RAD,
+        minimum_frames: int = MINIMUM_SEGMENT_FRAMES,
     ) -> int:
+        """Move to ``target_q`` no faster than ``max_delta_per_frame`` per tick."""
         max_delta = float(
             np.max(
                 np.abs(
@@ -1023,9 +1042,8 @@ class TicTacToePickPlaceProbe:
                 )
             )
         )
-        frames = max(
-            minimum_frames,
-            math.ceil(max_delta / RETURN_MAX_JOINT_DELTA_PER_FRAME_RAD),
+        frames = _align_action_frames(
+            max(minimum_frames, math.ceil(max_delta / max_delta_per_frame))
         )
         self.arm.move_ctrl(target_q, frames=frames)
         return frames
@@ -1046,7 +1064,7 @@ class TicTacToePickPlaceProbe:
         self.arm.move_ctrl(current, frames=12)
         home_target = home_q if close_before_home else self._home_open_q()
         self.recorder.set_stage("return_home_move")
-        home_frames = self._move_return_target(
+        home_frames = self._move_capped(
             home_target,
             minimum_frames=RETURN_HOME_MINIMUM_FRAMES,
         )
@@ -1091,10 +1109,14 @@ class TicTacToePickPlaceProbe:
             start_q=pregrasp_q,
         )
         self.recorder.set_stage("approach_above")
-        self.arm.move_ctrl(pregrasp_q, frames=40)
+        self._move_capped(
+            pregrasp_q, max_delta_per_frame=GRASP_MAX_JOINT_DELTA_PER_FRAME_RAD
+        )
         self.arm.step_frames(10)
         self.recorder.set_stage("descend")
-        self.arm.move_ctrl(grasp_q, frames=40)
+        self._move_capped(
+            grasp_q, max_delta_per_frame=GRASP_MAX_JOINT_DELTA_PER_FRAME_RAD
+        )
         self.arm.step_frames(10)
         axis = self.grasp_axis()
         self.recorder.set_stage("close_gripper")
@@ -1120,7 +1142,7 @@ class TicTacToePickPlaceProbe:
             self.recorder.set_stage("failed_grasp_retreat")
             retreat_q = pregrasp_q.copy()
             retreat_q[5] = self.arm.grip_rad(OPEN_GRIPPER_PCT)
-            self.arm.move_ctrl(retreat_q, frames=30)
+            self._move_capped(retreat_q)
             home_qpos_error, home_ctrl_error, return_frames = self._return_home()
             return {
                 "success": False,
@@ -1154,7 +1176,9 @@ class TicTacToePickPlaceProbe:
             maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
         )
         self.recorder.set_stage("lift")
-        self.arm.move_ctrl(lift_q, frames=40)
+        self._move_capped(
+            lift_q, max_delta_per_frame=GRASP_MAX_JOINT_DELTA_PER_FRAME_RAD
+        )
         self.arm.step_frames(10)
         # Keep execution on the same nominal rotation target that candidate
         # planning validated.  Closing the gripper can shift the cube by a few
@@ -1172,11 +1196,10 @@ class TicTacToePickPlaceProbe:
             maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
         )
         self.recorder.set_stage("rotate_at_clearance")
-        self.arm.move_ctrl(rotate_q, frames=25)
+        self._move_capped(rotate_q)
         self.arm.step_frames(5)
         held_center_offset = (
-            self.data.xpos[body].copy()
-            - self.data.geom_xpos[self.grasp_refs[0]].copy()
+            self.data.xpos[body].copy() - self.data.geom_xpos[self.grasp_refs[0]].copy()
         )
         target_center = self._placement_target(place_axis_deg)
         place_fixed_pad = (
@@ -1202,7 +1225,7 @@ class TicTacToePickPlaceProbe:
                 start_q=previous_q,
                 maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
             )
-            self.arm.move_ctrl(waypoint_q, frames=16)
+            self._move_capped(waypoint_q)
             previous_q = waypoint_q
         drop_fixed_pad = place_fixed_pad.copy()
         drop_fixed_pad[2] = RELEASE_OBJECT_CENTER_Z_M + 0.004
@@ -1213,7 +1236,7 @@ class TicTacToePickPlaceProbe:
             start_q=previous_q,
         )
         self.recorder.set_stage("lower")
-        self.arm.move_ctrl(drop_q, frames=40)
+        self._move_capped(drop_q)
         self.arm.step_frames(10)
 
         release_gripper_pct = RELEASE_GRIPPER_PCT
@@ -1231,7 +1254,7 @@ class TicTacToePickPlaceProbe:
             minimum_axis_score=0.0,
         )
         self.recorder.set_stage("retreat")
-        self.arm.move_ctrl(retreat_q, frames=35)
+        self._move_capped(retreat_q)
         return_path = "direct"
         return_frames: dict[str, int] = {}
         home_q = self.env.initial_qpos()
@@ -1259,7 +1282,7 @@ class TicTacToePickPlaceProbe:
                     "neither direct nor vertical-clearance return is collision-free"
                 )
             self.recorder.set_stage("return_vertical_clearance")
-            return_frames["clearance"] = self._move_return_target(
+            return_frames["clearance"] = self._move_capped(
                 return_clearance_q,
                 minimum_frames=RETURN_CLEARANCE_MINIMUM_FRAMES,
             )

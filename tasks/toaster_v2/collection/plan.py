@@ -3,12 +3,16 @@
 Whole clips fill a cell first, cleaner 3.7 rank first.  Semantically
 successful stitches fill next, then validated millimetre perturbations.
 Inventory past the cap is kept as backups.  3.7 flags do not exclude a clip.
+Within an equal-quality tier, prefer unused mother combinations and balance
+step sources.  Episode ids are only the final deterministic tie-breaker.
 """
 
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -110,6 +114,7 @@ class CollectionPlan:
         return {
             "task_name": "toaster_v2",
             "phase": "collection_plan",
+            "selection_policy": "quality_then_source_diversity_v1",
             "screen_path": self.screen_path,
             "stitch_path": self.stitch_path,
             "quota_total": self.quota_total,
@@ -230,6 +235,58 @@ def _synthetic_candidates(
     return by_cell
 
 
+def _quality_key(candidate: Candidate) -> tuple:
+    priority = {SOURCE_WHOLE: 0, SOURCE_STITCHED: 1, SOURCE_PERTURBED: 2}
+    return priority[candidate.source], not candidate.clean, candidate.rank
+
+
+def _diverse_order(candidates: Sequence[Candidate]) -> list[Candidate]:
+    """Greedy source coverage within quality tiers, local to one quota cell.
+
+    Bridge/perturbation variants share their mother identity, but remain
+    available when needed to fill the quota.  Counts include earlier tiers
+    and continue into backups, so a limited plan is always a stable prefix.
+    This measures provenance diversity, not geometric trajectory distance.
+    """
+
+    combinations: Counter = Counter()
+    steps: Counter = Counter()
+    mothers: Counter = Counter()
+    ordered: list[Candidate] = []
+
+    def identities(candidate: Candidate) -> tuple:
+        if not candidate.sources:
+            return ((0, candidate.task_id, candidate.episode, -1),)
+        return tuple(
+            (position, str(source["source_task"]), int(source["episode"]),
+             int(source.get("step_index", -1)))
+            for position, source in enumerate(candidate.sources)
+        )
+
+    def diversity_key(item: tuple) -> tuple:
+        candidate, identity = item
+        reuse = [steps[key] for key in identity]
+        return (
+            combinations[identity],
+            sum(count > 0 for count in reuse),
+            tuple(sorted(reuse, reverse=True)),
+            sum(mothers[key] for key in {(s[1], s[2]) for s in identity}),
+            candidate.episode,
+        )
+
+    ranked = sorted(candidates, key=lambda row: (_quality_key(row), row.episode))
+    for _, tier in groupby(ranked, key=_quality_key):
+        pending = [(candidate, identities(candidate)) for candidate in tier]
+        while pending:
+            index = min(range(len(pending)), key=lambda i: diversity_key(pending[i]))
+            candidate, identity = pending.pop(index)
+            ordered.append(candidate)
+            combinations[identity] += 1
+            steps.update(identity)
+            mothers.update({(s[1], s[2]) for s in identity})
+    return ordered
+
+
 def build_plan(
     screen: Mapping[str, Any],
     stitch: Mapping[str, Any] | None = None,
@@ -261,6 +318,7 @@ def build_plan(
             inventory = list(whole.get((layout_id, task_id), ())) + list(
                 synthetic.get((layout_id, task_id), ())
             )
+            inventory = _diverse_order(inventory)
             take = min(quota, len(inventory))
             if remaining is not None:
                 take = min(take, remaining)

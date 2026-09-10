@@ -31,6 +31,7 @@ from tasks.tic_tac_toe.layout import (
     PIECE_CENTER_Z_ON_TABLE_M,
     SAMPLING_MODE,
     TicTacToeInstance,
+    active_zone,
     active_zone_bounds,
     board_to_world_xy,
     cell_local_bounds,
@@ -263,7 +264,7 @@ def _boundary_cases(split_manifest: dict[str, Any]) -> list[dict[str, Any]]:
         dense_matches = [
             (selection_index, row)
             for selection_index, row in enumerate(production_rows(split_manifest))
-            if ("left" if row["side_to_move"] == "black" else "right") == zone
+            if active_zone(row["state_id"], int(row["layout_seed"])) == zone
         ]
         selection_index, dense_row = max(
             dense_matches,

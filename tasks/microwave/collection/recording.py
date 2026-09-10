@@ -8,14 +8,16 @@ from typing import Any
 import mujoco
 import numpy as np
 
+from tasks.common.cadence import (
+    CONTROL_TICKS_PER_SAMPLE,
+    DATASET_FPS,
+)
 from tasks.common.eef_pose import EefPoseHelper, unwrap_rpy
 from tasks.common.recorder import StepRecord
 from tasks.microwave.catalog import MicrowaveTaskSpec
 from tasks.microwave.probe import ProbeRecorder
 from tasks.microwave.success import JOINT_BY_TASK, evaluate_task, joint_position
 
-DATASET_FPS = 25
-CONTROL_TICKS_PER_SAMPLE = 2
 RECORDING_MODE = "causal_pre_step_state_snapshot_offline_render"
 OBSERVATION_ACTION_ALIGNMENT = "pre_step_observation_with_pending_control"
 EEF_ROTATION_CONTINUITY = "episode_unwrapped_euler_rpy"

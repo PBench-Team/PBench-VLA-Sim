@@ -1,38 +1,56 @@
 # Toaster v2 状态
 
 本文件只记当前可复现结论。稳定合同见 [`README.md`](README.md)，逐格数字见
-[`INVENTORY.md`](INVENTORY.md)。旧包 [`../toaster/`](../toaster/) 保留不改。
+[`INVENTORY.md`](INVENTORY.md)。
 
 ## 当前结论
 
-- 日期：2026-09-02（Asia/Shanghai）
-- 采集和合成的硬门禁仍是任务语义成功；3.7 干净度规则只检测、排序，不挡入库。
-- 真机配额 430；430 条现在都能导出。原先 11 条额外夹爪闭合通过冻结布局锚点残差恢复，完整物理重放新增 2 条成功，整 clip 从 298 增至 **300**。
-- 段间回 `ROBOT_INITIAL_QPOS_RAD` 的 home bridge 修复了直接换段的状态跳变。整 clip + direct/home 重接可规划 **390/430**。
-- linked 拼接连续保留同一母轨迹的相邻 step，只在真正换母轨迹时插桥。L0 task6 的 `linked_direct` 通过 **23/54**，`linked_home` 通过 **22/54**；两组均为 0 clean，但完整任务语义、保持性和回 home 已通过。
-- 当前正式候选计划为 **430/430**：整 clip 300 + 重接 106 + ±2 mm 扰动 24，共 254 条过程干净。L0 task6 已是 3 whole + 17 stitched，不再使用该格的扰动；另有 15 条备份。
-- 已落盘数据集仍是 **353** 条：`artifacts/datasets/sim/toaster_v2/202609011545_inventory/`，`automatic_checks_passed=true`，129203 帧。本轮只生成并验证了 collection plan，尚未重采 430 数据集。
+- 日期：2026-09-09（Asia/Shanghai）。采集和合成仍以任务语义成功为硬门禁，3.7 干净度单独检测、排序。
+- 去掉段间 home 后，原计划为 414/430，缺 L0 task3 五条、L0 task4 两条、L3 task3 七条、L4 task4 两条。
+- 新增 `--bridge native`：保留母轨迹抓取 plateau 前最多 1 秒的原始接近运动，同源相邻步骤连续复制，只在换母轨迹处插值。不越过上一释放/撤离、机构动作或 home；合成序列进入 home 阈值即拒绝。
+- 同一组 372 个双搬运组合：direct 成功 116，native 成功 **283**（87 clean）；恢复 173 个旧失败组合，6 个旧成功组合退化。新模式不是全局替换，保留已验证 direct 候选。
+- 合并计划恢复 **430/430**：300 whole + 113 stitched + 17 perturbed，261 条过程干净。430 条仍是候选计划；重排前入选的 31 条 native 已单独采集为验收集，没有覆盖已有数据集。
+
+## Native 验收集
+
+- 数据集（87）：`artifacts/datasets/sim/toaster_v2/202609091953_native_acceptance/`。
+- 范围：仅 430 计划中的 native 入选轨迹，L0 task3 8 条、L0 task4 7 条、L3 task3 11 条、L4 task4 5 条。
+- 31/31 成功，13,721 帧、25 Hz，零硬失败；15 clean、16 条保留接触告警，人工验收待定。
+- 实际 `observation.pos_state` 与 `pos_action` 均未发现中途 home；三相机、预览、parquet、trace 帧数与视频校验和已复核。子集的 `task_index` 保留原始 3/4，meta 使用完整任务目录。
+- 清单与独立校验：`artifacts/tasks/toaster_v2/202609091953_native_acceptance/README.md`、`acceptance.json`。本地同路径保留预览，完整数据集仍在 87。
+- 此验收集对应多样性重排前的计划。新计划中有 25 条仍入选；新计划共选 34 条 native，尚未按新名单补采。
+
+## 质量优先的多样性排序
+
+- 当前计划（87）：`artifacts/tasks/toaster_v2/202609092034_quality_diversity_plan/collection_plan.json`，对照见同目录 `comparison.json`。
+- 保持 whole → stitched → perturbed、clean 与原有质量评分的层级；只在同等质量内，减少相同组合重复、覆盖少用步骤来源并平衡复用。episode ID 仅作最后的确定性排序。
+- 逐格质量分布和全部候选库存均与旧计划一致：430 条、261 clean、300 whole + 113 stitched + 17 perturbed。仅重排名单，未改轨迹或重采数据。
+- L3 task4 第一段来源 1→7（7 条拼接）；L4 task4 独立组合 6→7；L0 task6 最后一段来源 9→12；L4 task5 三个步骤的来源各由 2→3。
+- L0 task3 的第二段成功来源仍只有 ep69，不以较差候选换取多样性。L4 task4 仍保留一组不同 bridge 的同源组合，因为 clean 优先于组合去重。
+- 当前优化的是母轨迹/步骤来源覆盖，不代表已经衡量或保证几何运动差异。
 
 ## 关键产物（87）
 
-- 恢复额外闭合：`artifacts/tasks/toaster_v2/202609012355_recovered_probe/`（2/11）。
-- 合并整轨迹：`202609020026_combined_recovered_align/`、`202609020026_combined_recovered_screen/`（300 条语义成功，186 条过程干净）。
-- home bridge：`202609020006_home_bridge_same_task/`（186/344）、`202609020030_home_bridge_l0_cross/`（21/108）、`202609020045_home_bridge_l1_task5/`（0/32）。
-- L0 task6 连续子轨迹：`202609020955_l0_task6_linked_direct_full/`（23/54）、`202609020955_l0_task6_linked_home_full/`（22/54）。
-- ±2 mm 多母轨迹扰动：`202609020130_perturb_2mm_l0/`、`202609020140_perturb_2mm_l1/`、`202609020145_perturb_2mm_l3/`、`202609020145_perturb_2mm_l4/`、`202609020210_perturb_2mm_l0_three_sources/`、`202609020220_perturb_2mm_l1_task8_three_sources/`。
-- 正式计划：`artifacts/datasets/sim/toaster_v2/202609021040_recovered_linked_direct_perturb_dry/collection_plan.json`（430/430）。`linked_home` 未放入正式计划，只保留作备份。
+本轮目录：`artifacts/tasks/toaster_v2/202609091913_continuous_stitch_diagnose/`。
+
+- `native_same_task/summary.json`：372 个组合的完整物理、顺序、保持性和末尾回 home 验证。
+- `comparison.json`：同母轨迹组合逐格恢复/退化统计。
+- `collection_plan.json`：合并今日旧候选与 native 后的 430 条计划，输入 summary 路径完整保存在文件中。
+- `results.jsonl` / `approach.jsonl`：延长撤离与保留原始接近段的对照实验。
+- `previews/`：L0 task3 `60→69`、L0 task4 `61→63` 的三视角视频、关键帧与诊断，均语义成功但非 clean。
+- 母轨迹：`202609012345_full_export_recovered/`；基准计划与 segment 池：`202609091505_home_fix_recollect/`。
 
 ## 修复判断
 
-1. **额外闭合可恢复，但不能靠闭合序号硬猜。** 导出器枚举 carry 子集，使用真机抓取/释放位姿反推家具位置；最佳子集最大锚点误差必须不超过 50 mm，且 RMS 必须比次优至少好 25 mm。歧义轨迹继续拒绝。
-2. **同源相邻 step 必须保持连续。** 旧实现会在同一母轨迹的白键→上滑之间也插桥。linked 模式把连续 step 合成一个原始子轨迹，只在前缀/后缀来源切换处使用 direct 或 home bridge；这是 L0 task6 从 1 条重接增至足额的关键。
-3. **扰动只改接触任务空间目标，不加关节噪声。** 当前方法 `uniform_contact_tool_shift_v1` 保留真实关节序列，统一平移各接触 plateau，再经过完整语义与 3.7 检测。collection 始终按 whole → stitched → perturbed 排序。
+1. **不能只加长撤离。** 12 个失败组合分别保留 24/48/72 帧撤离，36 次均失败。原始接近段保留 1 秒恢复 6/12，2 秒和 3 秒各恢复 5/12。
+2. **接触窗口不是完整接近路径。** 直接连到 grasp 前 25 帧会丢掉母轨迹更早的接近运动；native 保留这部分关节与夹爪时序，而不是添加统一绕行姿态。
+3. **成功不等于无碰撞。** native 不是碰撞规划器，仍需完整物理检查；代表视频分别保留 `seat_stray` 和 `arm_collision` 标记。训练划分继续按母 episode / 来源组合分组。
+4. **采集必须按策略重建。** `sources[].bridge=native` 使用独立 ID；单测验证采集端重建的关节序列和 anchor 完全一致，不能复用旧模式成功标记。
 
 ## 下一步
 
-- 按 430 计划正式采集并跑数据集自动校验；当前只是 dry-run plan，不等于 430 条已落盘。
-- L0 task6 的 17 条 stitched 全部未通过 3.7 干净度。训练抽样和 heldout 划分必须按母 episode / 来源组合分组，不能把同源子轨迹拆到两侧。
-- 后续真机补采仍优先用于替换 L0 task6 的 dirty stitched，提升过程干净度，而不是继续增加小幅扰动。
+- 先人工验收独立 native 集，再决定是否合入正式数据集；计划满额不代表 430 条均已落盘。
+- 若继续优化过渡，应优先减少已记录的碰撞与非目标接触，而不是增加同母轨迹的小幅变体。
 
 ## 五组冻结位姿
 

@@ -44,6 +44,8 @@ def _new_output_dir(
     provider_id: str,
     checkpoint: Path,
     execute_horizon: int,
+    interpolation: str = "hold",
+    arm_dynamics: str = "eval",
 ) -> Path:
     timestamp = datetime.now().astimezone().strftime("%Y%m%d%H%M%S")
     model_config_id, model_run_id, checkpoint_id = checkpoint_output_parts(checkpoint)
@@ -53,7 +55,11 @@ def _new_output_dir(
         / provider_id
         / model_config_id
         / model_run_id
-        / f"{timestamp}_{checkpoint_id}_h{execute_horizon}"
+        / (
+            f"{timestamp}_{checkpoint_id}_h{execute_horizon}"
+            + ("" if interpolation == "hold" else f"_{interpolation}")
+            + ("" if arm_dynamics == "eval" else f"_{arm_dynamics}arm")
+        )
     )
 
 
@@ -270,6 +276,14 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
         "home_tolerances_rad": list(args.home_tolerances_rad),
         "max_duration_s": args.max_duration_s,
     }
+    # 只在非默认时写进 control：默认跑出来的 immutable 配置和以前逐字节相同，
+    # 老的输出目录照样能 --resume。
+    interpolation = str(getattr(args, "action_interpolation", "hold"))
+    if interpolation != "hold":
+        control["action_interpolation"] = interpolation
+    arm_dynamics = str(getattr(args, "arm_dynamics", "eval"))
+    if arm_dynamics != "eval":
+        control["arm_dynamics"] = arm_dynamics
     output_root = Path(deployment["output_root"])
     output_dir = (
         args.resume.expanduser().resolve()
@@ -283,6 +297,8 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
                 args.provider,
                 prepared.checkpoint,
                 control["execute_horizon"],
+                interpolation,
+                arm_dynamics,
             )
         )
     )
@@ -380,6 +396,13 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
                 raise ValueError(
                     "parallel PBench requires request-local inference_seed support"
                 )
+        if (
+            control.get("action_interpolation", "hold") != "hold"
+            and metadata["action_spec"]["representation"] == "eef_pose"
+        ):
+            raise ValueError(
+                "--action-interpolation linear requires a joint-action Provider"
+            )
         if control["execute_horizon"] > int(metadata["chunk_size"]):
             raise ValueError(
                 f"execute_horizon={control['execute_horizon']} exceeds Provider chunk_size={metadata['chunk_size']}"

@@ -17,7 +17,12 @@ from tasks.common.recorder import VIDEO_KEYS, validate_episode_files
 from tasks.tic_tac_toe.catalog import BLACK, WHITE, instruction_for
 from tasks.tic_tac_toe.expert.collection import validate_collection_dataset
 from tasks.tic_tac_toe.expert.config import COLLECTION_SCHEMA
-from tasks.tic_tac_toe.layout import SAMPLING_MODE, scene_config, scene_config_sha256
+from tasks.tic_tac_toe.layout import (
+    SAMPLING_MODE,
+    active_zone,
+    scene_config,
+    scene_config_sha256,
+)
 from tasks.tic_tac_toe.split import board_position, load_split_manifest, production_rows
 
 
@@ -387,9 +392,9 @@ def merge_shards(
             row
             for row in selected_rows
             if row["active_zone"]
-            != ("left" if row["side_to_move"] == BLACK else "right")
+            != active_zone(row["state_id"], int(row["layout_seed"]))
         ]
-        if expected_episodes == 150 and invalid_color_zones:
+        if invalid_color_zones:
             distribution_errors.append(
                 f"{len(invalid_color_zones)} episodes violate color-side sampling"
             )

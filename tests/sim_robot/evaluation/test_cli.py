@@ -86,3 +86,20 @@ def test_legacy_run_and_seed_arguments_are_removed() -> None:
         parse_args(["run"])
     with pytest.raises(SystemExit):
         parse_args([*BASE, "--selection-seed", "1"])
+
+
+def test_action_interpolation_defaults_to_hold_and_accepts_linear() -> None:
+    assert parse_args(BASE).action_interpolation == "hold"
+    args = parse_args([*BASE, "--action-interpolation", "linear"])
+    assert args.action_interpolation == "linear"
+
+
+def test_action_interpolation_rejects_unknown_modes() -> None:
+    with pytest.raises(SystemExit):
+        parse_args([*BASE, "--action-interpolation", "spline"])
+
+
+def test_arm_dynamics_defaults_to_eval_and_accepts_collect() -> None:
+    assert parse_args(BASE).arm_dynamics == "eval"
+    args = parse_args([*BASE, "--arm-dynamics", "collect"])
+    assert args.arm_dynamics == "collect"

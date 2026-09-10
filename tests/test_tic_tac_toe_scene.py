@@ -16,9 +16,12 @@ from tasks.tic_tac_toe.layout import (
     ACTIVE_YAW_RANGE_RAD,
     BOARD_CENTER_XY_BY_POSITION,
     CELL_SUCCESS_MARGIN_M,
+    CROSS_ZONE_PROBABILITY,
     PLACED_PIECE_JITTER_M,
     SAMPLING_MODE,
     TABLE_EDGE_CLEARANCE_M,
+    TABLE_SIDE_CLEARANCE_M,
+    active_zone,
     board_to_world_xy,
     cell_local_bounds,
     cell_local_center,
@@ -71,6 +74,8 @@ def test_layout_resamples_only_active_position_within_the_same_zone() -> None:
     assert ACTIVE_BOARD_GAP_M == 0.010
     assert ACTIVE_CENTERLINE_GAP_M == 0.080
     assert TABLE_EDGE_CLEARANCE_M == 0.090
+    assert TABLE_SIDE_CLEARANCE_M == 0.020
+    assert CROSS_ZONE_PROBABILITY == 0.10
     state = load_states()[123]
     first = instantiate_state(state, 42)
     repeated = instantiate_state(state, 42)
@@ -117,8 +122,8 @@ def test_production_has_exact_board_position_quota_and_all_target_cells() -> Non
         "right_rear": 50,
     }
     assert Counter(instance.active_zone for instance in instances) == {
-        "left": 72,
-        "right": 78,
+        "left": 71,
+        "right": 79,
     }
     assert {row["optimal_cell"] for row in rows} == set(range(9))
     assert all(
@@ -130,12 +135,20 @@ def test_production_has_exact_board_position_quota_and_all_target_cells() -> Non
         == BOARD_CENTER_XY_BY_POSITION[instance.board_position]
         for instance in instances
     )
+    crossed = [
+        instance
+        for row, instance in zip(rows, instances, strict=True)
+        if instance.active_zone
+        != ("left" if row["side_to_move"] == "black" else "right")
+    ]
+    # 150 次 Bernoulli(CROSS_ZONE_PROBABILITY) 抽样在冻结计划上的结果。
+    assert len(crossed) == 11
     for row, instance in zip(rows, instances, strict=True):
         active = np.asarray(instance.active_piece.center_m)
-        assert instance.active_zone == (
-            "left" if row["side_to_move"] == "black" else "right"
+        assert instance.active_zone == active_zone(
+            row["state_id"], row["layout_seed"]
         )
-        assert active[0] < 0.0 if row["side_to_move"] == "black" else active[0] > 0.0
+        assert active[0] < 0.0 if instance.active_zone == "left" else active[0] > 0.0
         corners = piece_corners_xy(active[:2], instance.active_yaw_rad)
         board_near_y = instance.board.center_xy[1] - 0.100
         assert np.max(corners[:, 1]) <= board_near_y - ACTIVE_BOARD_GAP_M + 1e-12
@@ -147,13 +160,16 @@ def test_rotated_active_footprint_keeps_table_and_board_clearance() -> None:
         instance = instantiate_state(state, seed)
         center = np.asarray(instance.active_piece.center_m[:2])
         corners = piece_corners_xy(center, instance.active_yaw_rad)
-        clearances = (
+        side_clearances = (
             np.min(corners[:, 0]) + 0.225,
             0.225 - np.max(corners[:, 0]),
+        )
+        depth_clearances = (
             np.min(corners[:, 1]),
             0.450 - np.max(corners[:, 1]),
         )
-        assert min(clearances) >= TABLE_EDGE_CLEARANCE_M - 1e-12
+        assert min(side_clearances) >= TABLE_SIDE_CLEARANCE_M - 1e-12
+        assert min(depth_clearances) >= TABLE_EDGE_CLEARANCE_M - 1e-12
         assert validate_instance_geometry(state, instance) == []
 
 

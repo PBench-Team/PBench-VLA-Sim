@@ -34,8 +34,14 @@ BOARD_CENTER_XY_BY_POSITION: dict[BoardPosition, tuple[float, float]] = {
 ACTIVE_YAW_RANGE_RAD = (-pi / 4.0, pi / 4.0)
 MAX_ACTIVE_SAMPLING_ATTEMPTS = 128
 TABLE_EDGE_CLEARANCE_M = 0.090
+# 桌面左右两侧只保留 20 mm，把活动物块的采样区沿 x 轴扩到贴近边缘；靠近机器人的
+# 近边与远边仍按 TABLE_EDGE_CLEARANCE_M 留 90 mm。
+TABLE_SIDE_CLEARANCE_M = 0.020
 ACTIVE_BOARD_GAP_M = 0.010
 ACTIVE_CENTERLINE_GAP_M = 0.080
+# 颜色决定默认区域，但每个 episode 有 10% 的概率落到对侧区域，让策略不能只靠
+# 物块出现在哪一半桌面来推断颜色。
+CROSS_ZONE_PROBABILITY = 0.10
 CELL_SUCCESS_MARGIN_M = 0.0005
 PLACED_PIECE_JITTER_M = 0.010
 PIECE_CENTER_Z_ON_BOARD_M = BOARD_FLOOR_M + CUBE_HALF_M
@@ -114,6 +120,7 @@ def scene_config() -> dict[str, Any]:
         "placed_piece_jitter_xy_m": PLACED_PIECE_JITTER_M,
         "placed_piece_yaw_rad": 0.0,
         "active_zone_by_color": {"black": "left", "white": "right"},
+        "cross_zone_probability": CROSS_ZONE_PROBABILITY,
         "active_centerline_gap_m": ACTIVE_CENTERLINE_GAP_M,
         "active_yaw": {
             "distribution": "uniform",
@@ -121,13 +128,19 @@ def scene_config() -> dict[str, Any]:
             "selection": "deterministic_by_state_id_and_layout_seed",
         },
         "table_edge_clearance_m": TABLE_EDGE_CLEARANCE_M,
+        "table_side_clearance_m": TABLE_SIDE_CLEARANCE_M,
         "active_board_gap_m": ACTIVE_BOARD_GAP_M,
         "maximum_active_sampling_attempts": MAX_ACTIVE_SAMPLING_ATTEMPTS,
         "cell_success_margin_m": CELL_SUCCESS_MARGIN_M,
         "rng_contract": {
             "placed": "tic-tac-toe-v1-layout",
             "active": "tic-tac-toe-single-piece-color-sided-layout",
-            "components": ["placed_xy", "active_yaw", "active_position"],
+            "components": [
+                "placed_xy",
+                "active_zone",
+                "active_yaw",
+                "active_position",
+            ],
         },
     }
 
@@ -175,8 +188,12 @@ def _active_rng(
 
 
 def active_zone(state_id: str, layout_seed: int) -> ActiveZone:
-    del layout_seed
-    return "left" if state_by_id(state_id)["side_to_move"] == "black" else "right"
+    side = state_by_id(state_id)["side_to_move"]
+    home: ActiveZone = "left" if side == "black" else "right"
+    crossed = float(_active_rng(state_id, layout_seed, "zone").random())
+    if crossed < CROSS_ZONE_PROBABILITY:
+        return "right" if home == "left" else "left"
+    return home
 
 
 def active_yaw(layout_seed: int, state_id: str) -> tuple[YawMode, float]:
@@ -195,7 +212,7 @@ def active_zone_bounds(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return center bounds after accounting for the rotated cube footprint."""
     radius = active_projection_radius_m(yaw_rad)
-    outer_x = TABLE_WIDTH_M / 2.0 - TABLE_EDGE_CLEARANCE_M - radius
+    outer_x = TABLE_WIDTH_M / 2.0 - TABLE_SIDE_CLEARANCE_M - radius
     near_y = TABLE_EDGE_CLEARANCE_M + radius
     board_near_y = BOARD_CENTER_XY_BY_POSITION["left_rear"][1] - BOARD_EXTENT_M / 2.0
     front_far_y = board_near_y - ACTIVE_BOARD_GAP_M - radius
@@ -393,13 +410,17 @@ def validate_instance_geometry(
             errors.append(f"{piece.name} is not inside its initial cell")
     active = np.asarray(instance.active_piece.center_m, dtype=float)
     corners = piece_corners_xy(active[:2], instance.active_yaw_rad)
-    table_clearances = (
+    side_clearances = (
         float(np.min(corners[:, 0]) + TABLE_WIDTH_M / 2.0),
         float(TABLE_WIDTH_M / 2.0 - np.max(corners[:, 0])),
+    )
+    depth_clearances = (
         float(np.min(corners[:, 1])),
         float(TABLE_DEPTH_M - np.max(corners[:, 1])),
     )
-    if min(table_clearances) < TABLE_EDGE_CLEARANCE_M - 1e-12:
+    if min(side_clearances) < TABLE_SIDE_CLEARANCE_M - 1e-12:
+        errors.append("active piece violates the table-side clearance")
+    if min(depth_clearances) < TABLE_EDGE_CLEARANCE_M - 1e-12:
         errors.append("active piece violates the table-edge clearance")
     _, board_y = instance.board.center_xy
     board_gap = board_y - board_half - float(np.max(corners[:, 1]))
@@ -454,11 +475,13 @@ __all__ = [
     "BOARD_CENTER_XY_BY_POSITION",
     "CELL_LOCAL_BOUNDS_M",
     "CELL_SUCCESS_MARGIN_M",
+    "CROSS_ZONE_PROBABILITY",
     "MAX_ACTIVE_SAMPLING_ATTEMPTS",
     "PIECE_CENTER_Z_ON_BOARD_M",
     "PLACED_PIECE_JITTER_M",
     "SAMPLING_MODE",
     "TABLE_EDGE_CLEARANCE_M",
+    "TABLE_SIDE_CLEARANCE_M",
     "ActiveZone",
     "TicTacToeInstance",
     "YawMode",

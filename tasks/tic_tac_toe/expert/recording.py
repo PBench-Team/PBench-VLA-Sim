@@ -7,13 +7,15 @@ from dataclasses import dataclass, field
 import mujoco
 import numpy as np
 
+from tasks.common.cadence import (
+    ACTION_HOLD_CONTROL_TICKS,
+    CONTROL_TICKS_PER_SAMPLE,
+    DATASET_FPS,
+)
 from tasks.common.eef_pose import EefPoseHelper, unwrap_rpy
 from tasks.common.recorder import StepRecord
 from tasks.tic_tac_toe.expert.probe import S2Recorder
 
-DATASET_FPS = 25
-CONTROL_TICKS_PER_SAMPLE = 2
-ACTION_HOLD_CONTROL_TICKS = CONTROL_TICKS_PER_SAMPLE
 RECORDING_MODE = "causal_pre_step_state_snapshot_offline_render"
 OBSERVATION_ACTION_ALIGNMENT = "pre_step_observation_with_pending_control"
 EEF_ROTATION_CONTINUITY = "episode_unwrapped_euler_rpy"

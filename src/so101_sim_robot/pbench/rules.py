@@ -207,13 +207,13 @@ def _toaster_task_21() -> list[dict[str, Any]]:
     return [
         _prompt(
             "toast_front",
-            "Place the bread from the front box into the right toaster slot, then slide the gray lever on the left downward, and press the black button on the left",
+            "Place the bread from the front box into the right toaster slot, then slide the gray lever on the left downward, and press the black button on the left.",
             first,
             max_duration_s=180.0,
         ),
         _prompt(
             "recover_left",
-            "Press the white button on the right, then lift the gray lever on the left upward, and finally place the bread from the left toaster slot into the back box",
+            "Press the white button on the right, then lift the gray lever on the left upward, and finally place the bread from the left toaster slot into the back box.",
             second,
             gate=[
                 {"kind": "milestone_latched", "node_id": "slider_down"},
@@ -241,7 +241,7 @@ def _toaster_task_22() -> list[dict[str, Any]]:
     return [
         _prompt(
             "unload_slots",
-            "Place the bread slice on the left side of the bread machine into the back box, and the bread slice on the right side into the front box",
+            "Place the bread slice on the left side of the bread machine into the back box, and the bread slice on the right side into the front box.",
             [
                 *left_transfer,
                 *right_transfer,
@@ -250,7 +250,7 @@ def _toaster_task_22() -> list[dict[str, Any]]:
         ),
         _prompt(
             "toast_front",
-            "Place the bread from the front box into the right toaster slot, then slide the gray lever on the left downward, and press the black button on the left",
+            "Place the bread from the front box into the right toaster slot, then slide the gray lever on the left downward, and press the black button on the left.",
             [
                 *front_transfer,
                 _node(
@@ -294,7 +294,7 @@ def _toaster_task_23() -> list[dict[str, Any]]:
     return [
         _prompt(
             "toast_rear",
-            "Place the bread from the back box into the left toaster slot, then slide the gray lever on the left downward, and press the black button on the left",
+            "Place the bread from the back box into the left toaster slot, then slide the gray lever on the left downward, and press the black button on the left.",
             [
                 *transfer,
                 _node(

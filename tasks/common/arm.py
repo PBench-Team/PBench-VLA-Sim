@@ -11,10 +11,11 @@ from typing import Protocol, runtime_checkable
 import mujoco
 import numpy as np
 
+from tasks.common.cadence import ACTION_HOLD_CONTROL_TICKS, SUBSTEPS
+
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex",
           "wrist_roll", "gripper")
 REST = np.array([0.0, -1.5707963, 1.5707963, 0.66, 0.0, -1.1])
-SUBSTEPS = 20  # 0.001 * 20 = 50 Hz control
 
 
 @runtime_checkable
@@ -37,7 +38,7 @@ class Arm:
         data,
         recorder: RecorderProtocol | None = None,
         *,
-        action_hold_frames: int = 1,
+        action_hold_frames: int = ACTION_HOLD_CONTROL_TICKS,
     ):
         if action_hold_frames < 1:
             raise ValueError("action_hold_frames must be positive")

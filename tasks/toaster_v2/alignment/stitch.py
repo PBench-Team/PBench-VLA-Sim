@@ -292,12 +292,26 @@ def _probe_plan(
         clip_for_episode(segment.layout_id, segment.source_task, segment.episode)
         for segment in segments
     )
-    stitched = stitch_clip(
-        segments,
-        clips,
-        task_id=str(plan["task_id"]),
-        bridge=str(plan.get("bridge", BRIDGE_DIRECT)),
-    )
+    try:
+        stitched = stitch_clip(
+            segments,
+            clips,
+            task_id=str(plan["task_id"]),
+            bridge=str(plan.get("bridge", BRIDGE_DIRECT)),
+        )
+    except ValueError as error:
+        return {
+            "success": False,
+            "accepted": False,
+            "clean": False,
+            "layout_id": int(plan["layout_id"]),
+            "task_id": str(plan["task_id"]),
+            "episode": int(plan["episode"]),
+            "source": "stitched",
+            "sources": list(plan["sources"]),
+            "error": f"ValueError: {error}",
+            "reasons": [],
+        }
     output = None
     if video_dir is not None:
         output = (

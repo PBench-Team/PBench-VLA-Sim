@@ -12,7 +12,12 @@ from tasks.tic_tac_toe.catalog import instruction_for
 from tasks.tic_tac_toe.expert.config import COLLECTION_SCHEMA
 from tasks.tic_tac_toe.expert.merge import merge_shards
 from tasks.tic_tac_toe.game import BLACK, WHITE
-from tasks.tic_tac_toe.layout import SAMPLING_MODE, scene_config, scene_config_sha256
+from tasks.tic_tac_toe.layout import (
+    SAMPLING_MODE,
+    active_zone,
+    scene_config,
+    scene_config_sha256,
+)
 from tasks.tic_tac_toe.split import board_position, load_split_manifest, production_rows
 
 
@@ -99,7 +104,7 @@ def _make_shard(
                 "selection_index": shard_index,
                 "attempt_index": 1,
                 "sampling_attempt": 0,
-                "active_zone": "left" if shard_index == 0 else "right",
+                "active_zone": active_zone(selected["state_id"], selected["layout_seed"]),
                 "yaw_mode": "randomized",
                 "active_yaw_rad": 0.0 if shard_index == 0 else 0.25,
                 "board_position": board_position(selected["layout_seed"]),

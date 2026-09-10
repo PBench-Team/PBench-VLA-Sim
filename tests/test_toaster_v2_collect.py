@@ -230,6 +230,87 @@ def test_plan_limit_takes_the_first_cells_in_layout_order() -> None:
     assert task2.backups == ()
 
 
+def _diversity_case(episode: int, first: int, second: int, *, clean=True, bridge="direct"):
+    row = _stitched_case(3, "task4", episode, bridge=bridge)
+    row["clean"] = clean
+    row["sources"][0]["episode"] = first
+    row["sources"][1]["episode"] = second
+    return row
+
+
+def _diversity_plan(rows, *, limit=None, whole=None):
+    return build_plan(
+        {"accepted_cases": whole or []}, {"cases": rows},
+        layout_ids=(3,), task_ids=("task4",), limit=limit,
+    )
+
+
+def test_equal_quality_balances_both_step_sources() -> None:
+    rows = [_diversity_case(100, 10, 20), _diversity_case(101, 10, 21),
+            _diversity_case(102, 11, 22), _diversity_case(103, 12, 20)]
+    plan = _diversity_plan(rows, limit=3)
+    assert [r.episode for r in plan.primaries] == [100, 102, 101]
+
+
+def test_quality_precedes_source_diversity() -> None:
+    rows = [_diversity_case(100, 10, 20), _diversity_case(101, 10, 21),
+            _diversity_case(1, 11, 22, clean=False)]
+    assert [r.episode for r in _diversity_plan(rows).primaries] == [100, 101, 1]
+
+
+def test_bridge_variants_share_combination_but_remain_available() -> None:
+    rows = [_diversity_case(100, 10, 20),
+            _diversity_case(101, 10, 20, bridge="native"),
+            _diversity_case(102, 10, 21)]
+    plan = _diversity_plan(rows, limit=2)
+    assert [r.episode for r in plan.primaries] == [100, 102]
+    assert [r.episode for r in plan.cells[0].backups] == [101]
+    assert _diversity_plan(rows).planned == 3
+
+
+def test_clean_duplicate_still_precedes_dirty_novel_combination() -> None:
+    rows = [_diversity_case(100, 10, 20),
+            _diversity_case(101, 10, 20, bridge="native"),
+            _diversity_case(1, 11, 21, clean=False)]
+    assert [r.episode for r in _diversity_plan(rows).primaries] == [100, 101, 1]
+
+
+def test_diversity_order_is_input_independent_and_limit_is_prefix() -> None:
+    rows = [_diversity_case(100 + i, 10 + i // 3, 20 + i % 3) for i in range(9)]
+    full = _diversity_plan(rows)
+    reversed_plan = _diversity_plan(list(reversed(rows)))
+    limited = _diversity_plan(rows, limit=4)
+    assert full.primaries == reversed_plan.primaries
+    assert limited.primaries == full.primaries[:4]
+    assert limited.cells[0].backups == full.primaries[4:]
+
+
+def test_diversity_counts_mothers_already_selected_as_whole() -> None:
+    rows = [_diversity_case(100, 10, 20), _diversity_case(101, 11, 21)]
+    whole = _whole(3, "task4", [10])
+    whole[0]["clean"] = False
+    plan = _diversity_plan(rows, whole=whole)
+    assert [r.episode for r in plan.primaries] == [10, 101, 100]
+
+
+def test_whole_quality_rank_is_not_replaced_by_diversity() -> None:
+    whole = _whole(3, "task4", [20, 10])
+    whole[0]["rank"] = [-1.0]
+    whole[1]["rank"] = [0.0]
+    assert [r.episode for r in _diversity_plan([], whole=whole).primaries] == [20, 10]
+
+
+def test_perturbations_balance_mothers_before_variants() -> None:
+    rows = []
+    for episode, mother in [(100, 10), (101, 10), (102, 11)]:
+        row = _diversity_case(episode, mother, 20)
+        row["source"] = SOURCE_PERTURBED
+        row["sources"] = [{"source_task": "task4", "episode": mother,
+                           "tool_shift_mm": [float(episode - 100), 0.0]}]
+        rows.append(row)
+    assert [r.episode for r in _diversity_plan(rows).primaries] == [100, 102, 101]
+
+
 def test_collect_dry_run_writes_the_plan(tmp_path: Path, capsys) -> None:
     screen = tmp_path / "screen.json"
     screen.write_text(

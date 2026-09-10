@@ -724,6 +724,29 @@ def _make_microwave(layout: dict[str, Any]) -> PBenchScene:
     )
 
 
+def collection_arm_dynamics(kind: str) -> dict[str, float] | None:
+    """该场景在采集时用的机械臂动力学，和评测资产里的不同才返回。
+
+    四个任务的机械臂参数逐条比对过（dof damping / frictionloss / armature、
+    actuator kp / kv / forcerange、ctrlrange、jnt_range 与 opt.*），两端现在完全
+    一致，所以恒为 ``None``。2026-09-09 之前 desk01_v2 的专家会在
+    ``execute_episode_plan`` 里就地把前 5 个关节的 damping 抬到 2.0、actuator kv
+    抬到 4.0，那个覆盖已经删了，`--arm-dynamics collect` 随之退化成历史开关。
+    """
+    del kind
+    return None
+
+
+def apply_collection_arm_dynamics(scene: PBenchScene) -> dict[str, Any]:
+    """把评测场景的机械臂改成该任务采集时的那一套，让两端跑同一个机械臂。"""
+    overrides = collection_arm_dynamics(scene.kind)
+    if overrides is None:
+        return {"kind": scene.kind, "applied": False}
+    scene.model.dof_damping[scene.arm.dadr[:5]] = overrides["joint_damping"]
+    scene.model.actuator_biasprm[scene.arm.aids[:5], 2] = -overrides["actuator_kv"]
+    return {"kind": scene.kind, "applied": True, **overrides}
+
+
 def make_scene(task_id: str, layout: dict[str, Any]) -> PBenchScene:
     if task_id == "1-1":
         scene = _make_tic_tac_toe(layout)
@@ -742,6 +765,8 @@ __all__ = [
     "TABLE_RGBA_ORANGE",
     "TABLE_RGBA_WHITE",
     "PBenchScene",
+    "apply_collection_arm_dynamics",
+    "collection_arm_dynamics",
     "make_scene",
     "table_rgba_for_task",
 ]

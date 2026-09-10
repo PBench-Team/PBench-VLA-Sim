@@ -4,6 +4,16 @@ A segment is still a view.  This copies the contact joints (approach plateau
 through release, plus a short original retreat) and fills the remaining gap
 with the same joint-space ramp the replay uses to leave home.  It is not a
 collision-free transit planner.
+
+Return-to-home is not part of a stitched sub-trajectory.  Mother clips often
+end by driving back to rest; last mechanism windows used to span to that clip
+end, and ``home`` / ``linked_home`` used to detour through
+``ROBOT_INITIAL_QPOS_RAD`` between groups.  Both concatenated a rest visit
+into the middle of the same task.  Replay already ramps home around the
+finished clip, so this module drops trailing rest and uses a direct joint
+ramp at every group boundary.  ``native`` additionally retains the mother's
+pre-contact approach, preserves adjacent same-mother steps, and rejects rest
+visits instead of admitting a task-internal homing detour.
 """
 
 from __future__ import annotations
@@ -14,6 +24,7 @@ from typing import Sequence
 import numpy as np
 
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
+from tasks.toaster_v2.catalog import BreadTransfer, get_task
 from tasks.toaster_v2.replay.clips import Anchor, RealClip
 from tasks.toaster_v2.replay.segments import PLATEAU_LEAD_FRAMES, Segment
 
@@ -25,24 +36,23 @@ STITCH_EPISODE_BASE = 1_000_000
 # does not import MuJoCo.  Covers the warp trail after release and lifts the
 # pads off the placed slice before the joint-space bridge.
 RETREAT_FRAMES = 12
+# Arm max-norm below this is a rest visit.  Real clips settle around 0.23 rad
+# of ``ROBOT_INITIAL_QPOS_RAD``; 0.35 still ignores workspace motion.
+HOME_RETURN_DIST_RAD = 0.35
 BRIDGE_DIRECT = "direct"
 BRIDGE_HOME = "home"
 BRIDGE_LINKED_DIRECT = "linked_direct"
 BRIDGE_LINKED_HOME = "linked_home"
+BRIDGE_NATIVE = "native"
+# Preserve one second of the mother's approach before the contact plateau.
+NATIVE_APPROACH_SECONDS = 1.0
 BRIDGE_MODES = (
     BRIDGE_DIRECT,
     BRIDGE_HOME,
     BRIDGE_LINKED_DIRECT,
     BRIDGE_LINKED_HOME,
+    BRIDGE_NATIVE,
 )
-
-
-def _bridge_base(bridge: str) -> str:
-    if bridge == BRIDGE_LINKED_DIRECT:
-        return BRIDGE_DIRECT
-    if bridge == BRIDGE_LINKED_HOME:
-        return BRIDGE_HOME
-    return bridge
 
 
 def _linked_pair(previous: Segment, current: Segment) -> bool:
@@ -98,12 +108,40 @@ def stitch_episode(
     return 3_000_000 + (digest % 700_000_000)
 
 
+def _arm_home_dist(joints: np.ndarray) -> np.ndarray:
+    home = np.asarray(ROBOT_INITIAL_QPOS_RAD[:GRIP_JOINT], dtype=float)
+    arm = np.asarray(joints[..., :GRIP_JOINT], dtype=float)
+    return np.max(np.abs(arm - home), axis=-1)
+
+
+def _trim_return_home(clip: RealClip, first: int, end: int) -> int:
+    """Drop trailing frames that have already driven back to rest.
+
+    Last mechanism steps split the remainder of the mother clip, so
+    ``segment.last_frame`` is often the clip end and includes the original
+    homing.  Keep a short retreat after the last workspace pose; replay adds
+    the episode-level return home.
+    """
+
+    first = int(first)
+    end = int(end)
+    if end <= first:
+        return end
+    dist = _arm_home_dist(clip.joints_rad[first : end + 1])
+    away = np.where(dist > HOME_RETURN_DIST_RAD)[0]
+    if away.size == 0:
+        return first
+    cut = first + int(away[-1]) + RETREAT_FRAMES
+    return min(end, max(cut, first))
+
+
 def retreat_last_frame(clip: RealClip, segment: Segment) -> int:
     """Last mother-clip frame copied after this contact window.
 
     Stops before the next grasp's approach plateau on the same clip, and at
     the clip end.  A window that already sits against the next approach
-    copies no extra frames.
+    copies no extra frames.  Trailing return-to-home on the mother clip is
+    not copied.
     """
 
     last = int(segment.last_frame)
@@ -115,7 +153,7 @@ def retreat_last_frame(clip: RealClip, segment: Segment) -> int:
     ]
     if later:
         end = min(end, max(min(later) - 1, last))
-    return end
+    return _trim_return_home(clip, int(segment.first_frame), end)
 
 
 def _copy_joints(clip: RealClip, first: int, last: int) -> np.ndarray:
@@ -131,6 +169,37 @@ def _copy_joints(clip: RealClip, first: int, last: int) -> np.ndarray:
     chunk = np.asarray(clip.joints_rad[first : last + 1], dtype=float).copy()
     chunk[:, GRIP_JOINT] -= float(clip.grip_bias_rad)
     return chunk
+
+
+def native_first_frame(clip: RealClip, segment: Segment) -> int:
+    """Keep the original approach without borrowing a preceding contact or home.
+
+    A ramp straight to the plateau can reach the bread from the side while
+    closing the jaws.  Retain the mother's approach instead; never cross its
+    previous release/retreat or a rest visit.  Mechanism windows already
+    include their approach and must not borrow another primitive.
+    """
+
+    first = int(segment.first_frame)
+    if segment.grasp_frame is None:
+        return first
+    if segment.step_index > 0 and not isinstance(
+        get_task(segment.source_task).steps[segment.step_index - 1], BreadTransfer
+    ):
+        return first
+    releases = [
+        int(anchor.frame) + RETREAT_FRAMES + 1
+        for anchor in clip.anchors
+        if anchor.kind == "release" and int(anchor.frame) < first
+    ]
+    lower = min(first, max(releases, default=0))
+    start = max(lower, first - int(round(clip.fps * NATIVE_APPROACH_SECONDS)))
+    visits = np.flatnonzero(
+        _arm_home_dist(clip.joints_rad[start:first]) <= HOME_RETURN_DIST_RAD
+    )
+    if visits.size:
+        start += int(visits[-1]) + 1
+    return start
 
 
 def _contact_anchors(clip: RealClip, segment: Segment) -> tuple[Anchor, ...]:
@@ -193,7 +262,7 @@ def stitch_clip(
         if int(clip.fps) != fps:
             raise ValueError("stitched clips must share fps")
 
-    linked = bridge in (BRIDGE_LINKED_DIRECT, BRIDGE_LINKED_HOME)
+    linked = bridge in (BRIDGE_LINKED_DIRECT, BRIDGE_LINKED_HOME, BRIDGE_NATIVE)
     groups: list[list[tuple[Segment, RealClip]]] = []
     for segment, clip in zip(segments, clips):
         if linked and groups and _linked_pair(groups[-1][-1][0], segment):
@@ -203,20 +272,31 @@ def stitch_clip(
 
     pieces: list[np.ndarray] = []
     anchors: list[Anchor] = []
-    base_bridge = _bridge_base(bridge)
     for index, group in enumerate(groups):
         first_segment, clip = group[0]
         last_segment = group[-1][0]
-        first = int(first_segment.first_frame)
-        chunk = _copy_joints(clip, first, retreat_last_frame(clip, last_segment))
+        first = (
+            native_first_frame(clip, first_segment)
+            if bridge == BRIDGE_NATIVE
+            else int(first_segment.first_frame)
+        )
+        last = retreat_last_frame(clip, last_segment)
+        if bridge == BRIDGE_NATIVE:
+            # Do not append the old trimmer's extra frames inside the rest
+            # region.  Never silently truncate a contact anchor.
+            dist = _arm_home_dist(clip.joints_rad[first:last + 1])
+            away = np.flatnonzero(dist > HOME_RETURN_DIST_RAD)
+            if not away.size:
+                raise ValueError("native segment contains only a rest pose")
+            last = first + int(away[-1])
+            contacts = [a.frame for s, _ in group for a in _contact_anchors(clip, s)]
+            if contacts and last < max(contacts):
+                raise ValueError("native home trimming would remove a contact")
+        chunk = _copy_joints(clip, first, last)
         if index > 0:
-            if base_bridge == BRIDGE_HOME:
-                pieces.append(
-                    joint_ramp(pieces[-1][-1], np.asarray(ROBOT_INITIAL_QPOS_RAD))
-                )
-                ramp = joint_ramp(np.asarray(ROBOT_INITIAL_QPOS_RAD), chunk[0])
-            else:
-                ramp = joint_ramp(pieces[-1][-1], chunk[0])
+            # ``home`` / ``linked_home`` used to ramp through rest here.
+            # That concatenated a return-home into the middle of the task.
+            ramp = joint_ramp(pieces[-1][-1], chunk[0])
             if len(ramp) > 1:
                 pieces.append(ramp[:-1])
         dest_start = int(sum(len(piece) for piece in pieces))
@@ -233,6 +313,10 @@ def stitch_clip(
         pieces.append(chunk)
 
     joints = np.vstack(pieces)
+    if bridge == BRIDGE_NATIVE and np.any(
+        _arm_home_dist(joints) <= HOME_RETURN_DIST_RAD
+    ):
+        raise ValueError("native trajectory crosses rest; choose another mother transition")
     return RealClip(
         episode=stitch_episode(segments, bridge=bridge),
         layout=layout_id,
@@ -252,11 +336,14 @@ __all__ = [
     "BRIDGE_LINKED_DIRECT",
     "BRIDGE_LINKED_HOME",
     "BRIDGE_MODES",
+    "BRIDGE_NATIVE",
     "GRIP_JOINT",
+    "HOME_RETURN_DIST_RAD",
     "MAX_JOINT_DELTA_PER_FRAME_RAD",
     "RETREAT_FRAMES",
     "STITCH_EPISODE_BASE",
     "joint_ramp",
+    "native_first_frame",
     "retreat_last_frame",
     "stitch_clip",
     "stitch_episode",
