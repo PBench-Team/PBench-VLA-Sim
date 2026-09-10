@@ -14,7 +14,6 @@ import numpy as np
 from so101_sim_robot.protocol.telemetry import timing_summary, utc_now
 from so101_sim_robot.simulation.control import (
     ACTION_INTERPOLATION_MODES,
-    ARM_DYNAMICS_MODES,
     INITIAL_SETTLE_PHYSICS_STEPS,
     PHYSICS_STEPS_PER_ACTION,
     advance_physics,
@@ -159,16 +158,9 @@ def run_trial(
     interpolation = str(control.get("action_interpolation", "hold"))
     if interpolation not in ACTION_INTERPOLATION_MODES:
         raise ValueError(f"unknown action_interpolation {interpolation!r}")
-    arm_dynamics = str(control.get("arm_dynamics", "eval"))
-    if arm_dynamics not in ARM_DYNAMICS_MODES:
-        raise ValueError(f"unknown arm_dynamics {arm_dynamics!r}")
     skip_remaining: str | None = None
     try:
         scene = make_scene(task_id, layout)
-        if arm_dynamics == "collect":
-            from .scenes import apply_collection_arm_dynamics
-
-            apply_collection_arm_dynamics(scene)
         if not math.isclose(float(scene.model.opt.timestep), 0.001, abs_tol=1e-12):
             raise ValueError(
                 f"PBench timestep must be 0.001, got {scene.model.opt.timestep}"
@@ -183,12 +175,8 @@ def run_trial(
         tracker.start_trial(scene.object_height)
         initial_state = scene.snapshot()
         observation_builder = ObservationBuilder(scene.env, scene.arm, metadata)
-        eef_controller = (
-            EefActionController(scene.model, scene.data, scene.arm)
-            if metadata["action_spec"]["representation"] == "eef_pose"
-            else None
-        )
-        if eef_controller is not None and interpolation != "hold":
+        uses_eef = metadata["action_spec"]["representation"] == "eef_pose"
+        if uses_eef and interpolation != "hold":
             raise ValueError(
                 "action_interpolation=linear needs joint actions: the EEF solver "
                 "reads the current sim state, so the next command cannot be "
@@ -256,6 +244,12 @@ def run_trial(
             )
             home_tracker = HomeTracker(tolerances)
             ema_target = scene.arm.qpos()
+            # Auto-home bypasses IK; seed each prompt from the settled arm.
+            eef_controller = (
+                EefActionController(scene.model, scene.data, scene.arm)
+                if uses_eef
+                else None
+            )
             prompt_start_frame = frame
             tracker.start_prompt(prompt["id"], scene.evaluate, scene.object_height)
             penalties.begin_prompt(prompt["id"], scene)

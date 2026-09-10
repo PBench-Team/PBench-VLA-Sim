@@ -6,10 +6,11 @@ import fcntl
 import json
 import shutil
 import tempfile
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -233,7 +234,7 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
         finally:
             recorder.close()
             env.close()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - preserve infrastructure failures in trials.
         return {
             "candidate_id": candidate_id,
             "layout_id": int(payload["layout_id"]),
@@ -281,7 +282,7 @@ def _run_jobs(
             candidate_id = str(payload["candidate_id"])
             try:
                 results[candidate_id] = future.result()
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - worker failures must stop collection.
                 results[candidate_id] = {
                     "candidate_id": candidate_id,
                     "layout_id": int(payload["layout_id"]),
@@ -320,7 +321,6 @@ def _pack_dataset(
     episode_rows: list[dict[str, Any]] = []
     stats_rows: list[dict[str, Any]] = []
     checksum_rows: list[dict[str, Any]] = []
-    trial_rows: list[dict[str, Any]] = []
     global_frame = 0
     for episode_index, row in enumerate(selected):
         staging = Path(str(row["staging_dir"]))
@@ -401,12 +401,26 @@ def _pack_dataset(
     _write_jsonl(meta_dir / "video_checksums.jsonl", checksum_rows)
     _write_json(meta_dir / "collection_plan.json", plan.to_dict())
 
-    attempt_index = 0
+    _write_trials(output_dir, trials, selected)
+    return {
+        "total_frames": global_frame,
+        "task_count": len(task_names),
+        "attempts": len(trials),
+    }
+
+
+def _write_trials(
+    output_dir: Path,
+    trials: Sequence[Mapping[str, Any]],
+    selected: Sequence[Mapping[str, Any]] = (),
+) -> None:
+    meta_dir = output_dir / "meta"
+    meta_dir.mkdir(parents=True, exist_ok=True)
+    trial_rows = []
     episode_of = {
         str(row["candidate_id"]): index for index, row in enumerate(selected)
     }
-    for trial in trials:
-        attempt_index += 1
+    for attempt_index, trial in enumerate(trials, start=1):
         accepted = bool(trial.get("accepted"))
         trial_rows.append(
             {
@@ -439,11 +453,6 @@ def _pack_dataset(
             }
         )
     _write_jsonl(meta_dir / "trials.jsonl", trial_rows)
-    return {
-        "total_frames": global_frame,
-        "task_count": len(task_names),
-        "attempts": len(trial_rows),
-    }
 
 
 def run_collect(
@@ -471,7 +480,7 @@ def run_collect(
         limit=limit,
     )
     if output_dir is None:
-        stamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d%H%M")
+        stamp = datetime.now().astimezone().strftime("%Y%m%d%H%M")
         output_dir = Path("artifacts/datasets/sim/toaster_v2") / f"{stamp}_inventory"
     output_dir = Path(output_dir)
     if output_dir.exists() and any(output_dir.iterdir()):
@@ -526,7 +535,6 @@ def run_collect(
         [payload_for(candidate) for candidate in plan.primaries],
         max_workers=max_workers,
     )
-    backup_jobs: list[dict[str, Any]] = []
     for cell in plan.cells:
         key = (cell.layout_id, cell.task_id)
         for candidate in cell.primaries:
@@ -536,27 +544,29 @@ def run_collect(
                 hard_failures.append(result)
             elif result.get("accepted"):
                 filled[key].append(result)
-        need = max(len(cell.primaries) - len(filled[key]), 0)
-        if need:
-            backup_jobs.extend(payload_for(candidate) for candidate in cell.backups[:need])
-
-    if backup_jobs and not hard_failures:
-        second = _run_jobs(backup_jobs, max_workers=max_workers)
-        used_backups: dict[tuple[int, str], int] = {key: 0 for key in filled}
+    _write_trials(output_dir, trials)
+    used_backups = {key: 0 for key in filled}
+    while not hard_failures:
+        backup_jobs = []
         for cell in plan.cells:
             key = (cell.layout_id, cell.task_id)
-            for candidate in cell.backups:
-                if len(filled[key]) >= len(cell.primaries):
-                    break
-                result = second.get(candidate.candidate_id)
-                if result is None:
-                    continue
-                trials.append(result)
-                used_backups[key] += 1
-                if result.get("hard_failure"):
-                    hard_failures.append(result)
-                elif result.get("accepted"):
-                    filled[key].append(result)
+            need = max(len(cell.primaries) - len(filled[key]), 0)
+            start = used_backups[key]
+            candidates = cell.backups[start:start + need]
+            backup_jobs.extend(payload_for(candidate) for candidate in candidates)
+            used_backups[key] += len(candidates)
+        if not backup_jobs:
+            break
+        results = _run_jobs(backup_jobs, max_workers=max_workers)
+        for payload in backup_jobs:
+            result = results[payload["candidate_id"]]
+            trials.append(result)
+            key = (int(payload["layout_id"]), str(payload["task_id"]))
+            if result.get("hard_failure"):
+                hard_failures.append(result)
+            elif result.get("accepted"):
+                filled[key].append(result)
+        _write_trials(output_dir, trials)
 
     selected: list[dict[str, Any]] = []
     for cell in plan.cells:

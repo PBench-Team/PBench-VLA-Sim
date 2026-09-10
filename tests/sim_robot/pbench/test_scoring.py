@@ -176,6 +176,35 @@ def test_mechanism_satisfied_at_prompt_start_is_preconditioned() -> None:
     assert result["latched"] is False
 
 
+@pytest.mark.parametrize("completed", [(2, 3), (0, 2, 3)])
+def test_order_penalty_compares_only_completed_nodes(completed) -> None:
+    nodes = [
+        {
+            "id": f"node_{index}",
+            "kind": "other",
+            "weight": 0.25,
+            "depends_on": [],
+            "order_index": index,
+        }
+        for index in range(4)
+    ]
+    tracker = MilestoneTracker([{"id": "toast", "nodes": nodes}])
+    active = set()
+
+    def evaluate(node):
+        return node["id"] in active, {}
+
+    for step, index in enumerate(completed):
+        active.add(f"node_{index}")
+        for frame in range(step * 3 + 1, step * 3 + 4):
+            tracker.observe("toast", frame, evaluate)
+    tracker.finish_prompt("toast", len(completed) * 3 + 1, evaluate)
+    order = tracker.apply_order_penalty("toast")
+    assert order["actual"] == order["canonical"] == [f"node_{i}" for i in completed]
+    assert order["penalized_nodes"] == []
+    assert tracker.score == pytest.approx(len(completed) * 0.25)
+
+
 def test_order_penalty_uses_latch_order_and_penalties_multiply() -> None:
     nodes = [
         {

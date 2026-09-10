@@ -110,4 +110,8 @@ python -m tasks.toaster_v2 collect \
 
 候选排序使用 `quality_then_source_diversity_v1`：来源优先级仍为 whole → stitched → perturbed，来源内部保持 clean 优先与已有质量评分。仅在同等质量内，先减少相同母片段组合重复，再优先覆盖少用的步骤来源、平衡复用次数；最后以 episode ID 决定顺序。同一组合的不同 bridge、同一母轨迹的不同扰动不视为独立来源，但不会删除，库存不足时仍可入选。计数逐格独立，并考虑已选 whole 的母 episode；备选继续相同排序。这是来源多样性，不是几何轨迹距离优化。
 
+采集回放失败时按候选顺序逐轮补采，直到填满本次计划、耗尽备用或遇到基础设施错误。
+每轮完成后保存 `meta/trials.jsonl`；即使全部失败或打包失败也保留 attempt 明细。
+只有打包成功后才回填 `episode_index`，未入库的 attempt 保持 `null`。
+
 无显示的服务器上设 `MUJOCO_GL=egl`。产物写到 `artifacts/tasks/toaster_v2/`。

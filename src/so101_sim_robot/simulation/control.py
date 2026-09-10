@@ -16,8 +16,6 @@ PHYSICS_STEPS_PER_ACTION = 40
 PHYSICS_STEPS_PER_CONTROL_TICK = 20
 INITIAL_SETTLE_PHYSICS_STEPS = 250
 ACTION_INTERPOLATION_MODES = ("hold", "linear")
-# 评测用哪一套机械臂动力学：资产里的，还是该任务采集时就地改过的那一套。
-ARM_DYNAMICS_MODES = ("eval", "collect")
 
 
 def derive_inference_seed(root_seed: int, episode_id: str, chunk_index: int) -> int:
@@ -62,9 +60,8 @@ def command_segments(
     ``next_command`` 为 None 时（执行片段的最后一个动作，下一块还没推理出来）
     退回保持。
 
-    这个假设只在斜坡段成立。段边界、夹爪跳变处不成立；desk01_v2 的专家本来就按
-    40 ms 保持，中间那一拍等于 ``command`` 而不是中点，对它用 ``linear`` 只会凭空
-    引入误差。所以这是个显式开关，不是默认值。
+    四个任务的专家现在都按 20 ms 更新控制，但这个假设只在斜坡段成立，
+    段边界、夹爪跳变处不成立。所以这是个显式开关，不是默认值。
     """
     if mode not in ACTION_INTERPOLATION_MODES:
         raise ValueError(f"unknown action interpolation mode {mode!r}")
@@ -81,7 +78,6 @@ def command_segments(
 
 __all__ = [
     "ACTION_INTERPOLATION_MODES",
-    "ARM_DYNAMICS_MODES",
     "INITIAL_SETTLE_PHYSICS_STEPS",
     "PHYSICS_STEPS_PER_ACTION",
     "PHYSICS_STEPS_PER_CONTROL_TICK",

@@ -113,6 +113,67 @@ class _Video:
         self.path.write_bytes(b"video")
 
 
+def test_eef_prompt_after_auto_home_starts_from_current_arm(monkeypatch, tmp_path):
+    scene = _Scene()
+    scene_module = ModuleType("so101_sim_robot.pbench.scenes")
+    scene_module.make_scene = lambda *_args: scene
+    base_module = ModuleType("tasks.common.scene_base")
+    base_module.ROBOT_INITIAL_QPOS_RAD = np.zeros(6)
+    monkeypatch.setitem(sys.modules, "so101_sim_robot.pbench.scenes", scene_module)
+    monkeypatch.setitem(sys.modules, "tasks.common.scene_base", base_module)
+    monkeypatch.setattr(runner, "ObservationBuilder", _ObservationBuilder)
+    monkeypatch.setattr(runner, "CompositeVideoWriter", _Video)
+    seeds = []
+
+    class Controller:
+        def __init__(self, _model, _data, arm):
+            self.previous_command = arm.qpos()
+
+        def solve(self, _action):
+            seeds.append(self.previous_command.copy())
+            return SimpleNamespace(command=np.full(6, 0.2), clipped=False)
+
+        def commit(self, command):
+            self.previous_command = command.copy()
+
+    def advance(_model, data, _steps):
+        scene.arm.current = data.ctrl.copy()
+
+    def auto_home(_scene, _home, _tolerances, *, capture):
+        scene.data.ctrl[:] = 0.0
+        scene.arm.current[:] = 0.0
+        capture()
+        return {"success": True, "interpolation_frames": 1, "follow_frames": 0}
+
+    class Worker:
+        def request(self, kind, _payload):
+            return {"actions": [[0.0] * 7]} if kind == "infer" else {}
+
+    monkeypatch.setattr(runner, "EefActionController", Controller)
+    monkeypatch.setattr(runner, "advance_physics", advance)
+    monkeypatch.setattr(runner, "auto_home", auto_home)
+    result, error = runner.run_trial(
+        task_id="1-2", round_id=1, layout={}, trial_hash="eef-reset", worker=Worker(),
+        rule={"prompts": [
+            {"id": name, "text": name, "gate": [], "nodes": [], "max_duration_s": 0.04}
+            for name in ("first", "second")
+        ]},
+        metadata={
+            "action_spec": {"representation": "eef_pose", "dim": 7},
+            "chunk_size": 1, "capabilities": {"inference_seed": False},
+        },
+        output_dir=tmp_path,
+        control={
+            "execute_horizon": 1, "action_ema_alpha": 1.0,
+            "home_tolerances_rad": [0.04] * 6, "max_duration_s": None,
+        },
+    )
+    assert error is None
+    assert len(result["prompts"]) == len(seeds) == 2
+    assert all(prompt["return_method"] == "runner" for prompt in result["prompts"])
+    np.testing.assert_array_equal(seeds, np.zeros((2, 6)))
+
+
 @pytest.mark.parametrize("unreachable", [False, True], ids=["reachable", "unreachable"])
 def test_eef_trial_executes_bounded_ik_commands(
     monkeypatch, tmp_path: Path, unreachable: bool

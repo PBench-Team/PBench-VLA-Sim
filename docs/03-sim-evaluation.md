@@ -94,15 +94,7 @@ uv run so101-sim-robot benchmark ... \
 
 **机械臂参数：已经没有差异。** 四个任务的机械臂参数逐条比对过（dof damping /
 frictionloss / armature、actuator kp / kv / forcerange、ctrlrange、jnt_range 与
-`opt.*`），两端完全一致。desk01_v2 的专家原本会在 `execute_episode_plan` 里就地把
-前 5 个关节的 damping 抬到 2.0、actuator kv 抬到 4.0，2026-09-09 删掉了：D4 上的
-2×2 消融显示，下发节拍统一到 20 ms 之后高阻尼只剩 1.5 倍减抖收益，却换来 23% 的
-跟踪滞后、desk01_v2 独有的特例和 toaster 跟不动的标定耦合
-（`artifacts/tasks/desk01_v2/202609092124_arm_damping_ablation/`）。
-
-`--arm-dynamics collect` 因此退化成历史开关：它现在什么都不改，只是让老的输出目录
-名和 `--resume` 继续可用。比对脚本
-`artifacts/tasks/common/202609091657_control_cadence_ablation/arm_parameter_audit.py`。
+`opt.*`），两端完全一致，统一使用场景资产中的参数，不再提供动力学覆盖开关。
 
 **下发节拍：仍然不一致**，见下节。
 
@@ -159,6 +151,7 @@ Provider 握手和推理路径，属于不可变配置。
 ```
 
 `--resume` 与 `--output-dir` 不能同时使用。并行数和 EGL 设备可以调整，固定批推理配置不能改变。
+包含已移除动力学覆盖字段的旧配置需新建输出目录运行，不自动改写旧结果。
 
 
 ## 布局合同
@@ -197,6 +190,9 @@ Provider 握手和推理路径，属于不可变配置。
 
 一个 `task_id + round` 只创建一次 MuJoCo 环境、写一条结果和一个三相机 MP4。每个 prompt
 开始前只 reset Worker 的 prompt/session 状态，不重置物体或机构。
+EEF 控制器每条 prompt 从当前静置后的关节姿态初始化 IK 种子，prompt 内持续使用实际下发
+命令维持解支连续性。旧版跨 prompt 沿用回位前 IK 种子的 EEF 评测应新建输出目录重跑，
+不要复用其已完成 trial。
 
 策略必须先离开 home 区域，之后六关节全部进入容差并连续保持 25 个 25 Hz 帧，才算策略回位。
 策略回位立即结束当前 prompt，已锁定的部分分保留。超时后停止计分，Runner 使用 smoothstep

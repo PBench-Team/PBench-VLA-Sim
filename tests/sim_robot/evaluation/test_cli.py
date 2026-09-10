@@ -99,7 +99,6 @@ def test_action_interpolation_rejects_unknown_modes() -> None:
         parse_args([*BASE, "--action-interpolation", "spline"])
 
 
-def test_arm_dynamics_defaults_to_eval_and_accepts_collect() -> None:
-    assert parse_args(BASE).arm_dynamics == "eval"
-    args = parse_args([*BASE, "--arm-dynamics", "collect"])
-    assert args.arm_dynamics == "collect"
+def test_obsolete_arm_dynamics_option_is_rejected() -> None:
+    with pytest.raises(SystemExit):
+        parse_args([*BASE, "--arm-dynamics", "collect"])
