@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from tasks.assets.toaster.model import ToasterScene, compile_model
-from tasks.common.scene_base import ROBOT_JOINT_NAMES
 from tasks.toaster_v2.instance import ToasterInstance, apply_instance
 from tasks.toaster_v2.layout import DEFAULT_LAYOUT_ID, scene_for_layout
 
@@ -16,13 +15,12 @@ if TYPE_CHECKING:
     import mujoco
 
 DEFAULT_SCENE = scene_for_layout(DEFAULT_LAYOUT_ID)
-TOASTER_ARM_JOINT_NAMES = ROBOT_JOINT_NAMES[:5]
 
 
 @dataclass
 class ToasterEnv:
-    model: "mujoco.MjModel"
-    data: "mujoco.MjData"
+    model: mujoco.MjModel
+    data: mujoco.MjData
     scene: ToasterScene
     instance: ToasterInstance | None = None
     _camera_renderer: Any = field(default=None, init=False, repr=False)
@@ -74,31 +72,8 @@ def make_env(
     return env
 
 
-def arm_dynamics_snapshot(model: "mujoco.MjModel") -> dict[str, Any]:
-    """Return the resolved Menagerie dynamics without overriding the asset."""
-
-    import mujoco
-
-    joints: dict[str, dict[str, float]] = {}
-    for name in TOASTER_ARM_JOINT_NAMES:
-        joint_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
-        actuator_id = mujoco.mj_name2id(
-            model,
-            mujoco.mjtObj.mjOBJ_ACTUATOR,
-            name,
-        )
-        joints[name] = {
-            "actuator_kp": float(model.actuator_gainprm[actuator_id, 0]),
-            "actuator_kv": float(-model.actuator_biasprm[actuator_id, 2]),
-            "joint_damping": float(model.dof_damping[model.jnt_dofadr[joint_id]]),
-        }
-    return {"source": "SO101_menagerie_asset", "joints": joints}
-
-
 __all__ = [
     "DEFAULT_SCENE",
-    "TOASTER_ARM_JOINT_NAMES",
     "ToasterEnv",
-    "arm_dynamics_snapshot",
     "make_env",
 ]

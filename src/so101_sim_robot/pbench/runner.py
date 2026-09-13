@@ -13,12 +13,10 @@ import numpy as np
 
 from so101_sim_robot.protocol.telemetry import timing_summary, utc_now
 from so101_sim_robot.simulation.control import (
-    ACTION_INTERPOLATION_MODES,
     INITIAL_SETTLE_PHYSICS_STEPS,
     PHYSICS_STEPS_PER_ACTION,
     advance_physics,
     apply_action_ema,
-    command_segments,
     derive_inference_seed,
     validate_actions,
 )
@@ -130,6 +128,9 @@ def run_trial(
     output_dir: Path,
     control: dict[str, Any],
 ) -> tuple[dict[str, Any], Exception | None]:
+    if "action_interpolation" in control:
+        raise ValueError("action_interpolation is no longer supported; actions hold for 40 ms")
+
     from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 
     from .scenes import make_scene
@@ -155,9 +156,6 @@ def run_trial(
     started = time.perf_counter()
     home = np.asarray(ROBOT_INITIAL_QPOS_RAD, dtype=np.float64)
     tolerances = np.asarray(control["home_tolerances_rad"], dtype=np.float64)
-    interpolation = str(control.get("action_interpolation", "hold"))
-    if interpolation not in ACTION_INTERPOLATION_MODES:
-        raise ValueError(f"unknown action_interpolation {interpolation!r}")
     skip_remaining: str | None = None
     try:
         scene = make_scene(task_id, layout)
@@ -176,12 +174,6 @@ def run_trial(
         initial_state = scene.snapshot()
         observation_builder = ObservationBuilder(scene.env, scene.arm, metadata)
         uses_eef = metadata["action_spec"]["representation"] == "eef_pose"
-        if uses_eef and interpolation != "hold":
-            raise ValueError(
-                "action_interpolation=linear needs joint actions: the EEF solver "
-                "reads the current sim state, so the next command cannot be "
-                "resolved one tick early"
-            )
         temporary_video.parent.mkdir(parents=True, exist_ok=True)
         temporary_video.unlink(missing_ok=True)
         video = CompositeVideoWriter(temporary_video)
@@ -281,8 +273,7 @@ def run_trial(
                 remaining = max_frames - (frame - prompt_start_frame)
                 execute = min(control["execute_horizon"], remaining)
                 returned_home = False
-                executed = actions[:execute]
-                for position, action in enumerate(executed):
+                for action in actions[:execute]:
                     if eef_controller is None:
                         command, clipped = _joint_command(
                             scene, action, ema_target, control["action_ema_alpha"]
@@ -300,27 +291,11 @@ def run_trial(
                             scene.arm.hi,
                         )
                     clipped_action_steps += int(clipped)
-                    # 关节动作的解算是纯函数，所以下一拍的命令可以提前算出来，
-                    # 而且和下一轮真正下发的完全一致。片段最后一个动作没有后继，
-                    # command_segments 会自己退回保持。
-                    follower = (
-                        _joint_command(
-                            scene,
-                            executed[position + 1],
-                            command,
-                            control["action_ema_alpha"],
-                        )[0]
-                        if interpolation == "linear" and position + 1 < len(executed)
-                        else None
-                    )
                     ema_target = command.copy()
                     if eef_controller is not None:
                         eef_controller.commit(command)
-                    for ctrl, steps in command_segments(
-                        command, follower, interpolation
-                    ):
-                        scene.data.ctrl[scene.arm.aids] = ctrl
-                        advance_physics(scene.model, scene.data, steps)
+                    scene.data.ctrl[scene.arm.aids] = command
+                    advance_physics(scene.model, scene.data, PHYSICS_STEPS_PER_ACTION)
                     frame += 1
                     video.capture(scene.env)
                     tracker.observe(prompt["id"], frame, scene.evaluate)

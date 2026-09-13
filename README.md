@@ -16,7 +16,6 @@ src/so101_sim_robot/
 ├── protocol/             # so101-sim-policy-v1 合同
 ├── providers/            # Provider API、registry 与模型专属 Worker
 └── runtime/              # Broker、IPC、framing、supervisor 与 Worker 基建
-real_world/               # 真机数据说明与评测代码；数据集不进 Git
 tests/sim_robot/          # 与上述生产包镜像组织的评测框架测试
 configs/                  # 服务器部署配置示例
 docs/                     # 项目说明
@@ -55,7 +54,7 @@ uv sync --extra dev
 ```
 
 使用 `uv run so101-sim-robot benchmark --suite pbench_v1` 运行显式布局的 9×3
-连续任务评测。旧 `run`、train-seen/heldout 抽样和布局 seed 已从 CLI 移除。
+连续任务评测。
 
 协议、部署配置与运行示例见 [`docs/03-sim-evaluation.md`](docs/03-sim-evaluation.md)。
 

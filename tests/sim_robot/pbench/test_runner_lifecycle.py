@@ -820,7 +820,7 @@ def test_state_gate_binds_runtime_target_for_following_prompt(
 
 
 class _RampWorker:
-    """每次都给同一条斜坡，方便断言窗口里下发的两段 ctrl。"""
+    """Return a fixed ramp so command timing is visible across chunk boundaries."""
 
     def request(self, message_type: str, payload: dict) -> dict:
         if message_type == "reset":
@@ -832,8 +832,12 @@ class _RampWorker:
         return {"actions": actions, "timing": {}}
 
 
-def test_linear_interpolation_splits_each_action_into_two_20_ms_ticks(
-    monkeypatch, tmp_path: Path
+@pytest.mark.parametrize(
+    ("horizon", "commands"),
+    [(1, [0.1] * 5), (3, [0.1, 0.2, 0.3, 0.1, 0.2]), (8, [0.1, 0.2, 0.3, 0.4, 0.5])],
+)
+def test_each_action_holds_for_40_ms_across_chunk_boundaries(
+    monkeypatch, tmp_path: Path, horizon: int, commands: list[float]
 ) -> None:
     scene = _Scene()
     scene_module = ModuleType("so101_sim_robot.pbench.scenes")
@@ -893,98 +897,31 @@ def test_linear_interpolation_splits_each_action_into_two_20_ms_ticks(
         },
         output_dir=tmp_path,
         control={
-            "execute_horizon": 3,
+            "execute_horizon": horizon,
             "action_ema_alpha": 1.0,
             "inference_seed": 42,
             "home_tolerances_rad": [0.04] * 6,
             "max_duration_s": 0.2,
-            "action_interpolation": "linear",
         },
     )
     assert error is None
-    # 初始沉降一段，之后 5 帧策略动作：前两块各执行 3、2 个动作，每块最后一个
-    # 动作没有后继，退回 40 ms 保持。
     assert schedule[0] == (0.0, runner.INITIAL_SETTLE_PHYSICS_STEPS)
-    assert schedule[1:9] == [
-        (0.1, 20),
-        (0.15, 20),
-        (0.2, 20),
-        (0.25, 20),
-        (0.3, 40),
-        (0.1, 20),
-        (0.15, 20),
-        (0.2, 40),
-    ]
+    assert schedule[1:6] == [(command, 40) for command in commands]
     assert result["prompts"][0]["policy_frames"] == 5
 
 
-def test_hold_is_still_the_default_and_keeps_one_step_per_action(
-    monkeypatch, tmp_path: Path
+def test_saved_interpolation_job_cannot_replay_with_changed_action_semantics(
+    tmp_path: Path,
 ) -> None:
-    scene = _Scene()
-    scene_module = ModuleType("so101_sim_robot.pbench.scenes")
-    scene_module.make_scene = lambda _task_id, _layout: scene  # type: ignore[attr-defined]
-    base_module = ModuleType("tasks.common.scene_base")
-    base_module.ROBOT_INITIAL_QPOS_RAD = np.zeros(6)  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "so101_sim_robot.pbench.scenes", scene_module)
-    monkeypatch.setitem(sys.modules, "tasks.common.scene_base", base_module)
-    monkeypatch.setattr(runner, "ObservationBuilder", _ObservationBuilder)
-    monkeypatch.setattr(runner, "CompositeVideoWriter", _Video)
-    monkeypatch.setattr(
-        runner,
-        "auto_home",
-        lambda *_args, capture: (capture(), {
-            "success": True,
-            "interpolation_frames": 1,
-            "follow_frames": 25,
-        })[1],
-    )
-    schedule: list[tuple[float, int]] = []
-
-    def advance(_model, data, steps) -> None:
-        schedule.append((round(float(data.ctrl[0]), 6), int(steps)))
-        scene.arm.current = np.asarray(data.ctrl, dtype=float).copy()
-
-    monkeypatch.setattr(runner, "advance_physics", advance)
-    rule = {
-        "prompts": [
-            {
-                "id": "only",
-                "text": "only prompt",
-                "max_duration_s": 5.0,
-                "gate": [],
-                "nodes": [
-                    {
-                        "id": "node",
-                        "kind": "grasp",
-                        "weight": 1.0,
-                        "target": "piece",
-                        "depends_on": [],
-                    }
-                ],
-            }
-        ]
-    }
-    _, error = runner.run_trial(
-        task_id="2-1",
-        round_id=1,
-        rule=rule,
-        layout={},
-        trial_hash="hash",
-        worker=_RampWorker(),
-        metadata={
-            "action_spec": {"representation": "joint_position", "dim": 6},
-            "chunk_size": 26,
-            "capabilities": {"inference_seed": False},
-        },
-        output_dir=tmp_path,
-        control={
-            "execute_horizon": 3,
-            "action_ema_alpha": 1.0,
-            "inference_seed": 42,
-            "home_tolerances_rad": [0.04] * 6,
-            "max_duration_s": 0.2,
-        },
-    )
-    assert error is None
-    assert schedule[1:6] == [(0.1, 40), (0.2, 40), (0.3, 40), (0.1, 40), (0.2, 40)]
+    with pytest.raises(ValueError, match="action_interpolation is no longer supported"):
+        runner.run_trial(
+            task_id="2-1",
+            round_id=1,
+            rule={},
+            layout={},
+            trial_hash="old-linear-hash",
+            worker=None,
+            metadata={},
+            output_dir=tmp_path,
+            control={"action_interpolation": "linear"},
+        )

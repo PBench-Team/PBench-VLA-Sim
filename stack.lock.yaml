@@ -22,7 +22,6 @@ xiaomi_robotics:
   commit: 1de3d4bf9ee327994b74737c4df5b4b4fd79314a
 contracts:
   dataset: lerobot-v2.1-so101-radian-v1
-  legacy_policy_api: starvla-websocket-msgpack-v1
   sim_policy:
     current: so101-sim-policy-v2
     accepted:

@@ -25,7 +25,7 @@ tasks/
 
 `common/` 的边界：只放任何任务都能复用的东西 —— 实验台与相机 rig（`scene_base.py`）、
 机械臂控制（`arm.py`）、EEF 位姿换算（`eef_pose.py`）、容器无关的放置度量
-（`placement.py`）、LeRobot v2.1 写盘（`recorder.py`）、轨道相机录像（`video.py`）。
+（`placement.py`）、LeRobot v2.1 写盘（`recorder.py`）。
 凡是认识具体资产或任务语义的代码（成功判据的资产适配、抓放探针的形状偏移与阶段名）
 一律下沉到任务目录，`common/` 不得反向 import `tasks.assets.*` 或 `tasks.<task>.*`。
 
