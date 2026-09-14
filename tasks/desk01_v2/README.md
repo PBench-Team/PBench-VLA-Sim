@@ -34,19 +34,20 @@ segment 配额。
 ## 采集
 
 ```bash
-# 全量采集；输出根目录必须不存在
-MUJOCO_GL=egl uv run --locked python -m tasks.desk01_v2 collect \
-  --output-root /archive/public/pengkun/VLA/datasets_so101/sim/desk01_v2 \
-  --workers 3
+# 正式全量采集；最终输出为 <root>/desk01 单个合并数据集
+MUJOCO_GL=egl uv run --locked python -m tasks.collection collect \
+  --output-root ../artifacts/datasets/sim/<run>_desk_only \
+  --work-root ../artifacts/tasks/collection/<run>_desk_only \
+  --task desk01 --max-workers 3
 
-# 单个 task；输出到 <root>/D4/task0_lerobot_v21
+# 单个 task 仅用于专家调试；输出到 <root>/D4/task0_lerobot_v21
 MUJOCO_GL=egl uv run --locked python -m tasks.desk01_v2 collect \
-  --output-root /archive/public/pengkun/VLA/datasets_so101/sim/desk01_v2 \
+  --output-root ../artifacts/tasks/desk01_v2/<run>_single_task \
   --scene D4 --task 0
 ```
 
 单任务采集允许输出根目录已经存在，但目标 task 目录必须不存在。`--scene` 与 `--task` 必须
-同时给出；`--workers` 仅用于全量采集。
+同时给出；单任务目录不得作为正式训练数据发布。
 
 抖动验收是离线工具，不属于生产任务包：
 

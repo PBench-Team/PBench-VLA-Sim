@@ -385,11 +385,22 @@ class S2Recorder:
 
 
 class TicTacToePickPlaceProbe:
-    def __init__(self, env: TicTacToeEnv, recorder: S2Recorder):
+    def __init__(
+        self,
+        env: TicTacToeEnv,
+        recorder: S2Recorder,
+        *,
+        action_hold_frames: int = 1,
+    ):
         self.env = env
         self.model, self.data = env.model, env.data
         self.recorder = recorder
-        self.arm = Arm(self.model, self.data, recorder)
+        self.arm = Arm(
+            self.model,
+            self.data,
+            recorder,
+            action_hold_frames=action_hold_frames,
+        )
         self.grasp_refs = tuple(
             mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, name)
             for name in ("fixed_jaw_box4", "moving_jaw_box2")

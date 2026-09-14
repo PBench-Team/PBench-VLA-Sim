@@ -14,6 +14,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
+from tasks.common.cadence import CadenceConfig
 from tasks.common.recorder import (
     VIDEO_KEYS,
     LeRobotV21Writer,
@@ -47,7 +48,6 @@ from tasks.desk01_v2.collection_plan import (
     planned_tasks,
 )
 from tasks.desk01_v2.environment import make_env
-from tasks.desk01_v2.expert.execution import ACTION_HOLD_CONTROL_TICKS
 from tasks.desk01_v2.expert.fallback import execute_with_grasp_fallback
 from tasks.desk01_v2.expert.models import EpisodePlan
 from tasks.desk01_v2.layout import CUBOID_UPRIGHT_PROBABILITY
@@ -126,7 +126,8 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         raise ValueError(f"invalid task index for {args.scene_id}: {args.task_index}")
     task_index = args.task_index
 
-    writer = LeRobotV21Writer(args.output_dir, fps=DATASET_FPS)
+    cadence = args.cadence
+    writer = LeRobotV21Writer(args.output_dir, fps=cadence.dataset_fps)
     selected = []
     successes = 0
     executed_rollouts = 0
@@ -195,7 +196,9 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
                     recorder_factory=lambda env: DatasetSnapshotRecorder(
                         env,
                         targets,
+                        every=cadence.control_ticks_per_sample,
                     ),
+                    action_hold_frames=cadence.action_hold_control_ticks,
                 )
                 execution_dict = execution.to_dict()
                 execution_dict["recording_mode"] = RECORDING_MODE
@@ -404,7 +407,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         },
         "recording_mode": RECORDING_MODE,
         "observation_action_alignment": OBSERVATION_ACTION_ALIGNMENT,
-        "action_hold_control_ticks": ACTION_HOLD_CONTROL_TICKS,
+        **cadence.to_dict(),
         "eef_rotation_continuity": EEF_ROTATION_CONTINUITY,
         "recording_materializations": recording_materializations,
         "recording_materialization_failures": (recording_materialization_failures),
@@ -466,6 +469,8 @@ def _collect_task_to_dir(
     task_index: int,
     output_dir: Path,
     no_preview_videos: bool,
+    expert_hz: int,
+    dataset_fps: int,
 ) -> dict[str, Any]:
     task = get_task_plan(scene_id, task_index)
 
@@ -480,6 +485,8 @@ def _collect_task_to_dir(
             sampling_mode=str(segment["sampling_mode"]),
             layout_id=str(segment["layout_id"]),
             no_preview_videos=no_preview_videos,
+            expert_hz=expert_hz,
+            dataset_fps=dataset_fps,
         )
 
     segments = task["segments"]
@@ -512,6 +519,8 @@ def collect_task(
     task_index: int,
     *,
     no_preview_videos: bool = False,
+    expert_hz: int = 50,
+    dataset_fps: int = DATASET_FPS,
 ) -> dict[str, Any]:
     """Collect one planned task into its canonical dataset path."""
     output_root = output_root.resolve()
@@ -524,6 +533,8 @@ def collect_task(
         task_index,
         output_dir,
         no_preview_videos,
+        expert_hz,
+        dataset_fps,
     )
 
 
@@ -532,6 +543,8 @@ def _collect_task_job(
     task_index: int,
     output_dir: Path,
     no_preview_videos: bool,
+    expert_hz: int,
+    dataset_fps: int,
 ) -> dict[str, Any]:
     return {
         "scene_id": scene_id,
@@ -542,6 +555,8 @@ def _collect_task_job(
             task_index,
             output_dir,
             no_preview_videos,
+            expert_hz,
+            dataset_fps,
         ),
     }
 
@@ -549,17 +564,28 @@ def _collect_task_job(
 def collect_all(
     output_root: Path,
     *,
+    staging_root: Path | None = None,
     workers: int = 1,
     no_preview_videos: bool = False,
+    expert_hz: int = 50,
+    dataset_fps: int = DATASET_FPS,
 ) -> dict[str, Any]:
-    """Collect all nine D1-D5 tasks from the frozen plan."""
+    """Collect all nine D1-D5 tasks and merge them into one dataset."""
     if workers <= 0:
         raise ValueError("workers must be positive")
+    CadenceConfig(expert_hz=expert_hz, dataset_fps=dataset_fps)
     output_root = output_root.resolve()
-    if output_root.exists():
-        raise FileExistsError(f"output root already exists: {output_root}")
+    staging_root = (
+        output_root.parent / f".{output_root.name}_task_shards"
+        if staging_root is None
+        else Path(staging_root).resolve()
+    )
+    if output_root.exists() or staging_root.exists():
+        raise FileExistsError(
+            f"output or task staging directory already exists: {output_root}"
+        )
     tasks = planned_tasks(load_collection_plan())
-    output_root.mkdir(parents=True)
+    staging_root.mkdir(parents=True)
     completed: list[dict[str, Any]] = []
     failures: list[dict[str, Any]] = []
 
@@ -582,13 +608,17 @@ def collect_all(
                     "error": f"{type(error).__name__}: {error}",
                 }
             )
-            print(f"failed collection task: {tag}: {error}", file=sys.stderr, flush=True)
+            print(
+                f"failed collection task: {tag}: {error}",
+                file=sys.stderr,
+                flush=True,
+            )
 
     jobs = [
         (
             scene_id,
             task_index,
-            output_root / scene_id / f"task{task_index}_lerobot_v21",
+            staging_root / scene_id / f"task{task_index}_lerobot_v21",
         )
         for scene_id, task_index, _ in tasks
     ]
@@ -596,7 +626,12 @@ def collect_all(
         for scene_id, task_index, output_dir in jobs:
             try:
                 result = _collect_task_job(
-                    scene_id, task_index, output_dir, no_preview_videos
+                    scene_id,
+                    task_index,
+                    output_dir,
+                    no_preview_videos,
+                    expert_hz,
+                    dataset_fps,
                 )
             except Exception as error:
                 record(scene_id, task_index, None, error)
@@ -611,6 +646,8 @@ def collect_all(
                     task_index,
                     output_dir,
                     no_preview_videos,
+                    expert_hz,
+                    dataset_fps,
                 ): (scene_id, task_index)
                 for scene_id, task_index, output_dir in jobs
             }
@@ -625,34 +662,72 @@ def collect_all(
 
     completed.sort(key=lambda row: (row["scene_id"], row["task_index"]))
     failures.sort(key=lambda row: (row["scene_id"], row["task_index"]))
-    summary = {
-        "schema": "desk01_v2_full_collection_v1",
+    expected_episodes = sum(
+        sum(int(segment["episodes"]) for segment in task["segments"])
+        for _, _, task in tasks
+    )
+    summary: dict[str, Any] = {
+        "schema": "desk01_v2_full_collection_v2",
         "task": "desk01_v2",
         "plan": str(PLAN_PATH),
         "output_root": str(output_root),
+        "staging_root": str(staging_root),
         "workers": min(workers, len(tasks)),
+        "cadence": {
+            "expert_hz": expert_hz,
+            "dataset_fps": dataset_fps,
+        },
         "requested_tasks": len(tasks),
-        "requested_episodes": sum(
-            sum(int(segment["episodes"]) for segment in task["segments"])
-            for _, _, task in tasks
-        ),
+        "requested_episodes": expected_episodes,
         "completed_tasks": len(completed),
         "successful_episodes": sum(
             int(row["manifest"].get("successful_episodes", 0))
             for row in completed
         ),
-        "complete": not failures and len(completed) == len(tasks),
+        "complete": False,
         "tasks": completed,
         "failures": failures,
     }
-    (output_root / "collection_summary.json").write_text(
-        json.dumps(summary, indent=2, ensure_ascii=False) + "\n"
-    )
     if failures:
+        (staging_root / "collection_summary.json").write_text(
+            json.dumps(summary, indent=2, ensure_ascii=False) + "\n"
+        )
         failed = ", ".join(
             f"{row['scene_id']}/task{row['task_index']}" for row in failures
         )
         raise RuntimeError(f"collection failed for: {failed}")
+
+    ordered_shards = [output_dir for _, _, output_dir in jobs]
+    try:
+        merged_manifest = merge_shards(
+            ordered_shards,
+            output_root,
+            expected_episodes=expected_episodes,
+        )
+    except Exception as error:
+        summary["merge_error"] = f"{type(error).__name__}: {error}"
+        (staging_root / "collection_summary.json").write_text(
+            json.dumps(summary, indent=2, ensure_ascii=False) + "\n"
+        )
+        raise
+
+    summary["merge"] = {
+        "successful_episodes": merged_manifest["successful_episodes"],
+        "num_shards": merged_manifest["num_shards"],
+        "total_tasks": len(
+            [
+                line
+                for line in (output_root / "meta" / "tasks.jsonl")
+                .read_text(encoding="utf-8")
+                .splitlines()
+                if line.strip()
+            ]
+        ),
+    }
+    summary["complete"] = True
+    (output_root / "meta" / "collection_summary.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False) + "\n"
+    )
     return summary
 
 

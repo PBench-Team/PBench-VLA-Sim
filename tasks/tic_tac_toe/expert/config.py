@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from tasks.common.cadence import CadenceConfig
+
 COLLECTION_SCHEMA = "tic_tac_toe_lerobot_v2.1_tricam_collection_v1"
 
 
@@ -33,6 +35,8 @@ class CollectionConfig:
     num_shards: int = 1
     limit: int | None = None
     overwrite: bool = False
+    expert_hz: int = 50
+    dataset_fps: int = 25
 
     def __post_init__(self) -> None:
         if not 1 <= self.max_grasp_attempts <= 6:
@@ -45,6 +49,14 @@ class CollectionConfig:
             raise ValueError("invalid shard configuration")
         if self.limit is not None and self.limit <= 0:
             raise ValueError("limit must be positive")
+        CadenceConfig(expert_hz=self.expert_hz, dataset_fps=self.dataset_fps)
+
+    @property
+    def cadence(self) -> CadenceConfig:
+        return CadenceConfig(
+            expert_hz=self.expert_hz,
+            dataset_fps=self.dataset_fps,
+        )
 
 
 __all__ = [

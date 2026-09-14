@@ -44,6 +44,7 @@ class Arm:
             raise ValueError("action_hold_frames must be positive")
         self.m, self.d, self.rec = model, data, recorder
         self.action_hold_frames = int(action_hold_frames)
+        self.control_tick_index = 0
         self.last_close_diagnostics = {}
         self.jids = np.array([mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, n)
                               for n in JOINTS])
@@ -299,15 +300,26 @@ class Arm:
                 mujoco.mj_step(self.m, self.d)
             if self.rec:
                 self.rec.capture(self.d)
+            self.control_tick_index += 1
+
+    def align_action_boundary(self) -> int:
+        """Hold the current target until the next expert-command boundary."""
+
+        remainder = self.control_tick_index % self.action_hold_frames
+        wait_frames = (-remainder) % self.action_hold_frames
+        if wait_frames:
+            self.step_frames(wait_frames)
+        return wait_frames
 
     def move_ctrl(self, target_ctrl, frames):
         if frames < 1:
             raise ValueError("frames must be positive")
-        start = self.d.ctrl[self.aids].copy()
-        target = np.clip(target_ctrl, self.lo, self.hi)
-        hold = getattr(self, "action_hold_frames", 1)
+        hold = self.action_hold_frames
         if frames % hold:
             raise ValueError("frames must be divisible by action_hold_frames")
+        self.align_action_boundary()
+        start = self.d.ctrl[self.aids].copy()
+        target = np.clip(target_ctrl, self.lo, self.hi)
         for elapsed in range(hold, frames + 1, hold):
             a = elapsed / frames
             self.d.ctrl[self.aids] = (1 - a) * start + a * target
@@ -499,6 +511,7 @@ class Arm:
             "required_consecutive_contact_ticks": confirm_ticks,
             "confirmed_contact_ticks": 0,
         }
+        self.align_action_boundary()
         for tick_index in range(max_frames // hold):
             if both_pads_contact():
                 if first_contact_tick is None:

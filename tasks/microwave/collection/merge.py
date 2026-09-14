@@ -13,6 +13,7 @@ from typing import Any, Mapping, Sequence
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from tasks.common.cadence import cadence_from_metadata
 from tasks.common.recorder import VIDEO_KEYS
 from tasks.microwave.catalog import TASKS
 from tasks.microwave.collection.validation import (
@@ -171,6 +172,7 @@ def _load_shards(shards: Sequence[Path]) -> list[dict[str, Any]]:
     loaded: list[dict[str, Any]] = []
     seen_task_indices: set[int] = set()
     quotas = _task_quotas()
+    expected_cadence: dict[str, Any] | None = None
     for source_position, raw_shard in enumerate(shards):
         shard = Path(raw_shard)
         manifest = _read_json(shard / "meta" / "collection_manifest.json")
@@ -192,6 +194,18 @@ def _load_shards(shards: Sequence[Path]) -> list[dict[str, Any]]:
             raise ValueError(f"shard {shard} manifest is missing {missing}")
         if manifest["schema"] != PLAN_SCHEMA:
             raise ValueError(f"shard {shard} schema is not the required {PLAN_SCHEMA}")
+        resolved_cadence = cadence_from_metadata(
+            manifest,
+            fallback_dataset_fps=int(info["fps"]),
+        )
+        cadence = resolved_cadence.to_dict()
+        manifest.update(cadence)
+        if resolved_cadence.dataset_fps != int(info["fps"]):
+            raise ValueError(f"shard {shard} manifest and info fps disagree")
+        if expected_cadence is None:
+            expected_cadence = cadence
+        elif cadence != expected_cadence:
+            raise ValueError("Microwave shards use different collection cadences")
         task_index = int(manifest["task_index"])
         if not 0 <= task_index < len(TASKS):
             raise ValueError(f"shard {shard} has invalid task_index {task_index}")
@@ -585,6 +599,15 @@ def merge_shards(
                 "observation_action_alignment"
             ),
             "action_hold_control_ticks": manifests[0].get("action_hold_control_ticks"),
+            "base_control_hz": manifests[0].get("base_control_hz"),
+            "expert_hz": manifests[0].get("expert_hz"),
+            "dataset_fps": manifests[0].get("dataset_fps"),
+            "control_ticks_per_sample": manifests[0].get(
+                "control_ticks_per_sample"
+            ),
+            "action_covers_full_sample_interval": manifests[0].get(
+                "action_covers_full_sample_interval"
+            ),
             "eef_rotation_continuity": manifests[0].get("eef_rotation_continuity"),
             "collection_wall_time_s": max(
                 float(source_manifest.get("collection_wall_time_s", 0.0))

@@ -9,6 +9,7 @@ import mujoco
 import numpy as np
 
 from tasks.common.arm import Arm
+from tasks.common.cadence import ACTION_HOLD_CONTROL_TICKS
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.microwave.catalog import MicrowaveTaskSpec, get_task
 from tasks.microwave.config import (
@@ -154,7 +155,9 @@ def _path_standoff_m(env: Any) -> float:
 
 def _scaled_frames(arm: Arm, frames: int) -> int:
     scale = float(getattr(arm, "microwave_tempo_scale", 1.0))
-    return max(1, int(round(frames * scale)))
+    scaled = max(1, round(frames * scale))
+    hold = int(getattr(arm, "action_hold_frames", 1))
+    return ((scaled + hold - 1) // hold) * hold
 
 
 def _site_at_joint(
@@ -1189,10 +1192,14 @@ def _turn_knob_wrist_segment(
             arm.lo[4],
             arm.hi[4],
         )
+        hold = int(getattr(arm, "action_hold_frames", 1))
         target_allocated_frames = max(
-            allocated_frames + 1,
-            int(round(total_frames * commanded / maximum_delta)),
+            allocated_frames + hold,
+            round(total_frames * commanded / maximum_delta),
         )
+        target_allocated_frames = (
+            (target_allocated_frames + hold - 1) // hold
+        ) * hold
         segment_frames = target_allocated_frames - allocated_frames
         allocated_frames = target_allocated_frames
         arm.move_ctrl(target, segment_frames)
@@ -2237,6 +2244,8 @@ def execute_expert(
     spec: MicrowaveTaskSpec,
     recorder: Any,
     episode_config: MicrowaveEpisodeConfig | None = None,
+    *,
+    action_hold_frames: int = ACTION_HOLD_CONTROL_TICKS,
 ) -> dict[str, Any]:
     try:
         registered = get_task(spec.task_id)
@@ -2253,7 +2262,12 @@ def execute_expert(
     if hasattr(env, "episode_config"):
         env.episode_config = episode_config
 
-    arm = Arm(env.model, env.data, recorder)
+    arm = Arm(
+        env.model,
+        env.data,
+        recorder,
+        action_hold_frames=action_hold_frames,
+    )
     bind_arm = getattr(recorder, "bind_arm", None)
     if bind_arm is not None:
         bind_arm(arm)

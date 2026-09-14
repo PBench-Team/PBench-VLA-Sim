@@ -133,6 +133,7 @@ def _run_pass(
     grip_squeeze_rad: float = 0.0,
     grip_approach_open: Sequence[tuple[int, int, float]] | None = None,
     widen_mechanisms: bool = False,
+    action_hold_control_ticks: int = 1,
 ) -> _Pass:
     """Drive one full replay from the home pose and score its final state.
 
@@ -141,6 +142,8 @@ def _run_pass(
     not earned by a failure and is never traded away by the keep-best.
     """
 
+    if action_hold_control_ticks < 1:
+        raise ValueError("action_hold_control_ticks must be positive")
     model, data = env.model, env.data
     actuators = np.array(
         [mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, n) for n in JOINTS]
@@ -183,23 +186,30 @@ def _run_pass(
     data.ctrl[actuators] = env.initial_qpos()
     mujoco.mj_forward(model, data)
 
+    control_tick_index = 0
+
     def advance() -> None:
+        nonlocal control_tick_index
         if recorder is not None and hasattr(recorder, "before_step"):
             recorder.before_step(data)
         for _ in range(SUBSTEPS):
             mujoco.mj_step(model, data)
         if recorder is not None:
             recorder.capture(data)
+        control_tick_index += 1
 
     if recorder is not None and hasattr(recorder, "set_stage"):
         recorder.set_stage("replay", target=None, step_index=None)
     for _ in range(SETTLE_FRAMES):
         advance()
+    for _ in range((-control_tick_index) % action_hold_control_ticks):
+        advance()
     # Read the starting scene once its contacts have settled: a slice is located
     # by the seat force holding it up, which is meaningless mid-bounce.
     initial_state = capture_task_state(env)
-    for target in targets:
-        data.ctrl[actuators] = target
+    for index, target in enumerate(targets):
+        if index % action_hold_control_ticks == 0:
+            data.ctrl[actuators] = target
         advance()
         trace.sample(data)
     for _ in range(FINAL_SETTLE_FRAMES):
@@ -399,6 +409,7 @@ def replay_task(
     clip: RealClip | None = None,
     recorder: Any | None = None,
     refine: bool = True,
+    action_hold_control_ticks: int = 1,
 ) -> ReplayResult:
     """Replay the reference real trajectory for one task and evaluate the result.
 
@@ -466,6 +477,7 @@ def replay_task(
             grip_squeeze_rad=squeeze,
             grip_approach_open=approach_open,
             widen_mechanisms=widen_mech,
+            action_hold_control_ticks=action_hold_control_ticks,
         )
 
     # One unrecorded pass locates the mechanism steps, which is the only way to
@@ -474,7 +486,14 @@ def replay_task(
     seed: dict[int, np.ndarray] = {}
     locked_phases = None
     if clip.mechanism_bias_m:
-        probe = _run_pass(env, spec, clip, {}, None)
+        probe = _run_pass(
+            env,
+            spec,
+            clip,
+            {},
+            None,
+            action_hold_control_ticks=action_hold_control_ticks,
+        )
         locked_phases = resolve_phases(clip, spec, probe.trace)
         seed = mechanism_bias_knots(spec, clip, locked_phases)
 
@@ -575,8 +594,8 @@ def replay_task(
 
 __all__ = [
     "ReplayResult",
-    "build_targets",
-    "replay_task",
     "_bucket_corrections",
     "_wide_correction",
+    "build_targets",
+    "replay_task",
 ]

@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from tasks.common.cadence import CadenceConfig
+
 
 @dataclass(frozen=True)
 class CollectionConfig:
@@ -21,6 +23,8 @@ class CollectionConfig:
     target_expert_success_rate: float = 0.80
     minimum_reliability_samples: int = 20
     no_preview_videos: bool = False
+    expert_hz: int = 50
+    dataset_fps: int = 25
 
     def __post_init__(self) -> None:
         if self.episodes <= 0:
@@ -37,4 +41,12 @@ class CollectionConfig:
             raise ValueError("target_expert_success_rate must be in [0, 1]")
         if self.minimum_reliability_samples <= 0:
             raise ValueError("minimum_reliability_samples must be positive")
+        CadenceConfig(expert_hz=self.expert_hz, dataset_fps=self.dataset_fps)
+
+    @property
+    def cadence(self) -> CadenceConfig:
+        return CadenceConfig(
+            expert_hz=self.expert_hz,
+            dataset_fps=self.dataset_fps,
+        )
 __all__ = ["CollectionConfig"]

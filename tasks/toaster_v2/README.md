@@ -93,6 +93,7 @@ python -m tasks.toaster_v2 perturb \
   --magnitude-mm 2 --sources-per-cell 3 \
   --max-workers 8 \
   --output-dir artifacts/tasks/toaster_v2/<timestamp>_perturb
+# 正式采集使用 tasks.collection；下列命令只用于候选库重建后的定向调试
 python -m tasks.toaster_v2 collect \
   --screen artifacts/tasks/toaster_v2/<timestamp>_clean_screen/screen.json \
   --stitch artifacts/tasks/toaster_v2/<timestamp>_task34_stitch/summary.json \

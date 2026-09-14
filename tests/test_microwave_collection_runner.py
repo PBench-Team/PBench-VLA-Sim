@@ -160,7 +160,9 @@ def test_ordinary_failure_retries_the_same_slot_and_renders_only_successes(
     _patch_four_slot_plan(tmp_path, monkeypatch)
     calls = []
 
-    def fake_execute(spec, planned):
+    def fake_execute(spec, planned, cadence):
+        assert cadence.expert_hz == 50
+        assert cadence.dataset_fps == 25
         calls.append((planned.plan_slot, planned.retry_index, planned.seed))
         accepted = not (planned.plan_slot == 0 and planned.retry_index == 0)
         return runner._AttemptExecution(
@@ -212,7 +214,9 @@ def test_safety_failure_retries_without_rendering_rejected_attempt(
     _patch_four_slot_plan(tmp_path, monkeypatch)
     rendered = []
 
-    def safety_then_success(spec, planned):
+    def safety_then_success(spec, planned, cadence):
+        assert cadence.expert_hz == 50
+        assert cadence.dataset_fps == 25
         rejected = planned.plan_slot == 0 and planned.retry_index == 0
         return runner._AttemptExecution(
             trial=_trial(planned),
@@ -257,7 +261,7 @@ def test_episode_write_failure_stops_after_recording_failed_trial(
     monkeypatch.setattr(
         runner,
         "_execute_attempt",
-        lambda spec, planned: runner._AttemptExecution(
+        lambda spec, planned, cadence: runner._AttemptExecution(
             trial=_trial(planned),
             snapshots=[SimpleNamespace()],
             accepted=True,
@@ -435,7 +439,12 @@ def test_parallel_collection_merges_only_after_every_shard_passes(
         (
             tmp_path
             / "artifacts/tasks/microwave/202608260100_diversity_s3_v2/preflight",
-            {"max_workers": 7, "save_preview": True},
+                {
+                    "max_workers": 7,
+                    "save_preview": True,
+                    "expert_hz": 50,
+                    "dataset_fps": 25,
+                },
         )
     ]
     assert report["preflight"]["automatic_checks_passed"] is True

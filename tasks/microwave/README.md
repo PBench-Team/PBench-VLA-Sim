@@ -118,16 +118,19 @@ MUJOCO_GL=egl uv run --locked python -m tasks.microwave validate-v2 \
   --max-workers 7
 ```
 
-正式采集只允许 7/7 worker。权威命令先并行执行 11 项各一条的全写盘预检；通过后动态调度
+正式采集只允许 7/7 worker。统一入口先并行执行 11 项各一条的全写盘预检；通过后动态调度
 11 个独立 task shard，全部通过后按 task index 和计划槽位合并，并以 7 worker 验证完整 324 条数据：
 
 ```bash
-MUJOCO_GL=egl uv run --locked python -m tasks.microwave collect \
-  --dataset-root ../artifacts/datasets/sim/microwave/<timestamp>_real_quota_v2 \
-  --max-workers 7
+MUJOCO_GL=egl uv run --locked python -m tasks.collection collect \
+  --output-root ../artifacts/datasets/sim/<timestamp>_microwave_only \
+  --work-root ../artifacts/tasks/collection/<timestamp>_microwave_only \
+  --task microwave --max-workers 7 \
+  --microwave-evidence-root \
+    ../artifacts/tasks/microwave/<timestamp>_diversity_s3_v2
 ```
 
-两条命令中的 `<timestamp>` 必须相同。`collect` 会在任何 preflight 或 shard 写入前，交叉检查同一
+统一入口会在任何 preflight 或 shard 写入前，交叉检查指定
 证据目录中的 v2 validation report、suite manifest 和 1131 条结果，拒绝缺失、未通过或损坏的
 前置验证。
 

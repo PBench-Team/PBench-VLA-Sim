@@ -348,6 +348,7 @@ def execute_episode_plan(
     *,
     config: ExecutionConfig | None = None,
     recorder: Any | None = None,
+    action_hold_frames: int = ACTION_HOLD_CONTROL_TICKS,
 ) -> ExecutionResult:
     """Run one precomputed plan and apply the task's strict final evaluator."""
     config = ExecutionConfig() if config is None else config
@@ -359,6 +360,8 @@ def execute_episode_plan(
         raise ValueError("carry_max_joint_delta_per_frame_rad must be positive")
     if config.joint_convergence_tolerance_rad <= 0.0:
         raise ValueError("joint_convergence_tolerance_rad must be positive")
+    if action_hold_frames < 1:
+        raise ValueError("action_hold_frames must be positive")
     for field in (
         "minimum_segment_frames",
         "gripper_segment_frames",
@@ -377,7 +380,7 @@ def execute_episode_plan(
         env.model,
         env.data,
         monitor,
-        action_hold_frames=ACTION_HOLD_CONTROL_TICKS,
+        action_hold_frames=action_hold_frames,
     )
     monitor.bind_arm(arm)
     object_results: list[dict[str, Any]] = []

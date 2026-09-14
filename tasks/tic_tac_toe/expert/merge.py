@@ -13,6 +13,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from tasks.common.cadence import cadence_from_metadata
 from tasks.common.recorder import VIDEO_KEYS, validate_episode_files
 from tasks.tic_tac_toe.catalog import BLACK, WHITE, instruction_for
 from tasks.tic_tac_toe.expert.collection import validate_collection_dataset
@@ -94,6 +95,7 @@ def _validate_shards(
     expected_num_shards = len(shards)
     split_hash = None
     source_hash = None
+    cadence = None
     expected_scene_hash = scene_config_sha256()
     seen_shard_indices = set()
     expected_production = None
@@ -118,6 +120,18 @@ def _validate_shards(
             raise ValueError(f"incomplete shard: {shard}")
         if info.get("total_episodes") != manifest.get("saved_episodes"):
             raise ValueError(f"metadata count mismatch: {shard}")
+        resolved_cadence = cadence_from_metadata(
+            manifest,
+            fallback_dataset_fps=int(info["fps"]),
+        )
+        shard_cadence = resolved_cadence.to_dict()
+        manifest.update(shard_cadence)
+        if resolved_cadence.dataset_fps != int(info["fps"]):
+            raise ValueError(f"manifest and info fps disagree: {shard}")
+        if cadence is None:
+            cadence = shard_cadence
+        elif shard_cadence != cadence:
+            raise ValueError("shards use different collection cadences")
         if manifest.get("num_shards") != expected_num_shards:
             raise ValueError(f"num_shards mismatch: {shard}")
         shard_index = int(manifest["shard_index"])
@@ -377,6 +391,7 @@ def merge_shards(
             temporary,
             expected_episodes=expected_episodes,
             require_all_previews=True,
+            expected_fps=int(infos[0]["fps"]),
         )
         yaw_mode_counts = Counter(row["yaw_mode"] for row in selected_rows)
         zone_counts = Counter(row["active_zone"] for row in selected_rows)
@@ -441,7 +456,17 @@ def merge_shards(
             "observation_action_alignment": manifests[0][
                 "observation_action_alignment"
             ],
-            "action_hold_control_ticks": manifests[0]["action_hold_control_ticks"],
+            **{
+                key: manifests[0][key]
+                for key in (
+                    "base_control_hz",
+                    "expert_hz",
+                    "dataset_fps",
+                    "action_hold_control_ticks",
+                    "control_ticks_per_sample",
+                    "action_covers_full_sample_interval",
+                )
+            },
             "eef_rotation_continuity": manifests[0]["eef_rotation_continuity"],
             "collection_wall_time_s": max(
                 float(manifest["collection_wall_time_s"]) for manifest in manifests

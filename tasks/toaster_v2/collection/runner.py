@@ -16,6 +16,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from tasks.common.arm import Arm
+from tasks.common.cadence import CadenceConfig, cadence_from_metadata
 from tasks.common.recorder import (
     VIDEO_KEYS,
     LeRobotV21Writer,
@@ -139,6 +140,10 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
     candidate_id = str(payload["candidate_id"])
     staging_root = Path(payload["staging_root"])
     save_preview = bool(payload["save_preview"])
+    cadence = CadenceConfig(
+        expert_hz=int(payload["expert_hz"]),
+        dataset_fps=int(payload["dataset_fps"]),
+    )
     variant_dir = payload.get("variant_dir")
     if variant_dir:
         from tasks.toaster_v2.alignment.run import _activate_variant_dir
@@ -150,10 +155,25 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
         clip = reconstruct_clip(payload)
         scene = scene_for_layout(layout_id)
         env = make_env(scene=scene, instance=instance_for_task(spec, scene=scene))
-        recorder = DatasetSnapshotRecorder(env)
-        recorder.bind_arm(Arm(env.model, env.data))
+        recorder = DatasetSnapshotRecorder(
+            env,
+            every=cadence.control_ticks_per_sample,
+        )
+        recorder.bind_arm(
+            Arm(
+                env.model,
+                env.data,
+                action_hold_frames=cadence.action_hold_control_ticks,
+            )
+        )
         try:
-            replay = replay_task(env, spec, clip=clip, recorder=recorder)
+            replay = replay_task(
+                env,
+                spec,
+                clip=clip,
+                recorder=recorder,
+                action_hold_control_ticks=cadence.action_hold_control_ticks,
+            )
             diagnostics = replay.diagnostics
             reasons = (
                 reject_reasons(clip_metrics(diagnostics))
@@ -178,6 +198,7 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
                 "recording_mode": RECORDING_MODE,
                 "observation_action_alignment": OBSERVATION_ACTION_ALIGNMENT,
                 "eef_rotation_continuity": EEF_ROTATION_CONTINUITY,
+                **cadence.to_dict(),
             }
             if not accepted:
                 return {
@@ -199,7 +220,7 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
             staging_dir = staging_root / candidate_id
             writer = LeRobotV21Writer(
                 staging_dir,
-                fps=DATASET_FPS,
+                fps=cadence.dataset_fps,
                 image_shape=(CAMERA_HEIGHT, CAMERA_WIDTH, 3),
                 overwrite=True,
             )
@@ -307,6 +328,7 @@ def _pack_dataset(
     plan: CollectionPlan,
     *,
     save_preview: bool,
+    dataset_fps: int,
 ) -> dict[str, Any]:
     data_dir = output_dir / "data" / "chunk-000"
     video_root = output_dir / "videos" / "chunk-000"
@@ -324,6 +346,9 @@ def _pack_dataset(
     global_frame = 0
     for episode_index, row in enumerate(selected):
         staging = Path(str(row["staging_dir"]))
+        staging_info = json.loads((staging / "meta" / "info.json").read_text())
+        if int(staging_info["fps"]) != dataset_fps:
+            raise ValueError("staged episode fps does not match packed dataset fps")
         table = pq.read_table(staging / "data" / "chunk-000" / "episode_000000.parquet")
         frame_count = table.num_rows
         instruction = str(row["instruction"])
@@ -387,7 +412,7 @@ def _pack_dataset(
     with tempfile.TemporaryDirectory() as tmp:
         dummy = LeRobotV21Writer(
             Path(tmp),
-            fps=DATASET_FPS,
+            fps=dataset_fps,
             image_shape=(CAMERA_HEIGHT, CAMERA_WIDTH, 3),
             overwrite=True,
         )
@@ -467,9 +492,12 @@ def run_collect(
     dry_run: bool = False,
     save_preview: bool = True,
     variant_dir: Path | str | None = None,
+    expert_hz: int = 50,
+    dataset_fps: int = DATASET_FPS,
 ) -> dict[str, Any]:
     from tasks.toaster_v2.alignment.run import _activate_variant_dir
 
+    cadence = CadenceConfig(expert_hz=expert_hz, dataset_fps=dataset_fps)
     if variant_dir is not None:
         _activate_variant_dir(variant_dir)
     plan = load_plan(
@@ -499,6 +527,7 @@ def run_collect(
         "planned": plan.planned,
         "dry_run": dry_run,
         "recording_mode": RECORDING_MODE,
+        **cadence.to_dict(),
     }
     if dry_run or plan.planned == 0:
         report.update(
@@ -523,6 +552,8 @@ def run_collect(
         body["staging_root"] = str(staging_root)
         body["save_preview"] = save_preview
         body["variant_dir"] = None if variant_dir is None else str(Path(variant_dir).resolve())
+        body["expert_hz"] = cadence.expert_hz
+        body["dataset_fps"] = cadence.dataset_fps
         return body
 
     filled: dict[tuple[int, str], list[dict[str, Any]]] = {
@@ -580,6 +611,7 @@ def run_collect(
             trials,
             plan,
             save_preview=save_preview,
+            dataset_fps=cadence.dataset_fps,
         )
     shutil.rmtree(staging_root, ignore_errors=True)
 
@@ -665,12 +697,29 @@ def pack_from_staging(
     selected = selected_from_staging(plan, staging_roots)
     if not selected:
         raise RuntimeError("no staged episodes to pack")
+    cadences = []
+    for row in selected:
+        staging = Path(str(row["staging_dir"]))
+        info = json.loads((staging / "meta" / "info.json").read_text())
+        trial_row = json.loads(
+            (staging / "meta" / "trials.jsonl").read_text().splitlines()[0]
+        )
+        cadences.append(
+            cadence_from_metadata(
+                trial_row.get("trial", {}),
+                fallback_dataset_fps=int(info["fps"]),
+            )
+        )
+    cadence = cadences[0]
+    if any(item != cadence for item in cadences[1:]):
+        raise ValueError("staged episodes use different collection cadences")
     packed = _pack_dataset(
         output_dir,
         selected,
         selected,
         plan,
         save_preview=save_preview,
+        dataset_fps=cadence.dataset_fps,
     )
     cell_rows = []
     saved_of: dict[tuple[int, str], int] = {}
@@ -698,6 +747,7 @@ def pack_from_staging(
         "planned": plan.planned,
         "dry_run": False,
         "recording_mode": RECORDING_MODE,
+        **cadence.to_dict(),
         "successful_episodes": len(selected),
         "attempts": len(selected),
         "hard_failures": [],

@@ -18,6 +18,7 @@ import imageio_ffmpeg
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from tasks.common.cadence import CadenceConfig
 from tasks.common.recorder import (
     ACTION_KEY,
     EEF_ACTION_KEY,
@@ -42,7 +43,6 @@ from tasks.tic_tac_toe.expert.quality import (
     is_recoverable_candidate_failure,
 )
 from tasks.tic_tac_toe.expert.recording import (
-    ACTION_HOLD_CONTROL_TICKS,
     DATASET_FPS,
     EEF_ROTATION_CONTINUITY,
     OBSERVATION_ACTION_ALIGNMENT,
@@ -57,6 +57,7 @@ from tasks.tic_tac_toe.layout import (
     state_by_id,
 )
 from tasks.tic_tac_toe.split import load_split_manifest, production_rows
+
 
 def _selection_distribution(rows: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
     fields = (
@@ -173,6 +174,7 @@ def _execute_candidate(
     instance: Any,
     candidate: ExpertCandidate,
     planning_report: dict[str, Any],
+    cadence: CadenceConfig,
 ) -> tuple[TicTacToeTrial, dict[str, Any], list[StepRecord], int, list[str]]:
     state = state_by_id(row["state_id"])
     trial = TicTacToeTrial(
@@ -184,8 +186,15 @@ def _execute_candidate(
         planning_report=planning_report,
     )
     env = make_env(instance)
-    recorder = DatasetSnapshotRecorder(env)
-    probe = TicTacToePickPlaceProbe(env, recorder)
+    recorder = DatasetSnapshotRecorder(
+        env,
+        every=cadence.control_ticks_per_sample,
+    )
+    probe = TicTacToePickPlaceProbe(
+        env,
+        recorder,
+        action_hold_frames=cadence.action_hold_control_ticks,
+    )
     recorder.bind_arm(probe.arm)
     result: dict[str, Any]
     records: list[StepRecord] = []
@@ -239,7 +248,7 @@ def _write_collection_config(writer: LeRobotV21Writer, args: CollectionConfig) -
         "limit": args.limit,
         "recording_mode": RECORDING_MODE,
         "observation_action_alignment": OBSERVATION_ACTION_ALIGNMENT,
-        "action_hold_control_ticks": ACTION_HOLD_CONTROL_TICKS,
+        **args.cadence.to_dict(),
         "eef_rotation_continuity": EEF_ROTATION_CONTINUITY,
         "robot_initial_qpos_rad": ROBOT_INITIAL_QPOS_RAD.tolist(),
     }
@@ -252,6 +261,7 @@ def _write_source_snapshot(writer: LeRobotV21Writer) -> dict[str, Any]:
     project_root = Path(__file__).resolve().parents[3]
     relative_paths = [
         "tasks/common/arm.py",
+        "tasks/common/cadence.py",
         "tasks/common/eef_pose.py",
         "tasks/common/recorder.py",
         "tasks/common/scene_base.py",
@@ -298,6 +308,7 @@ def validate_collection_dataset(
     *,
     expected_episodes: int,
     require_all_previews: bool = False,
+    expected_fps: int = DATASET_FPS,
 ) -> dict[str, Any]:
     """Decode and checksum every saved episode after collection."""
     info = json.loads((root / "meta" / "info.json").read_text())
@@ -310,8 +321,8 @@ def validate_collection_dataset(
     episode_reports = []
     if info.get("robot_type") != "sim_so101":
         errors.append("info.robot_type is not sim_so101")
-    if info.get("fps") != DATASET_FPS:
-        errors.append(f"info.fps is {info.get('fps')}, expected {DATASET_FPS}")
+    if info.get("fps") != expected_fps:
+        errors.append(f"info.fps is {info.get('fps')}, expected {expected_fps}")
     if info.get("total_episodes") != expected_episodes:
         errors.append(
             f"info.total_episodes is {info.get('total_episodes')}, expected {expected_episodes}"
@@ -429,6 +440,7 @@ def validate_collection_dataset(
 
 
 def collect(args: CollectionConfig) -> dict[str, Any]:
+    cadence = args.cadence
     split_manifest = load_split_manifest(args.split_manifest)
     full_schedule = production_rows(split_manifest)
     schedule = shard_schedule(
@@ -439,7 +451,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
     )
     writer = LeRobotV21Writer(
         args.output_dir,
-        fps=DATASET_FPS,
+        fps=cadence.dataset_fps,
         overwrite=args.overwrite,
     )
     _write_collection_config(writer, args)
@@ -485,6 +497,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
                 instance=resolved.instance,
                 candidate=candidate,
                 planning_report=resolved.planning_report,
+                cadence=cadence,
             )
             if hard_failures:
                 state_hard_failure_rows.append(
@@ -605,6 +618,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
             args.output_dir,
             expected_episodes=expected_saved,
             require_all_previews=True,
+            expected_fps=cadence.dataset_fps,
         )
         if episode_index and episode_index == expected_saved
         else {
@@ -650,7 +664,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         "stop_reason": stop_reason,
         "recording_mode": RECORDING_MODE,
         "observation_action_alignment": OBSERVATION_ACTION_ALIGNMENT,
-        "action_hold_control_ticks": ACTION_HOLD_CONTROL_TICKS,
+        **cadence.to_dict(),
         "eef_rotation_continuity": EEF_ROTATION_CONTINUITY,
         "collection_wall_time_s": perf_counter() - collection_started,
         "selected_episodes": selected_episodes,

@@ -13,6 +13,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from tasks.common.cadence import cadence_from_metadata
 from tasks.common.recorder import VIDEO_KEYS, validate_episode_files
 from tasks.desk01_v2.collection.metrics import (
     reliability_status,
@@ -88,6 +89,7 @@ def _update_episode_stats(
     *,
     episode_index: int,
     global_frame_offset: int,
+    task_index: int,
 ) -> dict[str, Any]:
     entry = json.loads(json.dumps(entry))
     entry["episode_index"] = episode_index
@@ -102,7 +104,43 @@ def _update_episode_stats(
     delta = float(global_frame_offset) - old_start
     for key in ("mean", "min", "max"):
         index_stats[key] = [float(index_stats[key][0]) + delta]
+
+    task_stats = entry["stats"]["task_index"]
+    task_stats["mean"] = [float(task_index)]
+    task_stats["std"] = [0.0]
+    task_stats["min"] = [float(task_index)]
+    task_stats["max"] = [float(task_index)]
     return entry
+
+
+def _task_metadata(
+    shards: list[Path],
+) -> tuple[list[dict[str, Any]], list[dict[int, int]]]:
+    global_tasks: list[dict[str, Any]] = []
+    global_index_by_instruction: dict[str, int] = {}
+    shard_task_maps: list[dict[int, int]] = []
+    for shard in shards:
+        rows = _read_jsonl(shard / "meta" / "tasks.jsonl")
+        local_map: dict[int, int] = {}
+        for expected_index, row in enumerate(rows):
+            local_index = row.get("task_index")
+            instruction = row.get("task")
+            if local_index != expected_index:
+                raise ValueError(f"non-contiguous task metadata in {shard}")
+            if not isinstance(instruction, str) or not instruction:
+                raise ValueError(f"invalid task instruction in {shard}")
+            global_index = global_index_by_instruction.get(instruction)
+            if global_index is None:
+                global_index = len(global_tasks)
+                global_index_by_instruction[instruction] = global_index
+                global_tasks.append(
+                    {"task_index": global_index, "task": instruction}
+                )
+            local_map[expected_index] = global_index
+        if not local_map:
+            raise ValueError(f"empty task metadata in {shard}")
+        shard_task_maps.append(local_map)
+    return global_tasks, shard_task_maps
 
 
 def _episode_paths(
@@ -120,7 +158,12 @@ def _episode_paths(
 
 def _validate_shards(
     shards: list[Path],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+) -> tuple[
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    list[dict[int, int]],
+]:
     manifests = []
     infos = []
     for shard in shards:
@@ -131,6 +174,13 @@ def _validate_shards(
             raise ValueError(f"incomplete shard {shard}: {completed} episodes")
         if completed != int(info["total_episodes"]):
             raise ValueError(f"metadata count mismatch in {shard}")
+        cadence = cadence_from_metadata(
+            manifest,
+            fallback_dataset_fps=int(info["fps"]),
+        )
+        manifest.update(cadence.to_dict())
+        if cadence.dataset_fps != int(info["fps"]):
+            raise ValueError(f"manifest and info fps disagree in {shard}")
         manifests.append(manifest)
         infos.append(info)
     for key in (
@@ -138,19 +188,43 @@ def _validate_shards(
         "task",
         "scene_catalog_sha256",
         "video_keys",
-        "requested_scene_tasks",
     ):
         _required_same_value(manifests, key)
     _same_value(manifests, "object_order", "left_to_right")
-    _required_same_value(manifests, "action_hold_control_ticks")
+    for key in (
+        "base_control_hz",
+        "expert_hz",
+        "dataset_fps",
+        "action_hold_control_ticks",
+        "control_ticks_per_sample",
+        "action_covers_full_sample_interval",
+    ):
+        _required_same_value(manifests, key)
     for key in ("codebase_version", "robot_type", "fps", "features", "units"):
         values = [info[key] for info in infos]
         if any(value != values[0] for value in values[1:]):
             raise ValueError(f"shards disagree on info field {key!r}")
-    task_rows = [_read_jsonl(shard / "meta" / "tasks.jsonl") for shard in shards]
-    if any(rows != task_rows[0] for rows in task_rows[1:]):
-        raise ValueError("shards disagree on task metadata")
-    return manifests, infos
+    global_tasks, shard_task_maps = _task_metadata(shards)
+    return manifests, infos, global_tasks, shard_task_maps
+
+
+def _requested_scene_tasks(
+    manifests: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    seen: set[tuple[str, int]] = set()
+    for manifest in manifests:
+        for row in manifest.get("requested_scene_tasks", []):
+            key = (str(row["scene_id"]), int(row["task_index"]))
+            if key not in seen:
+                seen.add(key)
+                rows.append({"scene_id": key[0], "task_index": key[1]})
+    return rows
+
+
+def _sampling_mode(manifests: list[dict[str, Any]]) -> str:
+    modes = {str(manifest["sampling_mode"]) for manifest in manifests}
+    return next(iter(modes)) if len(modes) == 1 else "mixed"
 
 
 def _aggregate_manifest(
@@ -199,10 +273,7 @@ def _aggregate_manifest(
             manifests,
             "sampling_rejection_counts",
         ),
-        "requested_scene_tasks": _same_value(
-            manifests,
-            "requested_scene_tasks",
-        ),
+        "requested_scene_tasks": _requested_scene_tasks(manifests),
         "physics_passes": physics,
         "physics_pass_rate": physics / attempts if attempts else 0.0,
         "planning_successes": planning,
@@ -255,6 +326,17 @@ def _aggregate_manifest(
             manifests,
             "action_hold_control_ticks",
         ),
+        "base_control_hz": _required_same_value(manifests, "base_control_hz"),
+        "expert_hz": _required_same_value(manifests, "expert_hz"),
+        "dataset_fps": _required_same_value(manifests, "dataset_fps"),
+        "control_ticks_per_sample": _required_same_value(
+            manifests,
+            "control_ticks_per_sample",
+        ),
+        "action_covers_full_sample_interval": _required_same_value(
+            manifests,
+            "action_covers_full_sample_interval",
+        ),
         "eef_rotation_continuity": _same_value(
             manifests,
             "eef_rotation_continuity",
@@ -275,7 +357,7 @@ def _aggregate_manifest(
         "minimum_reliability_samples": minimum_samples,
         "reliability_target_met": reliability_target_met,
         "reliability_warning": reliability_warning,
-        "sampling_mode": _same_value(manifests, "sampling_mode"),
+        "sampling_mode": _sampling_mode(manifests),
         "cuboid_upright_probability": _required_same_value(
             manifests,
             "cuboid_upright_probability",
@@ -328,7 +410,7 @@ def merge_shards(
         raise ValueError("at least two shards are required")
     if output_dir.exists():
         raise FileExistsError(f"output already exists: {output_dir}")
-    manifests, infos = _validate_shards(shards)
+    manifests, infos, global_tasks, shard_task_maps = _validate_shards(shards)
     total_episodes = _sum(manifests, "successful_episodes")
     if expected_episodes is not None and total_episodes != expected_episodes:
         raise ValueError(
@@ -361,8 +443,8 @@ def merge_shards(
         global_frame = 0
         global_attempt = 0
 
-        for shard_index, (shard, manifest) in enumerate(
-            zip(shards, manifests, strict=True)
+        for shard_index, (shard, manifest, task_map) in enumerate(
+            zip(shards, manifests, shard_task_maps, strict=True)
         ):
             episodes = _read_jsonl(shard / "meta" / "episodes.jsonl")
             stats = _read_jsonl(shard / "meta" / "episodes_stats.jsonl")
@@ -372,6 +454,7 @@ def merge_shards(
             if len(episodes) != int(manifest["successful_episodes"]):
                 raise ValueError(f"episode count mismatch in {shard}")
             episode_map: dict[int, int] = {}
+            episode_task_map: dict[int, int] = {}
             attempt_map: dict[int, int] = {}
             for local_episode, (episode, stat, checksum) in enumerate(
                 zip(episodes, stats, checksums, strict=True)
@@ -384,6 +467,23 @@ def merge_shards(
                 )
                 table = pq.read_table(source_parquet)
                 frame_count = table.num_rows
+                local_task_indices = set(table["task_index"].to_pylist())
+                if len(local_task_indices) != 1:
+                    raise ValueError(
+                        f"episode has multiple task indices in {source_parquet}"
+                    )
+                local_task_index = int(next(iter(local_task_indices)))
+                try:
+                    global_task_index = task_map[local_task_index]
+                except KeyError as error:
+                    raise ValueError(
+                        f"unknown task index {local_task_index} in {source_parquet}"
+                    ) from error
+                expected_instruction = global_tasks[global_task_index]["task"]
+                if episode.get("tasks") != [expected_instruction]:
+                    raise ValueError(
+                        f"episode task metadata mismatch in {source_parquet}"
+                    )
                 table = _replace_integer_column(
                     table,
                     "episode_index",
@@ -393,6 +493,11 @@ def merge_shards(
                     table,
                     "index",
                     list(range(global_frame, global_frame + frame_count)),
+                )
+                table = _replace_integer_column(
+                    table,
+                    "task_index",
+                    [global_task_index] * frame_count,
                 )
                 target_name = f"episode_{global_episode:06d}"
                 pq.write_table(table, data_dir / f"{target_name}.parquet")
@@ -437,6 +542,7 @@ def merge_shards(
                 )
 
                 episode_map[local_episode] = global_episode
+                episode_task_map[local_episode] = global_task_index
                 episode_rows.append(
                     {
                         **episode,
@@ -449,6 +555,7 @@ def merge_shards(
                         stat,
                         episode_index=global_episode,
                         global_frame_offset=global_frame,
+                        task_index=global_task_index,
                     )
                 )
                 checksum_rows.append(
@@ -478,14 +585,19 @@ def merge_shards(
                     raise ValueError(
                         f"selected episode is missing layout_id in {shard}"
                     )
-                selected_rows.append(
-                    {
-                        **row,
-                        "episode_index": episode_map[int(row["episode_index"])],
-                        "attempt_index": attempt_map[int(row["attempt_index"])],
-                        "shard_index": shard_index,
-                    }
+                local_episode = int(row["episode_index"])
+                scene_task_index = int(
+                    row.get("scene_task_index", row["task_index"])
                 )
+                selected_row = {
+                    **row,
+                    "episode_index": episode_map[local_episode],
+                    "task_index": episode_task_map[local_episode],
+                    "scene_task_index": scene_task_index,
+                    "attempt_index": attempt_map[int(row["attempt_index"])],
+                    "shard_index": shard_index,
+                }
+                selected_rows.append(selected_row)
 
         if global_episode != total_episodes:
             raise ValueError("merged episode count does not match manifests")
@@ -494,10 +606,11 @@ def merge_shards(
         info = json.loads(json.dumps(infos[0]))
         info["total_episodes"] = global_episode
         info["total_frames"] = global_frame
+        info["total_tasks"] = len(global_tasks)
         info["total_videos"] = global_episode * len(VIDEO_KEYS)
         info["splits"] = {"train": f"0:{global_episode}"}
         (meta_dir / "info.json").write_text(json.dumps(info, indent=2) + "\n")
-        shutil.copy2(shards[0] / "meta" / "tasks.jsonl", meta_dir)
+        _write_jsonl(meta_dir / "tasks.jsonl", global_tasks)
         shutil.copy2(shards[0] / "meta" / "modality.json", meta_dir)
         _write_jsonl(meta_dir / "episodes.jsonl", episode_rows)
         _write_jsonl(meta_dir / "episodes_stats.jsonl", stats_rows)

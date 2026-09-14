@@ -34,6 +34,8 @@ def _build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--num-shards", type=int, default=1)
     collect.add_argument("--limit", type=int)
     collect.add_argument("--overwrite", action="store_true")
+    collect.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
+    collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=25)
     collect_all = commands.add_parser(
         "collect-all", help="collect production shards in parallel and merge them"
     )
@@ -47,6 +49,8 @@ def _build_parser() -> argparse.ArgumentParser:
     collect_all.add_argument("--max-grasp-attempts", type=int, default=6)
     collect_all.add_argument("--num-shards", type=int, default=4)
     collect_all.add_argument("--workers", type=int, default=4)
+    collect_all.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
+    collect_all.add_argument("--dataset-fps", type=int, choices=(25, 50), default=25)
     merge = commands.add_parser("merge", help="merge completed production shards")
     merge.add_argument("--shard", type=Path, action="append", required=True)
     merge.add_argument("--output-dir", type=Path, required=True)
@@ -105,6 +109,8 @@ def main() -> None:
                 num_shards=args.num_shards,
                 limit=args.limit,
                 overwrite=args.overwrite,
+                expert_hz=args.expert_hz,
+                dataset_fps=args.dataset_fps,
             )
         )
         print(json.dumps(manifest, ensure_ascii=False, indent=2))
@@ -118,6 +124,8 @@ def main() -> None:
             max_grasp_attempts=args.max_grasp_attempts,
             num_shards=args.num_shards,
             workers=args.workers,
+            expert_hz=args.expert_hz,
+            dataset_fps=args.dataset_fps,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
     elif args.command == "merge":

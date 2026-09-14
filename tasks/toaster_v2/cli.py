@@ -274,6 +274,8 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="extra-clip directory (default: the frozen 430 条母轨迹 full_export)",
     )
+    collect.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
+    collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=25)
     pack = commands.add_parser(
         "pack-staging",
         help="merge already-written staging episodes into one LeRobot v2.1 dataset",
@@ -462,6 +464,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             dry_run=args.dry_run,
             save_preview=not args.no_preview,
             variant_dir=variant_dir,
+            expert_hz=args.expert_hz,
+            dataset_fps=args.dataset_fps,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
         if args.dry_run:

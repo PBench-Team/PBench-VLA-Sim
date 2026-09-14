@@ -26,10 +26,14 @@ uv sync
 artifacts/tasks/<task>/<RUN_ID>_<description>/
 ```
 
-所有最终数据集先写到：
+四任务联合采集的最终数据集写到同一个运行目录：
 
 ```text
-artifacts/datasets/sim/<task>/<RUN_ID>_<description>/
+artifacts/datasets/sim/<RUN_ID>_<description>/
+  desk01/
+  microwave/
+  tic_tac_toe/
+  toaster/
 ```
 
 自动门禁通过后再用 `rsync` 发布到 `$ARCHIVE_ROOT`。输出目录通常必须不存在；不要对正式数据
@@ -37,45 +41,77 @@ artifacts/datasets/sim/<task>/<RUN_ID>_<description>/
 
 ## 入口速查
 
-| 任务 | 当前生产入口 | 并行方式 | 最终数据集 |
-| --- | --- | --- | --- |
-| `desk01_v2` | `collect` | 单命令 `--workers` | 自动写成 9 个 task 数据集 |
-| `tic_tac_toe` | `collect-all` | CLI 内部默认 4 shard / 4 worker | 自动合并并生成 1 个数据集 |
-| `microwave` | `validate-v2` 后 `collect` | CLI 内部固定 7 worker | 自动 preflight、采集、合并和验证 |
-| `toaster_v2` | `collect` | CLI 内部最多 24 个 job | 上一版 192/196（3.7 门禁）。语义成功可采，见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md) |
+正式采集只有一个入口：`python -m tasks.collection collect`。四个任务族顺序执行，每个任务内部
+按自己的稳定并行策略运行；`--max-workers` 是统一上限，Microwave 仍固定需要 7 worker。
+
+| 输出目录 | 内部采集方式 | 最终形态 |
+| --- | --- | --- |
+| `desk01/` | 最多 9 个 task worker | 9 个 task shard 合并成 1 个 422 episode 数据集 |
+| `microwave/` | 固定 7 worker | 11 个 task shard 合并成 1 个 324 episode 数据集 |
+| `tic_tac_toe/` | 4 shard，最多 4 worker | 合并成 1 个 150 episode 数据集 |
+| `toaster/` | 最多 24 个 case worker | 合并成 1 个正式数据集 |
+
+Microwave 仍需先运行 `validate-v2`，然后把已完成的验证目录传给统一入口：
+
+```bash
+COLLECTION_ROOT="$ARTIFACTS_ROOT/datasets/sim/${RUN_ID}_production"
+COLLECTION_WORK="$ARTIFACTS_ROOT/tasks/collection/${RUN_ID}_production"
+MW_EVIDENCE="$ARTIFACTS_ROOT/tasks/microwave/${RUN_ID}_diversity_s3_v2"
+
+env MUJOCO_GL=egl uv run --locked python -m tasks.microwave validate-v2 \
+  --output-dir "$MW_EVIDENCE" \
+  --max-workers 7
+
+env MUJOCO_GL=egl uv run --locked python -m tasks.collection collect \
+  --output-root "$COLLECTION_ROOT" \
+  --work-root "$COLLECTION_WORK" \
+  --microwave-evidence-root "$MW_EVIDENCE" \
+  --max-workers 10 \
+  --expert-hz 50 \
+  --dataset-fps 25
+```
+
+用 `--task desk01`、`--task microwave`、`--task tic_tac_toe` 或 `--task toaster` 可只采一个
+任务；参数可重复。`--dry-run` 只打印四个最终路径、工作目录和节拍，不创建文件。频率对比时
+保持输出根目录和工作目录独立，例如分别运行 25/25、25/50、50/25、50/50 四组。
 
 ## DESK01 v2
 
-全量生产计划包含 D1-D5、9 个 task、422 条成功 episode（逐 task 对齐真机）。一次命令会采集全部 task；普通失败
-attempt 不推进配额，完整成功后直接写成 LeRobot v2.1。
+全量生产计划包含 D1-D5、9 个 task、422 条成功 episode（逐 task 对齐真机）。统一入口先把
+9 个 task 写入工作目录，再生成全局 `tasks.jsonl`、重映射 parquet `task_index` 并合并成单个
+LeRobot v2.1 数据集。普通失败 attempt 不推进配额。
 
 ```bash
-DESK_DATA="$ARTIFACTS_ROOT/datasets/sim/desk01_v2/${RUN_ID}_production"
+DESK_ROOT="$ARTIFACTS_ROOT/datasets/sim/${RUN_ID}_desk_only"
+DESK_WORK="$ARTIFACTS_ROOT/tasks/collection/${RUN_ID}_desk_only"
 
-env MUJOCO_GL=egl uv run --locked python -m tasks.desk01_v2 collect \
-  --output-root "$DESK_DATA" \
-  --workers 3
+env MUJOCO_GL=egl uv run --locked python -m tasks.collection collect \
+  --output-root "$DESK_ROOT" \
+  --work-root "$DESK_WORK" \
+  --task desk01 \
+  --max-workers 3
 
 jq '{complete, requested_tasks, requested_episodes, completed_tasks, successful_episodes, failures}' \
-  "$DESK_DATA/collection_summary.json"
+  "$DESK_ROOT/desk01/meta/collection_summary.json"
 ```
 
 完成条件是 `complete=true`、`completed_tasks=9`、`successful_episodes=422`。独立采集一个 task
-（使用新根目录，或确认目标 task 目录尚不存在）：
+属于专家调试，不是正式生产入口；需要时可继续使用任务本地命令。
 
 ```bash
 env MUJOCO_GL=egl uv run --locked python -m tasks.desk01_v2 collect \
-  --output-root "$DESK_DATA" \
+  --output-root "$DESK_WORK/single_task" \
   --scene D4 --task 0
 ```
 
 单 task 模式允许根目录已存在，但目标 `D4/task0_lerobot_v21` 必须不存在。不要同时给
-`--workers`；完整规则见 [`desk01_v2/README.md`](desk01_v2/README.md)。
+`--workers`；该目录不能作为最终 DESK01 训练数据发布。完整规则见
+[`desk01_v2/README.md`](desk01_v2/README.md)。
 
 ## Tic-Tac-Toe
 
-正式计划为 150 条。`collect-all` 自动创建四个独立 LeRobot shard，并行等待全部 shard 通过后
-再合并；最终 merge 会重新编号 episode、合并 metadata，并解码校验全部视频。
+正式计划为 150 条。统一入口内部创建四个独立 LeRobot shard，并行等待全部 shard 通过后再
+合并；最终 merge 会重新编号 episode、合并 metadata，并解码校验全部视频。
 
 策略或场景变更后先运行 S2：
 
@@ -91,17 +127,11 @@ jq '{automatic_checks_passed, counts, failed_checks}' \
   "$TIC_S2/validation_report.json"
 ```
 
-四 shard 并行采集、合并和全量校验：
+采集完成后检查统一输出和工作目录：
 
 ```bash
-TIC_SHARDS="$ARTIFACTS_ROOT/tasks/tic_tac_toe/${RUN_ID}_production_shards"
-TIC_DATA="$ARTIFACTS_ROOT/datasets/sim/tic_tac_toe/${RUN_ID}_production"
-env MUJOCO_GL=egl uv run --locked python -m tasks.tic_tac_toe collect-all \
-  --num-shards 4 \
-  --workers 4 \
-  --split-manifest tasks/tic_tac_toe/data/v1_split_seed42.json \
-  --shard-root "$TIC_SHARDS" \
-  --output-dir "$TIC_DATA"
+TIC_SHARDS="$COLLECTION_WORK/tic_tac_toe/shards"
+TIC_DATA="$COLLECTION_ROOT/tic_tac_toe"
 
 jq '{automatic_checks_passed, num_shards, workers, expected_episodes, failures, merge}' \
   "$TIC_SHARDS/parallel_collection_report.json"
@@ -111,23 +141,21 @@ jq '{automatic_checks_passed, scheduled_instances, saved_episodes, hard_failures
 ```
 
 任一 shard 失败时不会执行 merge，失败证据保留在 `TIC_SHARDS`；只有编排报告和合并数据集的
-`automatic_checks_passed=true` 才能发布。`collect` 和 `merge` 保留给单 shard 调试与失败恢复，
-不再作为正式生产主流程。单 shard 内会依次尝试规划出的抓取候选；数据完整性错误或所有候选
-均失败才会使该 shard 失败。详细参数见
+`automatic_checks_passed=true` 才能发布。任务本地的 `collect`、`collect-all` 和 `merge` 仅保留给
+单 shard 调试与失败恢复，不是正式生产入口。单 shard 内会依次尝试规划出的抓取候选；数据
+完整性错误或所有候选均失败才会使该 shard 失败。详细参数见
 [`tic_tac_toe/README.md`](tic_tac_toe/README.md)。
 
 ## Microwave
 
-Microwave 的验证证据和正式数据集必须使用同一个 `RUN_ID`。`validate-v2` 固定运行 1131 个
-策略案例；`collect` 固定使用 7 worker，并自动完成 11 项写盘 preflight、11 个 task shard、
-确定性合并和最终 324 条全量验证，不需要额外转换命令。
+Microwave 的 `validate-v2` 固定运行 1131 个策略案例；统一采集入口固定使用 7 worker，并自动
+完成 11 项写盘 preflight、11 个 task shard、确定性合并和最终 324 条全量验证，不需要额外
+转换命令。
 
 先单独运行验证：
 
 ```bash
 MW_EVIDENCE="$ARTIFACTS_ROOT/tasks/microwave/${RUN_ID}_diversity_s3_v2"
-MW_DATA="$ARTIFACTS_ROOT/datasets/sim/microwave/${RUN_ID}_real_quota_v2"
-
 env MUJOCO_GL=egl uv run --locked python -m tasks.microwave validate-v2 \
   --output-dir "$MW_EVIDENCE" \
   --max-workers 7
@@ -142,21 +170,11 @@ jq '{automatic_checks_passed, label_checks_passed, safety_checks_passed,
   "$MW_EVIDENCE/validation_report.json"
 ```
 
-报告全部通过时启动正式采集：
+报告全部通过后使用文首统一入口。若完整策略报告存在已审查、已接受的失败，只有在负责人
+明确授权后才给统一命令增加：
 
 ```bash
-env MUJOCO_GL=egl uv run --locked python -m tasks.microwave collect \
-  --dataset-root "$MW_DATA" \
-  --max-workers 7
-```
-
-如果完整策略报告存在已审查、已接受的失败，只有在负责人明确授权后才增加：
-
-```bash
-env MUJOCO_GL=egl uv run --locked python -m tasks.microwave collect \
-  --dataset-root "$MW_DATA" \
-  --max-workers 7 \
-  --allow-failed-strategy-validation
+--allow-failed-microwave-validation
 ```
 
 这个参数只放行策略矩阵前置门禁，不放宽正式 episode 门禁。正式采集仍会丢弃语义、安全、
@@ -166,7 +184,7 @@ env MUJOCO_GL=egl uv run --locked python -m tasks.microwave collect \
 ```bash
 jq '{automatic_checks_passed, requested_episodes, successful_episodes,
      attempts, outcome_counts, hard_failures}' \
-  "$MW_DATA/meta/collection_manifest.json"
+  "$COLLECTION_ROOT/microwave/meta/collection_manifest.json"
 ```
 
 完成条件是 `automatic_checks_passed=true`、`successful_episodes=324`、`hard_failures=[]`。详细门禁
@@ -199,7 +217,6 @@ env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 probe \
   --layout 1 --task task3 \
   --output "$TOASTER_ALIGN/layout1_task3.mp4"
 
-TOASTER_DATA="$ARTIFACTS_ROOT/datasets/sim/toaster_v2/${RUN_ID}_inventory"
 env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 screen \
   --summary "$ARTIFACTS_ROOT/tasks/toaster_v2/202608311413_late_z_align/summary.json" \
   --output-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_clean_screen"
@@ -213,10 +230,6 @@ env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 stitch \
   --per-cell 32 \
   --max-workers 8 \
   --output-dir "$ARTIFACTS_ROOT/tasks/toaster_v2/${RUN_ID}_stitch"
-# 正式采集：不带 --screen/--stitch/--variant-dir 就使用仓库里冻结的候选库与母轨迹
-env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 collect \
-  --max-workers 8 \
-  --output-dir "$TOASTER_DATA"
 ```
 
 冻结候选库位于 `tasks/toaster_v2/data/candidates/`，母轨迹位于
@@ -232,19 +245,19 @@ env MUJOCO_GL=egl uv run --locked python -m tasks.toaster_v2 collect \
 不复制到数据集归档。
 
 ```bash
-# 例：发布 Microwave；其他任务替换 TASK、DATASET_NAME 和 SOURCE_DATASET
-TASK=microwave
-DATASET_NAME="${RUN_ID}_real_quota_v2"
-SOURCE_DATASET="$ARTIFACTS_ROOT/datasets/sim/$TASK/$DATASET_NAME"
-DESTINATION="$ARCHIVE_ROOT/$TASK/$DATASET_NAME"
-
-mkdir -p "$DESTINATION"
-rsync -avh --progress --partial "$SOURCE_DATASET/" "$DESTINATION/"
+# 发布四个最终数据集；目标根目录最终也是四个同名文件夹
+mkdir -p "$ARCHIVE_ROOT"
+rsync -avh --progress --partial \
+  "$COLLECTION_ROOT/desk01" \
+  "$COLLECTION_ROOT/microwave" \
+  "$COLLECTION_ROOT/tic_tac_toe" \
+  "$COLLECTION_ROOT/toaster" \
+  "$ARCHIVE_ROOT/"
 ```
 
-发布后至少核对 `meta/info.json`、`meta/modality.json`、`meta/collection_manifest.json`，以及
-parquet、三路视频和 episode 数量。DESK01 的根目录包含 9 个独立数据集，要逐个检查
-`D*/task*_lerobot_v21/meta/`。数据集不通过 Mutagen，也不进入 Git。
+发布后逐个核对四个目录中的 `meta/info.json`、`meta/modality.json`、
+`meta/collection_manifest.json`，以及 parquet、三路视频和 episode 数量。DESK01 必须是一个
+包含 9 条 task metadata、422 个 episode 的合并数据集。数据集不通过 Mutagen，也不进入 Git。
 
 ## 退出码与失败处理
 
@@ -253,4 +266,4 @@ parquet、三路视频和 episode 数量。DESK01 的根目录包含 9 个独立
 - 正式采集中的普通策略失败应丢弃并重试；只有任务明确声明的硬错误才停止。
 - Microwave 的策略验证与正式采集是两个独立命令；验证失败是否允许进入采集必须显式决定。
 - Tic-Tac-Toe 的 shard 不是最终数据集；四个 shard 通过并完成 `merge` 后才能发布。
-- Toaster 目前没有正式采集命令；不要把 S2 视频目录当成训练数据集。
+- Toaster 正式采集只走统一入口；不要把 S2 视频目录当成训练数据集。

@@ -9,6 +9,7 @@
 tasks/
   _template/                 # 新任务模板
   assets/                    # 可复用任务资产
+  collection/                # 四个活动任务统一的正式采集入口
   common/                    # 跨任务公共层，只放与具体任务无关的东西
   tools/                     # 开发工具（相机调参页等），不是库
   desk01_v2/                 # S3：D1–D5 命名布局连续夹取/分拣
@@ -49,7 +50,9 @@ tasks/
   `artifacts/` 顶层。
 - 任务迭代过程需要保留完整的策略视频（包含失败部分）；失败 attempt 不进入训练数据并按计划补采，
   数据完整性错误才停止采集。
-- 数据集产物保存到 `artifacts/datasets/sim/<task_name>/YYYYMMDDHHmm_<description>/`
+- 四任务联合采集保存到 `artifacts/datasets/sim/<run_name>/`，其下固定只有
+  `desk01/`、`microwave/`、`tic_tac_toe/`、`toaster/` 四个正式数据集目录；单任务调试产物
+  仍保存到 `artifacts/datasets/sim/<task_name>/YYYYMMDDHHmm_<description>/`。
 
 - 数据集、权重、MP4 与其他生成产物不进 Git；任务 README、NOTES、结论性 JSON 与代码进 Git。
 - 任务文档正文使用中文；文件与目录使用 ASCII 命名。

@@ -9,6 +9,7 @@ from typing import Any
 
 from tasks.desk01_v2.environment import make_env
 from tasks.desk01_v2.expert.execution import (
+    ACTION_HOLD_CONTROL_TICKS,
     ExecutionConfig,
     ExecutionResult,
     execute_episode_plan,
@@ -114,6 +115,7 @@ def execute_with_grasp_fallback(
     config: ExecutionConfig | None = None,
     recorder_factory: Callable[[Any], Any] | None = None,
     env_factory: Callable[[SceneInstance], Any] = make_env,
+    action_hold_frames: int = ACTION_HOLD_CONTROL_TICKS,
 ) -> GraspFallbackResult:
     """Retry only grasp failures, rebuilding the exact same scene each time."""
     if max_grasp_attempts <= 0:
@@ -176,6 +178,7 @@ def execute_with_grasp_fallback(
                 current_plan,
                 config=config,
                 recorder=recorder,
+                action_hold_frames=action_hold_frames,
             )
             attempt_timings["dynamic_execution"] = perf_counter() - execution_started
             timing_totals["dynamic_execution"] += attempt_timings["dynamic_execution"]
