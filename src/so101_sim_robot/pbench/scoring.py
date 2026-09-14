@@ -10,7 +10,11 @@ from typing import Any
 
 import numpy as np
 
-from so101_sim_robot.simulation.control import PHYSICS_STEPS_PER_ACTION, advance_physics
+from so101_sim_robot.simulation.control import (
+    advance_physics,
+    frames_for_25hz_duration,
+    physics_steps_per_action,
+)
 
 DEBOUNCE_FRAMES = 3
 HOME_HOLD_FRAMES = 25
@@ -54,7 +58,12 @@ class _NodeState:
 class MilestoneTracker:
     """Track process events and score persistent nodes at prompt termination."""
 
-    def __init__(self, prompts: Sequence[Mapping[str, Any]]) -> None:
+    def __init__(
+        self, prompts: Sequence[Mapping[str, Any]], *, control_hz: int = 25
+    ) -> None:
+        self.debounce_frames = frames_for_25hz_duration(
+            DEBOUNCE_FRAMES, control_hz
+        )
         self._states = {
             node["id"]: _NodeState(dict(node), str(prompt["id"]))
             for prompt in prompts
@@ -129,9 +138,9 @@ class MilestoneTracker:
             state.consecutive_frames = state.consecutive_frames + 1 if success else 0
             if (
                 state.first_frame is None
-                and state.consecutive_frames >= DEBOUNCE_FRAMES
+                and state.consecutive_frames >= self.debounce_frames
             ):
-                state.first_frame = frame - DEBOUNCE_FRAMES + 1
+                state.first_frame = frame - self.debounce_frames + 1
 
     def finish_prompt(
         self,
@@ -260,10 +269,18 @@ class PenaltyTracker:
         task_id: str,
         prompts: Sequence[Mapping[str, Any]],
         milestones: MilestoneTracker,
+        *,
+        control_hz: int = 25,
     ) -> None:
         self.task_id = task_id
         self._first_prompt_id = str(prompts[0]["id"])
         self._milestones = milestones
+        self._foreign_bread_contact_hold_frames = frames_for_25hz_duration(
+            FOREIGN_BREAD_CONTACT_HOLD_FRAMES, control_hz
+        )
+        self._foreign_bread_unseated_frames = frames_for_25hz_duration(
+            FOREIGN_BREAD_UNSEATED_FRAMES, control_hz
+        )
         self._states = {
             str(prompt["id"]): {
                 "touch_latches": {},
@@ -335,8 +352,8 @@ class PenaltyTracker:
         self._states[prompt_id]["toaster_foreign_bread"] = {
             "targets": sorted(targets),
             "foreign_breads": sorted(self._foreign_breads[prompt_id]),
-            "contact_hold_frames": FOREIGN_BREAD_CONTACT_HOLD_FRAMES,
-            "unseated_frames": FOREIGN_BREAD_UNSEATED_FRAMES,
+            "contact_hold_frames": self._foreign_bread_contact_hold_frames,
+            "unseated_frames": self._foreign_bread_unseated_frames,
             "breads": breads,
             "penalized_breads": [],
             "touched_breads": {},
@@ -377,7 +394,7 @@ class PenaltyTracker:
                     record["consecutive_contact_frames"] = 0
                 if (
                     record["consecutive_contact_frames"]
-                    >= FOREIGN_BREAD_CONTACT_HOLD_FRAMES
+                    >= self._foreign_bread_contact_hold_frames
                 ):
                     record["contact_hold_frame"] = frame
                     self._penalize_foreign_bread(
@@ -388,9 +405,7 @@ class PenaltyTracker:
                 record["occupied_seats"] = occupied
                 record["seat"] = occupied[0] if occupied else None
                 left_start_seat = False
-                if start_seat is None:
-                    record["consecutive_unseated_frames"] = 0
-                elif start_seat in occupied:
+                if start_seat is None or start_seat in occupied:
                     record["consecutive_unseated_frames"] = 0
                 elif occupied:
                     record["consecutive_unseated_frames"] = 0
@@ -399,7 +414,7 @@ class PenaltyTracker:
                     record["consecutive_unseated_frames"] += 1
                     left_start_seat = (
                         record["consecutive_unseated_frames"]
-                        >= FOREIGN_BREAD_UNSEATED_FRAMES
+                        >= self._foreign_bread_unseated_frames
                     )
                 if left_start_seat:
                     record["left_seat_frame"] = frame
@@ -525,42 +540,50 @@ def auto_home(
     home: Sequence[float],
     tolerances_rad: Sequence[float],
     *,
+    control_hz: int = 25,
     capture: Callable[[], None] | None = None,
     on_command: Callable[[np.ndarray], None] | None = None,
 ) -> dict[str, Any]:
     home_array = np.asarray(home, dtype=np.float64).reshape(6)
-    tracker = HomeTracker(np.asarray(tolerances_rad), hold_frames=HOME_HOLD_FRAMES)
+    hold_frames = frames_for_25hz_duration(HOME_HOLD_FRAMES, control_hz)
+    follow_limit = frames_for_25hz_duration(AUTO_HOME_FOLLOW_FRAMES, control_hz)
+    max_delta_rad = AUTO_HOME_MAX_DELTA_RAD * 25.0 / control_hz
+    physics_steps = physics_steps_per_action(control_hz)
+    tracker = HomeTracker(np.asarray(tolerances_rad), hold_frames=hold_frames)
     tracker.left_home = True
     interpolation_frames = 0
     follow_frames = 0
-    for command in smoothstep_commands(scene.arm.qpos(), home_array):
+    for command in smoothstep_commands(
+        scene.arm.qpos(), home_array, max_delta_rad=max_delta_rad
+    ):
         scene.data.ctrl[scene.arm.aids] = np.clip(command, scene.arm.lo, scene.arm.hi)
         if on_command is not None:
             on_command(command.copy())
-        advance_physics(scene.model, scene.data, PHYSICS_STEPS_PER_ACTION)
+        advance_physics(scene.model, scene.data, physics_steps)
         interpolation_frames += 1
         if capture is not None:
             capture()
         tracker.observe(scene.arm.qpos(), home_array)
     while (
-        tracker.consecutive_home_frames < HOME_HOLD_FRAMES
-        and follow_frames < AUTO_HOME_FOLLOW_FRAMES
+        tracker.consecutive_home_frames < hold_frames
+        and follow_frames < follow_limit
     ):
         scene.data.ctrl[scene.arm.aids] = np.clip(
             home_array, scene.arm.lo, scene.arm.hi
         )
         if on_command is not None:
             on_command(home_array.copy())
-        advance_physics(scene.model, scene.data, PHYSICS_STEPS_PER_ACTION)
+        advance_physics(scene.model, scene.data, physics_steps)
         follow_frames += 1
         if capture is not None:
             capture()
         tracker.observe(scene.arm.qpos(), home_array)
     return {
-        "success": tracker.consecutive_home_frames >= HOME_HOLD_FRAMES,
+        "success": tracker.consecutive_home_frames >= hold_frames,
         "interpolation_frames": interpolation_frames,
         "follow_frames": follow_frames,
-        "max_command_delta_rad": AUTO_HOME_MAX_DELTA_RAD,
+        "max_command_delta_rad": max_delta_rad,
+        "control_hz": control_hz,
         "home": tracker.diagnostic(),
     }
 

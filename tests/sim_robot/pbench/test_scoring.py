@@ -58,6 +58,25 @@ def test_grasp_latches_but_place_must_hold_at_prompt_end() -> None:
     assert tracker.result()[0]["grasp_baseline_z_m"] == pytest.approx(0.12)
 
 
+def test_50_hz_scoring_preserves_25_hz_debounce_duration() -> None:
+    node = {
+        "id": "grasp",
+        "kind": "grasp",
+        "weight": 1.0,
+        "target": "piece",
+        "depends_on": [],
+    }
+    tracker = MilestoneTracker([{"id": "move", "nodes": [node]}], control_hz=50)
+    evaluate = lambda _node: (True, {})
+    tracker.start_prompt("move", evaluate, lambda _target: 0.0)
+    for frame in range(1, 6):
+        tracker.observe("move", frame, evaluate)
+    assert tracker.score == 0.0
+    tracker.observe("move", 6, evaluate)
+    assert tracker.score == 1.0
+    assert tracker.result()[0]["first_frame"] == 1
+
+
 def test_mechanism_transient_success_does_not_score_at_prompt_end() -> None:
     node = {
         "id": "door_open",

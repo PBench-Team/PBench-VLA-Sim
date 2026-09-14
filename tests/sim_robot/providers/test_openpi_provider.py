@@ -152,6 +152,7 @@ def _fake_modules(
     config_name: str = "pi0_sim_so101_desk01_v2",
     repo_id: str = "desk01_v2",
     valid_transforms: bool = True,
+    control_hz: int = 25,
 ) -> dict[str, types.ModuleType]:
     config_source = root / "config.py"
     policy_source = root / "so101_policy.py"
@@ -184,6 +185,7 @@ def _fake_modules(
         ),
         data=types.SimpleNamespace(
             sim_units=sim_units,
+            fps=control_hz,
             repo_id=repo_id,
             repo_ids=repo_ids,
             create=lambda assets, model: data_config,
@@ -340,6 +342,19 @@ def test_openpi_worker_maps_radians_training_data_and_request_seed(tmp_path: Pat
     assert policy.calls[0][0]["observation.images.left_rear"][0, 0, 0] == 40
     assert policy.calls[0][0]["observation.images.wrist"][0, 0, 0] == 0
     assert "inference_batch_size_actual" not in first["timing"]
+
+
+def test_openpi_worker_declares_50_hz_from_train_config(tmp_path: Path) -> None:
+    checkpoint = _checkpoint(tmp_path)
+    data_home = _data_home(tmp_path)
+    adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01_v2")
+    modules = _fake_modules(tmp_path, FakePolicy(), control_hz=50)
+    with (
+        mock.patch.dict(sys.modules, modules),
+        mock.patch.dict("os.environ", {"OPENPI_DATA_HOME": str(data_home)}),
+    ):
+        adapter.load()
+    assert adapter.metadata["control_hz"] == 50
 
 
 def test_openpi_worker_fixed_batch_pads_and_preserves_request_determinism(

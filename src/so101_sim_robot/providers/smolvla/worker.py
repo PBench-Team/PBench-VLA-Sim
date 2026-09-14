@@ -180,7 +180,7 @@ class SmolVLAWorkerAdapter:
             },
             "action_spec": action_spec,
             "chunk_size": CHUNK_SIZE,
-            "control_hz": 25,
+            "control_hz": int(config["dataset_control_contract"]["fps"]),
             "capabilities": {
                 "reset": True,
                 "inference_seed": True,

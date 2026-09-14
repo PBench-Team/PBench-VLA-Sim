@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from so101_sim_robot.protocol.contracts import SUPPORTED_CONTROL_HZ
+
 CONFIG_KEYS = {
     "label",
     "project_root",
@@ -81,3 +83,13 @@ def offline_env(gpus: tuple[int, ...]) -> dict[str, str]:
     if gpus:
         env["CUDA_VISIBLE_DEVICES"] = ",".join(str(value) for value in gpus)
     return env
+
+
+def validate_control_hz(value: object, *, context: str) -> int:
+    try:
+        supported = value in SUPPORTED_CONTROL_HZ
+    except TypeError as error:
+        raise ValueError(f"{context} must be one of {SUPPORTED_CONTROL_HZ}") from error
+    if not supported or isinstance(value, bool):
+        raise ValueError(f"{context} must be one of {SUPPORTED_CONTROL_HZ}")
+    return int(value)

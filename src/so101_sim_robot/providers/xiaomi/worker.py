@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image
 
 from so101_sim_robot.protocol.contracts import EEF_ACTION_SPEC
+from so101_sim_robot.providers.common import validate_control_hz
 from so101_sim_robot.runtime.worker import run_worker
 
 CAMERA_ROLES = ("wrist", "left_rear", "right_rear")
@@ -203,6 +204,19 @@ class XiaomiWorkerAdapter:
             cfg.data.params.train_datasets.std,
             CHUNK_SIZE,
         )
+        dataset_config = cfg.data.params.train_datasets
+        control_hz = validate_control_hz(
+            getattr(
+                dataset_config,
+                "control_hz",
+                getattr(
+                    dataset_config,
+                    "dataset_fps",
+                    getattr(dataset_config, "fps", 25),
+                ),
+            ),
+            context="Xiaomi simulation training config control_hz",
+        )
 
         model = MIMODEL.build(model_config).to(torch.bfloat16)
         checkpoint = torch.load(weights_path, map_location="cpu", weights_only=False)["module"]
@@ -268,7 +282,7 @@ class XiaomiWorkerAdapter:
             },
             "action_spec": action_spec,
             "chunk_size": CHUNK_SIZE,
-            "control_hz": 25,
+            "control_hz": control_hz,
             "capabilities": {
                 "reset": True,
                 "inference_seed": True,

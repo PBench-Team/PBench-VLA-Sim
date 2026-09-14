@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from so101_sim_robot.providers.common import validate_control_hz
 from so101_sim_robot.runtime.worker import run_worker
 
 CAMERA_ROLES = ("wrist", "left_rear", "right_rear")
@@ -153,6 +154,18 @@ class OpenPIWorkerAdapter:
             raise ValueError("OpenPI simulation config repo_id must be non-empty")
         configured_repo_ids = getattr(train_config.data, "repo_ids", ())
         repo_ids = _validate_dataset_names(configured_repo_ids or (repo_id,))
+        control_hz = validate_control_hz(
+            getattr(
+                train_config.data,
+                "control_hz",
+                getattr(
+                    train_config.data,
+                    "dataset_fps",
+                    getattr(train_config.data, "fps", 25),
+                ),
+            ),
+            context="OpenPI simulation TrainConfig control_hz",
+        )
         try:
             task = TASK_BY_CONFIG[self.config_name]
         except KeyError as error:
@@ -238,7 +251,7 @@ class OpenPIWorkerAdapter:
                 "units": "mujoco_radians",
             },
             "chunk_size": self.chunk_size,
-            "control_hz": 25,
+            "control_hz": control_hz,
             "capabilities": {
                 "reset": True,
                 "inference_seed": True,

@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from so101_sim_robot.providers.common import validate_control_hz
 from so101_sim_robot.runtime.worker import run_worker
 
 CAMERA_ROLES = ("wrist", "left_rear", "right_rear")
@@ -48,6 +49,17 @@ class StarVLAWorkerAdapter:
         chunk_size = int(legacy.get("action_chunk_size", 0))
         if chunk_size <= 0:
             raise ValueError("StarVLA action_chunk_size must be positive")
+        dataset_contract = legacy.get("dataset_control_contract") or {}
+        control_hz = validate_control_hz(
+            legacy.get(
+                "control_hz",
+                legacy.get(
+                    "dataset_fps",
+                    dataset_contract.get("fps", legacy.get("fps", 25)),
+                ),
+            ),
+            context="StarVLA simulation checkpoint control_hz",
+        )
         self.metadata = {
             "protocol_version": "so101-sim-policy-v1",
             "provider_id": "starvla",
@@ -75,7 +87,7 @@ class StarVLAWorkerAdapter:
                 "units": "mujoco_radians",
             },
             "chunk_size": chunk_size,
-            "control_hz": 25,
+            "control_hz": control_hz,
             "capabilities": {
                 "reset": True,
                 "inference_seed": True,

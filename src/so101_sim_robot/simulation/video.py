@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 import numpy as np
 
@@ -44,15 +45,16 @@ def compose_video_frame(rendered: Mapping[str, Any]) -> np.ndarray:
 
 
 class CompositeVideoWriter:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, fps: int = FPS):
         import imageio.v2 as imageio
 
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
+        self.fps = int(fps)
         self.frames = 0
         self._writer = imageio.get_writer(
             path,
-            fps=FPS,
+            fps=self.fps,
             codec="libx264",
             pixelformat="yuv420p",
             macro_block_size=1,

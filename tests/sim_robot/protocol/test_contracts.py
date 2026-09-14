@@ -103,6 +103,12 @@ def test_valid_handshake_and_actions() -> None:
     assert actions.shape == (8, 6)
 
 
+def test_handshake_accepts_50_hz_control() -> None:
+    value = handshake()
+    value["control_hz"] = 50
+    assert validate_handshake(value)["control_hz"] == 50
+
+
 def test_valid_eef_v2_handshake_and_actions() -> None:
     value = validate_handshake(eef_handshake())
     assert value["observation_spec"]["states"] == ["eef_pose"]

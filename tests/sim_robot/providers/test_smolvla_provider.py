@@ -95,6 +95,19 @@ def test_smolvla_checkpoint_auto_detects_joint_and_eef(tmp_path: Path, mode: str
     assert launch.argv[-1] == "--use-amp"
 
 
+def test_smolvla_checkpoint_accepts_50_hz_contract(tmp_path: Path) -> None:
+    checkpoint = _checkpoint(tmp_path)
+    for name in ("config.json", "train_config.json"):
+        path = checkpoint / name
+        value = json.loads(path.read_text(encoding="utf-8"))
+        policy = value if name == "config.json" else value["policy"]
+        policy["dataset_control_contract"]["fps"] = 50
+        path.write_text(json.dumps(value), encoding="utf-8")
+    plugin = SmolVLAPlugin()
+    config = plugin.validate_config(_raw_config(tmp_path))
+    assert plugin.validate_checkpoint(config, checkpoint) == checkpoint.resolve()
+
+
 @pytest.mark.parametrize(
     ("path", "value"),
     [

@@ -92,10 +92,15 @@ uv run so101-sim-robot benchmark ... \
 
 ### 动作执行合同
 
-采集与评测统一使用场景资产中的机械臂参数。评测按 25 Hz 执行，关节动作经过限幅和
-可选 EMA、EEF 动作经过 IK 转换后，每条下发命令保持 40 ms（40 个 1 ms 物理步）。
+采集与评测统一使用场景资产中的机械臂参数。评测频率由 Provider handshake 的
+`control_hz` 决定，支持 25/50 Hz。关节动作经过限幅和可选 EMA、EEF 动作经过 IK 转换后，
+每条下发命令分别保持 40/20 ms（40/20 个 1 ms 物理步）。
 
-专家按 `tasks/common/cadence.py` 每 20 ms 更新控制、每 40 ms 写一帧数据集。
+专家控制频率与数据集采样频率由 `tasks/common/cadence.py` 独立配置；训练 checkpoint 的
+策略控制频率必须与数据集 `fps` 一致，并由 Provider 在 handshake 中如实声明。
+若 checkpoint 或模型框架没有持久化该字段，可在 benchmark 命令中显式传
+`--control-hz 25` 或 `--control-hz 50`。显式值优先于 Provider 自动探测；运行配置会同时记录
+Provider 声明值、CLI 覆盖值和最终有效值。
 中间控制值未记录，不能由相邻样本可靠还原；评测直接执行模型输出，不补造中间动作。
 
 ## 输出与恢复
@@ -174,9 +179,11 @@ EEF 控制器每条 prompt 从当前静置后的关节姿态初始化 IK 种子�
 命令维持解支连续性。旧版跨 prompt 沿用回位前 IK 种子的 EEF 评测应新建输出目录重跑，
 不要复用其已完成 trial。
 
-策略必须先离开 home 区域，之后六关节全部进入容差并连续保持 25 个 25 Hz 帧，才算策略回位。
+策略必须先离开 home 区域，之后六关节全部进入容差并连续保持 1 秒，才算策略回位
+（25 Hz 为 25 帧，50 Hz 为 50 帧）。
 策略回位立即结束当前 prompt，已锁定的部分分保留。超时后停止计分，Runner 使用 smoothstep
-关节插值回到 `ROBOT_INITIAL_QPOS_RAD`，相邻 25 Hz 控制目标最大变化 `0.02 rad`；该阶段继续录像。
+关节插值回到 `ROBOT_INITIAL_QPOS_RAD`；为保持相同回位速度，相邻控制目标最大变化在
+25 Hz 为 `0.02 rad`、50 Hz 为 `0.01 rad`。该阶段继续按策略频率录像。
 
 回位后静置 25 帧并检查机械臂和下一 prompt 的实时状态门禁。回位失败或门禁失败时，后续
 prompt 标记为 `skipped`，不再调用推理，但 trial 保留已获得分数。

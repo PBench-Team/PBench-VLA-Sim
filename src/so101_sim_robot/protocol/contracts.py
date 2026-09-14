@@ -10,7 +10,7 @@ PROTOCOL_VERSION = "so101-sim-policy-v1"
 EEF_PROTOCOL_VERSION = "so101-sim-policy-v2"
 ROBOT_TYPE = "so101"
 EEF_ROBOT_TYPE = "sim_so101"
-CONTROL_HZ = 25
+SUPPORTED_CONTROL_HZ = (25, 50)
 CAMERA_ROLES = ("wrist", "left_rear", "right_rear")
 GEOMETRIES = {"resize", "center_crop_resize", "letterbox"}
 IMAGE_FORMATS = {"png", "jpeg"}
@@ -149,8 +149,9 @@ def validate_handshake(value: Any) -> dict:
     for name in ("provider_id", "adapter_version", "model_path"):
         if not str(value.get(name) or "").strip():
             raise ValueError(f"policy {name} must be non-empty")
-    if float(value.get("control_hz", 0)) != CONTROL_HZ:
-        raise ValueError(f"policy control_hz must be {CONTROL_HZ}")
+    control_hz = value.get("control_hz")
+    if isinstance(control_hz, bool) or control_hz not in SUPPORTED_CONTROL_HZ:
+        raise ValueError(f"policy control_hz must be one of {SUPPORTED_CONTROL_HZ}")
     chunk_size = value.get("chunk_size")
     if not isinstance(chunk_size, int) or chunk_size <= 0:
         raise ValueError("policy chunk_size must be positive")

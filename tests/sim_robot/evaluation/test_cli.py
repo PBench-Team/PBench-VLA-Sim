@@ -29,6 +29,18 @@ def test_pbench_defaults_to_all_27_trials() -> None:
     assert args.parallel_trials == 1
     assert args.inference_batch_size == 1
     assert args.inference_batch_wait_ms == 2.0
+    assert args.control_hz is None
+
+
+@pytest.mark.parametrize("control_hz", (25, 50))
+def test_pbench_accepts_explicit_control_hz(control_hz: int) -> None:
+    args = parse_args([*BASE, "--control-hz", str(control_hz)])
+    assert args.control_hz == control_hz
+
+
+def test_pbench_rejects_unsupported_control_hz() -> None:
+    with pytest.raises(SystemExit):
+        parse_args([*BASE, "--control-hz", "30"])
 
 
 def test_parallel_pbench_accepts_multiple_egl_devices_and_fixed_batch() -> None:

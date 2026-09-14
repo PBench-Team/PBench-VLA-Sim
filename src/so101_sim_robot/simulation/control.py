@@ -8,11 +8,28 @@ from typing import Any
 
 import numpy as np
 
-from so101_sim_robot.protocol.contracts import validate_actions
+from so101_sim_robot.protocol.contracts import SUPPORTED_CONTROL_HZ, validate_actions
 from so101_sim_robot.protocol.telemetry import timing_summary, utc_now
 
-PHYSICS_STEPS_PER_ACTION = 40  # 25 Hz actions at the required 1 ms timestep.
+PHYSICS_STEPS_PER_SECOND = 1000
+PHYSICS_STEPS_PER_ACTION = 40  # Legacy 25 Hz default.
 INITIAL_SETTLE_PHYSICS_STEPS = 250
+
+
+def physics_steps_per_action(control_hz: int) -> int:
+    if isinstance(control_hz, bool) or control_hz not in SUPPORTED_CONTROL_HZ:
+        raise ValueError(
+            f"control_hz must be one of {SUPPORTED_CONTROL_HZ}, got {control_hz!r}"
+        )
+    return PHYSICS_STEPS_PER_SECOND // control_hz
+
+
+def frames_for_25hz_duration(frames: int, control_hz: int) -> int:
+    """Scale a frozen 25 Hz frame threshold without changing its duration."""
+
+    if not isinstance(frames, int) or frames < 1:
+        raise ValueError("25 Hz frame threshold must be a positive integer")
+    return frames * control_hz // 25
 
 
 def derive_inference_seed(root_seed: int, episode_id: str, chunk_index: int) -> int:
@@ -46,9 +63,12 @@ def advance_physics(model: Any, data: Any, steps: int) -> None:
 __all__ = [
     "INITIAL_SETTLE_PHYSICS_STEPS",
     "PHYSICS_STEPS_PER_ACTION",
+    "SUPPORTED_CONTROL_HZ",
     "advance_physics",
     "apply_action_ema",
     "derive_inference_seed",
+    "frames_for_25hz_duration",
+    "physics_steps_per_action",
     "timing_summary",
     "utc_now",
     "validate_actions",

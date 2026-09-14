@@ -289,61 +289,14 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
     config_path = output_dir / "config.json"
     plan_path = output_dir / "pbench_plan.json"
     results_path = output_dir / "results.jsonl"
-    immutable = {
-        "suite_id": SUITE_ID,
-        "provider_id": args.provider,
-        "checkpoint": str(prepared.checkpoint),
-        "selected_trials": [list(item) for item in selected],
-        "rules_sha256": canonical_sha256(rules_payload()),
-        "selected_rules_sha256": canonical_sha256(selected_rules),
-        "layouts_sha256": canonical_sha256(layouts),
-        "control": control,
-        "video_contract": VIDEO_CONTRACT,
-    }
-    if args.inference_batch_size > 1:
-        immutable["inference_batching"] = {
-            "mode": "fixed_padded",
-            "batch_size": args.inference_batch_size,
-            "wait_ms": args.inference_batch_wait_ms,
-            "padding": "repeat_last",
-        }
-    plan = {
-        "schema": PLAN_SCHEMA,
-        "suite_id": SUITE_ID,
-        "selected_trials": [
-            {
-                "trial_id": f"{task_id}_round{round_id}",
-                "task_id": task_id,
-                "round": round_id,
-                "trial_hash": canonical_sha256(
-                    {
-                        "task_id": task_id,
-                        "round": round_id,
-                        "rule": selected_rules[f"{task_id}_round{round_id}"],
-                        "layout": layouts["trials"][task_id][str(round_id)],
-                        "control": control,
-                    }
-                ),
-            }
-            for task_id, round_id in selected
-        ],
-        "rules": selected_rules,
-        "layouts": layouts,
-    }
     if args.resume is None:
         if output_dir.exists() and any(output_dir.iterdir()):
             raise FileExistsError(f"output directory is not empty: {output_dir}")
         output_dir.mkdir(parents=True, exist_ok=True)
-        write_json_atomic(plan_path, plan)
     else:
         if not config_path.is_file() or not plan_path.is_file():
             raise FileNotFoundError(
                 "--resume requires PBench config.json and pbench_plan.json"
-            )
-        previous_plan = load_json(plan_path)
-        if previous_plan.get("schema") != PLAN_SCHEMA or previous_plan != plan:
-            raise ValueError(
-                "resume PBench plan does not match; legacy outputs are not resumable"
             )
 
     supervisor = WorkerSupervisor(
@@ -384,6 +337,72 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
             raise ValueError(
                 f"execute_horizon={control['execute_horizon']} exceeds Provider chunk_size={metadata['chunk_size']}"
             )
+        provider_control_hz = int(metadata["control_hz"])
+        requested_control_hz = getattr(args, "control_hz", None)
+        control["control_hz"] = (
+            provider_control_hz
+            if requested_control_hz is None
+            else int(requested_control_hz)
+        )
+        effective_metadata = dict(metadata)
+        effective_metadata["control_hz"] = control["control_hz"]
+        control_hz_selection = {
+            "provider_declared": provider_control_hz,
+            "requested_override": requested_control_hz,
+            "effective": control["control_hz"],
+            "source": "provider" if requested_control_hz is None else "cli_override",
+        }
+        video_contract = {**VIDEO_CONTRACT, "fps": control["control_hz"]}
+        immutable = {
+            "suite_id": SUITE_ID,
+            "provider_id": args.provider,
+            "checkpoint": str(prepared.checkpoint),
+            "selected_trials": [list(item) for item in selected],
+            "rules_sha256": canonical_sha256(rules_payload()),
+            "selected_rules_sha256": canonical_sha256(selected_rules),
+            "layouts_sha256": canonical_sha256(layouts),
+            "control": control,
+            "control_hz_selection": control_hz_selection,
+            "video_contract": video_contract,
+        }
+        if args.inference_batch_size > 1:
+            immutable["inference_batching"] = {
+                "mode": "fixed_padded",
+                "batch_size": args.inference_batch_size,
+                "wait_ms": args.inference_batch_wait_ms,
+                "padding": "repeat_last",
+            }
+        plan = {
+            "schema": PLAN_SCHEMA,
+            "suite_id": SUITE_ID,
+            "selected_trials": [
+                {
+                    "trial_id": f"{task_id}_round{round_id}",
+                    "task_id": task_id,
+                    "round": round_id,
+                    "trial_hash": canonical_sha256(
+                        {
+                            "task_id": task_id,
+                            "round": round_id,
+                            "rule": selected_rules[f"{task_id}_round{round_id}"],
+                            "layout": layouts["trials"][task_id][str(round_id)],
+                            "control": control,
+                        }
+                    ),
+                }
+                for task_id, round_id in selected
+            ],
+            "rules": selected_rules,
+            "layouts": layouts,
+        }
+        if args.resume is None:
+            write_json_atomic(plan_path, plan)
+        else:
+            previous_plan = load_json(plan_path)
+            if previous_plan.get("schema") != PLAN_SCHEMA or previous_plan != plan:
+                raise ValueError(
+                    "resume PBench plan does not match; legacy outputs are not resumable"
+                )
         scheduling = {
             "model_gpus": list(prepared.gpus),
             "egl_devices": list(args.egl_device),
@@ -398,7 +417,8 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
                 "schema": RUN_SCHEMA,
                 "created_at": utc_now(),
                 "immutable": immutable,
-                "provider_metadata": metadata,
+                "provider_metadata": effective_metadata,
+                "provider_declared_control_hz": provider_control_hz,
                 "warmup": supervisor.warmup,
                 "provenance": build_provenance(
                     paths.repo_root, Path(prepared.config["project_root"])
@@ -414,7 +434,7 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
                 )
             if run_config.get("immutable") != immutable:
                 raise ValueError("resume immutable PBench configuration does not match")
-            if run_config.get("provider_metadata") != metadata:
+            if run_config.get("provider_metadata") != effective_metadata:
                 raise ValueError("resume Provider handshake does not match")
             run_config.setdefault("scheduling_history", []).append(scheduling)
         write_json_atomic(config_path, run_config)
@@ -429,7 +449,9 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
             f"suite={SUITE_ID} provider={args.provider} checkpoint={prepared.checkpoint}\n"
             f"output_dir={output_dir}\nplanned={len(selected)} reusable={reusable} "
             f"parallel_trials={min(args.parallel_trials, len(selected))} "
-            f"inference_batch_size={args.inference_batch_size}",
+            f"inference_batch_size={args.inference_batch_size} "
+            f"control_hz={control['control_hz']} "
+            f"control_hz_source={control_hz_selection['source']}",
             flush=True,
         )
         job_configs = []
@@ -451,7 +473,7 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
                     rule=selected_rules[trial_id],
                     layout=layouts["trials"][task_id][str(round_id)],
                     trial_hash=item["trial_hash"],
-                    provider_metadata=metadata,
+                    provider_metadata=effective_metadata,
                     control=control,
                 )
             )

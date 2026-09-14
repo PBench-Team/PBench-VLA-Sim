@@ -6,7 +6,11 @@ import json
 from pathlib import Path
 
 from so101_sim_robot.providers.api import ProviderDescriptor, WorkerLaunch
-from so101_sim_robot.providers.common import offline_env, validate_base_config
+from so101_sim_robot.providers.common import (
+    offline_env,
+    validate_base_config,
+    validate_control_hz,
+)
 
 CHECKPOINT_FILES = ("config.json", "model.safetensors", "train_config.json")
 CAMERA_FEATURES = {
@@ -60,8 +64,9 @@ def _validate_control_contract(config: dict) -> str:
         raise ValueError("SmolVLA config is missing dataset_control_contract")
     if contract.get("robot_type") != "sim_so101":
         raise ValueError("SmolVLA checkpoint must target robot_type=sim_so101")
-    if contract.get("fps") != 25:
-        raise ValueError("SmolVLA simulation checkpoint fps must be 25")
+    validate_control_hz(
+        contract.get("fps"), context="SmolVLA simulation checkpoint fps"
+    )
     mode = contract.get("control_mode")
     if mode not in CONTROL_DIMS:
         raise ValueError("SmolVLA control_mode must be joint or eef")
@@ -128,6 +133,11 @@ class SmolVLAPlugin:
             raise ValueError("SmolVLA train_config.policy must be an object")
         if _validate_control_contract(train_policy) != mode:
             raise ValueError("SmolVLA checkpoint and train config control modes differ")
+        if (
+            train_policy["dataset_control_contract"]["fps"]
+            != model_config["dataset_control_contract"]["fps"]
+        ):
+            raise ValueError("SmolVLA checkpoint and train config fps differ")
         return path
 
     def build_worker_launch(

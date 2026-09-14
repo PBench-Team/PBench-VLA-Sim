@@ -14,10 +14,11 @@ import numpy as np
 from so101_sim_robot.protocol.telemetry import timing_summary, utc_now
 from so101_sim_robot.simulation.control import (
     INITIAL_SETTLE_PHYSICS_STEPS,
-    PHYSICS_STEPS_PER_ACTION,
     advance_physics,
     apply_action_ema,
     derive_inference_seed,
+    frames_for_25hz_duration,
+    physics_steps_per_action,
     validate_actions,
 )
 from so101_sim_robot.simulation.eef_control import EefActionController
@@ -128,8 +129,15 @@ def run_trial(
     output_dir: Path,
     control: dict[str, Any],
 ) -> tuple[dict[str, Any], Exception | None]:
+    control_hz = int(metadata.get("control_hz", 25))
+    physics_steps = physics_steps_per_action(control_hz)
+    settle_frames = frames_for_25hz_duration(SETTLE_FRAMES, control_hz)
+    home_hold_frames = frames_for_25hz_duration(25, control_hz)
     if "action_interpolation" in control:
-        raise ValueError("action_interpolation is no longer supported; actions hold for 40 ms")
+        raise ValueError(
+            "action_interpolation is no longer supported; actions hold for "
+            f"{1000 // control_hz} ms"
+        )
 
     from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 
@@ -150,8 +158,10 @@ def run_trial(
     prompt_results: list[dict[str, Any]] = []
     initial_state = None
     final_state = None
-    tracker = MilestoneTracker(rule["prompts"])
-    penalties = PenaltyTracker(task_id, rule["prompts"], tracker)
+    tracker = MilestoneTracker(rule["prompts"], control_hz=control_hz)
+    penalties = PenaltyTracker(
+        task_id, rule["prompts"], tracker, control_hz=control_hz
+    )
     board_state_preserved = None
     started = time.perf_counter()
     home = np.asarray(ROBOT_INITIAL_QPOS_RAD, dtype=np.float64)
@@ -176,7 +186,7 @@ def run_trial(
         uses_eef = metadata["action_spec"]["representation"] == "eef_pose"
         temporary_video.parent.mkdir(parents=True, exist_ok=True)
         temporary_video.unlink(missing_ok=True)
-        video = CompositeVideoWriter(temporary_video)
+        video = CompositeVideoWriter(temporary_video, fps=control_hz)
         video.capture(scene.env)
 
         for prompt in rule["prompts"]:
@@ -234,7 +244,7 @@ def run_trial(
             worker.request(
                 "reset", {"episode_id": prompt_episode_id, "prompt": prompt["text"]}
             )
-            home_tracker = HomeTracker(tolerances)
+            home_tracker = HomeTracker(tolerances, hold_frames=home_hold_frames)
             ema_target = scene.arm.qpos()
             # Auto-home bypasses IK; seed each prompt from the settled arm.
             eef_controller = (
@@ -248,7 +258,7 @@ def run_trial(
             max_duration_s = float(
                 control.get("max_duration_s") or prompt["max_duration_s"]
             )
-            max_frames = math.ceil(max_duration_s * 25.0)
+            max_frames = math.ceil(max_duration_s * control_hz)
             termination = "timeout"
             return_method = "none"
             auto_home_result = None
@@ -295,7 +305,7 @@ def run_trial(
                     if eef_controller is not None:
                         eef_controller.commit(command)
                     scene.data.ctrl[scene.arm.aids] = command
-                    advance_physics(scene.model, scene.data, PHYSICS_STEPS_PER_ACTION)
+                    advance_physics(scene.model, scene.data, physics_steps)
                     frame += 1
                     video.capture(scene.env)
                     tracker.observe(prompt["id"], frame, scene.evaluate)
@@ -316,6 +326,7 @@ def run_trial(
                     scene,
                     home,
                     tolerances,
+                    control_hz=control_hz,
                     capture=lambda: video.capture(scene.env),
                 )
                 frame += int(
@@ -331,8 +342,8 @@ def run_trial(
                     else "timeout_auto_home_failed"
                 )
 
-            for _ in range(SETTLE_FRAMES):
-                advance_physics(scene.model, scene.data, PHYSICS_STEPS_PER_ACTION)
+            for _ in range(settle_frames):
+                advance_physics(scene.model, scene.data, physics_steps)
                 frame += 1
                 video.capture(scene.env)
             terminal_eval_frame = frame
@@ -407,6 +418,7 @@ def run_trial(
         "final_state": final_state,
         "video_path": video_path,
         "video_layout": VIDEO_LAYOUT,
+        "control_hz": control_hz,
         "video_frames": 0 if video is None else video.frames,
         "inference_calls": inference_calls,
         "clipped_action_steps": clipped_action_steps,
