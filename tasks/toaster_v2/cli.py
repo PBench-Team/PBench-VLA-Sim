@@ -270,6 +270,16 @@ def _build_parser() -> argparse.ArgumentParser:
         help="skip the tiled preview mp4",
     )
     collect.add_argument(
+        "--clean-only",
+        action="store_true",
+        help="only collect clips that pass every 3.7 quality gate",
+    )
+    collect.add_argument(
+        "--verify-actions",
+        action="store_true",
+        help="reject clips whose recorded pos_action cannot complete the task",
+    )
+    collect.add_argument(
         "--variant-dir",
         type=Path,
         help="extra-clip directory (default: the frozen 430 条母轨迹 full_export)",
@@ -466,6 +476,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             variant_dir=variant_dir,
             expert_hz=args.expert_hz,
             dataset_fps=args.dataset_fps,
+            clean_only=args.clean_only,
+            verify_actions=args.verify_actions,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
         if args.dry_run:
@@ -486,7 +498,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             stitch_paths = [Path(path) for path in stitch]
         else:
             stitch_paths = None
-        plan = load_plan(Path(payload["screen_path"]), stitch_paths)
+        plan = load_plan(
+            Path(payload["screen_path"]),
+            stitch_paths,
+            clean_only=bool(payload.get("clean_only", False)),
+        )
         report = pack_from_staging(
             plan,
             output_dir=args.output_dir,

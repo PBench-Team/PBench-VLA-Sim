@@ -275,6 +275,30 @@ def test_clean_duplicate_still_precedes_dirty_novel_combination() -> None:
     assert [r.episode for r in _diversity_plan(rows).primaries] == [100, 101, 1]
 
 
+def test_clean_stitch_precedes_dirty_whole_clip() -> None:
+    whole = _whole(3, "task4", [10])
+    whole[0]["clean"] = False
+    rows = [_diversity_case(100, 11, 20)]
+    assert [r.episode for r in _diversity_plan(rows, whole=whole).primaries] == [
+        100,
+        10,
+    ]
+
+
+def test_clean_only_excludes_dirty_candidates_and_reports_shortfall() -> None:
+    whole = _whole(3, "task4", [10, 11])
+    whole[1]["clean"] = False
+    plan = build_plan(
+        {"accepted_cases": whole},
+        layout_ids=(3,),
+        task_ids=("task4",),
+        clean_only=True,
+    )
+    assert [row.episode for row in plan.primaries] == [10]
+    assert plan.clean_only is True
+    assert plan.to_dict()["cells"][0]["shortfall"] == plan.cells[0].quota - 1
+
+
 def test_diversity_order_is_input_independent_and_limit_is_prefix() -> None:
     rows = [_diversity_case(100 + i, 10 + i // 3, 20 + i % 3) for i in range(9)]
     full = _diversity_plan(rows)
@@ -285,12 +309,12 @@ def test_diversity_order_is_input_independent_and_limit_is_prefix() -> None:
     assert limited.cells[0].backups == full.primaries[4:]
 
 
-def test_diversity_counts_mothers_already_selected_as_whole() -> None:
+def test_clean_candidates_precede_dirty_whole_even_when_it_is_a_mother() -> None:
     rows = [_diversity_case(100, 10, 20), _diversity_case(101, 11, 21)]
     whole = _whole(3, "task4", [10])
     whole[0]["clean"] = False
     plan = _diversity_plan(rows, whole=whole)
-    assert [r.episode for r in plan.primaries] == [10, 101, 100]
+    assert [r.episode for r in plan.primaries] == [100, 101, 10]
 
 
 def test_whole_quality_rank_is_not_replaced_by_diversity() -> None:

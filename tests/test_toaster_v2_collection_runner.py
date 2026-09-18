@@ -93,3 +93,40 @@ def test_attempts_survive_pack_failure(monkeypatch, tmp_path):
     trial = json.loads((output / "meta/trials.jsonl").read_text())
     assert trial["trial"]["candidate_id"] == candidate.candidate_id
     assert trial["episode_index"] is None
+
+
+def test_clean_only_is_rechecked_during_collection(monkeypatch, tmp_path):
+    candidate = Candidate(0, "task1", "whole", 0, (), clean=True)
+    plan = CollectionPlan(
+        (CellPlan(0, "task1", 1, (candidate,), ()),), None, None, clean_only=True
+    )
+    monkeypatch.setattr(runner, "load_plan", lambda *_args, **_kwargs: plan)
+
+    seen = []
+
+    def run_jobs(payloads, **_kwargs):
+        seen.extend(payloads)
+        return {
+            row["candidate_id"]: {
+                **row,
+                "accepted": False,
+                "hard_failure": False,
+                "reasons": ["arm_collision"],
+                "frame_count": 0,
+            }
+            for row in payloads
+        }
+
+    monkeypatch.setattr(runner, "_run_jobs", run_jobs)
+    report = runner.run_collect(
+        tmp_path / "screen.json",
+        output_dir=tmp_path / "dataset",
+        clean_only=True,
+        verify_actions=True,
+    )
+    assert seen[0]["require_clean"] is True
+    assert seen[0]["verify_actions"] is True
+    assert report["clean_only"] is True
+    assert report["verify_actions"] is True
+    assert report["successful_episodes"] == 0
+    assert report["automatic_checks_passed"] is False

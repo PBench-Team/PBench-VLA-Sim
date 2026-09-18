@@ -1,8 +1,8 @@
 """Build a collection plan from completeness and synthetic summaries.
 
-Whole clips fill a cell first, cleaner 3.7 rank first.  Semantically
-successful stitches fill next, then validated millimetre perturbations.
-Inventory past the cap is kept as backups.  3.7 flags do not exclude a clip.
+Clean candidates are preferred globally, then whole clips, stitches, and
+validated millimetre perturbations.  Inventory past the cap is kept as
+backups.  ``clean_only`` excludes candidates that failed a 3.7 quality gate.
 Within an equal-quality tier, prefer unused mother combinations and balance
 step sources.  Episode ids are only the final deterministic tie-breaker.
 """
@@ -102,6 +102,7 @@ class CollectionPlan:
     cells: tuple[CellPlan, ...]
     screen_path: str | None
     stitch_path: str | list[str] | None
+    clean_only: bool = False
 
     @property
     def primaries(self) -> tuple[Candidate, ...]:
@@ -119,7 +120,8 @@ class CollectionPlan:
         return {
             "task_name": "toaster_v2",
             "phase": "collection_plan",
-            "selection_policy": "quality_then_source_diversity_v1",
+            "selection_policy": "clean_first_source_diversity_v2",
+            "clean_only": self.clean_only,
             "screen_path": self.screen_path,
             "stitch_path": self.stitch_path,
             "quota_total": self.quota_total,
@@ -242,7 +244,7 @@ def _synthetic_candidates(
 
 def _quality_key(candidate: Candidate) -> tuple:
     priority = {SOURCE_WHOLE: 0, SOURCE_STITCHED: 1, SOURCE_PERTURBED: 2}
-    return priority[candidate.source], not candidate.clean, candidate.rank
+    return not candidate.clean, priority[candidate.source], candidate.rank
 
 
 def _diverse_order(candidates: Sequence[Candidate]) -> list[Candidate]:
@@ -301,8 +303,9 @@ def build_plan(
     limit: int | None = None,
     screen_path: str | Path | None = None,
     stitch_path: str | Path | Sequence[str | Path] | None = None,
+    clean_only: bool = False,
 ) -> CollectionPlan:
-    """Cap each cell at quota: whole, then stitched, then perturbed."""
+    """Cap each cell at quota, preferring clean and diverse candidates."""
 
     if limit is not None and limit < 1:
         raise ValueError("limit must be positive")
@@ -323,6 +326,8 @@ def build_plan(
             inventory = list(whole.get((layout_id, task_id), ())) + list(
                 synthetic.get((layout_id, task_id), ())
             )
+            if clean_only:
+                inventory = [candidate for candidate in inventory if candidate.clean]
             inventory = _diverse_order(inventory)
             take = min(quota, len(inventory))
             if remaining is not None:
@@ -343,6 +348,7 @@ def build_plan(
         cells=tuple(cells),
         screen_path=None if screen_path is None else str(Path(screen_path).resolve()),
         stitch_path=_format_stitch_path(stitch_path),
+        clean_only=clean_only,
     )
 
 
@@ -364,6 +370,7 @@ def load_plan(
     layout_ids: Sequence[int] | None = None,
     task_ids: Sequence[str] | None = None,
     limit: int | None = None,
+    clean_only: bool = False,
 ) -> CollectionPlan:
     paths = _stitch_paths(stitch_path)
     stitch = _merge_stitch([_load_json(path) for path in paths])
@@ -375,6 +382,7 @@ def load_plan(
         limit=limit,
         screen_path=screen_path,
         stitch_path=paths or None,
+        clean_only=clean_only,
     )
 
 

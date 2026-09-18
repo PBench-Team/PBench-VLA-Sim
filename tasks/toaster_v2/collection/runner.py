@@ -12,11 +12,18 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import mujoco
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 from tasks.common.arm import Arm
-from tasks.common.cadence import CadenceConfig, cadence_from_metadata
+from tasks.common.cadence import (
+    BASE_CONTROL_HZ,
+    SUBSTEPS,
+    CadenceConfig,
+    cadence_from_metadata,
+)
 from tasks.common.recorder import (
     VIDEO_KEYS,
     LeRobotV21Writer,
@@ -25,7 +32,7 @@ from tasks.common.recorder import (
 from tasks.common.scene_base import CAMERA_HEIGHT, CAMERA_WIDTH
 from tasks.toaster_v2.alignment.run import DEFAULT_MAX_WORKERS, MAX_PARALLEL_CASES
 from tasks.toaster_v2.alignment.screen import clip_metrics, reject_reasons
-from tasks.toaster_v2.catalog import get_task
+from tasks.toaster_v2.catalog import TaskSpec, get_task
 from tasks.toaster_v2.collection.plan import (
     SOURCE_PERTURBED,
     SOURCE_STITCHED,
@@ -49,6 +56,7 @@ from tasks.toaster_v2.replay.compose import BRIDGE_DIRECT, stitch_clip
 from tasks.toaster_v2.replay.perturb import PERTURB_METHOD, perturb_clip
 from tasks.toaster_v2.replay.runner import replay_task
 from tasks.toaster_v2.replay.segments import segments_from_clip
+from tasks.toaster_v2.success import capture_task_state, evaluate_task
 
 COLLECTION_SCHEMA = "toaster_v2_inventory_v1"
 
@@ -136,6 +144,49 @@ def _update_stats(
     return row
 
 
+def _validate_pos_action_replay(
+    spec: TaskSpec,
+    *,
+    layout_id: int,
+    actions: Sequence[np.ndarray],
+    dataset_fps: int,
+) -> dict[str, Any]:
+    """Replay the exact float32 labels under the deployment control contract."""
+
+    scene = scene_for_layout(layout_id)
+    env = make_env(scene=scene, instance=instance_for_task(spec, scene=scene))
+    try:
+        initial_state = capture_task_state(env)
+        arm = Arm(env.model, env.data)
+        maximum_clip = 0.0
+        physics_steps = SUBSTEPS * (BASE_CONTROL_HZ // dataset_fps)
+        for action in actions:
+            target = np.asarray(action, dtype=np.float64)
+            clipped = np.clip(target, arm.lo, arm.hi)
+            maximum_clip = max(
+                maximum_clip,
+                float(np.max(np.abs(clipped - target), initial=0.0)),
+            )
+            env.data.ctrl[arm.aids] = clipped
+            for _ in range(physics_steps):
+                mujoco.mj_step(env.model, env.data)
+        evaluation = evaluate_task(
+            env,
+            spec,
+            initial_state=initial_state,
+            completed_steps=spec.steps,
+            robot_home_qpos_rad=env.initial_qpos(),
+        )
+        return {
+            "success": bool(evaluation["success"]),
+            "failure_reason": evaluation["failure_reason"],
+            "maximum_action_clip_rad": maximum_clip,
+            "frames": len(actions),
+        }
+    finally:
+        env.close()
+
+
 def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
     candidate_id = str(payload["candidate_id"])
     staging_root = Path(payload["staging_root"])
@@ -180,7 +231,21 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
                 if replay.success
                 else ()
             )
-            accepted = bool(replay.success)
+            require_clean = bool(payload.get("require_clean", False))
+            verify_actions = bool(payload.get("verify_actions", False))
+            clean_passed = not require_clean or not reasons
+            action_replay = None
+            if replay.success and clean_passed and verify_actions:
+                action_replay = _validate_pos_action_replay(
+                    spec,
+                    layout_id=layout_id,
+                    actions=[record.action for record in recorder.records],
+                    dataset_fps=cadence.dataset_fps,
+                )
+            actions_passed = action_replay is None or bool(action_replay["success"])
+            accepted = bool(replay.success) and clean_passed and actions_passed
+            if action_replay is not None and not actions_passed:
+                reasons = (*reasons, "pos_action_replay_failed")
             recorder.finalize(success=accepted)
             trial = {
                 "candidate_id": candidate_id,
@@ -194,6 +259,7 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
                 "clean": accepted and not reasons,
                 "reasons": list(reasons),
                 "failure_reason": replay.failure_reason,
+                "action_replay": action_replay,
                 "control_frames": replay.control_frames,
                 "recording_mode": RECORDING_MODE,
                 "observation_action_alignment": OBSERVATION_ACTION_ALIGNMENT,
@@ -472,6 +538,7 @@ def _write_trials(
                         "sources",
                         "reasons",
                         "failure_reason",
+                        "action_replay",
                     )
                 },
                 "hard_failure": bool(trial.get("hard_failure")),
@@ -494,6 +561,8 @@ def run_collect(
     variant_dir: Path | str | None = None,
     expert_hz: int = 50,
     dataset_fps: int = DATASET_FPS,
+    clean_only: bool = False,
+    verify_actions: bool = False,
 ) -> dict[str, Any]:
     from tasks.toaster_v2.alignment.run import _activate_variant_dir
 
@@ -506,6 +575,7 @@ def run_collect(
         layout_ids=layout_ids,
         task_ids=task_ids,
         limit=limit,
+        clean_only=clean_only,
     )
     if output_dir is None:
         stamp = datetime.now().astimezone().strftime("%Y%m%d%H%M")
@@ -526,6 +596,8 @@ def run_collect(
         "stitch_path": plan.stitch_path,
         "planned": plan.planned,
         "dry_run": dry_run,
+        "clean_only": clean_only,
+        "verify_actions": verify_actions,
         "recording_mode": RECORDING_MODE,
         **cadence.to_dict(),
     }
@@ -554,6 +626,8 @@ def run_collect(
         body["variant_dir"] = None if variant_dir is None else str(Path(variant_dir).resolve())
         body["expert_hz"] = cadence.expert_hz
         body["dataset_fps"] = cadence.dataset_fps
+        body["require_clean"] = clean_only
+        body["verify_actions"] = verify_actions
         return body
 
     filled: dict[tuple[int, str], list[dict[str, Any]]] = {
