@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from tasks.toaster_v2.alignment.inventory import SegmentIndex, annotate_segment
-from tasks.toaster_v2.catalog import get_task
+from tasks.toaster_v2.alignment.inventory import (
+    SegmentIndex,
+    annotate_segment,
+    inventory_report,
+)
+from tasks.toaster_v2.catalog import get_task, initial_profile_for
 from tasks.toaster_v2.replay.clips import Anchor, RealClip
 from tasks.toaster_v2.replay.segments import (
     PLATEAU_LEAD_FRAMES,
@@ -19,9 +23,9 @@ from tasks.toaster_v2.replay.segments import (
 
 def test_task5_world_walk_tracks_seats_and_slider() -> None:
     spec = get_task("task5")
-    world = initial_world(spec.initial_profile)
+    world = initial_world(initial_profile_for(0, "task5"))
     assert world.left == "front_container"
-    assert world.right == "rear_container"
+    assert world.right == "toaster_left_slot"
     assert world.switch == "white_pressed"
     assert world.slider == "up"
     world = apply_step(world, spec.steps[0])
@@ -32,19 +36,19 @@ def test_task5_world_walk_tracks_seats_and_slider() -> None:
     world = apply_step(world, spec.steps[2])
     assert world.switch == "black_pressed"
     assert world.left == "toaster_right_slot"
-    assert world.right == "rear_container"
+    assert world.right == "toaster_left_slot"
 
 
 def test_task9_and_task3_share_the_first_pick_precondition() -> None:
-    task9 = walk_spec(get_task("task9"))
-    task3 = walk_spec(get_task("task3"))
+    task9 = walk_spec(get_task("task9"), 1)
+    task3 = walk_spec(get_task("task3"), 1)
     assert task9[0][2] == task3[0][2]
     assert primitive_key(task9[0][1]) == primitive_key(task3[0][1])
 
 
 def test_isolated_black_press_does_not_match_task5_third_step() -> None:
-    task1 = walk_spec(get_task("task1"))
-    task5 = walk_spec(get_task("task5"))
+    task1 = walk_spec(get_task("task1"), 1)
+    task5 = walk_spec(get_task("task5"), 1)
     assert primitive_key(task1[0][1]) == primitive_key(task5[2][1])
     assert task1[0][2] != task5[2][2]
 
@@ -214,7 +218,7 @@ def test_compose_preview_counts_task9_into_task3_and_zeros_task6_without_bread()
     spec3 = get_task("task3")
     spec9 = get_task("task9")
     spec6 = get_task("task6")
-    pre3 = walk_spec(spec3)[0][2]
+    pre3 = walk_spec(spec3, 1)[0][2]
     segs = []
     for episode in (1, 2, 3, 4):
         segs.append(
@@ -268,7 +272,7 @@ def test_compose_preview_counts_task9_into_task3_and_zeros_task6_without_bread()
     assert preview3["steps"][0]["count"] == 5  # 4 task9 + 1 task3
     assert preview3["steps"][1]["count"] == 1
     assert preview3["product"] == 5
-    assert walk_spec(spec9)[0][2] == pre3
+    assert walk_spec(spec9, 1)[0][2] == pre3
     preview6 = index.compose_preview(1, "task6")
     assert preview6["product"] == 0
     assert any(step["primitive"].startswith("bread:") and step["count"] == 0 for step in preview6["steps"])
@@ -306,3 +310,10 @@ def test_segment_roundtrip_keeps_precondition_and_reasons() -> None:
     assert restored.reasons == segment.reasons
     assert restored.usable is False
     assert restored.clean is False
+
+
+def test_inventory_report_skips_cells_the_real_dataset_never_recorded() -> None:
+    # layout2 only ever ran task5 and task6, so the other cells have no
+    # placement to walk and must not be previewed.
+    report = inventory_report(SegmentIndex(()))
+    assert report["compose_preview"] == []

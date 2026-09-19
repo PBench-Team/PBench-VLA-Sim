@@ -285,12 +285,28 @@ def _build_parser() -> argparse.ArgumentParser:
         help="reject clips whose recorded pos_action cannot complete the task",
     )
     collect.add_argument(
+        "--tiered",
+        action="store_true",
+        help=(
+            "keep every clip that completes the task and rank it: clean+replayable, "
+            "replayable, clean, complete; spreads mother trajectories inside a tier"
+        ),
+    )
+    collect.add_argument(
         "--variant-dir",
         type=Path,
         help="extra-clip directory (default: the frozen 430 条母轨迹 full_export)",
     )
+    collect.add_argument(
+        "--survey",
+        action="store_true",
+        help=(
+            "judge and rank every candidate but write no dataset: no camera "
+            "render, no video, only trials.jsonl and the tier histogram"
+        ),
+    )
     collect.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
-    collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=25)
+    collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=50)
     pack = commands.add_parser(
         "pack-staging",
         help="merge already-written staging episodes into one LeRobot v2.1 dataset",
@@ -480,10 +496,12 @@ def main(argv: Sequence[str] | None = None) -> None:
             dry_run=args.dry_run,
             save_preview=not args.no_preview,
             variant_dir=variant_dir,
+            survey=args.survey,
             expert_hz=args.expert_hz,
             dataset_fps=args.dataset_fps,
             clean_only=args.clean_only,
             verify_actions=args.verify_actions,
+            tiered=args.tiered,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
         if args.dry_run:

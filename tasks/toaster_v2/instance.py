@@ -25,16 +25,23 @@ from tasks.assets.toaster.model import (
     ToasterScene,
     container_initial_bread_pose,
     toaster_initial_bread_pose,
-    toaster_slot_center_m,
 )
 from tasks.toaster_v2.catalog import (
     BREAD_IDS,
+    CONTAINERS,
     INITIAL_PROFILES,
+    PROFILE_SEATS,
+    TOASTER_SLOTS,
     BreadId,
     TaskSpec,
     get_task,
+    initial_profile_for,
 )
-from tasks.toaster_v2.layout import DEFAULT_LAYOUT_ID, scene_for_layout
+from tasks.toaster_v2.layout import (
+    DEFAULT_LAYOUT_ID,
+    layout_id_for_scene,
+    scene_for_layout,
+)
 
 if TYPE_CHECKING:
     import mujoco
@@ -248,27 +255,12 @@ class ToasterInstance:
         )
 
 
-def _toaster_poses(
-    scene: ToasterScene, *, tilted: bool
-) -> dict[BreadId, BreadPose]:
-    if tilted:
-        poses: dict[BreadId, BreadPose] = {}
-        for side in ("left", "right"):
-            position, quaternion = toaster_initial_bread_pose(scene, side)
-            poses[side] = BreadPose(
-                position_m=position,
-                quaternion_wxyz=quaternion,
-            )
-        return poses
-    yaw_half = scene.toaster_yaw_rad / 2.0
-    quaternion = (math.cos(yaw_half), 0.0, 0.0, math.sin(yaw_half))
-    return {
-        side: BreadPose(
-            position_m=toaster_slot_center_m(scene, side),
-            quaternion_wxyz=quaternion,
-        )
-        for side in ("left", "right")
-    }
+def _toaster_poses(scene: ToasterScene) -> dict[BreadId, BreadPose]:
+    poses: dict[BreadId, BreadPose] = {}
+    for side in ("left", "right"):
+        position, quaternion = toaster_initial_bread_pose(scene, side)
+        poses[side] = BreadPose(position_m=position, quaternion_wxyz=quaternion)
+    return poses
 
 
 def _container_poses(scene: ToasterScene) -> dict[BreadId, BreadPose]:
@@ -305,51 +297,48 @@ def seated_bread_pose(scene: ToasterScene, location: str) -> BreadPose:
     except KeyError as error:
         raise ValueError(f"unknown bread location {location!r}") from error
     if owner == "toaster":
-        return _toaster_poses(scene, tilted=True)[cast(BreadId, side)]
+        return _toaster_poses(scene)[cast(BreadId, side)]
     return _container_poses(scene)[cast(BreadId, side)]
 
 
-_PROFILE_STATE: Mapping[
-    str,
-    tuple[
-        Literal["toaster_tilted", "toaster_inserted", "containers_tilted"],
-        SwitchState,
-        SliderState,
-    ],
-] = MappingProxyType(
+# ``catalog.PROFILE_SEATS`` says where the two slices start; this table only
+# carries the two mechanism endpoints that go with each profile name.
+_PROFILE_MECHANISM: Mapping[str, tuple[SwitchState, SliderState]] = MappingProxyType(
     {
-        "toaster_tilted_white_up": (
-            "toaster_tilted",
-            "white_pressed",
-            "up",
-        ),
-        "containers_tilted_white_up": (
-            "containers_tilted",
-            "white_pressed",
-            "up",
-        ),
-        "toaster_inserted_white_up": (
-            "toaster_inserted",
-            "white_pressed",
-            "up",
-        ),
-        "toaster_tilted_black_up": (
-            "toaster_tilted",
-            "black_pressed",
-            "up",
-        ),
-        "toaster_inserted_black_up": (
-            "toaster_inserted",
-            "black_pressed",
-            "up",
-        ),
-        "toaster_tilted_black_down": (
-            "toaster_tilted",
-            "black_pressed",
-            "down",
-        ),
+        "toaster_tilted_white_up": ("white_pressed", "up"),
+        "toaster_tilted_black_up": ("black_pressed", "up"),
+        "toaster_tilted_black_down": ("black_pressed", "down"),
+        "containers_tilted_white_up": ("white_pressed", "up"),
+        "containers_tilted_black_up": ("black_pressed", "up"),
+        "containers_tilted_black_down": ("black_pressed", "down"),
+        "front_left_tilted_white_up": ("white_pressed", "up"),
+        "front_right_tilted_white_up": ("white_pressed", "up"),
+        "left_front_tilted_black_down": ("black_pressed", "down"),
     }
 )
+
+
+def profile_seats(initial_profile: str) -> dict[BreadId, str]:
+    """Where each slice starts in this profile, as catalog bread locations."""
+
+    try:
+        seats = PROFILE_SEATS[initial_profile]
+    except (KeyError, TypeError) as error:
+        raise KeyError(
+            f"unknown toaster initial profile {initial_profile!r}"
+        ) from error
+    return {"left": seats[0], "right": seats[1]}
+
+
+def profile_mechanisms(initial_profile: str) -> tuple[SwitchState, SliderState]:
+    """The switch and slider endpoints this profile starts at."""
+
+    try:
+        return _PROFILE_MECHANISM[initial_profile]
+    except (KeyError, TypeError) as error:
+        raise KeyError(
+            f"unknown toaster initial profile {initial_profile!r}"
+        ) from error
 
 
 # How far a slice may be nudged off its seat.  The toaster and the containers
@@ -413,16 +402,14 @@ def _rotate(quaternion_wxyz: tuple[float, float, float, float],
     )
 
 
-def seat_kind_for_profile(initial_profile: str) -> str:
-    """Whether a profile seats its slices in the containers or in the slots."""
+def seat_kind(location: str) -> str:
+    """Whether one bread location is a container or a toaster slot."""
 
-    try:
-        bread_layout, _, _ = _PROFILE_STATE[initial_profile]
-    except (KeyError, TypeError) as error:
-        raise KeyError(
-            f"unknown toaster initial profile {initial_profile!r}"
-        ) from error
-    return "container" if bread_layout == "containers_tilted" else "slot"
+    if location in CONTAINERS:
+        return "container"
+    if location in TOASTER_SLOTS:
+        return "slot"
+    raise ValueError(f"unknown bread location {location!r}")
 
 
 def sample_slice_jitter(
@@ -436,15 +423,16 @@ def sample_slice_jitter(
 
     if scale < 0.0:
         raise ValueError("scale must not be negative")
-    along, across = SLICE_JITTER_WINDOW_M[seat_kind_for_profile(initial_profile)]
-    along, across = along * scale, across * scale
-    return {
-        bread: (
+    seats = profile_seats(initial_profile)
+    jitter: dict[BreadId, tuple[float, float]] = {}
+    for bread in BREAD_IDS:
+        along, across = SLICE_JITTER_WINDOW_M[seat_kind(seats[bread])]
+        along, across = along * scale, across * scale
+        jitter[bread] = (
             float(rng.uniform(-along, along)),
             float(rng.uniform(-across, across)),
         )
-        for bread in BREAD_IDS
-    }
+    return jitter
 
 
 def instance_from_profile(
@@ -460,19 +448,11 @@ def instance_from_profile(
     exact pose every calibrated clip was scanned against.
     """
 
-    try:
-        bread_layout, switch_state, slider_state = _PROFILE_STATE[initial_profile]
-    except (KeyError, TypeError) as error:
-        raise KeyError(
-            f"unknown toaster initial profile {initial_profile!r}"
-        ) from error
-    if bread_layout == "containers_tilted":
-        bread_poses = _container_poses(scene)
-    else:
-        bread_poses = _toaster_poses(
-            scene,
-            tilted=bread_layout == "toaster_tilted",
-        )
+    switch_state, slider_state = profile_mechanisms(initial_profile)
+    bread_poses = {
+        bread: seated_bread_pose(scene, location)
+        for bread, location in profile_seats(initial_profile).items()
+    }
     if slice_jitter:
         unknown = sorted(set(slice_jitter) - set(BREAD_IDS))
         if unknown:
@@ -505,15 +485,22 @@ def instance_for_task(
     *,
     scene: ToasterScene = scene_for_layout(DEFAULT_LAYOUT_ID),
     slice_jitter: Mapping[str, tuple[float, float]] | None = None,
+    episode: int | None = None,
 ) -> ToasterInstance:
-    """Return a new independent instance for a catalog task or task id."""
+    """Return a new independent instance for a catalog task or task id.
+
+    Which slices sit where depends on the table the task is collected on, and
+    four cells split between two placements episode by episode, so the scene
+    picks the layout and ``episode`` picks within the cell.
+    """
 
     spec = get_task(task) if isinstance(task, str) else task
     if not isinstance(spec, TaskSpec):
         raise TypeError("task must be a toaster task id or TaskSpec")
-    return instance_from_profile(
-        spec.initial_profile, scene=scene, slice_jitter=slice_jitter
+    profile = initial_profile_for(
+        layout_id_for_scene(scene), spec.task_id, episode=episode
     )
+    return instance_from_profile(profile, scene=scene, slice_jitter=slice_jitter)
 
 
 # The inspection/planning terminology uses this spelling; keep it as a direct
@@ -625,7 +612,9 @@ __all__ = [
     "initial_state_config",
     "instance_for_task",
     "sample_slice_jitter",
-    "seat_kind_for_profile",
+    "profile_mechanisms",
+    "profile_seats",
+    "seat_kind",
     "instance_from_profile",
     "instantiate_task",
     "seated_bread_pose",

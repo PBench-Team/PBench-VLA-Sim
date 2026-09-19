@@ -41,7 +41,7 @@ def collection_plan(
     work_root: Path | None = None,
     max_workers: int = 10,
     expert_hz: int = 50,
-    dataset_fps: int = 25,
+    dataset_fps: int = 50,
     microwave_evidence_root: Path | None = None,
 ) -> dict[str, Any]:
     if max_workers <= 0:
@@ -166,6 +166,8 @@ def _collect_one(
             variant_dir=FULL_EXPORT_DIR,
             expert_hz=expert_hz,
             dataset_fps=dataset_fps,
+            verify_actions=True,
+            tiered=True,
         )
     raise AssertionError(f"unhandled task {task}")
 
@@ -213,7 +215,7 @@ def collect_datasets(
     work_root: Path | None = None,
     max_workers: int = 10,
     expert_hz: int = 50,
-    dataset_fps: int = 25,
+    dataset_fps: int = 50,
     save_preview: bool = True,
     microwave_evidence_root: Path | None = None,
     allow_failed_microwave_validation: bool = False,

@@ -1,75 +1,87 @@
 {
   "task_name": "toaster_v2",
   "screen": {
-    "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/screen/screen.json",
-    "source_sha256": "54e09548cfde37c03807fcb7dd439b29ba6586840b5e105a96df7e564211bda6"
+    "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/screen/screen.json",
+    "source_sha256": "3371d86cbc7f22056cddce22b80cf8afc29d9d0d3ed0de81027755ae0aab4aab"
   },
   "stitch": [
     {
       "file": "stitch_same_task.json",
       "cases": 183,
-      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_same_task/summary.json",
-      "source_sha256": "b7b73fe046898f29e072dbd60aac2a9cbf21778beee3d4d8a38ac482340a4bf4"
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/stitch_same_task/summary.json",
+      "source_sha256": "d324a99c594d0232e5229b138b2a075faa8bf316fe1b70def9f95c42bbceb793"
     },
     {
       "file": "stitch_cross.json",
-      "cases": 152,
-      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_cross/summary.json",
-      "source_sha256": "847662ada120e4a7855b72666e5dc2e02cf62272be3b612050ac2d5d7d4eca57"
+      "cases": 188,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/stitch_cross/summary.json",
+      "source_sha256": "144e403c51c74888ee2198b7fc547c061e390d5fc17ea6a17b0b609c4563741c"
     },
     {
       "file": "stitch_l0_task6_linked.json",
-      "cases": 25,
-      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_l0_task6_linked/summary.json",
-      "source_sha256": "e9997480eb610625cf17e949a1350e50a09ef1bf443607be22fd19a49418a864"
+      "cases": 7,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/stitch_l0_task6_linked/summary.json",
+      "source_sha256": "4bba87b28468cafce0a064d317b816661f8afabfda3311636c9512abbc66c15e"
     },
     {
       "file": "stitch_short_cells_deep.json",
-      "cases": 136,
-      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_short_cells_deep/summary.json",
-      "source_sha256": "975c68ea710b9cce901ea881657658098243195f9a70d6405c5d253d2468c0d8"
+      "cases": 192,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/stitch_short_cells_deep/summary.json",
+      "source_sha256": "8d5109ce440188a92b0e838846d6c885bf72526851828d76e8c72e1dac8deba3"
     },
     {
       "file": "stitch_short_cells_linked.json",
-      "cases": 65,
-      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_short_cells_linked/summary.json",
-      "source_sha256": "09642618b9c2709ca163e7d12618c2eddc1c7b3eb2f21244e02c6e178d04b407"
+      "cases": 35,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/stitch_short_cells_linked/summary.json",
+      "source_sha256": "15506bf3ed9d176780880cc7ec6f909ab4dfae25174c4a5a408b4c0bd745e784"
     },
     {
       "file": "stitch_native_same_task.json",
-      "cases": 283,
-      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091913_continuous_stitch_diagnose/native_same_task/summary.json",
-      "source_sha256": "90c583777726a65a15956cb76fdff15b7cd9151c27128f13e8aedf78fec7b592"
+      "cases": 373,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/stitch_native_same_task/summary.json",
+      "source_sha256": "66e03e4f3f99a9c7a040991fe5cfec92ad7a23f0638b1438b805fb80bea3cdde"
+    },
+    {
+      "file": "stitch_trimmed_strict.json",
+      "cases": 1185,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/stitch_trimmed_strict/summary.json",
+      "source_sha256": "d69dd6165f33f517221b86f30e117bc0d278ca3ea81dc2d8ec4f5442d547e8c8"
+    },
+    {
+      "file": "stitch_trimmed_relaxed.json",
+      "cases": 1069,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/stitch_trimmed_relaxed/summary.json",
+      "source_sha256": "84fb53e5e465bddf32147f79af0b4df4f1d934768e087c25297a8d9724183c60"
     },
     {
       "file": "perturb_l0_three.json",
-      "cases": 58,
-      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/perturb_l0_three/summary.json",
-      "source_sha256": "a9bfe12fb2aa139fc90073b2957861e37f16981bcdee49c25319e56d4c7229aa"
+      "cases": 63,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/perturb_l0_three/summary.json",
+      "source_sha256": "65180a62d7618560fe3f2670a73198af44b60f89acc8af6550e707c3f91436e7"
     },
     {
       "file": "perturb_l1_three.json",
-      "cases": 101,
-      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/perturb_l1_three/summary.json",
-      "source_sha256": "d38f72d86a7e0f5855eb8552f779fc00b5e64eab6fd19c3d914ea05f23bea887"
+      "cases": 109,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/perturb_l1_three/summary.json",
+      "source_sha256": "05f22617bf4355e1be303fff1d89364f01ac19f780cbf524d887d92511b4c70a"
+    },
+    {
+      "file": "perturb_l2.json",
+      "cases": 15,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/perturb_l2/summary.json",
+      "source_sha256": "5afed8542481d163fe9f80d7c0fa15a0cd03f9fa7b7a515d4f9529ed7e88e0b3"
     },
     {
       "file": "perturb_l3.json",
       "cases": 67,
-      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/perturb_l3/summary.json",
-      "source_sha256": "ecda15bfa56a478d9374fbe9b6a0ebb878332bec2c0dc9e5bdc2de9dd990ad66"
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/perturb_l3/summary.json",
+      "source_sha256": "d12e9dae600cf11164ea21868b28c5a1d6b1eb6f00ca67461116218faac42fef"
     },
     {
-      "file": "stitch_trimmed_strict.json",
-      "cases": 1304,
-      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609190104_relaxed_prestate_stitch/trimmed_strict/summary.json",
-      "source_sha256": "ff13bb9cbd828fecf0be642c0e76667ea1ea4953bd516fe3e7d89d2173443613"
-    },
-    {
-      "file": "stitch_trimmed_relaxed.json",
-      "cases": 1167,
-      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609190104_relaxed_prestate_stitch/trimmed_relaxed/summary.json",
-      "source_sha256": "4dab5427a6ef1b60b956da8f89bac42a81448186b92749230c66477cd8206c4e"
+      "file": "perturb_l4.json",
+      "cases": 64,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/perturb_l4/summary.json",
+      "source_sha256": "a886dc51427f14762cdd6cae3df6f8b81cf88e9a0e039946132be117dd7bd0fb"
     }
   ]
 }

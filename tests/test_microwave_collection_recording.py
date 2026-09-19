@@ -12,7 +12,7 @@ from tasks.microwave.environment import make_env
 def test_snapshot_recorder_pairs_pre_step_state_with_pending_control_at_25hz() -> None:
     config = sample_episode_config("open_door", 0, "baseline")
     env = make_env(episode_config=config)
-    recorder = DatasetSnapshotRecorder(env, get_task("open_door"))
+    recorder = DatasetSnapshotRecorder(env, get_task("open_door"), every=2)
     arm = Arm(env.model, env.data, recorder)
     recorder.bind_arm(arm)
     try:
@@ -41,7 +41,7 @@ def test_snapshot_recorder_pairs_pre_step_state_with_pending_control_at_25hz() -
 def test_finalize_marks_only_the_terminal_snapshot_successful() -> None:
     config = sample_episode_config("open_door", 0, "baseline")
     env = make_env(episode_config=config)
-    recorder = DatasetSnapshotRecorder(env, get_task("open_door"))
+    recorder = DatasetSnapshotRecorder(env, get_task("open_door"), every=2)
     arm = Arm(env.model, env.data, recorder)
     recorder.bind_arm(arm)
     try:

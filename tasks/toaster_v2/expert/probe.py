@@ -16,7 +16,7 @@ from tasks.common.scene_base import (
     TaskCameraRenderer,
     make_renderer,
 )
-from tasks.toaster_v2.catalog import get_task, is_covered
+from tasks.toaster_v2.catalog import get_task, initial_profile_for, is_covered
 from tasks.toaster_v2.environment import make_env
 from tasks.toaster_v2.instance import instance_for_task
 from tasks.toaster_v2.layout import scene_for_layout
@@ -206,8 +206,15 @@ def run_task_probe(
         from tasks.toaster_v2.replay.clips import clip_for_episode
 
         clip = clip_for_episode(layout_id, task_id, episode)
+    source_episode = clip.episode if clip is not None else episode
+    initial_profile = initial_profile_for(
+        layout_id, task_id, episode=source_episode
+    )
     scene = scene_for_layout(layout_id)
-    env = make_env(scene=scene, instance=instance_for_task(spec, scene=scene))
+    env = make_env(
+        scene=scene,
+        instance=instance_for_task(spec, scene=scene, episode=source_episode),
+    )
     recorder = AlignRecorder(
         env.model,
         output_path,
@@ -223,7 +230,7 @@ def run_task_probe(
             "task_id": task_id,
             "layout_id": layout_id,
             "instruction": spec.instruction,
-            "initial_profile": spec.initial_profile,
+            "initial_profile": initial_profile,
             "replay": replay.to_dict(),
         }
     except KeyError as error:
@@ -239,7 +246,7 @@ def run_task_probe(
             "task_id": task_id,
             "layout_id": layout_id,
             "instruction": spec.instruction,
-            "initial_profile": spec.initial_profile,
+            "initial_profile": initial_profile,
             "error_stage": "clip",
             "error": str(error),
             "execution_started": False,
@@ -250,7 +257,7 @@ def run_task_probe(
             "task_id": task_id,
             "layout_id": layout_id,
             "instruction": spec.instruction,
-            "initial_profile": spec.initial_profile,
+            "initial_profile": initial_profile,
             "error_stage": recorder.stage,
             "error": f"{type(error).__name__}: {error}",
         }

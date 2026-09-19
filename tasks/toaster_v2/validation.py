@@ -14,7 +14,12 @@ from typing import Any, Iterable
 
 import numpy as np
 
-from tasks.toaster_v2.catalog import TASKS, TaskSpec, get_task
+from tasks.toaster_v2.catalog import (
+    TASKS,
+    TaskSpec,
+    get_task,
+    initial_profile_for,
+)
 from tasks.toaster_v2.environment import DEFAULT_SCENE, make_env
 from tasks.toaster_v2.instance import (
     BREAD_FREE_JOINT_BY_ID,
@@ -25,6 +30,7 @@ from tasks.toaster_v2.instance import (
     ToasterInstance,
     instance_for_task,
 )
+from tasks.toaster_v2.layout import layout_id_for_scene
 
 DEFAULT_SETTLE_STEPS = 1000
 MAX_BREAD_TRANSLATION_M = 0.002
@@ -446,16 +452,20 @@ def validate_task(
     *,
     settle_steps: int = DEFAULT_SETTLE_STEPS,
     scene: Any = DEFAULT_SCENE,
+    episode: int | None = None,
 ) -> InstanceValidationReport:
-    """Validate the lifecycle-matched initial profile for one catalog task."""
+    """Validate the initial profile this cell was recorded with."""
 
     spec = get_task(task) if isinstance(task, str) else task
     if not isinstance(spec, TaskSpec):
         raise TypeError("task must be a toaster task id or TaskSpec")
+    profile = initial_profile_for(
+        layout_id_for_scene(scene), spec.task_id, episode=episode
+    )
     return validate_instance(
-        instance_for_task(spec, scene=scene),
+        instance_for_task(spec, scene=scene, episode=episode),
         task_id=spec.task_id,
-        initial_profile=spec.initial_profile,
+        initial_profile=profile,
         settle_steps=settle_steps,
         scene=scene,
     )

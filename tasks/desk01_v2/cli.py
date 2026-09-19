@@ -17,7 +17,7 @@ def _parser() -> argparse.ArgumentParser:
     collect.add_argument("--workers", type=int, default=1)
     collect.add_argument("--no-preview-videos", action="store_true")
     collect.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
-    collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=25)
+    collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=50)
     return parser
 
 

@@ -4,6 +4,7 @@
   "source": "stitched",
   "bridge": "direct",
   "same_task": true,
+  "relaxed": false,
   "linked_only": false,
   "require_foreign": false,
   "promote": true,
@@ -5317,8 +5318,8 @@
     }
   ],
   "provenance": {
-    "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609091505_home_fix_recollect/stitch_same_task/summary.json",
-    "source_sha256": "b7b73fe046898f29e072dbd60aac2a9cbf21778beee3d4d8a38ac482340a4bf4",
+    "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/stitch_same_task/summary.json",
+    "source_sha256": "d324a99c594d0232e5229b138b2a075faa8bf316fe1b70def9f95c42bbceb793",
     "source_cases": 496,
     "frozen_cases": 183
   }

@@ -16,8 +16,9 @@ from tasks.toaster_v2.catalog import (
     PressSwitch,
     PrimitiveStep,
     TaskSpec,
+    initial_profile_for,
 )
-from tasks.toaster_v2.instance import _PROFILE_STATE
+from tasks.toaster_v2.instance import profile_mechanisms, profile_seats
 from tasks.toaster_v2.replay.clips import RealClip
 
 # Same lead ``resolve_phases`` subtracts before the next grasp so a press dies
@@ -67,12 +68,11 @@ class WorldState:
 def initial_world(profile: str) -> WorldState:
     """World state implied by a catalog initial profile, before any step."""
 
-    kind, switch, slider = _PROFILE_STATE[profile]
-    if kind == "containers_tilted":
-        left, right = "front_container", "rear_container"
-    else:
-        left, right = "toaster_left_slot", "toaster_right_slot"
-    return WorldState(switch=switch, slider=slider, left=left, right=right)
+    switch, slider = profile_mechanisms(profile)
+    seats = profile_seats(profile)
+    return WorldState(
+        switch=switch, slider=slider, left=seats["left"], right=seats["right"]
+    )
 
 
 def apply_step(world: WorldState, step: PrimitiveStep) -> WorldState:
@@ -276,10 +276,18 @@ class Segment:
         )
 
 
-def walk_spec(spec: TaskSpec) -> tuple[tuple[int, PrimitiveStep, WorldState, WorldState], ...]:
-    """Step index, primitive, pre-state, post-state.  No clip required."""
+def walk_spec(
+    spec: TaskSpec, layout_id: int, *, episode: int | None = None
+) -> tuple[tuple[int, PrimitiveStep, WorldState, WorldState], ...]:
+    """Step index, primitive, pre-state, post-state.  No clip required.
 
-    world = initial_world(spec.initial_profile)
+    The initial seats are a property of the cell, so the walk needs the layout
+    and, for the cells that split between two placements, the real episode.
+    """
+
+    world = initial_world(
+        initial_profile_for(layout_id, spec.task_id, episode=episode)
+    )
     rows = []
     for index, step in enumerate(spec.steps):
         nxt = apply_step(world, step)
@@ -292,7 +300,7 @@ def segments_from_clip(clip: RealClip, spec: TaskSpec) -> tuple[Segment, ...]:
     """Cut the clip into catalog steps.  Completeness and cleanliness unset."""
 
     spans = step_spans(clip, spec)
-    walked = walk_spec(spec)
+    walked = walk_spec(spec, clip.layout, episode=clip.episode)
     if len(spans) != len(walked):
         raise ValueError(
             f"clip ep{clip.episode:06d} spans {len(spans)} vs {len(walked)} steps"

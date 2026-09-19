@@ -170,11 +170,11 @@
       "clean": false,
       "layout_id": 0,
       "task_id": "task0",
-      "episode": 773138658,
+      "episode": 740526552,
       "source": "perturbed",
       "sources": [
         {
-          "episode": 22,
+          "episode": 26,
           "method": "uniform_contact_tool_shift_v1",
           "source_task": "task0",
           "tool_shift_mm": [
@@ -187,14 +187,34 @@
     {
       "success": true,
       "accepted": true,
-      "clean": true,
+      "clean": false,
       "layout_id": 0,
       "task_id": "task0",
-      "episode": 686338613,
+      "episode": 611217713,
       "source": "perturbed",
       "sources": [
         {
-          "episode": 22,
+          "episode": 26,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task0",
+          "tool_shift_mm": [
+            0.0,
+            -2.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task0",
+      "episode": 824484431,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 26,
           "method": "uniform_contact_tool_shift_v1",
           "source_task": "task0",
           "tool_shift_mm": [
@@ -210,11 +230,11 @@
       "clean": false,
       "layout_id": 0,
       "task_id": "task0",
-      "episode": 644352416,
+      "episode": 550568039,
       "source": "perturbed",
       "sources": [
         {
-          "episode": 22,
+          "episode": 26,
           "method": "uniform_contact_tool_shift_v1",
           "source_task": "task0",
           "tool_shift_mm": [
@@ -260,6 +280,26 @@
           "tool_shift_mm": [
             0.0,
             -2.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 0,
+      "task_id": "task1",
+      "episode": 854260710,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 3,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task1",
+          "tool_shift_mm": [
+            0.0,
+            2.0
           ]
         }
       ]
@@ -450,11 +490,11 @@
       "clean": true,
       "layout_id": 0,
       "task_id": "task2",
-      "episode": 873608252,
+      "episode": 551904579,
       "source": "perturbed",
       "sources": [
         {
-          "episode": 46,
+          "episode": 55,
           "method": "uniform_contact_tool_shift_v1",
           "source_task": "task2",
           "tool_shift_mm": [
@@ -470,11 +510,11 @@
       "clean": true,
       "layout_id": 0,
       "task_id": "task2",
-      "episode": 789040946,
+      "episode": 780517592,
       "source": "perturbed",
       "sources": [
         {
-          "episode": 46,
+          "episode": 55,
           "method": "uniform_contact_tool_shift_v1",
           "source_task": "task2",
           "tool_shift_mm": [
@@ -490,11 +530,11 @@
       "clean": true,
       "layout_id": 0,
       "task_id": "task2",
-      "episode": 736006905,
+      "episode": 598800693,
       "source": "perturbed",
       "sources": [
         {
-          "episode": 46,
+          "episode": 55,
           "method": "uniform_contact_tool_shift_v1",
           "source_task": "task2",
           "tool_shift_mm": [
@@ -510,11 +550,11 @@
       "clean": true,
       "layout_id": 0,
       "task_id": "task2",
-      "episode": 775613465,
+      "episode": 638547200,
       "source": "perturbed",
       "sources": [
         {
-          "episode": 46,
+          "episode": 55,
           "method": "uniform_contact_tool_shift_v1",
           "source_task": "task2",
           "tool_shift_mm": [
@@ -910,46 +950,6 @@
       "clean": false,
       "layout_id": 0,
       "task_id": "task5",
-      "episode": 857579809,
-      "source": "perturbed",
-      "sources": [
-        {
-          "episode": 98,
-          "method": "uniform_contact_tool_shift_v1",
-          "source_task": "task5",
-          "tool_shift_mm": [
-            0.0,
-            2.0
-          ]
-        }
-      ]
-    },
-    {
-      "success": true,
-      "accepted": true,
-      "clean": false,
-      "layout_id": 0,
-      "task_id": "task5",
-      "episode": 590591872,
-      "source": "perturbed",
-      "sources": [
-        {
-          "episode": 98,
-          "method": "uniform_contact_tool_shift_v1",
-          "source_task": "task5",
-          "tool_shift_mm": [
-            2.0,
-            0.0
-          ]
-        }
-      ]
-    },
-    {
-      "success": true,
-      "accepted": true,
-      "clean": false,
-      "layout_id": 0,
-      "task_id": "task5",
       "episode": 645323983,
       "source": "perturbed",
       "sources": [
@@ -968,6 +968,26 @@
       "success": true,
       "accepted": true,
       "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 764522525,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 85,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task5",
+          "tool_shift_mm": [
+            0.0,
+            -2.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
       "layout_id": 0,
       "task_id": "task5",
       "episode": 829819395,
@@ -1000,6 +1020,106 @@
           "tool_shift_mm": [
             2.0,
             0.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 857579809,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 98,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task5",
+          "tool_shift_mm": [
+            0.0,
+            2.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 590591872,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 98,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task5",
+          "tool_shift_mm": [
+            2.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 899751005,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 88,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task5",
+          "tool_shift_mm": [
+            -2.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 786195454,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 88,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task5",
+          "tool_shift_mm": [
+            0.0,
+            -2.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 0,
+      "task_id": "task5",
+      "episode": 540454901,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 88,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task5",
+          "tool_shift_mm": [
+            0.0,
+            2.0
           ]
         }
       ]
@@ -1090,46 +1210,6 @@
       "clean": false,
       "layout_id": 0,
       "task_id": "task6",
-      "episode": 791964392,
-      "source": "perturbed",
-      "sources": [
-        {
-          "episode": 115,
-          "method": "uniform_contact_tool_shift_v1",
-          "source_task": "task6",
-          "tool_shift_mm": [
-            0.0,
-            2.0
-          ]
-        }
-      ]
-    },
-    {
-      "success": true,
-      "accepted": true,
-      "clean": false,
-      "layout_id": 0,
-      "task_id": "task6",
-      "episode": 875301449,
-      "source": "perturbed",
-      "sources": [
-        {
-          "episode": 115,
-          "method": "uniform_contact_tool_shift_v1",
-          "source_task": "task6",
-          "tool_shift_mm": [
-            2.0,
-            0.0
-          ]
-        }
-      ]
-    },
-    {
-      "success": true,
-      "accepted": true,
-      "clean": false,
-      "layout_id": 0,
-      "task_id": "task6",
       "episode": 518163360,
       "source": "perturbed",
       "sources": [
@@ -1140,6 +1220,26 @@
           "tool_shift_mm": [
             -2.0,
             0.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 0,
+      "task_id": "task6",
+      "episode": 507018223,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 112,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task6",
+          "tool_shift_mm": [
+            0.0,
+            2.0
           ]
         }
       ]
@@ -1166,9 +1266,9 @@
     }
   ],
   "provenance": {
-    "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/perturb_l0_three/summary.json",
-    "source_sha256": "a9bfe12fb2aa139fc90073b2957861e37f16981bcdee49c25319e56d4c7229aa",
-    "source_cases": 80,
-    "frozen_cases": 58
+    "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/perturb_l0_three/summary.json",
+    "source_sha256": "65180a62d7618560fe3f2670a73198af44b60f89acc8af6550e707c3f91436e7",
+    "source_cases": 76,
+    "frozen_cases": 63
   }
 }

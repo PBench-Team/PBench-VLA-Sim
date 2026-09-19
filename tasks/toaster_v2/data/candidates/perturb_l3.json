@@ -1190,86 +1190,6 @@
       "clean": false,
       "layout_id": 3,
       "task_id": "task9",
-      "episode": 666348713,
-      "source": "perturbed",
-      "sources": [
-        {
-          "episode": 267,
-          "method": "uniform_contact_tool_shift_v1",
-          "source_task": "task9",
-          "tool_shift_mm": [
-            -2.0,
-            0.0
-          ]
-        }
-      ]
-    },
-    {
-      "success": true,
-      "accepted": true,
-      "clean": false,
-      "layout_id": 3,
-      "task_id": "task9",
-      "episode": 580195224,
-      "source": "perturbed",
-      "sources": [
-        {
-          "episode": 267,
-          "method": "uniform_contact_tool_shift_v1",
-          "source_task": "task9",
-          "tool_shift_mm": [
-            0.0,
-            -2.0
-          ]
-        }
-      ]
-    },
-    {
-      "success": true,
-      "accepted": true,
-      "clean": false,
-      "layout_id": 3,
-      "task_id": "task9",
-      "episode": 640251222,
-      "source": "perturbed",
-      "sources": [
-        {
-          "episode": 267,
-          "method": "uniform_contact_tool_shift_v1",
-          "source_task": "task9",
-          "tool_shift_mm": [
-            0.0,
-            2.0
-          ]
-        }
-      ]
-    },
-    {
-      "success": true,
-      "accepted": true,
-      "clean": false,
-      "layout_id": 3,
-      "task_id": "task9",
-      "episode": 540592691,
-      "source": "perturbed",
-      "sources": [
-        {
-          "episode": 267,
-          "method": "uniform_contact_tool_shift_v1",
-          "source_task": "task9",
-          "tool_shift_mm": [
-            2.0,
-            0.0
-          ]
-        }
-      ]
-    },
-    {
-      "success": true,
-      "accepted": true,
-      "clean": false,
-      "layout_id": 3,
-      "task_id": "task9",
       "episode": 731800712,
       "source": "perturbed",
       "sources": [
@@ -1343,11 +1263,91 @@
           ]
         }
       ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task9",
+      "episode": 519036079,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 261,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task9",
+          "tool_shift_mm": [
+            -2.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task9",
+      "episode": 539195137,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 261,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task9",
+          "tool_shift_mm": [
+            0.0,
+            -2.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": true,
+      "layout_id": 3,
+      "task_id": "task9",
+      "episode": 691510938,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 261,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task9",
+          "tool_shift_mm": [
+            0.0,
+            2.0
+          ]
+        }
+      ]
+    },
+    {
+      "success": true,
+      "accepted": true,
+      "clean": false,
+      "layout_id": 3,
+      "task_id": "task9",
+      "episode": 545418014,
+      "source": "perturbed",
+      "sources": [
+        {
+          "episode": 261,
+          "method": "uniform_contact_tool_shift_v1",
+          "source_task": "task9",
+          "tool_shift_mm": [
+            2.0,
+            0.0
+          ]
+        }
+      ]
     }
   ],
   "provenance": {
-    "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/perturb_l3/summary.json",
-    "source_sha256": "ecda15bfa56a478d9374fbe9b6a0ebb878332bec2c0dc9e5bdc2de9dd990ad66",
+    "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/perturb_l3/summary.json",
+    "source_sha256": "d12e9dae600cf11164ea21868b28c5a1d6b1eb6f00ca67461116218faac42fef",
     "source_cases": 72,
     "frozen_cases": 67
   }

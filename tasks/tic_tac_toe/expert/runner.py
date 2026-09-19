@@ -63,7 +63,7 @@ def collect_all_shards(
     num_shards: int = DEFAULT_NUM_SHARDS,
     workers: int = DEFAULT_WORKERS,
     expert_hz: int = 50,
-    dataset_fps: int = 25,
+    dataset_fps: int = 50,
 ) -> dict[str, Any]:
     """Collect production shards in parallel, then merge and validate them."""
     if num_shards < 2:

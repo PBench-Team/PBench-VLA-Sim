@@ -9,6 +9,10 @@
 - **任务 ID = 数据集 `task_index`**。`task3` 就是真机的双面包夹取放置，不再经过旧 catalog 的换号。
 - **五个布局，面包机和容器固定。** 允许为了对齐真机轨迹做一次微调，但定下来的只能是五组坐标，禁止按 episode / clip 改场景。本轮冻结的是注册值本身，没有改坐标。
 - **优先级：先位置，后轨迹。** 位置已冻结；剩余残差走 `replay.correction`。
+- **初始摆放按格，不按任务。** 两片面包的起始座位来自真机逐格实测，见
+  `catalog.INITIAL_PROFILE_BY_CELL`；四个格子真机本身就在两种摆法之间对半分，逐条
+  episode 的差异记在 `catalog.EPISODE_INITIAL_PROFILE`。同一条指令在不同桌上摆法不同，
+  不要退回"一个任务一个 profile"。
 - **配额 430 条**，格子与真机逐格对应，见 `ids.REAL_DATASET_QUOTA`。
 - **候选库与母轨迹进仓库。** 430 条计划的输入冻结在 `data/candidates/`，母轨迹在
   `tasks/assets/toaster/real_clips/full_export/`；`collect` 不带参数即用这两套，
@@ -25,6 +29,24 @@
 | 4 | 000172–000220 | `(0.028, 0.330)` | `(0.166, 0.144)` |
 
 五组坐标已冻结为上述注册值，没有写回毫米级平移。轨迹侧另有一组共享残差 `LAYOUT_RESIDUAL_M`（面包机最大约 6 mm，容器最大约 14 mm），见 [`STATUS.md`](STATUS.md)。
+
+## 初始摆放
+
+四个座位：`front_container` / `rear_container` / `toaster_left_slot` /
+`toaster_right_slot`。profile 给出 `(left 片, right 片)` 两个座位加按键与滑杆端点，
+所以一片在盒、一片在槽是可表达的——真机多数格子就是这样。
+
+| 摆法 | 格子 |
+| --- | --- |
+| 前盒 + 后盒 | L0 task0/1/2/3、L1 task2/3/7/9、L3 task3/9、L4 task3/7 |
+| 左槽 + 右槽 | L0 task4、L1 task0/1/4/6、L2 task6、L3 task0/1/4/8、L4 task0/1/4 |
+| 前盒 + 左槽 | task5（L0/L1/L2/L4 全部） |
+| 左槽 + 前盒 | L0 task6 |
+| 前盒 + 右槽 | L1 task8 整格；L3 task8 与 L1/L3 task9 的少数 episode |
+
+对半分的四个格子：L1 task8 六条在前盒、四条在左槽；L3 task8 三条在盒、七条在左槽；
+L1/L3 task9 各六条在后盒、四条在右槽。`initial_profile_for(layout, task, episode=…)`
+用母 clip 的真机 episode 号选摆法，所以按 430 条母轨迹采集时比例自然复现。
 
 ## 第一批基线（每场景两格）
 
@@ -108,6 +130,8 @@ python -m tasks.toaster_v2 collect \
 双搬运换段可用 `--bridge native`：保留母轨迹抓取 plateau 前最多 1 秒的原始接近运动，同源相邻步骤连续复制，只在换母轨迹处插值。接近段不得跨越上一释放/撤离、机构动作或 home；合成序列中任何进入 home 阈值的帧都会拒绝。它不是无碰撞规划器，必须重新跑完整物理与语义检查；干净度仍单独记录。模式随 `sources[].bridge` 保存，采集端使用相同策略重建，不复用旧模式的成功标记。
 
 `perturb` 只改接触任务空间目标，不加关节噪声；其结果仍需作为 synthetic summary 传给 `collect --stitch`，collection 会把它排在 whole 和 stitched 之后。
+
+`collect --tiered` 按四档取用，而不是过滤：**干净且可回放 > 可回放 > 干净 > 仅完成**。硬门禁只剩任务语义完成，3.7 干净度与 `pos_action` 可回放记成标签；无论干净与否都会跑一遍动作回放，所以低档候选的可回放性也有记录。逐格先把一档填满配额，再依次用下面几档补齐；同一档内先取母轨迹未用过的候选，再回填重复的——档次严格优先于多样性。补采只为换掉低档条目，按 `2 ×配额` 次尝试封顶。`--tiered` 与 `--clean-only` 互斥：后者是过滤，前者是排序。
 
 候选排序使用 `quality_then_source_diversity_v1`：来源优先级仍为 whole → stitched → perturbed，来源内部保持 clean 优先与已有质量评分。仅在同等质量内，先减少相同母片段组合重复，再优先覆盖少用的步骤来源、平衡复用次数；最后以 episode ID 决定顺序。同一组合的不同 bridge、同一母轨迹的不同扰动不视为独立来源，但不会删除，库存不足时仍可入选。计数逐格独立，并考虑已选 whole 的母 episode；备选继续相同排序。这是来源多样性，不是几何轨迹距离优化。
 

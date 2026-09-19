@@ -162,7 +162,7 @@ def test_ordinary_failure_retries_the_same_slot_and_renders_only_successes(
 
     def fake_execute(spec, planned, cadence):
         assert cadence.expert_hz == 50
-        assert cadence.dataset_fps == 25
+        assert cadence.dataset_fps == 50
         calls.append((planned.plan_slot, planned.retry_index, planned.seed))
         accepted = not (planned.plan_slot == 0 and planned.retry_index == 0)
         return runner._AttemptExecution(
@@ -216,7 +216,7 @@ def test_safety_failure_retries_without_rendering_rejected_attempt(
 
     def safety_then_success(spec, planned, cadence):
         assert cadence.expert_hz == 50
-        assert cadence.dataset_fps == 25
+        assert cadence.dataset_fps == 50
         rejected = planned.plan_slot == 0 and planned.retry_index == 0
         return runner._AttemptExecution(
             trial=_trial(planned),
@@ -443,7 +443,7 @@ def test_parallel_collection_merges_only_after_every_shard_passes(
                     "max_workers": 7,
                     "save_preview": True,
                     "expert_hz": 50,
-                    "dataset_fps": 25,
+                    "dataset_fps": 50,
                 },
         )
     ]

@@ -24,7 +24,7 @@ class CollectionConfig:
     minimum_reliability_samples: int = 20
     no_preview_videos: bool = False
     expert_hz: int = 50
-    dataset_fps: int = 25
+    dataset_fps: int = 50
 
     def __post_init__(self) -> None:
         if self.episodes <= 0:

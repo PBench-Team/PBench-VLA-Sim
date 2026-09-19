@@ -114,3 +114,36 @@ def test_work_root_cannot_add_staging_directories_to_output_root(
             tasks=["desk01"],
             work_root=output_root / "work",
         )
+
+
+def test_formal_entry_collects_toaster_with_the_frozen_tiered_policy(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    """The unified entry must not silently fall back to the ungated defaults."""
+
+    captured: dict[str, object] = {}
+
+    def fake_run_collect(screen_path, **kwargs):
+        captured.update(kwargs)
+        return {"automatic_checks_passed": True}
+
+    monkeypatch.setattr(
+        "tasks.toaster_v2.collection.runner.run_collect", fake_run_collect
+    )
+    runner._collect_one(
+        "toaster",
+        output_dir=tmp_path / "toaster",
+        work_dir=tmp_path / "work",
+        max_workers=4,
+        save_preview=False,
+        expert_hz=50,
+        dataset_fps=50,
+        microwave_evidence_root=None,
+        allow_failed_microwave_validation=False,
+    )
+
+    assert captured["tiered"] is True
+    assert captured["verify_actions"] is True
+    assert captured["dataset_fps"] == 50
+    assert captured["expert_hz"] == 50

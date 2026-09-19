@@ -36,7 +36,7 @@ class CollectionConfig:
     limit: int | None = None
     overwrite: bool = False
     expert_hz: int = 50
-    dataset_fps: int = 25
+    dataset_fps: int = 50
 
     def __post_init__(self) -> None:
         if not 1 <= self.max_grasp_attempts <= 6:

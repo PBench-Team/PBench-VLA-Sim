@@ -22,7 +22,7 @@ from typing import Any, Mapping, Sequence
 from tasks.toaster_v2.alignment.inventory import SegmentIndex, load_index
 from tasks.toaster_v2.alignment.run import DEFAULT_MAX_WORKERS, MAX_PARALLEL_CASES
 from tasks.toaster_v2.alignment.screen import clip_metrics, reject_reasons
-from tasks.toaster_v2.catalog import get_task
+from tasks.toaster_v2.catalog import get_task, is_covered
 from tasks.toaster_v2.ids import LAYOUT_IDS, REAL_DATASET_QUOTA
 from tasks.toaster_v2.replay.compose import (
     BRIDGE_DIRECT,
@@ -180,7 +180,7 @@ def iter_stitch_plans(
             pools = []
             empty = False
             source = task_id if same_task else None
-            for _index, step, pre, _post in walk_spec(spec):
+            for _index, step, pre, _post in walk_spec(spec, layout_id):
                 found = index.find(
                     layout_id,
                     primitive_key(step),
@@ -284,7 +284,7 @@ def iter_promotion_plans(
             spec = get_task(task_id)
             if len(spec.steps) != 1:
                 continue
-            step, pre = spec.steps[0], walk_spec(spec)[0][2]
+            step, pre = spec.steps[0], walk_spec(spec, layout_id)[0][2]
             found = [
                 segment
                 for segment in index.find(
@@ -499,7 +499,8 @@ def run_stitch(
         )
         for layout_id in (layout_ids or LAYOUT_IDS)
         for task_id in (multi or selected_tasks)
-        if len(get_task(task_id).steps) >= 2
+        # An uncovered cell has no quota and no placement to walk.
+        if is_covered(layout_id, task_id) and len(get_task(task_id).steps) >= 2
     ]
     if output_dir is None:
         stamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d%H%M")

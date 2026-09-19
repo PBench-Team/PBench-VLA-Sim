@@ -6,7 +6,7 @@ from tasks.tic_tac_toe.cli import _build_parser as tic_tac_toe_parser
 from tasks.toaster_v2.cli import _build_parser as toaster_parser
 
 
-def test_collection_cli_cadence_defaults_remain_50_25() -> None:
+def test_collection_cli_cadence_defaults_remain_50_50() -> None:
     cases = (
         desk01_parser().parse_args(["collect", "--output-root", "out"]),
         microwave_collect_parser().parse_args(
@@ -18,7 +18,7 @@ def test_collection_cli_cadence_defaults_remain_50_25() -> None:
 
     for args in cases:
         assert args.expert_hz == 50
-        assert args.dataset_fps == 25
+        assert args.dataset_fps == 50
 
 
 def test_collection_cli_accepts_25_50_cadence() -> None:

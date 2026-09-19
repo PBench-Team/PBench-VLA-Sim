@@ -35,7 +35,7 @@ def _build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--limit", type=int)
     collect.add_argument("--overwrite", action="store_true")
     collect.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
-    collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=25)
+    collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=50)
     collect_all = commands.add_parser(
         "collect-all", help="collect production shards in parallel and merge them"
     )
@@ -50,7 +50,7 @@ def _build_parser() -> argparse.ArgumentParser:
     collect_all.add_argument("--num-shards", type=int, default=4)
     collect_all.add_argument("--workers", type=int, default=4)
     collect_all.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
-    collect_all.add_argument("--dataset-fps", type=int, choices=(25, 50), default=25)
+    collect_all.add_argument("--dataset-fps", type=int, choices=(25, 50), default=50)
     merge = commands.add_parser("merge", help="merge completed production shards")
     merge.add_argument("--shard", type=Path, action="append", required=True)
     merge.add_argument("--output-dir", type=Path, required=True)

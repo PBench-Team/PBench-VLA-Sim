@@ -365,3 +365,67 @@ def test_collect_dry_run_writes_the_plan(tmp_path: Path, capsys) -> None:
     assert written["planned"] == 4
     loaded = load_plan(screen, layout_ids=(3,), task_ids=("task0",))
     assert loaded.planned == 4
+
+
+def test_tier_ranks_clean_and_replayable_above_the_rest() -> None:
+    from tasks.toaster_v2.collection.runner import episode_tier
+
+    assert episode_tier(True, clean=True, actions_ok=True) == 1
+    assert episode_tier(True, clean=False, actions_ok=True) == 2
+    assert episode_tier(True, clean=True, actions_ok=False) == 3
+    assert episode_tier(True, clean=False, actions_ok=False) == 4
+    assert episode_tier(False, clean=True, actions_ok=True) is None
+
+
+def test_tiered_selection_prefers_tier_then_distinct_mothers() -> None:
+    from tasks.toaster_v2.collection.runner import tiered_selection
+
+    rows = [
+        {"tier": 1, "task_id": "task3", "episode": 7},
+        {"tier": 1, "task_id": "task3", "episode": 7},
+        {"tier": 1, "task_id": "task3", "episode": 9},
+        {"tier": 2, "task_id": "task3", "episode": 11},
+        {"tier": 4, "task_id": "task3", "episode": 13},
+    ]
+    picked = tiered_selection(rows, 3)
+    assert [row["episode"] for row in picked] == [7, 9, 7]
+    # A tier never yields to diversity in a worse tier.
+    assert all(row["tier"] == 1 for row in picked)
+
+
+def test_tiered_selection_falls_through_to_completed_only() -> None:
+    from tasks.toaster_v2.collection.runner import tiered_selection
+
+    rows = [
+        {"tier": 3, "task_id": "task9", "episode": 1},
+        {"tier": 4, "task_id": "task9", "episode": 2},
+        {"tier": 2, "task_id": "task9", "episode": 3},
+    ]
+    assert [row["tier"] for row in tiered_selection(rows, 3)] == [2, 3, 4]
+
+
+def test_stitched_episodes_are_distinct_when_their_step_sources_differ() -> None:
+    from tasks.toaster_v2.collection.runner import tiered_selection
+
+    def stitched(*episodes: int) -> dict[str, object]:
+        return {
+            "tier": 1,
+            "task_id": "task5",
+            "episode": 1_000_000 + episodes[0],
+            "sources": [
+                {"source_task": "task5", "episode": episode} for episode in episodes
+            ],
+        }
+
+    rows = [stitched(1, 2), stitched(1, 2), stitched(1, 3)]
+    picked = tiered_selection(rows, 2)
+    assert [row["sources"][1]["episode"] for row in picked] == [2, 3]
+
+
+def test_tiered_rejects_clean_only() -> None:
+    import pytest
+
+    from tasks.toaster_v2.collection.runner import run_collect
+
+    with pytest.raises(ValueError, match="tiered"):
+        run_collect(Path("missing.json"), clean_only=True, tiered=True)

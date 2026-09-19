@@ -43,7 +43,7 @@ def test_backup_collection_retries_and_preserves_attempts(
         save_preview,
         dataset_fps,
     ):
-        assert dataset_fps == 25
+        assert dataset_fps == 50
         packed.extend(selected)
         runner._write_trials(output_dir, trials, selected)
         return {"total_frames": 1, "task_count": 1}
@@ -130,3 +130,51 @@ def test_clean_only_is_rechecked_during_collection(monkeypatch, tmp_path):
     assert report["verify_actions"] is True
     assert report["successful_episodes"] == 0
     assert report["automatic_checks_passed"] is False
+
+
+def test_survey_ranks_every_candidate_without_writing_a_dataset(
+    monkeypatch, tmp_path
+):
+    """A survey run must reach the tier histogram without packing anything."""
+
+    candidates = tuple(Candidate(0, "task1", "whole", i, ()) for i in range(2))
+    plan = CollectionPlan(
+        (CellPlan(0, "task1", 1, candidates[:1], candidates[1:]),), None, None
+    )
+    monkeypatch.setattr(runner, "load_plan", lambda *_args, **_kwargs: plan)
+    surveyed = []
+
+    def run_jobs(payloads, *, max_workers):
+        surveyed.extend(bool(row["survey"]) for row in payloads)
+        return {
+            row["candidate_id"]: {
+                **row,
+                "accepted": True,
+                "success": True,
+                "tier": runner.TIER_CLEAN_REPLAYABLE,
+                "hard_failure": False,
+                "error": None,
+                "failure_reason": None,
+                "frame_count": 0,
+                "staging_dir": None,
+            }
+            for row in payloads
+        }
+
+    def fail(*_args, **_kwargs):
+        raise AssertionError("a survey run must not pack a dataset")
+
+    monkeypatch.setattr(runner, "_run_jobs", run_jobs)
+    monkeypatch.setattr(runner, "_pack_dataset", fail)
+    report = runner.run_collect(
+        tmp_path / "screen.json",
+        output_dir=tmp_path / "survey",
+        tiered=True,
+        survey=True,
+    )
+
+    assert all(surveyed)
+    assert report["survey"] is True
+    assert report["tiers"]["clean_replayable"] == 1
+    assert report["total_frames"] == 0
+    assert not (tmp_path / "survey" / "videos").exists()

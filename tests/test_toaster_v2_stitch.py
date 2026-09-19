@@ -502,7 +502,7 @@ def test_relaxed_pre_borrows_a_standalone_slider_clip_into_task5() -> None:
     donor = _clip(41, 0, "task2", (), 120, joint0=1.0)
     donor.joints_rad[:20, :5] = ROBOT_INITIAL_QPOS_RAD[:5]
     index = SegmentIndex((*_annotated(mother, spec5), *_annotated(donor, spec2)))
-    _index, step, pre, _post = walk_spec(spec5)[1]
+    _index, step, pre, _post = walk_spec(spec5, 0)[1]
     assert primitive_key(step) == "slider:down"
     strict = index.find(0, "slider:down", pre)
     relaxed = index.find(0, "slider:down", pre, relaxed=True)

@@ -5,9 +5,9 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `screen.json` | 429 条母轨迹整条回放的完整性与 3.7 清洁度报告，`collectable_cases` 是 whole 候选 |
+| `screen.json` | 430 条母轨迹整条回放的完整性与 3.7 清洁度报告，`collectable_cases` 是 whole 候选 |
 | `stitch_*.json` | 分段拼接候选（`same_task` / `cross` / `l0_task6_linked` / `short_cells_*` / `native_same_task` / `trimmed_strict` / `trimmed_relaxed`） |
-| `perturb_*.json` | 毫米级扰动候选 |
+| `perturb_*.json` | 毫米级扰动候选（layout0/1/2/3/4） |
 | `index.json` | 每个文件的来源 summary 路径与 sha256 |
 
 母轨迹本身在 `tasks/assets/toaster/real_clips/full_export/`（430 条 clip + `_manifest.json`），
@@ -15,7 +15,7 @@
 偏置的干净子集，采集不使用。
 
 `python -m tasks.toaster_v2 collect` 不带参数就用这套库和这套母轨迹，产出
-223 whole + 170 stitched + 37 perturbed = 430；加 `--clean-only` 是 345。
+222 whole + 159 stitched + 48 perturbed = 429（L2 task5 差 1 条）；加 `--clean-only` 是 349。
 
 ## 重新生成
 

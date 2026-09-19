@@ -1,5 +1,5 @@
 {
-  "accepted": 186,
+  "accepted": 192,
   "accepted_cases": [
     {
       "clean": true,
@@ -118,7 +118,7 @@
     },
     {
       "clean": true,
-      "episode": 33,
+      "episode": 23,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -127,33 +127,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.911
+        "min_mechanism_drive": 0.909
       },
       "rank": [
-        -0.911,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task1"
-    },
-    {
-      "clean": true,
-      "episode": 29,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.91
-      },
-      "rank": [
-        -0.91,
+        -0.909,
         0.0,
         0.0,
         0.0,
@@ -173,10 +150,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.91
+        "min_mechanism_drive": 0.909
       },
       "rank": [
-        -0.91,
+        -0.909,
         0.0,
         0.0,
         0.0,
@@ -187,7 +164,7 @@
     },
     {
       "clean": true,
-      "episode": 23,
+      "episode": 25,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -200,6 +177,29 @@
       },
       "rank": [
         -0.907,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task1"
+    },
+    {
+      "clean": true,
+      "episode": 33,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.906
+      },
+      "rank": [
+        -0.906,
         0.0,
         0.0,
         0.0,
@@ -219,10 +219,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.907
+        "min_mechanism_drive": 0.906
       },
       "rank": [
-        -0.907,
+        -0.906,
         0.0,
         0.0,
         0.0,
@@ -256,7 +256,7 @@
     },
     {
       "clean": true,
-      "episode": 25,
+      "episode": 29,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -380,33 +380,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.891
+        "min_mechanism_drive": 0.893
       },
       "rank": [
-        -0.891,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task1"
-    },
-    {
-      "clean": true,
-      "episode": 15,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.887
-      },
-      "rank": [
-        -0.887,
+        -0.893,
         0.0,
         0.0,
         0.0,
@@ -426,10 +403,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.885
+        "min_mechanism_drive": 0.883
       },
       "rank": [
-        -0.885,
+        -0.883,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task1"
+    },
+    {
+      "clean": true,
+      "episode": 15,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.878
+      },
+      "rank": [
+        -0.878,
         0.0,
         0.0,
         0.0,
@@ -449,10 +449,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.817
+        "min_mechanism_drive": 0.821
       },
       "rank": [
-        -0.817,
+        -0.821,
         0.0,
         0.0,
         0.0,
@@ -463,7 +463,7 @@
     },
     {
       "clean": true,
-      "episode": 46,
+      "episode": 55,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -472,10 +472,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.93
+        "min_mechanism_drive": 0.945
       },
       "rank": [
-        -0.93,
+        -0.945,
         0.0,
         0.0,
         0.0,
@@ -532,29 +532,6 @@
     },
     {
       "clean": true,
-      "episode": 51,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.923
-      },
-      "rank": [
-        -0.923,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
       "episode": 47,
       "layout_id": 0,
       "metrics": {
@@ -578,7 +555,7 @@
     },
     {
       "clean": true,
-      "episode": 55,
+      "episode": 51,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -587,10 +564,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.918
+        "min_mechanism_drive": 0.919
       },
       "rank": [
-        -0.918,
+        -0.919,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 49,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.914
+      },
+      "rank": [
+        -0.914,
         0.0,
         0.0,
         0.0,
@@ -610,10 +610,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.909
+        "min_mechanism_drive": 0.91
       },
       "rank": [
-        -0.909,
+        -0.91,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 46,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.906
+      },
+      "rank": [
+        -0.906,
         0.0,
         0.0,
         0.0,
@@ -647,7 +670,7 @@
     },
     {
       "clean": true,
-      "episode": 49,
+      "episode": 43,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -660,52 +683,6 @@
       },
       "rank": [
         -0.905,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
-      "episode": 43,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.903
-      },
-      "rank": [
-        -0.903,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
-      "episode": 57,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.893
-      },
-      "rank": [
-        -0.893,
         0.0,
         0.0,
         0.0,
@@ -739,7 +716,7 @@
     },
     {
       "clean": true,
-      "episode": 41,
+      "episode": 57,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -762,7 +739,7 @@
     },
     {
       "clean": true,
-      "episode": 45,
+      "episode": 58,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -771,10 +748,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.882
+        "min_mechanism_drive": 0.884
       },
       "rank": [
-        -0.882,
+        -0.884,
         0.0,
         0.0,
         0.0,
@@ -785,7 +762,7 @@
     },
     {
       "clean": true,
-      "episode": 54,
+      "episode": 56,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -794,10 +771,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.882
+        "min_mechanism_drive": 0.881
       },
       "rank": [
-        -0.882,
+        -0.881,
         0.0,
         0.0,
         0.0,
@@ -831,7 +808,7 @@
     },
     {
       "clean": true,
-      "episode": 56,
+      "episode": 41,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -840,10 +817,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.875
+        "min_mechanism_drive": 0.879
       },
       "rank": [
-        -0.875,
+        -0.879,
         0.0,
         0.0,
         0.0,
@@ -854,7 +831,30 @@
     },
     {
       "clean": true,
-      "episode": 58,
+      "episode": 45,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.878
+      },
+      "rank": [
+        -0.878,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 54,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -886,10 +886,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.872
+        "min_mechanism_drive": 0.868
       },
       "rank": [
-        -0.872,
+        -0.868,
         0.0,
         0.0,
         0.0,
@@ -946,23 +946,46 @@
     },
     {
       "clean": true,
-      "episode": 90,
+      "episode": 85,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 0.27,
-        "max_grasp_moved_mm": 8.7,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.859
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.8,
+        "max_rim_n": 7.11,
+        "max_stray_n": 0.5,
+        "min_mechanism_drive": 0.913
       },
       "rank": [
-        -0.859,
+        -0.913,
+        7.11,
+        0.8,
+        0.5,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task5"
+    },
+    {
+      "clean": true,
+      "episode": 98,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 10.1,
+        "max_rim_n": 0.87,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.904
+      },
+      "rank": [
+        -0.904,
+        0.87,
+        10.1,
         0.0,
-        8.7,
-        0.0,
-        0.27
+        0.0
       ],
       "reasons": [],
       "task_id": "task5"
@@ -1093,10 +1116,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.971
+        "min_mechanism_drive": 0.978
       },
       "rank": [
-        -0.971,
+        -0.978,
         0.0,
         0.0,
         0.0,
@@ -1108,6 +1131,29 @@
     {
       "clean": true,
       "episode": 334,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.912
+      },
+      "rank": [
+        -0.912,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task1"
+    },
+    {
+      "clean": true,
+      "episode": 342,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -1131,29 +1177,6 @@
     {
       "clean": true,
       "episode": 336,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.909
-      },
-      "rank": [
-        -0.909,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task1"
-    },
-    {
-      "clean": true,
-      "episode": 342,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -1208,10 +1231,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.893
+        "min_mechanism_drive": 0.894
       },
       "rank": [
-        -0.893,
+        -0.894,
         0.0,
         0.0,
         0.0,
@@ -1231,10 +1254,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.892
+        "min_mechanism_drive": 0.893
       },
       "rank": [
-        -0.892,
+        -0.893,
         0.0,
         0.0,
         0.0,
@@ -1254,10 +1277,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.886
+        "min_mechanism_drive": 0.883
       },
       "rank": [
-        -0.886,
+        -0.883,
         0.0,
         0.0,
         0.0,
@@ -1337,6 +1360,29 @@
     },
     {
       "clean": true,
+      "episode": 354,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.925
+      },
+      "rank": [
+        -0.925,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
       "episode": 366,
       "layout_id": 1,
       "metrics": {
@@ -1350,29 +1396,6 @@
       },
       "rank": [
         -0.919,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
-      "episode": 354,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.915
-      },
-      "rank": [
-        -0.915,
         0.0,
         0.0,
         0.0,
@@ -1498,7 +1521,7 @@
     },
     {
       "clean": true,
-      "episode": 384,
+      "episode": 406,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -1507,10 +1530,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.903
+        "min_mechanism_drive": 0.904
       },
       "rank": [
-        -0.903,
+        -0.904,
         0.0,
         0.0,
         0.0,
@@ -1705,52 +1728,6 @@
     },
     {
       "clean": true,
-      "episode": 374,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.897
-      },
-      "rank": [
-        -0.897,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
-      "episode": 406,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.896
-      },
-      "rank": [
-        -0.896,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
       "episode": 418,
       "layout_id": 1,
       "metrics": {
@@ -1797,7 +1774,53 @@
     },
     {
       "clean": true,
+      "episode": 374,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.895
+      },
+      "rank": [
+        -0.895,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
       "episode": 404,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.894
+      },
+      "rank": [
+        -0.894,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 408,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -1829,10 +1852,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.89
+        "min_mechanism_drive": 0.889
       },
       "rank": [
-        -0.89,
+        -0.889,
         0.0,
         0.0,
         0.0,
@@ -1843,7 +1866,7 @@
     },
     {
       "clean": true,
-      "episode": 408,
+      "episode": 382,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -1852,10 +1875,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.89
+        "min_mechanism_drive": 0.888
       },
       "rank": [
-        -0.89,
+        -0.888,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 412,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.888
+      },
+      "rank": [
+        -0.888,
         0.0,
         0.0,
         0.0,
@@ -1889,7 +1935,30 @@
     },
     {
       "clean": true,
-      "episode": 390,
+      "episode": 384,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.887
+      },
+      "rank": [
+        -0.887,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 376,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -1935,29 +2004,6 @@
     },
     {
       "clean": true,
-      "episode": 386,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.884
-      },
-      "rank": [
-        -0.884,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
       "episode": 424,
       "layout_id": 1,
       "metrics": {
@@ -1981,7 +2027,7 @@
     },
     {
       "clean": true,
-      "episode": 412,
+      "episode": 428,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -1990,10 +2036,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.883
+        "min_mechanism_drive": 0.884
       },
       "rank": [
-        -0.883,
+        -0.884,
         0.0,
         0.0,
         0.0,
@@ -2004,7 +2050,7 @@
     },
     {
       "clean": true,
-      "episode": 376,
+      "episode": 390,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -2027,7 +2073,7 @@
     },
     {
       "clean": true,
-      "episode": 428,
+      "episode": 370,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -2050,7 +2096,7 @@
     },
     {
       "clean": true,
-      "episode": 370,
+      "episode": 386,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -2059,33 +2105,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.879
+        "min_mechanism_drive": 0.878
       },
       "rank": [
-        -0.879,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
-      "episode": 382,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.879
-      },
-      "rank": [
-        -0.879,
+        -0.878,
         0.0,
         0.0,
         0.0,
@@ -2105,10 +2128,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.874
+        "min_mechanism_drive": 0.877
       },
       "rank": [
-        -0.874,
+        -0.877,
         0.0,
         0.0,
         0.0,
@@ -2151,10 +2174,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.872
+        "min_mechanism_drive": 0.87
       },
       "rank": [
-        -0.872,
+        -0.87,
         0.0,
         0.0,
         0.0,
@@ -2174,10 +2197,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.87
+        "min_mechanism_drive": 0.86
       },
       "rank": [
-        -0.87,
+        -0.86,
         0.0,
         0.0,
         0.0,
@@ -2326,13 +2349,59 @@
     },
     {
       "clean": true,
+      "episode": 124,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.8,
+        "max_rim_n": 0.49,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.926
+      },
+      "rank": [
+        -0.926,
+        0.49,
+        0.8,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task5"
+    },
+    {
+      "clean": true,
       "episode": 126,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 0.17,
+        "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 5.9,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.868
+      },
+      "rank": [
+        -0.868,
+        0.0,
+        5.9,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task5"
+    },
+    {
+      "clean": true,
+      "episode": 129,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 1.2,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.866
@@ -2340,9 +2409,9 @@
       "rank": [
         -0.866,
         0.0,
-        5.9,
+        1.2,
         0.0,
-        0.17
+        0.0
       ],
       "reasons": [],
       "task_id": "task5"
@@ -2354,18 +2423,18 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 0.19,
-        "max_grasp_moved_mm": 1.3,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 1.5,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.865
+        "min_mechanism_drive": 0.864
       },
       "rank": [
-        -0.865,
+        -0.864,
         0.0,
-        1.3,
+        1.5,
         0.0,
-        0.19
+        0.0
       ],
       "reasons": [],
       "task_id": "task5"
@@ -2377,8 +2446,8 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 2.75,
-        "max_grasp_moved_mm": 3.3,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 3.1,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.843
@@ -2386,9 +2455,9 @@
       "rank": [
         -0.843,
         0.0,
-        3.3,
+        3.1,
         0.0,
-        2.75
+        0.0
       ],
       "reasons": [],
       "task_id": "task5"
@@ -2404,33 +2473,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.925
+        "min_mechanism_drive": 0.923
       },
       "rank": [
-        -0.925,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 403,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.904
-      },
-      "rank": [
-        -0.904,
+        -0.923,
         0.0,
         0.0,
         0.0,
@@ -2450,10 +2496,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.897
+        "min_mechanism_drive": 0.912
       },
       "rank": [
-        -0.897,
+        -0.912,
         0.0,
         0.0,
         0.0,
@@ -2473,10 +2519,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.893
+        "min_mechanism_drive": 0.903
       },
       "rank": [
-        -0.893,
+        -0.903,
         0.0,
         0.0,
         0.0,
@@ -2487,7 +2533,7 @@
     },
     {
       "clean": true,
-      "episode": 405,
+      "episode": 403,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -2496,10 +2542,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.886
+        "min_mechanism_drive": 0.895
       },
       "rank": [
-        -0.886,
+        -0.895,
         0.0,
         0.0,
         0.0,
@@ -2533,7 +2579,7 @@
     },
     {
       "clean": true,
-      "episode": 423,
+      "episode": 419,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -2542,10 +2588,56 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.87
+        "min_mechanism_drive": 0.882
       },
       "rank": [
-        -0.87,
+        -0.882,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 367,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.878
+      },
+      "rank": [
+        -0.878,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 405,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.876
+      },
+      "rank": [
+        -0.876,
         0.0,
         0.0,
         0.0,
@@ -2579,7 +2671,7 @@
     },
     {
       "clean": true,
-      "episode": 419,
+      "episode": 393,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -2588,10 +2680,56 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.867
+        "min_mechanism_drive": 0.861
       },
       "rank": [
-        -0.867,
+        -0.861,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 363,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.851
+      },
+      "rank": [
+        -0.851,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 423,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.845
+      },
+      "rank": [
+        -0.845,
         0.0,
         0.0,
         0.0,
@@ -2603,52 +2741,6 @@
     {
       "clean": true,
       "episode": 357,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.836
-      },
-      "rank": [
-        -0.836,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 387,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.835
-      },
-      "rank": [
-        -0.835,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 393,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -2671,7 +2763,7 @@
     },
     {
       "clean": true,
-      "episode": 367,
+      "episode": 387,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -2680,33 +2772,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.829
+        "min_mechanism_drive": 0.83
       },
       "rank": [
-        -0.829,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 429,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.819
-      },
-      "rank": [
-        -0.819,
+        -0.83,
         0.0,
         0.0,
         0.0,
@@ -2726,10 +2795,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.816
+        "min_mechanism_drive": 0.825
       },
       "rank": [
-        -0.816,
+        -0.825,
         0.0,
         0.0,
         0.0,
@@ -2740,7 +2809,7 @@
     },
     {
       "clean": true,
-      "episode": 363,
+      "episode": 429,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -2749,10 +2818,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.816
+        "min_mechanism_drive": 0.823
       },
       "rank": [
-        -0.816,
+        -0.823,
         0.0,
         0.0,
         0.0,
@@ -2772,10 +2841,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.809
+        "min_mechanism_drive": 0.813
       },
       "rank": [
-        -0.809,
+        -0.813,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 361,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.807
+      },
+      "rank": [
+        -0.807,
         0.0,
         0.0,
         0.0,
@@ -2809,29 +2901,6 @@
     },
     {
       "clean": true,
-      "episode": 407,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.797
-      },
-      "rank": [
-        -0.797,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
       "episode": 359,
       "layout_id": 1,
       "metrics": {
@@ -2841,33 +2910,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.794
+        "min_mechanism_drive": 0.791
       },
       "rank": [
-        -0.794,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 361,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.792
-      },
-      "rank": [
-        -0.792,
+        -0.791,
         0.0,
         0.0,
         0.0,
@@ -2887,10 +2933,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.787
+        "min_mechanism_drive": 0.786
       },
       "rank": [
-        -0.787,
+        -0.786,
         0.0,
         0.0,
         0.0,
@@ -2914,29 +2960,6 @@
       },
       "rank": [
         -0.784,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 415,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.783
-      },
-      "rank": [
-        -0.783,
         0.0,
         0.0,
         0.0,
@@ -2993,7 +3016,7 @@
     },
     {
       "clean": true,
-      "episode": 375,
+      "episode": 407,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -3002,10 +3025,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.77
+        "min_mechanism_drive": 0.779
       },
       "rank": [
-        -0.77,
+        -0.779,
         0.0,
         0.0,
         0.0,
@@ -3016,7 +3039,7 @@
     },
     {
       "clean": true,
-      "episode": 391,
+      "episode": 415,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -3025,10 +3048,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.762
+        "min_mechanism_drive": 0.771
       },
       "rank": [
-        -0.762,
+        -0.771,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 375,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.764
+      },
+      "rank": [
+        -0.764,
         0.0,
         0.0,
         0.0,
@@ -3048,10 +3094,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.727
+        "min_mechanism_drive": 0.741
       },
       "rank": [
-        -0.727,
+        -0.741,
         0.0,
         0.0,
         0.0,
@@ -3071,10 +3117,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.702
+        "min_mechanism_drive": 0.722
       },
       "rank": [
-        -0.702,
+        -0.722,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 391,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.722
+      },
+      "rank": [
+        -0.722,
         0.0,
         0.0,
         0.0,
@@ -3092,15 +3161,38 @@
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 4.0,
-        "max_rim_n": 0.0,
+        "max_rim_n": 0.05,
         "max_stray_n": 0.0,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        0.0,
+        0.05,
         4.0,
         0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task8"
+    },
+    {
+      "clean": true,
+      "episode": 300,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 5.3,
+        "max_rim_n": 2.96,
+        "max_stray_n": 0.71,
+        "min_mechanism_drive": null
+      },
+      "rank": [
+        -1.0,
+        2.96,
+        5.3,
+        0.71,
         0.0
       ],
       "reasons": [],
@@ -3114,38 +3206,15 @@
         "arm_collision": {},
         "carry_drop": {},
         "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 4.7,
-        "max_rim_n": 0.0,
+        "max_grasp_moved_mm": 4.8,
+        "max_rim_n": 7.26,
         "max_stray_n": 0.0,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        0.0,
-        4.7,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task8"
-    },
-    {
-      "clean": true,
-      "episode": 301,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 3.5,
-        "max_rim_n": 0.54,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": null
-      },
-      "rank": [
-        -1.0,
-        0.54,
-        3.5,
+        7.26,
+        4.8,
         0.0,
         0.0
       ],
@@ -3182,18 +3251,18 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 1.11,
-        "max_grasp_moved_mm": 1.8,
-        "max_rim_n": 0.47,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 1.7,
+        "max_rim_n": 0.7,
         "max_stray_n": 0.0,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        0.47,
-        1.8,
+        0.7,
+        1.7,
         0.0,
-        1.11
+        0.0
       ],
       "reasons": [],
       "task_id": "task9"
@@ -3205,18 +3274,18 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 0.4,
+        "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 5.4,
-        "max_rim_n": 0.6,
+        "max_rim_n": 1.56,
         "max_stray_n": 0.0,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        0.6,
+        1.56,
         5.4,
         0.0,
-        0.4
+        0.0
       ],
       "reasons": [],
       "task_id": "task9"
@@ -3240,6 +3309,29 @@
         7.5,
         0.0,
         0.15
+      ],
+      "reasons": [],
+      "task_id": "task9"
+    },
+    {
+      "clean": true,
+      "episode": 292,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 6.3,
+        "max_rim_n": 6.62,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": null
+      },
+      "rank": [
+        -1.0,
+        6.62,
+        6.3,
+        0.0,
+        0.0
       ],
       "reasons": [],
       "task_id": "task9"
@@ -3276,39 +3368,16 @@
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 13.5,
-        "max_rim_n": 0.75,
+        "max_rim_n": 0.8,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.933
+        "min_mechanism_drive": 0.931
       },
       "rank": [
-        -0.933,
-        0.75,
+        -0.931,
+        0.8,
         13.5,
         0.0,
         0.0
-      ],
-      "reasons": [],
-      "task_id": "task5"
-    },
-    {
-      "clean": true,
-      "episode": 164,
-      "layout_id": 2,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.7,
-        "max_grasp_moved_mm": 12.9,
-        "max_rim_n": 0.0,
-        "max_stray_n": 6.96,
-        "min_mechanism_drive": 0.882
-      },
-      "rank": [
-        -0.882,
-        0.0,
-        12.9,
-        6.96,
-        0.7
       ],
       "reasons": [],
       "task_id": "task5"
@@ -3416,10 +3485,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.927
+        "min_mechanism_drive": 0.928
       },
       "rank": [
-        -0.927,
+        -0.928,
         0.0,
         0.0,
         0.0,
@@ -3439,10 +3508,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.912
+        "min_mechanism_drive": 0.915
       },
       "rank": [
-        -0.912,
+        -0.915,
         0.0,
         0.0,
         0.0,
@@ -3462,10 +3531,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.88
+        "min_mechanism_drive": 0.879
       },
       "rank": [
-        -0.88,
+        -0.879,
         0.0,
         0.0,
         0.0,
@@ -3736,15 +3805,38 @@
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 5.4,
-        "max_rim_n": 1.7,
-        "max_stray_n": 1.42,
+        "max_rim_n": 0.0,
+        "max_stray_n": 1.4,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        1.7,
+        0.0,
         5.4,
-        1.42,
+        1.4,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task8"
+    },
+    {
+      "clean": true,
+      "episode": 252,
+      "layout_id": 3,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 5.2,
+        "max_rim_n": 0.42,
+        "max_stray_n": 7.2,
+        "min_mechanism_drive": null
+      },
+      "rank": [
+        -1.0,
+        0.42,
+        5.2,
+        7.2,
         0.0
       ],
       "reasons": [],
@@ -3781,16 +3873,16 @@
         "arm_collision": {},
         "carry_drop": {},
         "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 5.9,
-        "max_rim_n": 4.25,
-        "max_stray_n": 0.75,
+        "max_grasp_moved_mm": 5.8,
+        "max_rim_n": 4.68,
+        "max_stray_n": 0.7,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        4.25,
-        5.9,
-        0.75,
+        4.68,
+        5.8,
+        0.7,
         0.0
       ],
       "reasons": [],
@@ -3913,29 +4005,6 @@
     },
     {
       "clean": true,
-      "episode": 186,
-      "layout_id": 4,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.93
-      },
-      "rank": [
-        -0.93,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task1"
-    },
-    {
-      "clean": true,
       "episode": 190,
       "layout_id": 4,
       "metrics": {
@@ -3968,10 +4037,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.906
+        "min_mechanism_drive": 0.907
       },
       "rank": [
-        -0.906,
+        -0.907,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task1"
+    },
+    {
+      "clean": true,
+      "episode": 186,
+      "layout_id": 4,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.905
+      },
+      "rank": [
+        -0.905,
         0.0,
         0.0,
         0.0,
@@ -4014,10 +4106,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.897
+        "min_mechanism_drive": 0.898
       },
       "rank": [
-        -0.897,
+        -0.898,
         0.0,
         0.0,
         0.0,
@@ -4060,10 +4152,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.89
+        "min_mechanism_drive": 0.885
       },
       "rank": [
-        -0.89,
+        -0.885,
         0.0,
         0.0,
         0.0,
@@ -4074,23 +4166,69 @@
     },
     {
       "clean": true,
+      "episode": 173,
+      "layout_id": 4,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 7.2,
+        "max_rim_n": 0.81,
+        "max_stray_n": 0.68,
+        "min_mechanism_drive": 0.898
+      },
+      "rank": [
+        -0.898,
+        0.81,
+        7.2,
+        0.68,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task5"
+    },
+    {
+      "clean": true,
       "episode": 176,
       "layout_id": 4,
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 0.27,
+        "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 7.7,
-        "max_rim_n": 0.36,
+        "max_rim_n": 0.34,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.889
       },
       "rank": [
         -0.889,
-        0.36,
+        0.34,
         7.7,
         0.0,
-        0.27
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task5"
+    },
+    {
+      "clean": true,
+      "episode": 172,
+      "layout_id": 4,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 6.7,
+        "max_rim_n": 2.28,
+        "max_stray_n": 7.66,
+        "min_mechanism_drive": 0.858
+      },
+      "rank": [
+        -0.858,
+        2.28,
+        6.7,
+        7.66,
+        0.0
       ],
       "reasons": [],
       "task_id": "task5"
@@ -4106,10 +4244,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.914
+        "min_mechanism_drive": 0.917
       },
       "rank": [
-        -0.914,
+        -0.917,
         0.0,
         0.0,
         0.0,
@@ -4129,10 +4267,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.908
+        "min_mechanism_drive": 0.912
       },
       "rank": [
-        -0.908,
+        -0.912,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 219,
+      "layout_id": 4,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.873
+      },
+      "rank": [
+        -0.873,
         0.0,
         0.0,
         0.0,
@@ -4152,10 +4313,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.873
+        "min_mechanism_drive": 0.871
       },
       "rank": [
-        -0.873,
+        -0.871,
         0.0,
         0.0,
         0.0,
@@ -4189,29 +4350,6 @@
     },
     {
       "clean": true,
-      "episode": 219,
-      "layout_id": 4,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.864
-      },
-      "rank": [
-        -0.864,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
       "episode": 214,
       "layout_id": 4,
       "metrics": {
@@ -4221,10 +4359,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.806
+        "min_mechanism_drive": 0.805
       },
       "rank": [
-        -0.806,
+        -0.805,
         0.0,
         0.0,
         0.0,
@@ -4244,10 +4382,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.727
+        "min_mechanism_drive": 0.722
       },
       "rank": [
-        -0.727,
+        -0.722,
         0.0,
         0.0,
         0.0,
@@ -4267,10 +4405,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.716
+        "min_mechanism_drive": 0.712
       },
       "rank": [
-        -0.716,
+        -0.712,
         0.0,
         0.0,
         0.0,
@@ -4280,7 +4418,7 @@
       "task_id": "task7"
     }
   ],
-  "accepted_vs_quota": 186,
+  "accepted_vs_quota": 192,
   "cells": [
     {
       "accepted": 1,
@@ -4291,6 +4429,7 @@
       "collectable_episodes": [
         36,
         18,
+        26,
         22,
         10,
         34,
@@ -4298,10 +4437,9 @@
         6,
         24,
         38,
-        2,
         4,
+        2,
         12,
-        26,
         8,
         20,
         30
@@ -4414,20 +4552,20 @@
         7,
         13,
         17,
-        33,
-        29,
-        31,
         23,
+        31,
+        25,
+        33,
         37,
         35,
-        25,
+        29,
         19,
         11,
         1,
         5,
         39,
-        15,
         9,
+        15,
         27
       ],
       "collectable": 20,
@@ -4436,20 +4574,20 @@
         7,
         13,
         17,
-        33,
-        29,
-        31,
         23,
+        31,
+        25,
+        33,
         37,
         35,
-        25,
+        29,
         19,
         11,
         1,
         5,
         39,
-        15,
         9,
+        15,
         27,
         21
       ],
@@ -4471,47 +4609,47 @@
     {
       "accepted": 20,
       "accepted_episodes": [
-        46,
+        55,
         48,
         40,
-        51,
         47,
-        55,
-        44,
-        59,
+        51,
         49,
+        44,
+        46,
+        59,
         43,
-        57,
         50,
+        57,
+        58,
+        56,
+        52,
         41,
         45,
         54,
-        52,
-        56,
-        58,
         53,
         42
       ],
       "collectable": 20,
       "collectable_episodes": [
-        46,
+        55,
         48,
         40,
-        51,
         47,
-        55,
-        44,
-        59,
+        51,
         49,
+        44,
+        46,
+        59,
         43,
-        57,
         50,
+        57,
+        58,
+        56,
+        52,
         41,
         45,
         54,
-        52,
-        56,
-        58,
         53,
         42
       ],
@@ -4586,72 +4724,56 @@
       "task_id": "task4"
     },
     {
-      "accepted": 1,
+      "accepted": 2,
       "accepted_episodes": [
-        90
-      ],
-      "collectable": 6,
-      "collectable_episodes": [
-        90,
-        98,
         85,
-        88,
-        96,
-        100
+        98
       ],
-      "completeness_passed": 6,
+      "collectable": 5,
+      "collectable_episodes": [
+        85,
+        98,
+        88,
+        100,
+        83
+      ],
+      "completeness_passed": 5,
       "layout_id": 0,
       "pool_size": 21,
       "quota": 21,
       "rejected_episodes": [
         {
-          "episode": 85,
+          "episode": 83,
           "reasons": [
-            "seat_rim",
-            "bystander"
+            "seat_rim"
           ]
         },
         {
           "episode": 88,
           "reasons": [
             "seat_rim",
-            "seat_stray",
-            "bystander"
-          ]
-        },
-        {
-          "episode": 96,
-          "reasons": [
-            "bystander"
-          ]
-        },
-        {
-          "episode": 98,
-          "reasons": [
-            "bystander"
+            "seat_stray"
           ]
         },
         {
           "episode": 100,
           "reasons": [
-            "carry_drop",
-            "bystander"
+            "carry_drop"
           ]
         }
       ],
-      "shortfall": 15,
+      "shortfall": 16,
       "task_id": "task5"
     },
     {
       "accepted": 0,
       "accepted_episodes": [],
-      "collectable": 3,
+      "collectable": 2,
       "collectable_episodes": [
         102,
-        115,
         112
       ],
-      "completeness_passed": 3,
+      "completeness_passed": 2,
       "layout_id": 0,
       "pool_size": 20,
       "quota": 20,
@@ -4670,16 +4792,9 @@
             "arm_collision",
             "mechanism_drive"
           ]
-        },
-        {
-          "episode": 115,
-          "reasons": [
-            "arm_collision",
-            "mechanism_drive"
-          ]
         }
       ],
-      "shortfall": 17,
+      "shortfall": 18,
       "task_id": "task6"
     },
     {
@@ -4741,8 +4856,8 @@
       "accepted_episodes": [
         340,
         334,
-        336,
         342,
+        336,
         338,
         348,
         344,
@@ -4754,8 +4869,8 @@
       "collectable_episodes": [
         340,
         334,
-        336,
         342,
+        336,
         338,
         348,
         344,
@@ -4775,14 +4890,14 @@
       "accepted": 38,
       "accepted_episodes": [
         368,
-        366,
         354,
+        366,
         398,
         396,
         358,
         378,
         380,
-        384,
+        406,
         402,
         410,
         364,
@@ -4791,23 +4906,23 @@
         352,
         414,
         372,
-        374,
-        406,
         418,
         350,
+        374,
         404,
-        362,
         408,
-        422,
-        390,
-        400,
-        386,
-        424,
-        412,
-        376,
-        428,
-        370,
+        362,
         382,
+        412,
+        422,
+        384,
+        376,
+        400,
+        424,
+        428,
+        390,
+        370,
+        386,
         392,
         356,
         394,
@@ -4816,14 +4931,14 @@
       "collectable": 40,
       "collectable_episodes": [
         368,
-        366,
         354,
+        366,
         398,
         396,
         358,
         378,
         380,
-        384,
+        406,
         402,
         410,
         364,
@@ -4832,23 +4947,23 @@
         352,
         414,
         372,
-        374,
-        406,
         418,
         350,
+        374,
         404,
-        362,
         408,
-        422,
-        390,
-        400,
-        386,
-        424,
-        412,
-        376,
-        428,
-        370,
+        362,
         382,
+        412,
+        422,
+        384,
+        376,
+        400,
+        424,
+        428,
+        390,
+        370,
+        386,
         392,
         356,
         394,
@@ -4963,52 +5078,48 @@
       "task_id": "task4"
     },
     {
-      "accepted": 3,
+      "accepted": 5,
       "accepted_episodes": [
+        124,
         126,
+        129,
         128,
         123
       ],
-      "collectable": 8,
+      "collectable": 9,
       "collectable_episodes": [
+        124,
         126,
+        129,
         128,
         123,
-        124,
         131,
-        129,
         127,
-        132
+        132,
+        122
       ],
-      "completeness_passed": 8,
+      "completeness_passed": 9,
       "layout_id": 1,
       "pool_size": 11,
       "quota": 11,
       "rejected_episodes": [
         {
-          "episode": 124,
+          "episode": 122,
           "reasons": [
-            "bystander"
+            "mechanism_drive",
+            "grasp_disturbance"
           ]
         },
         {
           "episode": 127,
           "reasons": [
-            "arm_collision",
-            "bystander"
-          ]
-        },
-        {
-          "episode": 129,
-          "reasons": [
-            "bystander"
+            "arm_collision"
           ]
         },
         {
           "episode": 131,
           "reasons": [
-            "arm_collision",
-            "bystander"
+            "arm_collision"
           ]
         },
         {
@@ -5018,7 +5129,7 @@
           ]
         }
       ],
-      "shortfall": 3,
+      "shortfall": 2,
       "task_id": "task5"
     },
     {
@@ -5114,80 +5225,81 @@
       "accepted": 30,
       "accepted_episodes": [
         389,
-        403,
         397,
         421,
-        405,
-        411,
-        423,
-        409,
-        419,
-        357,
-        387,
-        393,
-        367,
-        429,
-        349,
-        363,
-        383,
-        373,
-        407,
-        359,
-        361,
-        369,
-        381,
-        415,
-        385,
-        401,
-        375,
-        391,
-        417,
-        379
-      ],
-      "collectable": 38,
-      "collectable_episodes": [
-        389,
         403,
-        397,
-        421,
-        405,
         411,
-        423,
-        409,
         419,
+        367,
+        405,
+        409,
+        393,
+        363,
+        423,
         357,
         387,
-        393,
-        367,
-        429,
         349,
-        363,
+        429,
         383,
-        373,
-        407,
-        359,
         361,
+        373,
+        359,
         369,
         381,
-        415,
         385,
         401,
+        407,
+        415,
         375,
-        391,
         417,
         379,
+        391
+      ],
+      "collectable": 39,
+      "collectable_episodes": [
+        389,
+        397,
+        421,
+        403,
+        411,
+        419,
+        367,
+        405,
+        409,
+        393,
+        363,
+        423,
+        357,
+        387,
+        349,
+        429,
+        383,
+        361,
+        373,
+        359,
+        369,
+        381,
+        385,
+        401,
+        407,
+        415,
+        375,
+        417,
+        379,
+        391,
         413,
-        351,
-        395,
         365,
+        395,
+        351,
         371,
         425,
         399,
+        427,
         377
       ],
-      "completeness_passed": 38,
+      "completeness_passed": 39,
       "layout_id": 1,
-      "pool_size": 40,
+      "pool_size": 41,
       "quota": 41,
       "rejected_episodes": [
         {
@@ -5238,47 +5350,46 @@
           "reasons": [
             "mechanism_drive"
           ]
+        },
+        {
+          "episode": 427,
+          "reasons": [
+            "mechanism_drive"
+          ]
         }
       ],
-      "shortfall": 3,
+      "shortfall": 2,
       "task_id": "task7"
     },
     {
       "accepted": 3,
       "accepted_episodes": [
         302,
-        303,
-        301
+        300,
+        303
       ],
-      "collectable": 4,
+      "collectable": 3,
       "collectable_episodes": [
         302,
-        303,
-        301,
-        300
+        300,
+        303
       ],
-      "completeness_passed": 4,
+      "completeness_passed": 3,
       "layout_id": 1,
       "pool_size": 10,
       "quota": 10,
-      "rejected_episodes": [
-        {
-          "episode": 300,
-          "reasons": [
-            "seat_stray"
-          ]
-        }
-      ],
-      "shortfall": 6,
+      "rejected_episodes": [],
+      "shortfall": 7,
       "task_id": "task8"
     },
     {
-      "accepted": 5,
+      "accepted": 6,
       "accepted_episodes": [
         288,
         294,
         307,
         291,
+        292,
         305
       ],
       "collectable": 9,
@@ -5287,9 +5398,9 @@
         294,
         307,
         291,
+        292,
         305,
         293,
-        292,
         306,
         290
       ],
@@ -5305,15 +5416,9 @@
           ]
         },
         {
-          "episode": 292,
-          "reasons": [
-            "bystander"
-          ]
-        },
-        {
           "episode": 293,
           "reasons": [
-            "bystander"
+            "grasp_disturbance"
           ]
         },
         {
@@ -5327,33 +5432,20 @@
       "task_id": "task9"
     },
     {
-      "accepted": 2,
+      "accepted": 1,
       "accepted_episodes": [
-        167,
-        164
+        167
       ],
-      "collectable": 3,
+      "collectable": 1,
       "collectable_episodes": [
-        167,
-        164,
-        168
+        167
       ],
-      "completeness_passed": 3,
+      "completeness_passed": 1,
       "layout_id": 2,
       "pool_size": 9,
       "quota": 9,
-      "rejected_episodes": [
-        {
-          "episode": 168,
-          "reasons": [
-            "seat_rim",
-            "seat_stray",
-            "bystander",
-            "grasp_disturbance"
-          ]
-        }
-      ],
-      "shortfall": 6,
+      "rejected_episodes": [],
+      "shortfall": 8,
       "task_id": "task5"
     },
     {
@@ -5652,12 +5744,13 @@
       "task_id": "task4"
     },
     {
-      "accepted": 7,
+      "accepted": 8,
       "accepted_episodes": [
         258,
         263,
         255,
         253,
+        252,
         259,
         260,
         262
@@ -5668,10 +5761,10 @@
         263,
         255,
         253,
+        252,
         259,
         260,
         262,
-        252,
         251
       ],
       "completeness_passed": 9,
@@ -5681,12 +5774,6 @@
       "rejected_episodes": [
         {
           "episode": 251,
-          "reasons": [
-            "seat_stray"
-          ]
-        },
-        {
-          "episode": 252,
           "reasons": [
             "seat_stray"
           ]
@@ -5700,14 +5787,13 @@
       "accepted_episodes": [
         265
       ],
-      "collectable": 4,
+      "collectable": 3,
       "collectable_episodes": [
         265,
-        267,
         250,
         261
       ],
-      "completeness_passed": 4,
+      "completeness_passed": 3,
       "layout_id": 3,
       "pool_size": 10,
       "quota": 10,
@@ -5723,16 +5809,9 @@
           "reasons": [
             "seat_rim"
           ]
-        },
-        {
-          "episode": 267,
-          "reasons": [
-            "bystander",
-            "grasp_disturbance"
-          ]
         }
       ],
-      "shortfall": 6,
+      "shortfall": 7,
       "task_id": "task9"
     },
     {
@@ -5788,9 +5867,9 @@
     {
       "accepted": 7,
       "accepted_episodes": [
-        186,
         190,
         194,
+        186,
         184,
         188,
         192,
@@ -5798,9 +5877,9 @@
       ],
       "collectable": 7,
       "collectable_episodes": [
-        186,
         190,
         194,
+        186,
         184,
         188,
         192,
@@ -5881,17 +5960,19 @@
       "task_id": "task4"
     },
     {
-      "accepted": 1,
+      "accepted": 3,
       "accepted_episodes": [
-        176
+        173,
+        176,
+        172
       ],
       "collectable": 6,
       "collectable_episodes": [
-        176,
         173,
+        176,
+        172,
         174,
         177,
-        172,
         179
       ],
       "completeness_passed": 6,
@@ -5899,19 +5980,6 @@
       "pool_size": 9,
       "quota": 9,
       "rejected_episodes": [
-        {
-          "episode": 172,
-          "reasons": [
-            "seat_stray"
-          ]
-        },
-        {
-          "episode": 173,
-          "reasons": [
-            "seat_stray",
-            "bystander"
-          ]
-        },
         {
           "episode": 174,
           "reasons": [
@@ -5939,9 +6007,9 @@
       "accepted_episodes": [
         216,
         220,
+        219,
         218,
         215,
-        219,
         214,
         213,
         217
@@ -5950,9 +6018,9 @@
       "collectable_episodes": [
         216,
         220,
+        219,
         218,
         215,
-        219,
         214,
         213,
         217,
@@ -5975,7 +6043,7 @@
     }
   ],
   "cells_below_quota": 21,
-  "collectable": 299,
+  "collectable": 295,
   "collectable_cases": [
     {
       "clean": true,
@@ -6008,13 +6076,13 @@
         "arm_collision": {
           "camera_box2->toaster": {
             "frame": 191,
-            "frames": 74,
-            "peak_n": 32.46
+            "frames": 73,
+            "peak_n": 31.67
           },
           "camera_box2->toaster_right_button": {
-            "frame": 200,
-            "frames": 92,
-            "peak_n": 7.51
+            "frame": 206,
+            "frames": 86,
+            "peak_n": 6.01
           }
         },
         "carry_drop": {},
@@ -6022,10 +6090,41 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.927
+        "min_mechanism_drive": 0.928
       },
       "rank": [
-        -0.927,
+        -0.928,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [
+        "arm_collision"
+      ],
+      "task_id": "task0"
+    },
+    {
+      "clean": false,
+      "episode": 26,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {
+          "camera_box2->toaster_right_button": {
+            "frame": 217,
+            "frames": 135,
+            "peak_n": 15.79
+          }
+        },
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.923
+      },
+      "rank": [
+        -0.923,
         0.0,
         0.0,
         0.0,
@@ -6045,7 +6144,7 @@
           "camera_box2->toaster": {
             "frame": 223,
             "frames": 88,
-            "peak_n": 56.89
+            "peak_n": 56.9
           },
           "camera_box2->toaster_right_button": {
             "frame": 280,
@@ -6081,7 +6180,7 @@
           "camera_box2->toaster": {
             "frame": 261,
             "frames": 18,
-            "peak_n": 2.74
+            "peak_n": 2.76
           },
           "camera_box2->toaster_right_button": {
             "frame": 259,
@@ -6148,12 +6247,12 @@
           "camera_box2->toaster": {
             "frame": 243,
             "frames": 86,
-            "peak_n": 13.82
+            "peak_n": 13.7
           },
           "camera_box2->toaster_right_button": {
             "frame": 209,
             "frames": 112,
-            "peak_n": 36.01
+            "peak_n": 35.99
           }
         },
         "carry_drop": {},
@@ -6192,10 +6291,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.909
+        "min_mechanism_drive": 0.911
       },
       "rank": [
-        -0.909,
+        -0.911,
         0.0,
         0.0,
         0.0,
@@ -6214,7 +6313,7 @@
         "arm_collision": {
           "camera_box2->toaster_right_button": {
             "frame": 285,
-            "frames": 112,
+            "frames": 116,
             "peak_n": 10.68
           }
         },
@@ -6223,10 +6322,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.909
+        "min_mechanism_drive": 0.91
       },
       "rank": [
-        -0.909,
+        -0.91,
         0.0,
         0.0,
         0.0,
@@ -6246,7 +6345,7 @@
           "camera_box2->toaster_right_button": {
             "frame": 238,
             "frames": 69,
-            "peak_n": 14.52
+            "peak_n": 14.41
           }
         },
         "carry_drop": {},
@@ -6258,37 +6357,6 @@
       },
       "rank": [
         -0.903,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [
-        "arm_collision"
-      ],
-      "task_id": "task0"
-    },
-    {
-      "clean": false,
-      "episode": 2,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {
-          "camera_box2->toaster": {
-            "frame": 268,
-            "frames": 88,
-            "peak_n": 46.35
-          }
-        },
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.892
-      },
-      "rank": [
-        -0.892,
         0.0,
         0.0,
         0.0,
@@ -6313,7 +6381,7 @@
           "camera_box2->toaster_right_button": {
             "frame": 212,
             "frames": 22,
-            "peak_n": 1.77
+            "peak_n": 1.79
           }
         },
         "carry_drop": {},
@@ -6337,18 +6405,49 @@
     },
     {
       "clean": false,
+      "episode": 2,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {
+          "camera_box2->toaster": {
+            "frame": 268,
+            "frames": 88,
+            "peak_n": 46.36
+          }
+        },
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.888
+      },
+      "rank": [
+        -0.888,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [
+        "arm_collision"
+      ],
+      "task_id": "task0"
+    },
+    {
+      "clean": false,
       "episode": 12,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {
           "camera_box2->toaster": {
             "frame": 201,
-            "frames": 84,
+            "frames": 83,
             "peak_n": 57.87
           },
           "camera_box2->toaster_right_button": {
             "frame": 174,
-            "frames": 39,
+            "frames": 42,
             "peak_n": 3.82
           }
         },
@@ -6373,37 +6472,6 @@
     },
     {
       "clean": false,
-      "episode": 26,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {
-          "camera_box2->toaster_right_button": {
-            "frame": 257,
-            "frames": 193,
-            "peak_n": 12.53
-          }
-        },
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.852
-      },
-      "rank": [
-        -0.852,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [
-        "arm_collision"
-      ],
-      "task_id": "task0"
-    },
-    {
-      "clean": false,
       "episode": 8,
       "layout_id": 0,
       "metrics": {
@@ -6411,7 +6479,7 @@
           "camera_box2->toaster_right_button": {
             "frame": 326,
             "frames": 4,
-            "peak_n": 9.9
+            "peak_n": 7.48
           }
         },
         "carry_drop": {},
@@ -6419,10 +6487,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.799
+        "min_mechanism_drive": 0.814
       },
       "rank": [
-        -0.799,
+        -0.814,
         0.0,
         0.0,
         0.0,
@@ -6447,7 +6515,7 @@
           "camera_box2->toaster_right_button": {
             "frame": 215,
             "frames": 67,
-            "peak_n": 1.52
+            "peak_n": 1.51
           }
         },
         "carry_drop": {},
@@ -6601,7 +6669,7 @@
     },
     {
       "clean": true,
-      "episode": 33,
+      "episode": 23,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -6610,33 +6678,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.911
+        "min_mechanism_drive": 0.909
       },
       "rank": [
-        -0.911,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task1"
-    },
-    {
-      "clean": true,
-      "episode": 29,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.91
-      },
-      "rank": [
-        -0.91,
+        -0.909,
         0.0,
         0.0,
         0.0,
@@ -6656,10 +6701,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.91
+        "min_mechanism_drive": 0.909
       },
       "rank": [
-        -0.91,
+        -0.909,
         0.0,
         0.0,
         0.0,
@@ -6670,7 +6715,7 @@
     },
     {
       "clean": true,
-      "episode": 23,
+      "episode": 25,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -6683,6 +6728,29 @@
       },
       "rank": [
         -0.907,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task1"
+    },
+    {
+      "clean": true,
+      "episode": 33,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.906
+      },
+      "rank": [
+        -0.906,
         0.0,
         0.0,
         0.0,
@@ -6702,10 +6770,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.907
+        "min_mechanism_drive": 0.906
       },
       "rank": [
-        -0.907,
+        -0.906,
         0.0,
         0.0,
         0.0,
@@ -6739,7 +6807,7 @@
     },
     {
       "clean": true,
-      "episode": 25,
+      "episode": 29,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -6863,33 +6931,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.891
+        "min_mechanism_drive": 0.893
       },
       "rank": [
-        -0.891,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task1"
-    },
-    {
-      "clean": true,
-      "episode": 15,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.887
-      },
-      "rank": [
-        -0.887,
+        -0.893,
         0.0,
         0.0,
         0.0,
@@ -6909,10 +6954,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.885
+        "min_mechanism_drive": 0.883
       },
       "rank": [
-        -0.885,
+        -0.883,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task1"
+    },
+    {
+      "clean": true,
+      "episode": 15,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.878
+      },
+      "rank": [
+        -0.878,
         0.0,
         0.0,
         0.0,
@@ -6932,10 +7000,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.817
+        "min_mechanism_drive": 0.821
       },
       "rank": [
-        -0.817,
+        -0.821,
         0.0,
         0.0,
         0.0,
@@ -6971,7 +7039,7 @@
     },
     {
       "clean": true,
-      "episode": 46,
+      "episode": 55,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -6980,10 +7048,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.93
+        "min_mechanism_drive": 0.945
       },
       "rank": [
-        -0.93,
+        -0.945,
         0.0,
         0.0,
         0.0,
@@ -7040,29 +7108,6 @@
     },
     {
       "clean": true,
-      "episode": 51,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.923
-      },
-      "rank": [
-        -0.923,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
       "episode": 47,
       "layout_id": 0,
       "metrics": {
@@ -7086,7 +7131,7 @@
     },
     {
       "clean": true,
-      "episode": 55,
+      "episode": 51,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -7095,10 +7140,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.918
+        "min_mechanism_drive": 0.919
       },
       "rank": [
-        -0.918,
+        -0.919,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 49,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.914
+      },
+      "rank": [
+        -0.914,
         0.0,
         0.0,
         0.0,
@@ -7118,10 +7186,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.909
+        "min_mechanism_drive": 0.91
       },
       "rank": [
-        -0.909,
+        -0.91,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 46,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.906
+      },
+      "rank": [
+        -0.906,
         0.0,
         0.0,
         0.0,
@@ -7155,7 +7246,7 @@
     },
     {
       "clean": true,
-      "episode": 49,
+      "episode": 43,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -7168,52 +7259,6 @@
       },
       "rank": [
         -0.905,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
-      "episode": 43,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.903
-      },
-      "rank": [
-        -0.903,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
-      "episode": 57,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.893
-      },
-      "rank": [
-        -0.893,
         0.0,
         0.0,
         0.0,
@@ -7247,7 +7292,7 @@
     },
     {
       "clean": true,
-      "episode": 41,
+      "episode": 57,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -7270,7 +7315,7 @@
     },
     {
       "clean": true,
-      "episode": 45,
+      "episode": 58,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -7279,10 +7324,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.882
+        "min_mechanism_drive": 0.884
       },
       "rank": [
-        -0.882,
+        -0.884,
         0.0,
         0.0,
         0.0,
@@ -7293,7 +7338,7 @@
     },
     {
       "clean": true,
-      "episode": 54,
+      "episode": 56,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -7302,10 +7347,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.882
+        "min_mechanism_drive": 0.881
       },
       "rank": [
-        -0.882,
+        -0.881,
         0.0,
         0.0,
         0.0,
@@ -7339,7 +7384,7 @@
     },
     {
       "clean": true,
-      "episode": 56,
+      "episode": 41,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -7348,10 +7393,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.875
+        "min_mechanism_drive": 0.879
       },
       "rank": [
-        -0.875,
+        -0.879,
         0.0,
         0.0,
         0.0,
@@ -7362,7 +7407,30 @@
     },
     {
       "clean": true,
-      "episode": 58,
+      "episode": 45,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.878
+      },
+      "rank": [
+        -0.878,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 54,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
@@ -7394,10 +7462,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.872
+        "min_mechanism_drive": 0.868
       },
       "rank": [
-        -0.872,
+        -0.868,
         0.0,
         0.0,
         0.0,
@@ -7567,76 +7635,48 @@
     },
     {
       "clean": true,
-      "episode": 90,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.27,
-        "max_grasp_moved_mm": 8.7,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.859
-      },
-      "rank": [
-        -0.859,
-        0.0,
-        8.7,
-        0.0,
-        0.27
-      ],
-      "reasons": [],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
-      "episode": 98,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 12.77,
-        "max_grasp_moved_mm": 10.4,
-        "max_rim_n": 0.02,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.899
-      },
-      "rank": [
-        -0.899,
-        0.02,
-        10.4,
-        0.0,
-        12.77
-      ],
-      "reasons": [
-        "bystander"
-      ],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
       "episode": 85,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 13.13,
+        "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 0.8,
-        "max_rim_n": 10.79,
-        "max_stray_n": 9.8,
-        "min_mechanism_drive": 0.896
+        "max_rim_n": 7.11,
+        "max_stray_n": 0.5,
+        "min_mechanism_drive": 0.913
       },
       "rank": [
-        -0.896,
-        10.79,
+        -0.913,
+        7.11,
         0.8,
-        9.8,
-        13.13
+        0.5,
+        0.0
       ],
-      "reasons": [
-        "seat_rim",
-        "bystander"
+      "reasons": [],
+      "task_id": "task5"
+    },
+    {
+      "clean": true,
+      "episode": 98,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 10.1,
+        "max_rim_n": 0.87,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.904
+      },
+      "rank": [
+        -0.904,
+        0.87,
+        10.1,
+        0.0,
+        0.0
       ],
+      "reasons": [],
       "task_id": "task5"
     },
     {
@@ -7646,48 +7686,22 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 12.41,
+        "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 8.8,
-        "max_rim_n": 19.2,
-        "max_stray_n": 10.66,
-        "min_mechanism_drive": 0.877
-      },
-      "rank": [
-        -0.877,
-        19.2,
-        8.8,
-        10.66,
-        12.41
-      ],
-      "reasons": [
-        "seat_rim",
-        "seat_stray",
-        "bystander"
-      ],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
-      "episode": 96,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 22.82,
-        "max_grasp_moved_mm": 0.4,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
+        "max_rim_n": 19.22,
+        "max_stray_n": 11.13,
         "min_mechanism_drive": 0.875
       },
       "rank": [
         -0.875,
-        0.0,
-        0.4,
-        0.0,
-        22.82
+        19.22,
+        8.8,
+        11.13,
+        0.0
       ],
       "reasons": [
-        "bystander"
+        "seat_rim",
+        "seat_stray"
       ],
       "task_id": "task5"
     },
@@ -7699,29 +7713,53 @@
         "arm_collision": {},
         "carry_drop": {
           "left->toaster_right_slot": {
-            "fall_mm": 11.0,
+            "fall_mm": 10.1,
             "frame": 373,
             "frames_early": 61,
-            "gap_mm": 67.2,
+            "gap_mm": 67.3,
             "released_frame": 434
           }
         },
-        "max_bystander_n": 12.0,
+        "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 8.6,
-        "max_rim_n": 0.0,
+        "max_rim_n": 0.47,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.858
       },
       "rank": [
         -0.858,
-        0.0,
+        0.47,
         8.6,
         0.0,
-        12.0
+        0.0
       ],
       "reasons": [
-        "carry_drop",
-        "bystander"
+        "carry_drop"
+      ],
+      "task_id": "task5"
+    },
+    {
+      "clean": false,
+      "episode": 83,
+      "layout_id": 0,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 9.5,
+        "max_rim_n": 16.87,
+        "max_stray_n": 5.6,
+        "min_mechanism_drive": 0.858
+      },
+      "rank": [
+        -0.858,
+        16.87,
+        9.5,
+        5.6,
+        0.0
+      ],
+      "reasons": [
+        "seat_rim"
       ],
       "task_id": "task5"
     },
@@ -7734,64 +7772,32 @@
           "camera_box2->toaster": {
             "frame": 269,
             "frames": 94,
-            "peak_n": 63.93
+            "peak_n": 63.97
           },
           "camera_box2->toaster_bread_box_left": {
-            "frame": 595,
-            "frames": 52,
-            "peak_n": 61.83
+            "frame": 453,
+            "frames": 55,
+            "peak_n": 111.69
           }
         },
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 4.8,
-        "max_rim_n": 12.06,
-        "max_stray_n": 4.09,
-        "min_mechanism_drive": 0.514
+        "max_rim_n": 11.36,
+        "max_stray_n": 3.65,
+        "min_mechanism_drive": 0.52
       },
       "rank": [
-        -0.514,
-        12.06,
+        -0.52,
+        11.36,
         4.8,
-        4.09,
+        3.65,
         0.0
       ],
       "reasons": [
         "arm_collision",
         "mechanism_drive",
         "seat_rim"
-      ],
-      "task_id": "task6"
-    },
-    {
-      "clean": false,
-      "episode": 115,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {
-          "camera_box2->toaster": {
-            "frame": 284,
-            "frames": 218,
-            "peak_n": 29.43
-          }
-        },
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 5.3,
-        "max_rim_n": 0.22,
-        "max_stray_n": 5.47,
-        "min_mechanism_drive": 0.004
-      },
-      "rank": [
-        -0.004,
-        0.22,
-        5.3,
-        5.47,
-        0.0
-      ],
-      "reasons": [
-        "arm_collision",
-        "mechanism_drive"
       ],
       "task_id": "task6"
     },
@@ -7809,15 +7815,15 @@
         },
         "carry_drop": {},
         "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 4.4,
-        "max_rim_n": 0.11,
+        "max_grasp_moved_mm": 10.6,
+        "max_rim_n": 0.2,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.0
       },
       "rank": [
         -0.0,
-        0.11,
-        4.4,
+        0.2,
+        10.6,
         0.0,
         0.0
       ],
@@ -8077,10 +8083,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.971
+        "min_mechanism_drive": 0.978
       },
       "rank": [
-        -0.971,
+        -0.978,
         0.0,
         0.0,
         0.0,
@@ -8092,6 +8098,29 @@
     {
       "clean": true,
       "episode": 334,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.912
+      },
+      "rank": [
+        -0.912,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task1"
+    },
+    {
+      "clean": true,
+      "episode": 342,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -8115,29 +8144,6 @@
     {
       "clean": true,
       "episode": 336,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.909
-      },
-      "rank": [
-        -0.909,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task1"
-    },
-    {
-      "clean": true,
-      "episode": 342,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -8192,10 +8198,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.893
+        "min_mechanism_drive": 0.894
       },
       "rank": [
-        -0.893,
+        -0.894,
         0.0,
         0.0,
         0.0,
@@ -8215,10 +8221,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.892
+        "min_mechanism_drive": 0.893
       },
       "rank": [
-        -0.892,
+        -0.893,
         0.0,
         0.0,
         0.0,
@@ -8238,10 +8244,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.886
+        "min_mechanism_drive": 0.883
       },
       "rank": [
-        -0.886,
+        -0.883,
         0.0,
         0.0,
         0.0,
@@ -8321,6 +8327,29 @@
     },
     {
       "clean": true,
+      "episode": 354,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.925
+      },
+      "rank": [
+        -0.925,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
       "episode": 366,
       "layout_id": 1,
       "metrics": {
@@ -8334,29 +8363,6 @@
       },
       "rank": [
         -0.919,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
-      "episode": 354,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.915
-      },
-      "rank": [
-        -0.915,
         0.0,
         0.0,
         0.0,
@@ -8482,7 +8488,7 @@
     },
     {
       "clean": true,
-      "episode": 384,
+      "episode": 406,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -8491,10 +8497,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.903
+        "min_mechanism_drive": 0.904
       },
       "rank": [
-        -0.903,
+        -0.904,
         0.0,
         0.0,
         0.0,
@@ -8689,52 +8695,6 @@
     },
     {
       "clean": true,
-      "episode": 374,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.897
-      },
-      "rank": [
-        -0.897,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
-      "episode": 406,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.896
-      },
-      "rank": [
-        -0.896,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
       "episode": 418,
       "layout_id": 1,
       "metrics": {
@@ -8781,7 +8741,53 @@
     },
     {
       "clean": true,
+      "episode": 374,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.895
+      },
+      "rank": [
+        -0.895,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
       "episode": 404,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.894
+      },
+      "rank": [
+        -0.894,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 408,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -8813,10 +8819,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.89
+        "min_mechanism_drive": 0.889
       },
       "rank": [
-        -0.89,
+        -0.889,
         0.0,
         0.0,
         0.0,
@@ -8827,7 +8833,7 @@
     },
     {
       "clean": true,
-      "episode": 408,
+      "episode": 382,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -8836,10 +8842,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.89
+        "min_mechanism_drive": 0.888
       },
       "rank": [
-        -0.89,
+        -0.888,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 412,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.888
+      },
+      "rank": [
+        -0.888,
         0.0,
         0.0,
         0.0,
@@ -8873,7 +8902,30 @@
     },
     {
       "clean": true,
-      "episode": 390,
+      "episode": 384,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.887
+      },
+      "rank": [
+        -0.887,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task2"
+    },
+    {
+      "clean": true,
+      "episode": 376,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -8919,29 +8971,6 @@
     },
     {
       "clean": true,
-      "episode": 386,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.884
-      },
-      "rank": [
-        -0.884,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
       "episode": 424,
       "layout_id": 1,
       "metrics": {
@@ -8965,7 +8994,7 @@
     },
     {
       "clean": true,
-      "episode": 412,
+      "episode": 428,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -8974,10 +9003,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.883
+        "min_mechanism_drive": 0.884
       },
       "rank": [
-        -0.883,
+        -0.884,
         0.0,
         0.0,
         0.0,
@@ -8988,7 +9017,7 @@
     },
     {
       "clean": true,
-      "episode": 376,
+      "episode": 390,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -9011,7 +9040,7 @@
     },
     {
       "clean": true,
-      "episode": 428,
+      "episode": 370,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -9034,7 +9063,7 @@
     },
     {
       "clean": true,
-      "episode": 370,
+      "episode": 386,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -9043,33 +9072,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.879
+        "min_mechanism_drive": 0.878
       },
       "rank": [
-        -0.879,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task2"
-    },
-    {
-      "clean": true,
-      "episode": 382,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.879
-      },
-      "rank": [
-        -0.879,
+        -0.878,
         0.0,
         0.0,
         0.0,
@@ -9089,10 +9095,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.874
+        "min_mechanism_drive": 0.877
       },
       "rank": [
-        -0.874,
+        -0.877,
         0.0,
         0.0,
         0.0,
@@ -9135,10 +9141,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.872
+        "min_mechanism_drive": 0.87
       },
       "rank": [
-        -0.872,
+        -0.87,
         0.0,
         0.0,
         0.0,
@@ -9158,10 +9164,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.87
+        "min_mechanism_drive": 0.86
       },
       "rank": [
-        -0.87,
+        -0.86,
         0.0,
         0.0,
         0.0,
@@ -9218,10 +9224,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.887
+        "min_mechanism_drive": 0.885
       },
       "rank": [
-        -0.887,
+        -0.885,
         0.0,
         0.0,
         0.0,
@@ -9522,13 +9528,59 @@
     },
     {
       "clean": true,
+      "episode": 124,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.8,
+        "max_rim_n": 0.49,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.926
+      },
+      "rank": [
+        -0.926,
+        0.49,
+        0.8,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task5"
+    },
+    {
+      "clean": true,
       "episode": 126,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 0.17,
+        "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 5.9,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.868
+      },
+      "rank": [
+        -0.868,
+        0.0,
+        5.9,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task5"
+    },
+    {
+      "clean": true,
+      "episode": 129,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 1.2,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.866
@@ -9536,9 +9588,9 @@
       "rank": [
         -0.866,
         0.0,
-        5.9,
+        1.2,
         0.0,
-        0.17
+        0.0
       ],
       "reasons": [],
       "task_id": "task5"
@@ -9550,18 +9602,18 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 0.19,
-        "max_grasp_moved_mm": 1.3,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 1.5,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.865
+        "min_mechanism_drive": 0.864
       },
       "rank": [
-        -0.865,
+        -0.864,
         0.0,
-        1.3,
+        1.5,
         0.0,
-        0.19
+        0.0
       ],
       "reasons": [],
       "task_id": "task5"
@@ -9573,8 +9625,8 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 2.75,
-        "max_grasp_moved_mm": 3.3,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 3.1,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.843
@@ -9582,36 +9634,11 @@
       "rank": [
         -0.843,
         0.0,
-        3.3,
+        3.1,
         0.0,
-        2.75
+        0.0
       ],
       "reasons": [],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
-      "episode": 124,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 18.33,
-        "max_grasp_moved_mm": 1.7,
-        "max_rim_n": 0.34,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.926
-      },
-      "rank": [
-        -0.926,
-        0.34,
-        1.7,
-        0.0,
-        18.33
-      ],
-      "reasons": [
-        "bystander"
-      ],
       "task_id": "task5"
     },
     {
@@ -9623,51 +9650,25 @@
           "camera_box2->toaster": {
             "frame": 755,
             "frames": 2,
-            "peak_n": 26.47
+            "peak_n": 26.48
           }
         },
         "carry_drop": {},
-        "max_bystander_n": 28.86,
-        "max_grasp_moved_mm": 4.8,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 5.1,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.886
+        "min_mechanism_drive": 0.887
       },
       "rank": [
-        -0.886,
+        -0.887,
         0.0,
-        4.8,
+        5.1,
         0.0,
-        28.86
+        0.0
       ],
       "reasons": [
-        "arm_collision",
-        "bystander"
-      ],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
-      "episode": 129,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 17.47,
-        "max_grasp_moved_mm": 1.6,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.874
-      },
-      "rank": [
-        -0.874,
-        0.0,
-        1.6,
-        0.0,
-        17.47
-      ],
-      "reasons": [
-        "bystander"
+        "arm_collision"
       ],
       "task_id": "task5"
     },
@@ -9684,22 +9685,21 @@
           }
         },
         "carry_drop": {},
-        "max_bystander_n": 17.08,
-        "max_grasp_moved_mm": 1.4,
-        "max_rim_n": 0.0,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 1.6,
+        "max_rim_n": 0.31,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.825
       },
       "rank": [
         -0.825,
+        0.31,
+        1.6,
         0.0,
-        1.4,
-        0.0,
-        17.08
+        0.0
       ],
       "reasons": [
-        "arm_collision",
-        "bystander"
+        "arm_collision"
       ],
       "task_id": "task5"
     },
@@ -9710,8 +9710,8 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 2.93,
-        "max_grasp_moved_mm": 2.3,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 2.1,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.476
@@ -9719,12 +9719,38 @@
       "rank": [
         -0.476,
         0.0,
-        2.3,
+        2.1,
         0.0,
-        2.93
+        0.0
       ],
       "reasons": [
         "mechanism_drive"
+      ],
+      "task_id": "task5"
+    },
+    {
+      "clean": false,
+      "episode": 122,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 22.2,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.0
+      },
+      "rank": [
+        -0.0,
+        0.0,
+        22.2,
+        0.0,
+        0.0
+      ],
+      "reasons": [
+        "mechanism_drive",
+        "grasp_disturbance"
       ],
       "task_id": "task5"
     },
@@ -10005,33 +10031,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.925
+        "min_mechanism_drive": 0.923
       },
       "rank": [
-        -0.925,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 403,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.904
-      },
-      "rank": [
-        -0.904,
+        -0.923,
         0.0,
         0.0,
         0.0,
@@ -10051,10 +10054,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.897
+        "min_mechanism_drive": 0.912
       },
       "rank": [
-        -0.897,
+        -0.912,
         0.0,
         0.0,
         0.0,
@@ -10074,10 +10077,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.893
+        "min_mechanism_drive": 0.903
       },
       "rank": [
-        -0.893,
+        -0.903,
         0.0,
         0.0,
         0.0,
@@ -10088,7 +10091,7 @@
     },
     {
       "clean": true,
-      "episode": 405,
+      "episode": 403,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -10097,10 +10100,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.886
+        "min_mechanism_drive": 0.895
       },
       "rank": [
-        -0.886,
+        -0.895,
         0.0,
         0.0,
         0.0,
@@ -10134,7 +10137,7 @@
     },
     {
       "clean": true,
-      "episode": 423,
+      "episode": 419,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -10143,10 +10146,56 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.87
+        "min_mechanism_drive": 0.882
       },
       "rank": [
-        -0.87,
+        -0.882,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 367,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.878
+      },
+      "rank": [
+        -0.878,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 405,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.876
+      },
+      "rank": [
+        -0.876,
         0.0,
         0.0,
         0.0,
@@ -10180,7 +10229,7 @@
     },
     {
       "clean": true,
-      "episode": 419,
+      "episode": 393,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -10189,10 +10238,56 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.867
+        "min_mechanism_drive": 0.861
       },
       "rank": [
-        -0.867,
+        -0.861,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 363,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.851
+      },
+      "rank": [
+        -0.851,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 423,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.845
+      },
+      "rank": [
+        -0.845,
         0.0,
         0.0,
         0.0,
@@ -10204,52 +10299,6 @@
     {
       "clean": true,
       "episode": 357,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.836
-      },
-      "rank": [
-        -0.836,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 387,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.835
-      },
-      "rank": [
-        -0.835,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 393,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -10272,7 +10321,7 @@
     },
     {
       "clean": true,
-      "episode": 367,
+      "episode": 387,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -10281,33 +10330,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.829
+        "min_mechanism_drive": 0.83
       },
       "rank": [
-        -0.829,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 429,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.819
-      },
-      "rank": [
-        -0.819,
+        -0.83,
         0.0,
         0.0,
         0.0,
@@ -10327,10 +10353,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.816
+        "min_mechanism_drive": 0.825
       },
       "rank": [
-        -0.816,
+        -0.825,
         0.0,
         0.0,
         0.0,
@@ -10341,7 +10367,7 @@
     },
     {
       "clean": true,
-      "episode": 363,
+      "episode": 429,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -10350,10 +10376,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.816
+        "min_mechanism_drive": 0.823
       },
       "rank": [
-        -0.816,
+        -0.823,
         0.0,
         0.0,
         0.0,
@@ -10373,10 +10399,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.809
+        "min_mechanism_drive": 0.813
       },
       "rank": [
-        -0.809,
+        -0.813,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 361,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.807
+      },
+      "rank": [
+        -0.807,
         0.0,
         0.0,
         0.0,
@@ -10410,29 +10459,6 @@
     },
     {
       "clean": true,
-      "episode": 407,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.797
-      },
-      "rank": [
-        -0.797,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
       "episode": 359,
       "layout_id": 1,
       "metrics": {
@@ -10442,33 +10468,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.794
+        "min_mechanism_drive": 0.791
       },
       "rank": [
-        -0.794,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 361,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.792
-      },
-      "rank": [
-        -0.792,
+        -0.791,
         0.0,
         0.0,
         0.0,
@@ -10488,10 +10491,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.787
+        "min_mechanism_drive": 0.786
       },
       "rank": [
-        -0.787,
+        -0.786,
         0.0,
         0.0,
         0.0,
@@ -10515,29 +10518,6 @@
       },
       "rank": [
         -0.784,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
-      "episode": 415,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.783
-      },
-      "rank": [
-        -0.783,
         0.0,
         0.0,
         0.0,
@@ -10594,7 +10574,7 @@
     },
     {
       "clean": true,
-      "episode": 375,
+      "episode": 407,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -10603,10 +10583,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.77
+        "min_mechanism_drive": 0.779
       },
       "rank": [
-        -0.77,
+        -0.779,
         0.0,
         0.0,
         0.0,
@@ -10617,7 +10597,7 @@
     },
     {
       "clean": true,
-      "episode": 391,
+      "episode": 415,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
@@ -10626,10 +10606,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.762
+        "min_mechanism_drive": 0.771
       },
       "rank": [
-        -0.762,
+        -0.771,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 375,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.764
+      },
+      "rank": [
+        -0.764,
         0.0,
         0.0,
         0.0,
@@ -10649,10 +10652,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.727
+        "min_mechanism_drive": 0.741
       },
       "rank": [
-        -0.727,
+        -0.741,
         0.0,
         0.0,
         0.0,
@@ -10672,10 +10675,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.702
+        "min_mechanism_drive": 0.722
       },
       "rank": [
-        -0.702,
+        -0.722,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 391,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.722
+      },
+      "rank": [
+        -0.722,
         0.0,
         0.0,
         0.0,
@@ -10711,32 +10737,25 @@
     },
     {
       "clean": false,
-      "episode": 351,
+      "episode": 365,
       "layout_id": 1,
       "metrics": {
-        "arm_collision": {
-          "camera_box2->toaster_bread_box_left": {
-            "frame": 428,
-            "frames": 1,
-            "peak_n": 9.9
-          }
-        },
+        "arm_collision": {},
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.648
+        "min_mechanism_drive": 0.655
       },
       "rank": [
-        -0.648,
+        -0.655,
         0.0,
         0.0,
         0.0,
         0.0
       ],
       "reasons": [
-        "arm_collision",
         "mechanism_drive"
       ],
       "task_id": "task7"
@@ -10768,25 +10787,32 @@
     },
     {
       "clean": false,
-      "episode": 365,
+      "episode": 351,
       "layout_id": 1,
       "metrics": {
-        "arm_collision": {},
+        "arm_collision": {
+          "camera_box2->toaster_bread_box_left": {
+            "frame": 428,
+            "frames": 1,
+            "peak_n": 9.93
+          }
+        },
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.637
+        "min_mechanism_drive": 0.64
       },
       "rank": [
-        -0.637,
+        -0.64,
         0.0,
         0.0,
         0.0,
         0.0
       ],
       "reasons": [
+        "arm_collision",
         "mechanism_drive"
       ],
       "task_id": "task7"
@@ -10827,10 +10853,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.446
+        "min_mechanism_drive": 0.447
       },
       "rank": [
-        -0.446,
+        -0.447,
         0.0,
         0.0,
         0.0,
@@ -10852,10 +10878,35 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.188
+        "min_mechanism_drive": 0.189
       },
       "rank": [
-        -0.188,
+        -0.189,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [
+        "mechanism_drive"
+      ],
+      "task_id": "task7"
+    },
+    {
+      "clean": false,
+      "episode": 427,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.181
+      },
+      "rank": [
+        -0.181,
         0.0,
         0.0,
         0.0,
@@ -10877,10 +10928,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.146
+        "min_mechanism_drive": 0.16
       },
       "rank": [
-        -0.146,
+        -0.16,
         0.0,
         0.0,
         0.0,
@@ -10900,15 +10951,38 @@
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 4.0,
-        "max_rim_n": 0.0,
+        "max_rim_n": 0.05,
         "max_stray_n": 0.0,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        0.0,
+        0.05,
         4.0,
         0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task8"
+    },
+    {
+      "clean": true,
+      "episode": 300,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 5.3,
+        "max_rim_n": 2.96,
+        "max_stray_n": 0.71,
+        "min_mechanism_drive": null
+      },
+      "rank": [
+        -1.0,
+        2.96,
+        5.3,
+        0.71,
         0.0
       ],
       "reasons": [],
@@ -10922,67 +10996,19 @@
         "arm_collision": {},
         "carry_drop": {},
         "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 4.7,
-        "max_rim_n": 0.0,
+        "max_grasp_moved_mm": 4.8,
+        "max_rim_n": 7.26,
         "max_stray_n": 0.0,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        0.0,
-        4.7,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task8"
-    },
-    {
-      "clean": true,
-      "episode": 301,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 3.5,
-        "max_rim_n": 0.54,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": null
-      },
-      "rank": [
-        -1.0,
-        0.54,
-        3.5,
+        7.26,
+        4.8,
         0.0,
         0.0
       ],
       "reasons": [],
-      "task_id": "task8"
-    },
-    {
-      "clean": false,
-      "episode": 300,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 9.3,
-        "max_rim_n": 0.0,
-        "max_stray_n": 16.28,
-        "min_mechanism_drive": null
-      },
-      "rank": [
-        -1.0,
-        0.0,
-        9.3,
-        16.28,
-        0.0
-      ],
-      "reasons": [
-        "seat_stray"
-      ],
       "task_id": "task8"
     },
     {
@@ -11015,18 +11041,18 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 1.11,
-        "max_grasp_moved_mm": 1.8,
-        "max_rim_n": 0.47,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 1.7,
+        "max_rim_n": 0.7,
         "max_stray_n": 0.0,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        0.47,
-        1.8,
+        0.7,
+        1.7,
         0.0,
-        1.11
+        0.0
       ],
       "reasons": [],
       "task_id": "task9"
@@ -11038,18 +11064,18 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 0.4,
+        "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 5.4,
-        "max_rim_n": 0.6,
+        "max_rim_n": 1.56,
         "max_stray_n": 0.0,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        0.6,
+        1.56,
         5.4,
         0.0,
-        0.4
+        0.0
       ],
       "reasons": [],
       "task_id": "task9"
@@ -11073,6 +11099,29 @@
         7.5,
         0.0,
         0.15
+      ],
+      "reasons": [],
+      "task_id": "task9"
+    },
+    {
+      "clean": true,
+      "episode": 292,
+      "layout_id": 1,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 6.3,
+        "max_rim_n": 6.62,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": null
+      },
+      "rank": [
+        -1.0,
+        6.62,
+        6.3,
+        0.0,
+        0.0
       ],
       "reasons": [],
       "task_id": "task9"
@@ -11107,8 +11156,8 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 17.54,
-        "max_grasp_moved_mm": 6.6,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 22.1,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
         "min_mechanism_drive": null
@@ -11116,37 +11165,12 @@
       "rank": [
         -1.0,
         0.0,
-        6.6,
+        22.1,
         0.0,
-        17.54
+        0.0
       ],
       "reasons": [
-        "bystander"
-      ],
-      "task_id": "task9"
-    },
-    {
-      "clean": false,
-      "episode": 292,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 15.03,
-        "max_grasp_moved_mm": 6.5,
-        "max_rim_n": 6.65,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": null
-      },
-      "rank": [
-        -1.0,
-        6.65,
-        6.5,
-        0.0,
-        15.03
-      ],
-      "reasons": [
-        "bystander"
+        "grasp_disturbance"
       ],
       "task_id": "task9"
     },
@@ -11209,69 +11233,18 @@
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 13.5,
-        "max_rim_n": 0.75,
+        "max_rim_n": 0.8,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.933
+        "min_mechanism_drive": 0.931
       },
       "rank": [
-        -0.933,
-        0.75,
+        -0.931,
+        0.8,
         13.5,
         0.0,
         0.0
       ],
       "reasons": [],
-      "task_id": "task5"
-    },
-    {
-      "clean": true,
-      "episode": 164,
-      "layout_id": 2,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.7,
-        "max_grasp_moved_mm": 12.9,
-        "max_rim_n": 0.0,
-        "max_stray_n": 6.96,
-        "min_mechanism_drive": 0.882
-      },
-      "rank": [
-        -0.882,
-        0.0,
-        12.9,
-        6.96,
-        0.7
-      ],
-      "reasons": [],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
-      "episode": 168,
-      "layout_id": 2,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 19.45,
-        "max_grasp_moved_mm": 20.7,
-        "max_rim_n": 22.7,
-        "max_stray_n": 15.96,
-        "min_mechanism_drive": 0.883
-      },
-      "rank": [
-        -0.883,
-        22.7,
-        20.7,
-        15.96,
-        19.45
-      ],
-      "reasons": [
-        "seat_rim",
-        "seat_stray",
-        "bystander",
-        "grasp_disturbance"
-      ],
       "task_id": "task5"
     },
     {
@@ -11673,10 +11646,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.927
+        "min_mechanism_drive": 0.928
       },
       "rank": [
-        -0.927,
+        -0.928,
         0.0,
         0.0,
         0.0,
@@ -11696,10 +11669,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.912
+        "min_mechanism_drive": 0.915
       },
       "rank": [
-        -0.912,
+        -0.915,
         0.0,
         0.0,
         0.0,
@@ -11719,10 +11692,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.88
+        "min_mechanism_drive": 0.879
       },
       "rank": [
-        -0.88,
+        -0.879,
         0.0,
         0.0,
         0.0,
@@ -12386,15 +12359,38 @@
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 5.4,
-        "max_rim_n": 1.7,
-        "max_stray_n": 1.42,
+        "max_rim_n": 0.0,
+        "max_stray_n": 1.4,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        1.7,
+        0.0,
         5.4,
-        1.42,
+        1.4,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task8"
+    },
+    {
+      "clean": true,
+      "episode": 252,
+      "layout_id": 3,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 5.2,
+        "max_rim_n": 0.42,
+        "max_stray_n": 7.2,
+        "min_mechanism_drive": null
+      },
+      "rank": [
+        -1.0,
+        0.42,
+        5.2,
+        7.2,
         0.0
       ],
       "reasons": [],
@@ -12431,16 +12427,16 @@
         "arm_collision": {},
         "carry_drop": {},
         "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 5.9,
-        "max_rim_n": 4.25,
-        "max_stray_n": 0.75,
+        "max_grasp_moved_mm": 5.8,
+        "max_rim_n": 4.68,
+        "max_stray_n": 0.7,
         "min_mechanism_drive": null
       },
       "rank": [
         -1.0,
-        4.25,
-        5.9,
-        0.75,
+        4.68,
+        5.8,
+        0.7,
         0.0
       ],
       "reasons": [],
@@ -12467,31 +12463,6 @@
         0.0
       ],
       "reasons": [],
-      "task_id": "task8"
-    },
-    {
-      "clean": false,
-      "episode": 252,
-      "layout_id": 3,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 5.2,
-        "max_rim_n": 1.22,
-        "max_stray_n": 17.04,
-        "min_mechanism_drive": null
-      },
-      "rank": [
-        -1.0,
-        1.22,
-        5.2,
-        17.04,
-        0.0
-      ],
-      "reasons": [
-        "seat_stray"
-      ],
       "task_id": "task8"
     },
     {
@@ -12540,32 +12511,6 @@
         0.16
       ],
       "reasons": [],
-      "task_id": "task9"
-    },
-    {
-      "clean": false,
-      "episode": 267,
-      "layout_id": 3,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 15.53,
-        "max_grasp_moved_mm": 20.6,
-        "max_rim_n": 0.75,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": null
-      },
-      "rank": [
-        -1.0,
-        0.75,
-        20.6,
-        0.0,
-        15.53
-      ],
-      "reasons": [
-        "bystander",
-        "grasp_disturbance"
-      ],
       "task_id": "task9"
     },
     {
@@ -12813,29 +12758,6 @@
     },
     {
       "clean": true,
-      "episode": 186,
-      "layout_id": 4,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.93
-      },
-      "rank": [
-        -0.93,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task1"
-    },
-    {
-      "clean": true,
       "episode": 190,
       "layout_id": 4,
       "metrics": {
@@ -12868,10 +12790,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.906
+        "min_mechanism_drive": 0.907
       },
       "rank": [
-        -0.906,
+        -0.907,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task1"
+    },
+    {
+      "clean": true,
+      "episode": 186,
+      "layout_id": 4,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.905
+      },
+      "rank": [
+        -0.905,
         0.0,
         0.0,
         0.0,
@@ -12914,10 +12859,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.897
+        "min_mechanism_drive": 0.898
       },
       "rank": [
-        -0.897,
+        -0.898,
         0.0,
         0.0,
         0.0,
@@ -12960,10 +12905,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.89
+        "min_mechanism_drive": 0.885
       },
       "rank": [
-        -0.89,
+        -0.885,
         0.0,
         0.0,
         0.0,
@@ -13100,51 +13045,71 @@
     },
     {
       "clean": true,
-      "episode": 176,
-      "layout_id": 4,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.27,
-        "max_grasp_moved_mm": 7.7,
-        "max_rim_n": 0.36,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.889
-      },
-      "rank": [
-        -0.889,
-        0.36,
-        7.7,
-        0.0,
-        0.27
-      ],
-      "reasons": [],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
       "episode": 173,
       "layout_id": 4,
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 12.39,
+        "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 7.2,
-        "max_rim_n": 0.69,
-        "max_stray_n": 14.8,
+        "max_rim_n": 0.81,
+        "max_stray_n": 0.68,
         "min_mechanism_drive": 0.898
       },
       "rank": [
         -0.898,
-        0.69,
+        0.81,
         7.2,
-        14.8,
-        12.39
+        0.68,
+        0.0
       ],
-      "reasons": [
-        "seat_stray",
-        "bystander"
+      "reasons": [],
+      "task_id": "task5"
+    },
+    {
+      "clean": true,
+      "episode": 176,
+      "layout_id": 4,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 7.7,
+        "max_rim_n": 0.34,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.889
+      },
+      "rank": [
+        -0.889,
+        0.34,
+        7.7,
+        0.0,
+        0.0
       ],
+      "reasons": [],
+      "task_id": "task5"
+    },
+    {
+      "clean": true,
+      "episode": 172,
+      "layout_id": 4,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 6.7,
+        "max_rim_n": 2.28,
+        "max_stray_n": 7.66,
+        "min_mechanism_drive": 0.858
+      },
+      "rank": [
+        -0.858,
+        2.28,
+        6.7,
+        7.66,
+        0.0
+      ],
+      "reasons": [],
       "task_id": "task5"
     },
     {
@@ -13155,16 +13120,16 @@
         "arm_collision": {},
         "carry_drop": {},
         "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 6.4,
-        "max_rim_n": 19.5,
-        "max_stray_n": 1.13,
+        "max_grasp_moved_mm": 6.5,
+        "max_rim_n": 19.51,
+        "max_stray_n": 1.12,
         "min_mechanism_drive": 0.898
       },
       "rank": [
         -0.898,
-        19.5,
-        6.4,
-        1.13,
+        19.51,
+        6.5,
+        1.12,
         0.0
       ],
       "reasons": [
@@ -13181,41 +13146,16 @@
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 6.7,
-        "max_rim_n": 0.25,
-        "max_stray_n": 12.22,
-        "min_mechanism_drive": 0.889
+        "max_rim_n": 0.0,
+        "max_stray_n": 16.82,
+        "min_mechanism_drive": 0.888
       },
       "rank": [
-        -0.889,
-        0.25,
+        -0.888,
+        0.0,
         6.7,
-        12.22,
+        16.82,
         0.0
-      ],
-      "reasons": [
-        "seat_stray"
-      ],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
-      "episode": 172,
-      "layout_id": 4,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.25,
-        "max_grasp_moved_mm": 6.7,
-        "max_rim_n": 2.03,
-        "max_stray_n": 18.51,
-        "min_mechanism_drive": 0.867
-      },
-      "rank": [
-        -0.867,
-        2.03,
-        6.7,
-        18.51,
-        0.25
       ],
       "reasons": [
         "seat_stray"
@@ -13231,7 +13171,7 @@
           "camera_box2->toaster": {
             "frame": 771,
             "frames": 3,
-            "peak_n": 7.54
+            "peak_n": 15.48
           }
         },
         "carry_drop": {},
@@ -13264,10 +13204,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.914
+        "min_mechanism_drive": 0.917
       },
       "rank": [
-        -0.914,
+        -0.917,
         0.0,
         0.0,
         0.0,
@@ -13287,10 +13227,33 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.908
+        "min_mechanism_drive": 0.912
       },
       "rank": [
-        -0.908,
+        -0.912,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reasons": [],
+      "task_id": "task7"
+    },
+    {
+      "clean": true,
+      "episode": 219,
+      "layout_id": 4,
+      "metrics": {
+        "arm_collision": {},
+        "carry_drop": {},
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 0.0,
+        "max_rim_n": 0.0,
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.873
+      },
+      "rank": [
+        -0.873,
         0.0,
         0.0,
         0.0,
@@ -13310,10 +13273,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.873
+        "min_mechanism_drive": 0.871
       },
       "rank": [
-        -0.873,
+        -0.871,
         0.0,
         0.0,
         0.0,
@@ -13347,29 +13310,6 @@
     },
     {
       "clean": true,
-      "episode": 219,
-      "layout_id": 4,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 0.0,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.864
-      },
-      "rank": [
-        -0.864,
-        0.0,
-        0.0,
-        0.0,
-        0.0
-      ],
-      "reasons": [],
-      "task_id": "task7"
-    },
-    {
-      "clean": true,
       "episode": 214,
       "layout_id": 4,
       "metrics": {
@@ -13379,10 +13319,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.806
+        "min_mechanism_drive": 0.805
       },
       "rank": [
-        -0.806,
+        -0.805,
         0.0,
         0.0,
         0.0,
@@ -13402,10 +13342,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.727
+        "min_mechanism_drive": 0.722
       },
       "rank": [
-        -0.727,
+        -0.722,
         0.0,
         0.0,
         0.0,
@@ -13425,10 +13365,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.716
+        "min_mechanism_drive": 0.712
       },
       "rank": [
-        -0.716,
+        -0.712,
         0.0,
         0.0,
         0.0,
@@ -13448,10 +13388,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.478
+        "min_mechanism_drive": 0.477
       },
       "rank": [
-        -0.478,
+        -0.477,
         0.0,
         0.0,
         0.0,
@@ -13463,8 +13403,8 @@
       "task_id": "task7"
     }
   ],
-  "collectable_vs_quota": 299,
-  "completeness_passed": 299,
+  "collectable_vs_quota": 295,
+  "completeness_passed": 295,
   "gates": {
     "arm_collision": true,
     "carry_drop": true,
@@ -13474,12 +13414,12 @@
     "max_stray_n": 10.0,
     "min_mechanism_drive": 0.7
   },
-  "output_dir": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/screen",
+  "output_dir": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/screen",
   "phase": "cleanliness_screen",
-  "pool_size": 429,
+  "pool_size": 430,
   "pool_variant_dir": null,
   "quota_total": 430,
-  "rejected": 113,
+  "rejected": 103,
   "rejected_cases": [
     {
       "clean": false,
@@ -13490,7 +13430,7 @@
           "camera_box2->toaster": {
             "frame": 268,
             "frames": 88,
-            "peak_n": 46.35
+            "peak_n": 46.36
           }
         },
         "carry_drop": {},
@@ -13498,10 +13438,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.892
+        "min_mechanism_drive": 0.888
       },
       "rank": [
-        -0.892,
+        -0.888,
         0.0,
         0.0,
         0.0,
@@ -13526,7 +13466,7 @@
           "camera_box2->toaster_right_button": {
             "frame": 212,
             "frames": 22,
-            "peak_n": 1.77
+            "peak_n": 1.79
           }
         },
         "carry_drop": {},
@@ -13565,10 +13505,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.909
+        "min_mechanism_drive": 0.911
       },
       "rank": [
-        -0.909,
+        -0.911,
         0.0,
         0.0,
         0.0,
@@ -13588,7 +13528,7 @@
           "camera_box2->toaster_right_button": {
             "frame": 326,
             "frames": 4,
-            "peak_n": 9.9
+            "peak_n": 7.48
           }
         },
         "carry_drop": {},
@@ -13596,10 +13536,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.799
+        "min_mechanism_drive": 0.814
       },
       "rank": [
-        -0.799,
+        -0.814,
         0.0,
         0.0,
         0.0,
@@ -13619,7 +13559,7 @@
           "camera_box2->toaster": {
             "frame": 261,
             "frames": 18,
-            "peak_n": 2.74
+            "peak_n": 2.76
           },
           "camera_box2->toaster_right_button": {
             "frame": 259,
@@ -13654,12 +13594,12 @@
         "arm_collision": {
           "camera_box2->toaster": {
             "frame": 201,
-            "frames": 84,
+            "frames": 83,
             "peak_n": 57.87
           },
           "camera_box2->toaster_right_button": {
             "frame": 174,
-            "frames": 39,
+            "frames": 42,
             "peak_n": 3.82
           }
         },
@@ -13690,13 +13630,13 @@
         "arm_collision": {
           "camera_box2->toaster": {
             "frame": 191,
-            "frames": 74,
-            "peak_n": 32.46
+            "frames": 73,
+            "peak_n": 31.67
           },
           "camera_box2->toaster_right_button": {
-            "frame": 200,
-            "frames": 92,
-            "peak_n": 7.51
+            "frame": 206,
+            "frames": 86,
+            "peak_n": 6.01
           }
         },
         "carry_drop": {},
@@ -13704,10 +13644,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.927
+        "min_mechanism_drive": 0.928
       },
       "rank": [
-        -0.927,
+        -0.928,
         0.0,
         0.0,
         0.0,
@@ -13732,7 +13672,7 @@
           "camera_box2->toaster_right_button": {
             "frame": 215,
             "frames": 67,
-            "peak_n": 1.52
+            "peak_n": 1.51
           }
         },
         "carry_drop": {},
@@ -13764,7 +13704,7 @@
           "camera_box2->toaster": {
             "frame": 223,
             "frames": 88,
-            "peak_n": 56.89
+            "peak_n": 56.9
           },
           "camera_box2->toaster_right_button": {
             "frame": 280,
@@ -13799,7 +13739,7 @@
         "arm_collision": {
           "camera_box2->toaster_right_button": {
             "frame": 285,
-            "frames": 112,
+            "frames": 116,
             "peak_n": 10.68
           }
         },
@@ -13808,10 +13748,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.909
+        "min_mechanism_drive": 0.91
       },
       "rank": [
-        -0.909,
+        -0.91,
         0.0,
         0.0,
         0.0,
@@ -13829,9 +13769,9 @@
       "metrics": {
         "arm_collision": {
           "camera_box2->toaster_right_button": {
-            "frame": 257,
-            "frames": 193,
-            "peak_n": 12.53
+            "frame": 217,
+            "frames": 135,
+            "peak_n": 15.79
           }
         },
         "carry_drop": {},
@@ -13839,10 +13779,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.852
+        "min_mechanism_drive": 0.923
       },
       "rank": [
-        -0.852,
+        -0.923,
         0.0,
         0.0,
         0.0,
@@ -13862,12 +13802,12 @@
           "camera_box2->toaster": {
             "frame": 243,
             "frames": 86,
-            "peak_n": 13.82
+            "peak_n": 13.7
           },
           "camera_box2->toaster_right_button": {
             "frame": 209,
             "frames": 112,
-            "peak_n": 36.01
+            "peak_n": 35.99
           }
         },
         "carry_drop": {},
@@ -13966,7 +13906,7 @@
           "camera_box2->toaster_right_button": {
             "frame": 238,
             "frames": 69,
-            "peak_n": 14.52
+            "peak_n": 14.41
           }
         },
         "carry_drop": {},
@@ -14128,27 +14068,26 @@
     },
     {
       "clean": false,
-      "episode": 85,
+      "episode": 83,
       "layout_id": 0,
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 13.13,
-        "max_grasp_moved_mm": 0.8,
-        "max_rim_n": 10.79,
-        "max_stray_n": 9.8,
-        "min_mechanism_drive": 0.896
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 9.5,
+        "max_rim_n": 16.87,
+        "max_stray_n": 5.6,
+        "min_mechanism_drive": 0.858
       },
       "rank": [
-        -0.896,
-        10.79,
-        0.8,
-        9.8,
-        13.13
+        -0.858,
+        16.87,
+        9.5,
+        5.6,
+        0.0
       ],
       "reasons": [
-        "seat_rim",
-        "bystander"
+        "seat_rim"
       ],
       "task_id": "task5"
     },
@@ -14159,73 +14098,22 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 12.41,
+        "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 8.8,
-        "max_rim_n": 19.2,
-        "max_stray_n": 10.66,
-        "min_mechanism_drive": 0.877
-      },
-      "rank": [
-        -0.877,
-        19.2,
-        8.8,
-        10.66,
-        12.41
-      ],
-      "reasons": [
-        "seat_rim",
-        "seat_stray",
-        "bystander"
-      ],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
-      "episode": 96,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 22.82,
-        "max_grasp_moved_mm": 0.4,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
+        "max_rim_n": 19.22,
+        "max_stray_n": 11.13,
         "min_mechanism_drive": 0.875
       },
       "rank": [
         -0.875,
-        0.0,
-        0.4,
-        0.0,
-        22.82
+        19.22,
+        8.8,
+        11.13,
+        0.0
       ],
       "reasons": [
-        "bystander"
-      ],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
-      "episode": 98,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 12.77,
-        "max_grasp_moved_mm": 10.4,
-        "max_rim_n": 0.02,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.899
-      },
-      "rank": [
-        -0.899,
-        0.02,
-        10.4,
-        0.0,
-        12.77
-      ],
-      "reasons": [
-        "bystander"
+        "seat_rim",
+        "seat_stray"
       ],
       "task_id": "task5"
     },
@@ -14237,29 +14125,28 @@
         "arm_collision": {},
         "carry_drop": {
           "left->toaster_right_slot": {
-            "fall_mm": 11.0,
+            "fall_mm": 10.1,
             "frame": 373,
             "frames_early": 61,
-            "gap_mm": 67.2,
+            "gap_mm": 67.3,
             "released_frame": 434
           }
         },
-        "max_bystander_n": 12.0,
+        "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 8.6,
-        "max_rim_n": 0.0,
+        "max_rim_n": 0.47,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.858
       },
       "rank": [
         -0.858,
-        0.0,
+        0.47,
         8.6,
         0.0,
-        12.0
+        0.0
       ],
       "reasons": [
-        "carry_drop",
-        "bystander"
+        "carry_drop"
       ],
       "task_id": "task5"
     },
@@ -14272,26 +14159,26 @@
           "camera_box2->toaster": {
             "frame": 269,
             "frames": 94,
-            "peak_n": 63.93
+            "peak_n": 63.97
           },
           "camera_box2->toaster_bread_box_left": {
-            "frame": 595,
-            "frames": 52,
-            "peak_n": 61.83
+            "frame": 453,
+            "frames": 55,
+            "peak_n": 111.69
           }
         },
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 4.8,
-        "max_rim_n": 12.06,
-        "max_stray_n": 4.09,
-        "min_mechanism_drive": 0.514
+        "max_rim_n": 11.36,
+        "max_stray_n": 3.65,
+        "min_mechanism_drive": 0.52
       },
       "rank": [
-        -0.514,
-        12.06,
+        -0.52,
+        11.36,
         4.8,
-        4.09,
+        3.65,
         0.0
       ],
       "reasons": [
@@ -14315,48 +14202,16 @@
         },
         "carry_drop": {},
         "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 4.4,
-        "max_rim_n": 0.11,
+        "max_grasp_moved_mm": 10.6,
+        "max_rim_n": 0.2,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.0
       },
       "rank": [
         -0.0,
-        0.11,
-        4.4,
+        0.2,
+        10.6,
         0.0,
-        0.0
-      ],
-      "reasons": [
-        "arm_collision",
-        "mechanism_drive"
-      ],
-      "task_id": "task6"
-    },
-    {
-      "clean": false,
-      "episode": 115,
-      "layout_id": 0,
-      "metrics": {
-        "arm_collision": {
-          "camera_box2->toaster": {
-            "frame": 284,
-            "frames": 218,
-            "peak_n": 29.43
-          }
-        },
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 5.3,
-        "max_rim_n": 0.22,
-        "max_stray_n": 5.47,
-        "min_mechanism_drive": 0.004
-      },
-      "rank": [
-        -0.004,
-        0.22,
-        5.3,
-        5.47,
         0.0
       ],
       "reasons": [
@@ -14537,10 +14392,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.887
+        "min_mechanism_drive": 0.885
       },
       "rank": [
-        -0.887,
+        -0.885,
         0.0,
         0.0,
         0.0,
@@ -14703,26 +14558,27 @@
     },
     {
       "clean": false,
-      "episode": 124,
+      "episode": 122,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 18.33,
-        "max_grasp_moved_mm": 1.7,
-        "max_rim_n": 0.34,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 22.2,
+        "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.926
+        "min_mechanism_drive": 0.0
       },
       "rank": [
-        -0.926,
-        0.34,
-        1.7,
+        -0.0,
         0.0,
-        18.33
+        22.2,
+        0.0,
+        0.0
       ],
       "reasons": [
-        "bystander"
+        "mechanism_drive",
+        "grasp_disturbance"
       ],
       "task_id": "task5"
     },
@@ -14739,47 +14595,21 @@
           }
         },
         "carry_drop": {},
-        "max_bystander_n": 17.08,
-        "max_grasp_moved_mm": 1.4,
-        "max_rim_n": 0.0,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 1.6,
+        "max_rim_n": 0.31,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.825
       },
       "rank": [
         -0.825,
-        0.0,
-        1.4,
-        0.0,
-        17.08
-      ],
-      "reasons": [
-        "arm_collision",
-        "bystander"
-      ],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
-      "episode": 129,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 17.47,
-        "max_grasp_moved_mm": 1.6,
-        "max_rim_n": 0.0,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.874
-      },
-      "rank": [
-        -0.874,
-        0.0,
+        0.31,
         1.6,
         0.0,
-        17.47
+        0.0
       ],
       "reasons": [
-        "bystander"
+        "arm_collision"
       ],
       "task_id": "task5"
     },
@@ -14792,26 +14622,25 @@
           "camera_box2->toaster": {
             "frame": 755,
             "frames": 2,
-            "peak_n": 26.47
+            "peak_n": 26.48
           }
         },
         "carry_drop": {},
-        "max_bystander_n": 28.86,
-        "max_grasp_moved_mm": 4.8,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 5.1,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.886
+        "min_mechanism_drive": 0.887
       },
       "rank": [
-        -0.886,
+        -0.887,
         0.0,
-        4.8,
+        5.1,
         0.0,
-        28.86
+        0.0
       ],
       "reasons": [
-        "arm_collision",
-        "bystander"
+        "arm_collision"
       ],
       "task_id": "task5"
     },
@@ -14822,8 +14651,8 @@
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 2.93,
-        "max_grasp_moved_mm": 2.3,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 2.1,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
         "min_mechanism_drive": 0.476
@@ -14831,9 +14660,9 @@
       "rank": [
         -0.476,
         0.0,
-        2.3,
+        2.1,
         0.0,
-        2.93
+        0.0
       ],
       "reasons": [
         "mechanism_drive"
@@ -15115,7 +14944,7 @@
           "camera_box2->toaster_bread_box_left": {
             "frame": 428,
             "frames": 1,
-            "peak_n": 9.9
+            "peak_n": 9.93
           }
         },
         "carry_drop": {},
@@ -15123,10 +14952,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.648
+        "min_mechanism_drive": 0.64
       },
       "rank": [
-        -0.648,
+        -0.64,
         0.0,
         0.0,
         0.0,
@@ -15149,10 +14978,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.637
+        "min_mechanism_drive": 0.655
       },
       "rank": [
-        -0.637,
+        -0.655,
         0.0,
         0.0,
         0.0,
@@ -15199,10 +15028,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.146
+        "min_mechanism_drive": 0.16
       },
       "rank": [
-        -0.146,
+        -0.16,
         0.0,
         0.0,
         0.0,
@@ -15249,10 +15078,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.188
+        "min_mechanism_drive": 0.189
       },
       "rank": [
-        -0.188,
+        -0.189,
         0.0,
         0.0,
         0.0,
@@ -15299,10 +15128,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.446
+        "min_mechanism_drive": 0.447
       },
       "rank": [
-        -0.446,
+        -0.447,
         0.0,
         0.0,
         0.0,
@@ -15315,28 +15144,28 @@
     },
     {
       "clean": false,
-      "episode": 300,
+      "episode": 427,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
         "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 9.3,
+        "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
-        "max_stray_n": 16.28,
-        "min_mechanism_drive": null
+        "max_stray_n": 0.0,
+        "min_mechanism_drive": 0.181
       },
       "rank": [
-        -1.0,
+        -0.181,
         0.0,
-        9.3,
-        16.28,
+        0.0,
+        0.0,
         0.0
       ],
       "reasons": [
-        "seat_stray"
+        "mechanism_drive"
       ],
-      "task_id": "task8"
+      "task_id": "task7"
     },
     {
       "clean": false,
@@ -15365,38 +15194,13 @@
     },
     {
       "clean": false,
-      "episode": 292,
-      "layout_id": 1,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 15.03,
-        "max_grasp_moved_mm": 6.5,
-        "max_rim_n": 6.65,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": null
-      },
-      "rank": [
-        -1.0,
-        6.65,
-        6.5,
-        0.0,
-        15.03
-      ],
-      "reasons": [
-        "bystander"
-      ],
-      "task_id": "task9"
-    },
-    {
-      "clean": false,
       "episode": 293,
       "layout_id": 1,
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
-        "max_bystander_n": 17.54,
-        "max_grasp_moved_mm": 6.6,
+        "max_bystander_n": 0.0,
+        "max_grasp_moved_mm": 22.1,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
         "min_mechanism_drive": null
@@ -15404,12 +15208,12 @@
       "rank": [
         -1.0,
         0.0,
-        6.6,
+        22.1,
         0.0,
-        17.54
+        0.0
       ],
       "reasons": [
-        "bystander"
+        "grasp_disturbance"
       ],
       "task_id": "task9"
     },
@@ -15437,34 +15241,6 @@
         "seat_rim"
       ],
       "task_id": "task9"
-    },
-    {
-      "clean": false,
-      "episode": 168,
-      "layout_id": 2,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 19.45,
-        "max_grasp_moved_mm": 20.7,
-        "max_rim_n": 22.7,
-        "max_stray_n": 15.96,
-        "min_mechanism_drive": 0.883
-      },
-      "rank": [
-        -0.883,
-        22.7,
-        20.7,
-        15.96,
-        19.45
-      ],
-      "reasons": [
-        "seat_rim",
-        "seat_stray",
-        "bystander",
-        "grasp_disturbance"
-      ],
-      "task_id": "task5"
     },
     {
       "clean": false,
@@ -16182,31 +15958,6 @@
     },
     {
       "clean": false,
-      "episode": 252,
-      "layout_id": 3,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 5.2,
-        "max_rim_n": 1.22,
-        "max_stray_n": 17.04,
-        "min_mechanism_drive": null
-      },
-      "rank": [
-        -1.0,
-        1.22,
-        5.2,
-        17.04,
-        0.0
-      ],
-      "reasons": [
-        "seat_stray"
-      ],
-      "task_id": "task8"
-    },
-    {
-      "clean": false,
       "episode": 250,
       "layout_id": 3,
       "metrics": {
@@ -16252,32 +16003,6 @@
       ],
       "reasons": [
         "seat_rim"
-      ],
-      "task_id": "task9"
-    },
-    {
-      "clean": false,
-      "episode": 267,
-      "layout_id": 3,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 15.53,
-        "max_grasp_moved_mm": 20.6,
-        "max_rim_n": 0.75,
-        "max_stray_n": 0.0,
-        "min_mechanism_drive": null
-      },
-      "rank": [
-        -1.0,
-        0.75,
-        20.6,
-        0.0,
-        15.53
-      ],
-      "reasons": [
-        "bystander",
-        "grasp_disturbance"
       ],
       "task_id": "task9"
     },
@@ -16533,73 +16258,22 @@
     },
     {
       "clean": false,
-      "episode": 172,
-      "layout_id": 4,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 0.25,
-        "max_grasp_moved_mm": 6.7,
-        "max_rim_n": 2.03,
-        "max_stray_n": 18.51,
-        "min_mechanism_drive": 0.867
-      },
-      "rank": [
-        -0.867,
-        2.03,
-        6.7,
-        18.51,
-        0.25
-      ],
-      "reasons": [
-        "seat_stray"
-      ],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
-      "episode": 173,
-      "layout_id": 4,
-      "metrics": {
-        "arm_collision": {},
-        "carry_drop": {},
-        "max_bystander_n": 12.39,
-        "max_grasp_moved_mm": 7.2,
-        "max_rim_n": 0.69,
-        "max_stray_n": 14.8,
-        "min_mechanism_drive": 0.898
-      },
-      "rank": [
-        -0.898,
-        0.69,
-        7.2,
-        14.8,
-        12.39
-      ],
-      "reasons": [
-        "seat_stray",
-        "bystander"
-      ],
-      "task_id": "task5"
-    },
-    {
-      "clean": false,
       "episode": 174,
       "layout_id": 4,
       "metrics": {
         "arm_collision": {},
         "carry_drop": {},
         "max_bystander_n": 0.0,
-        "max_grasp_moved_mm": 6.4,
-        "max_rim_n": 19.5,
-        "max_stray_n": 1.13,
+        "max_grasp_moved_mm": 6.5,
+        "max_rim_n": 19.51,
+        "max_stray_n": 1.12,
         "min_mechanism_drive": 0.898
       },
       "rank": [
         -0.898,
-        19.5,
-        6.4,
-        1.13,
+        19.51,
+        6.5,
+        1.12,
         0.0
       ],
       "reasons": [
@@ -16616,15 +16290,15 @@
         "carry_drop": {},
         "max_bystander_n": 0.0,
         "max_grasp_moved_mm": 6.7,
-        "max_rim_n": 0.25,
-        "max_stray_n": 12.22,
-        "min_mechanism_drive": 0.889
+        "max_rim_n": 0.0,
+        "max_stray_n": 16.82,
+        "min_mechanism_drive": 0.888
       },
       "rank": [
-        -0.889,
-        0.25,
+        -0.888,
+        0.0,
         6.7,
-        12.22,
+        16.82,
         0.0
       ],
       "reasons": [
@@ -16641,7 +16315,7 @@
           "camera_box2->toaster": {
             "frame": 771,
             "frames": 3,
-            "peak_n": 7.54
+            "peak_n": 15.48
           }
         },
         "carry_drop": {},
@@ -16674,10 +16348,10 @@
         "max_grasp_moved_mm": 0.0,
         "max_rim_n": 0.0,
         "max_stray_n": 0.0,
-        "min_mechanism_drive": 0.478
+        "min_mechanism_drive": 0.477
       },
       "rank": [
-        -0.478,
+        -0.477,
         0.0,
         0.0,
         0.0,
@@ -16689,6 +16363,6 @@
       "task_id": "task7"
     }
   ],
-  "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/align/summary.json",
+  "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609191700_candidate_rebuild/align/summary.json",
   "task_name": "toaster_v2"
 }

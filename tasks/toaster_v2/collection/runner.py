@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import math
 import shutil
 import tempfile
 from collections.abc import Mapping, Sequence
@@ -37,6 +38,7 @@ from tasks.toaster_v2.collection.plan import (
     SOURCE_PERTURBED,
     SOURCE_STITCHED,
     Candidate,
+    CellPlan,
     CollectionPlan,
     load_plan,
 )
@@ -72,6 +74,96 @@ def _write_jsonl(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
     with path.open("w", encoding="utf-8") as handle:
         for row in rows:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+# Quality tiers, best first.  A demonstration that completes the task is worth
+# keeping even when it is not clean and cannot be re-executed from its own
+# ``pos_action``; the two properties are independent, so rank instead of drop.
+TIER_CLEAN_REPLAYABLE = 1
+TIER_REPLAYABLE = 2
+TIER_CLEAN = 3
+TIER_COMPLETE = 4
+TIER_LABELS = {
+    TIER_CLEAN_REPLAYABLE: "clean_replayable",
+    TIER_REPLAYABLE: "replayable",
+    TIER_CLEAN: "clean",
+    TIER_COMPLETE: "complete",
+}
+# How many attempts a cell may spend hunting for tier-1 episodes, as a multiple
+# of its quota.  Without a cap a cell with no tier-1 candidate would burn its
+# whole backup list.  L3 task4 needs 3.65x, the worst measured cell.
+TIER_ATTEMPT_BUDGET = 4.0
+
+
+def episode_tier(success: bool, clean: bool, actions_ok: bool) -> int | None:
+    """Rank one finished attempt.  ``None`` means it did not complete the task."""
+
+    if not success:
+        return None
+    if clean and actions_ok:
+        return TIER_CLEAN_REPLAYABLE
+    if actions_ok:
+        return TIER_REPLAYABLE
+    if clean:
+        return TIER_CLEAN
+    return TIER_COMPLETE
+
+
+def _mother_key(result: Mapping[str, Any]) -> tuple[Any, ...]:
+    """What makes two episodes the same demonstration, for diversity."""
+
+    sources = result.get("sources") or []
+    if sources:
+        return tuple(
+            (str(row.get("source_task")), int(row["episode"]))
+            for row in sources
+        )
+    return ((str(result.get("task_id")), int(result["episode"])),)
+
+
+def tiered_selection(
+    results: Sequence[Mapping[str, Any]], quota: int
+) -> list[dict[str, Any]]:
+    """Fill a cell best-tier-first, spreading mother trajectories inside a tier."""
+
+    chosen: list[dict[str, Any]] = []
+    seen: set[tuple[Any, ...]] = set()
+    for tier in sorted(TIER_LABELS):
+        if len(chosen) >= quota:
+            break
+        pool = [row for row in results if row.get("tier") == tier]
+        deferred: list[Mapping[str, Any]] = []
+        for row in pool:
+            if len(chosen) >= quota:
+                break
+            key = _mother_key(row)
+            if key in seen:
+                deferred.append(row)
+                continue
+            chosen.append(dict(row))
+            seen.add(key)
+        for row in deferred:
+            if len(chosen) >= quota:
+                break
+            chosen.append(dict(row))
+    return chosen
+
+
+def source_episode(candidate: Candidate | Mapping[str, Any]) -> int | None:
+    """The real toaster_v21 episode whose initial placement this candidate uses.
+
+    Whole and perturbed candidates are one mother clip, so they start in that
+    episode's own scene.  A stitched candidate was planned against the cell's
+    pre-states, and its donors were matched to them, so it starts there.
+    """
+
+    payload = candidate.to_dict() if isinstance(candidate, Candidate) else dict(candidate)
+    if payload["source"] == SOURCE_STITCHED:
+        return None
+    if payload["source"] == SOURCE_PERTURBED:
+        sources = list(payload.get("sources") or [])
+        return int(sources[0]["episode"]) if sources else None
+    return int(payload["episode"])
 
 
 def reconstruct_clip(candidate: Candidate | Mapping[str, Any]):
@@ -148,13 +240,17 @@ def _validate_pos_action_replay(
     spec: TaskSpec,
     *,
     layout_id: int,
+    episode: int | None,
     actions: Sequence[np.ndarray],
     dataset_fps: int,
 ) -> dict[str, Any]:
     """Replay the exact float32 labels under the deployment control contract."""
 
     scene = scene_for_layout(layout_id)
-    env = make_env(scene=scene, instance=instance_for_task(spec, scene=scene))
+    env = make_env(
+        scene=scene,
+        instance=instance_for_task(spec, scene=scene, episode=episode),
+    )
     try:
         initial_state = capture_task_state(env)
         arm = Arm(env.model, env.data)
@@ -203,9 +299,13 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
     try:
         spec = get_task(str(payload["task_id"]))
         layout_id = int(payload["layout_id"])
+        episode = source_episode(payload)
         clip = reconstruct_clip(payload)
         scene = scene_for_layout(layout_id)
-        env = make_env(scene=scene, instance=instance_for_task(spec, scene=scene))
+        env = make_env(
+            scene=scene,
+            instance=instance_for_task(spec, scene=scene, episode=episode),
+        )
         recorder = DatasetSnapshotRecorder(
             env,
             every=cadence.control_ticks_per_sample,
@@ -231,22 +331,30 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
                 if replay.success
                 else ()
             )
-            require_clean = bool(payload.get("require_clean", False))
-            verify_actions = bool(payload.get("verify_actions", False))
+            tiered = bool(payload.get("tiered", False))
+            require_clean = bool(payload.get("require_clean", False)) and not tiered
+            verify_actions = bool(payload.get("verify_actions", False)) or tiered
             clean_passed = not require_clean or not reasons
             action_replay = None
             if replay.success and clean_passed and verify_actions:
                 action_replay = _validate_pos_action_replay(
                     spec,
                     layout_id=layout_id,
+                    episode=episode,
                     actions=[record.action for record in recorder.records],
                     dataset_fps=cadence.dataset_fps,
                 )
             actions_passed = action_replay is None or bool(action_replay["success"])
-            accepted = bool(replay.success) and clean_passed and actions_passed
+            # Tiered mode keeps every demonstration that completes the task and
+            # ranks it later; the two gates become labels instead of filters.
+            accepted = bool(replay.success) and (
+                tiered or (clean_passed and actions_passed)
+            )
+            clean = bool(replay.success) and not reasons
+            tier = episode_tier(replay.success, clean, actions_passed)
             if action_replay is not None and not actions_passed:
                 reasons = (*reasons, "pos_action_replay_failed")
-            recorder.finalize(success=accepted)
+            recorder.finalize(success=bool(replay.success))
             trial = {
                 "candidate_id": candidate_id,
                 "layout_id": layout_id,
@@ -256,7 +364,9 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
                 "sources": list(payload.get("sources") or []),
                 "success": bool(replay.success),
                 "accepted": accepted,
-                "clean": accepted and not reasons,
+                "clean": clean if tiered else (accepted and not reasons),
+                "actions_ok": actions_passed if action_replay is not None else None,
+                "tier": tier,
                 "reasons": list(reasons),
                 "failure_reason": replay.failure_reason,
                 "action_replay": action_replay,
@@ -266,7 +376,9 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
                 "eef_rotation_continuity": EEF_ROTATION_CONTINUITY,
                 **cadence.to_dict(),
             }
-            if not accepted:
+            # A survey run wants the tier labels, not the data: judging an
+            # episode never touches the cameras, so skip the render entirely.
+            if not accepted or payload.get("survey"):
                 return {
                     **trial,
                     "hard_failure": False,
@@ -563,8 +675,13 @@ def run_collect(
     dataset_fps: int = DATASET_FPS,
     clean_only: bool = False,
     verify_actions: bool = False,
+    tiered: bool = False,
+    survey: bool = False,
 ) -> dict[str, Any]:
     from tasks.toaster_v2.alignment.run import _activate_variant_dir
+
+    if tiered and clean_only:
+        raise ValueError("tiered ranks the gates instead of filtering on them")
 
     cadence = CadenceConfig(expert_hz=expert_hz, dataset_fps=dataset_fps)
     if variant_dir is not None:
@@ -597,7 +714,9 @@ def run_collect(
         "planned": plan.planned,
         "dry_run": dry_run,
         "clean_only": clean_only,
-        "verify_actions": verify_actions,
+        "verify_actions": verify_actions or tiered,
+        "tiered": tiered,
+        "survey": survey,
         "recording_mode": RECORDING_MODE,
         **cadence.to_dict(),
     }
@@ -628,6 +747,8 @@ def run_collect(
         body["dataset_fps"] = cadence.dataset_fps
         body["require_clean"] = clean_only
         body["verify_actions"] = verify_actions
+        body["tiered"] = tiered
+        body["survey"] = survey
         return body
 
     filled: dict[tuple[int, str], list[dict[str, Any]]] = {
@@ -651,15 +772,36 @@ def run_collect(
                 filled[key].append(result)
     _write_trials(output_dir, trials)
     used_backups = {key: 0 for key in filled}
+    attempts_per_cell = {
+        (cell.layout_id, cell.task_id): len(cell.primaries) for cell in plan.cells
+    }
+
+    def still_needed(cell: CellPlan) -> int:
+        """How many more attempts this cell should spend."""
+
+        key = (cell.layout_id, cell.task_id)
+        target = len(cell.primaries)
+        if not tiered:
+            return max(target - len(filled[key]), 0)
+        # Keep hunting for tier-1 episodes, but do not let one cell spend its
+        # whole backup list: the lower tiers already collected are usable.
+        budget = math.ceil(TIER_ATTEMPT_BUDGET * target)
+        room = max(budget - attempts_per_cell[key], 0)
+        have = sum(
+            1 for row in filled[key] if row.get("tier") == TIER_CLEAN_REPLAYABLE
+        )
+        return min(max(target - have, 0), room)
+
     while not hard_failures:
         backup_jobs = []
         for cell in plan.cells:
             key = (cell.layout_id, cell.task_id)
-            need = max(len(cell.primaries) - len(filled[key]), 0)
+            need = still_needed(cell)
             start = used_backups[key]
             candidates = cell.backups[start:start + need]
             backup_jobs.extend(payload_for(candidate) for candidate in candidates)
             used_backups[key] += len(candidates)
+            attempts_per_cell[key] += len(candidates)
         if not backup_jobs:
             break
         results = _run_jobs(backup_jobs, max_workers=max_workers)
@@ -674,11 +816,17 @@ def run_collect(
         _write_trials(output_dir, trials)
 
     selected: list[dict[str, Any]] = []
+    per_cell_selected: dict[tuple[int, str], list[dict[str, Any]]] = {}
     for cell in plan.cells:
-        selected.extend(filled[(cell.layout_id, cell.task_id)])
+        key = (cell.layout_id, cell.task_id)
+        rows = filled[key]
+        if tiered:
+            rows = tiered_selection(rows, len(cell.primaries))
+        per_cell_selected[key] = list(rows)
+        selected.extend(rows)
 
     packed = {"total_frames": 0, "task_count": 0, "attempts": len(trials)}
-    if selected and not hard_failures:
+    if selected and not hard_failures and not survey:
         packed = _pack_dataset(
             output_dir,
             selected,
@@ -692,14 +840,20 @@ def run_collect(
     cell_rows = []
     for cell in plan.cells:
         key = (cell.layout_id, cell.task_id)
-        saved = len(filled[key])
-        cell_rows.append(
-            {
-                **cell.to_dict(),
-                "saved": saved,
-                "reproduced": saved == len(cell.primaries),
+        rows = per_cell_selected[key]
+        saved = len(rows)
+        row: dict[str, Any] = {
+            **cell.to_dict(),
+            "saved": saved,
+            "reproduced": saved == len(cell.primaries),
+        }
+        if tiered:
+            row["tiers"] = {
+                label: sum(1 for item in rows if item.get("tier") == tier)
+                for tier, label in sorted(TIER_LABELS.items())
             }
-        )
+            row["mother_trajectories"] = len({_mother_key(item) for item in rows})
+        cell_rows.append(row)
     reproduced = all(row["reproduced"] for row in cell_rows)
     report.update(
         {
@@ -717,6 +871,11 @@ def run_collect(
             "cells": cell_rows,
         }
     )
+    if tiered:
+        report["tiers"] = {
+            label: sum(1 for row in selected if row.get("tier") == tier)
+            for tier, label in sorted(TIER_LABELS.items())
+        }
     _write_json(output_dir / "collection_manifest.json", report)
     if "meta" in {path.name for path in output_dir.iterdir()}:
         _write_json(output_dir / "meta" / "collection_manifest.json", report)

@@ -4,26 +4,11 @@ Task ids are the toaster_v21 dataset ``task_index`` values.  Semantic names
 stay in this module; the legacy MuJoCo left/right labels live in
 ``tasks.toaster_v2.instance`` and must not leak into instructions or steps.
 
-- task0: Place the bread from the front box into the left slot of the toaster, and the bread from the back box into the right slot
-面包片位置固定在外置容器
-- task1: Place the bread slice on the left side of the bread machine into the back box, and the bread slice on the right side into the front box
-面包片位置固定在内置容器
-- task2: Push the black button on the left
-面包片位置固定在外置容器
-- task3: Push the white button on the right
-面包片位置固定在外置容器
-- task4: Press the gray lever on the left side
-面包片位置固定在外置容器
-- task5: Lift the gray lever on the left side upward
-面包片位置固定在外置容器
-- task6: Place the bread from the front box into the right toaster slot, then slide the gray lever on the left downward, and press the black button on the left
-可移动的面包片位置固定在内置左容器
-- task7: Press the white button on the right, then lift the gray lever on the left upward, and finally place the bread from the left toaster slot into the back box
-可移动的面包片位置固定在内置右容器
-- task8: Place the bread from the front box into the left toaster slot
-可移动的面包片位置以1:1比例分布在内置右容器和外置后容器
-- task9: Place the bread from the right toaster slot into the back box
-可移动的面包片位置以1:1比例分布在内置左容器和外置前容器
+Where the two slices start is a property of the cell, not of the task: the
+same instruction was recorded with different placements on different tables,
+and four cells split between two placements episode by episode.
+``INITIAL_PROFILE_BY_CELL`` and ``EPISODE_INITIAL_PROFILE`` carry that, read
+off the first frame of all 430 real episodes.
 """
 
 from __future__ import annotations
@@ -38,6 +23,7 @@ from tasks.toaster_v2.ids import (
     LAYOUT_IDS,
     REAL_DATASET_LAYOUTS,
     TASK_IDS,
+    layout_id_for_episode,
 )
 
 BreadId = Literal["left", "right"]
@@ -51,11 +37,14 @@ SwitchColor = Literal["black", "white"]
 SliderDirection = Literal["down", "up"]
 InitialProfile = Literal[
     "toaster_tilted_white_up",
-    "containers_tilted_white_up",
-    "toaster_inserted_white_up",
     "toaster_tilted_black_up",
-    "toaster_inserted_black_up",
     "toaster_tilted_black_down",
+    "containers_tilted_white_up",
+    "containers_tilted_black_up",
+    "containers_tilted_black_down",
+    "front_left_tilted_white_up",
+    "front_right_tilted_white_up",
+    "left_front_tilted_black_down",
 ]
 
 BREAD_IDS = ("left", "right")
@@ -71,11 +60,14 @@ SWITCH_COLORS = ("black", "white")
 SLIDER_DIRECTIONS = ("down", "up")
 INITIAL_PROFILES = (
     "toaster_tilted_white_up",
-    "containers_tilted_white_up",
-    "toaster_inserted_white_up",
     "toaster_tilted_black_up",
-    "toaster_inserted_black_up",
     "toaster_tilted_black_down",
+    "containers_tilted_white_up",
+    "containers_tilted_black_up",
+    "containers_tilted_black_down",
+    "front_left_tilted_white_up",
+    "front_right_tilted_white_up",
+    "left_front_tilted_black_down",
 )
 
 
@@ -297,7 +289,6 @@ class TaskSpec:
 
     task_id: str
     instruction: str
-    initial_profile: InitialProfile
     steps: tuple[PrimitiveStep, ...]
 
     def __post_init__(self) -> None:
@@ -309,8 +300,6 @@ class TaskSpec:
             raise ValueError("instruction must be a non-empty string")
         if self.instruction != self.instruction.strip():
             raise ValueError("instruction must not contain surrounding whitespace")
-        if self.initial_profile not in INITIAL_PROFILES:
-            raise ValueError(f"unknown initial profile {self.initial_profile!r}")
         if not isinstance(self.steps, tuple):
             object.__setattr__(self, "steps", tuple(self.steps))
         if not self.steps:
@@ -325,7 +314,6 @@ class TaskSpec:
         return {
             "task_id": self.task_id,
             "instruction": self.instruction,
-            "initial_profile": self.initial_profile,
             "steps": [step.to_dict() for step in self.steps],
         }
 
@@ -334,7 +322,7 @@ class TaskSpec:
         values = _require_mapping(raw, "task spec")
         _require_exact_keys(
             values,
-            {"task_id", "instruction", "initial_profile", "steps"},
+            {"task_id", "instruction", "steps"},
             "task spec",
         )
         raw_steps = values["steps"]
@@ -343,10 +331,6 @@ class TaskSpec:
         return cls(
             task_id=_require_string(values["task_id"], "task_id"),
             instruction=_require_string(values["instruction"], "instruction"),
-            initial_profile=cast(
-                InitialProfile,
-                _require_string(values["initial_profile"], "initial profile"),
-            ),
             steps=tuple(primitive_from_dict(step) for step in raw_steps),
         )
 
@@ -355,19 +339,16 @@ TASKS: tuple[TaskSpec, ...] = (
     TaskSpec(
         task_id="task0",
         instruction="Push the white button on the right.",
-        initial_profile="toaster_tilted_black_up",
         steps=(PressSwitch(color="white"),),
     ),
     TaskSpec(
         task_id="task1",
         instruction="Push the black button on the left.",
-        initial_profile="toaster_inserted_white_up",
         steps=(PressSwitch(color="black"),),
     ),
     TaskSpec(
         task_id="task2",
         instruction="Press the gray lever on the left side.",
-        initial_profile="toaster_inserted_black_up",
         steps=(MoveSlider(direction="down"),),
     ),
     TaskSpec(
@@ -376,7 +357,6 @@ TASKS: tuple[TaskSpec, ...] = (
             "Place the bread from the front box into the left slot of the "
             "toaster, and the bread from the back box into the right slot."
         ),
-        initial_profile="containers_tilted_white_up",
         steps=(
             BreadTransfer("left", "front_container", "toaster_left_slot"),
             BreadTransfer("right", "rear_container", "toaster_right_slot"),
@@ -389,7 +369,6 @@ TASKS: tuple[TaskSpec, ...] = (
             "the back box, and the bread slice on the right side into the "
             "front box."
         ),
-        initial_profile="toaster_tilted_white_up",
         steps=(
             BreadTransfer(
                 bread="left",
@@ -410,7 +389,6 @@ TASKS: tuple[TaskSpec, ...] = (
             "then slide the gray lever on the left downward, and press the "
             "black button on the left."
         ),
-        initial_profile="containers_tilted_white_up",
         steps=(
             BreadTransfer("left", "front_container", "toaster_right_slot"),
             MoveSlider("down"),
@@ -424,7 +402,6 @@ TASKS: tuple[TaskSpec, ...] = (
             "the left upward, and finally place the bread from the left toaster "
             "slot into the back box."
         ),
-        initial_profile="toaster_tilted_black_down",
         steps=(
             PressSwitch("white"),
             MoveSlider("up"),
@@ -434,19 +411,16 @@ TASKS: tuple[TaskSpec, ...] = (
     TaskSpec(
         task_id="task7",
         instruction="Lift the gray lever on the left side upward.",
-        initial_profile="toaster_tilted_black_down",
         steps=(MoveSlider(direction="up"),),
     ),
     TaskSpec(
         task_id="task8",
         instruction="Place the bread from the right toaster slot into the back box.",
-        initial_profile="toaster_tilted_white_up",
         steps=(BreadTransfer("right", "toaster_right_slot", "rear_container"),),
     ),
     TaskSpec(
         task_id="task9",
         instruction="Place the bread from the front box into the left toaster slot.",
-        initial_profile="containers_tilted_white_up",
         steps=(BreadTransfer("left", "front_container", "toaster_left_slot"),),
     ),
 )
@@ -454,6 +428,105 @@ TASKS: tuple[TaskSpec, ...] = (
 TASK_BY_ID: Mapping[str, TaskSpec] = MappingProxyType(
     {task.task_id: task for task in TASKS}
 )
+
+# Where the two slices start, per real-dataset cell.  Read off the first frame
+# of every toaster_v21 episode: the yellow slices are the only things in the
+# scene that move between episodes, so a per-layout box mask counts how many
+# sit in the containers and the task's own source/target seats fix the rest.
+#
+# The same instruction does not imply the same placement.  On layout0 the
+# operator left both slices in the containers for the button and lever tasks;
+# on layout1/3/4 they were left in the slots.  task5 is a slot-and-container
+# mix on every table, and task6 is one on layout0 only.
+INITIAL_PROFILE_BY_CELL: Mapping[tuple[int, str], InitialProfile] = MappingProxyType(
+    {
+        (0, "task0"): "containers_tilted_black_up",
+        (0, "task1"): "containers_tilted_white_up",
+        (0, "task2"): "containers_tilted_black_up",
+        (0, "task3"): "containers_tilted_white_up",
+        (0, "task4"): "toaster_tilted_white_up",
+        (0, "task5"): "front_left_tilted_white_up",
+        (0, "task6"): "left_front_tilted_black_down",
+        (1, "task0"): "toaster_tilted_black_up",
+        (1, "task1"): "toaster_tilted_white_up",
+        (1, "task2"): "containers_tilted_black_up",
+        (1, "task3"): "containers_tilted_white_up",
+        (1, "task4"): "toaster_tilted_white_up",
+        (1, "task5"): "front_left_tilted_white_up",
+        (1, "task6"): "toaster_tilted_black_down",
+        (1, "task7"): "containers_tilted_black_down",
+        (1, "task8"): "front_right_tilted_white_up",
+        (1, "task9"): "containers_tilted_white_up",
+        (2, "task5"): "front_left_tilted_white_up",
+        (2, "task6"): "toaster_tilted_black_down",
+        (3, "task0"): "toaster_tilted_black_up",
+        (3, "task1"): "toaster_tilted_white_up",
+        (3, "task3"): "containers_tilted_white_up",
+        (3, "task4"): "toaster_tilted_white_up",
+        (3, "task8"): "toaster_tilted_white_up",
+        (3, "task9"): "containers_tilted_white_up",
+        (4, "task0"): "toaster_tilted_black_up",
+        (4, "task1"): "toaster_tilted_white_up",
+        (4, "task3"): "containers_tilted_white_up",
+        (4, "task4"): "toaster_tilted_white_up",
+        (4, "task5"): "front_left_tilted_white_up",
+        (4, "task7"): "containers_tilted_black_down",
+    }
+)
+
+# Four cells were not collected with one placement.  The instruction pins the
+# slice it names; the other one was left wherever the previous episode had put
+# it, and the operator alternated.  These are the episodes that deviate from
+# their cell entry, so replaying a cell's real episodes reproduces the real
+# split (task8 6:4 / 3:7, task9 4:6 / 4:6).
+#
+# layout1 task8 ep302 and ep303 start with the spare slice already in the rear
+# container, which is that task's target seat.  Two episodes out of 430 is not
+# worth a seat that holds two slices, so they use the front-container
+# placement the other four box episodes of that cell have.
+EPISODE_INITIAL_PROFILE: Mapping[tuple[int, str, int], InitialProfile] = (
+    MappingProxyType(
+        {
+            (1, "task8", 295): "toaster_tilted_white_up",
+            (1, "task8", 296): "toaster_tilted_white_up",
+            (1, "task8", 297): "toaster_tilted_white_up",
+            (1, "task8", 304): "toaster_tilted_white_up",
+            (1, "task9", 292): "front_right_tilted_white_up",
+            (1, "task9", 293): "front_right_tilted_white_up",
+            (1, "task9", 294): "front_right_tilted_white_up",
+            (1, "task9", 307): "front_right_tilted_white_up",
+            (3, "task8", 252): "front_right_tilted_white_up",
+            (3, "task8", 253): "front_right_tilted_white_up",
+            (3, "task8", 260): "front_right_tilted_white_up",
+            (3, "task9", 257): "front_right_tilted_white_up",
+            (3, "task9", 267): "front_right_tilted_white_up",
+            (3, "task9", 268): "front_right_tilted_white_up",
+            (3, "task9", 269): "front_right_tilted_white_up",
+        }
+    )
+)
+
+
+def initial_profile_for(
+    layout_id: int, task_id: str, *, episode: int | None = None
+) -> InitialProfile:
+    """The initial profile this cell was recorded with.
+
+    ``episode`` is the real toaster_v21 episode the trajectory comes from; it
+    only matters for the four cells that split between two placements.
+    """
+
+    cell = (int(layout_id), task_id)
+    if episode is not None:
+        override = EPISODE_INITIAL_PROFILE.get((*cell, int(episode)))
+        if override is not None:
+            return override
+    try:
+        return INITIAL_PROFILE_BY_CELL[cell]
+    except (KeyError, TypeError, ValueError) as error:
+        raise KeyError(
+            f"no initial profile for layout {layout_id!r} task {task_id!r}"
+        ) from error
 
 
 def get_task(task_id: str) -> TaskSpec:
@@ -475,7 +548,78 @@ def catalog_payload() -> dict[str, Any]:
             {"layout_id": layout_id, "task_id": task_id}
             for layout_id, task_id in baseline_cases()
         ],
+        "initial_profiles": [
+            {
+                "layout_id": layout_id,
+                "task_id": task_id,
+                "profile": INITIAL_PROFILE_BY_CELL[(layout_id, task_id)],
+            }
+            for layout_id, task_id in covered_layout_cases()
+        ],
+        "episode_initial_profiles": [
+            {
+                "layout_id": layout_id,
+                "task_id": task_id,
+                "episode": episode,
+                "profile": profile,
+            }
+            for (layout_id, task_id, episode), profile in sorted(
+                EPISODE_INITIAL_PROFILE.items()
+            )
+        ],
     }
+
+
+PROFILE_SEATS: Mapping[InitialProfile, tuple[BreadLocation, BreadLocation]] = (
+    MappingProxyType(
+        {
+            "toaster_tilted_white_up": ("toaster_left_slot", "toaster_right_slot"),
+            "toaster_tilted_black_up": ("toaster_left_slot", "toaster_right_slot"),
+            "toaster_tilted_black_down": ("toaster_left_slot", "toaster_right_slot"),
+            "containers_tilted_white_up": ("front_container", "rear_container"),
+            "containers_tilted_black_up": ("front_container", "rear_container"),
+            "containers_tilted_black_down": ("front_container", "rear_container"),
+            "front_left_tilted_white_up": ("front_container", "toaster_left_slot"),
+            "front_right_tilted_white_up": ("front_container", "toaster_right_slot"),
+            "left_front_tilted_black_down": ("toaster_left_slot", "front_container"),
+        }
+    )
+)
+
+
+def _seat_walk_errors(
+    cell: tuple[int, str], episode: int | None, profile: str
+) -> list[str]:
+    """Every transfer must pick the slice up where the placement left it.
+
+    This is what lets a real trajectory be replayed unchanged after a
+    placement is corrected: the corrections only move the slice the
+    instruction never names.
+    """
+
+    where = cell if episode is None else (*cell, episode)
+    try:
+        left, right = PROFILE_SEATS[cast(InitialProfile, profile)]
+    except KeyError:
+        return [f"{where!r} uses profile {profile!r} with no seats"]
+    seats: dict[str, str | None] = {"left": left, "right": right}
+    errors: list[str] = []
+    for index, step in enumerate(get_task(cell[1]).steps):
+        if not isinstance(step, BreadTransfer):
+            continue
+        if seats[step.bread] != step.source:
+            errors.append(
+                f"{where!r} step {index} picks {step.bread} up at {step.source!r} "
+                f"but the placement leaves it at {seats[step.bread]!r}"
+            )
+        occupant = [name for name, seat in seats.items() if seat == step.target]
+        if occupant:
+            errors.append(
+                f"{where!r} step {index} places {step.bread} into {step.target!r}, "
+                f"which already holds {occupant[0]}"
+            )
+        seats[step.bread] = step.target
+    return errors
 
 
 def validate_catalog() -> list[str]:
@@ -538,11 +682,41 @@ def validate_catalog() -> list[str]:
     for layout_id, task_id in BASELINE_CASES:
         if not is_covered(layout_id, task_id):
             errors.append(f"baseline ({layout_id}, {task_id}) is not in the real dataset")
+
+    covered = set(covered_layout_cases())
+    cells = set(INITIAL_PROFILE_BY_CELL)
+    for cell in sorted(covered - cells):
+        errors.append(f"{cell!r} has no initial profile")
+    for cell in sorted(cells - covered):
+        errors.append(f"{cell!r} has an initial profile but is not covered")
+    for cell, profile in INITIAL_PROFILE_BY_CELL.items():
+        if profile not in INITIAL_PROFILES:
+            errors.append(f"{cell!r} uses unknown initial profile {profile!r}")
+    for cell, profile in sorted(INITIAL_PROFILE_BY_CELL.items()):
+        errors.extend(_seat_walk_errors(cell, None, profile))
+
+    for (layout_id, task_id, episode), profile in EPISODE_INITIAL_PROFILE.items():
+        cell = (layout_id, task_id)
+        if profile not in INITIAL_PROFILES:
+            errors.append(f"{cell!r} ep{episode} uses unknown profile {profile!r}")
+        if cell not in cells:
+            errors.append(f"{cell!r} ep{episode} overrides a cell with no profile")
+            continue
+        if INITIAL_PROFILE_BY_CELL[cell] == profile:
+            errors.append(f"{cell!r} ep{episode} repeats the cell profile")
+        try:
+            if layout_id_for_episode(episode) != layout_id:
+                errors.append(f"{cell!r} ep{episode} is not an episode of that layout")
+        except KeyError:
+            errors.append(f"{cell!r} ep{episode} is outside toaster_v21")
     return errors
 
 
 __all__ = [
     "BREAD_IDS",
+    "EPISODE_INITIAL_PROFILE",
+    "INITIAL_PROFILE_BY_CELL",
+    "PROFILE_SEATS",
     "BREAD_LOCATIONS",
     "CONTAINERS",
     "INITIAL_PROFILES",
@@ -569,6 +743,7 @@ __all__ = [
     "TaskSpec",
     "catalog_payload",
     "get_task",
+    "initial_profile_for",
     "primitive_from_dict",
     "validate_catalog",
 ]

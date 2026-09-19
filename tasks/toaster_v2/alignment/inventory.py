@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 from tasks.toaster_v2.alignment.screen import reject_reasons as clip_reject_reasons
-from tasks.toaster_v2.catalog import BreadTransfer, get_task
+from tasks.toaster_v2.catalog import BreadTransfer, get_task, is_covered
 from tasks.toaster_v2.ids import LAYOUT_IDS, TASK_IDS
 from tasks.toaster_v2.replay.clips import clip_for_episode
 from tasks.toaster_v2.replay.segments import (
@@ -218,7 +218,7 @@ class SegmentIndex:
         product = 1
         possible = True
         source = task_id if same_task else None
-        for index, step, pre, _post in walk_spec(spec):
+        for index, step, pre, _post in walk_spec(spec, layout_id):
             found = self.find(
                 layout_id,
                 primitive_key(step),
@@ -311,7 +311,9 @@ def build_index(
             cut = segments_from_clip(clip, spec)
         except ValueError:
             continue
-        for segment, (_index, step, _pre, _post) in zip(cut, walk_spec(spec)):
+        for segment, (_index, step, _pre, _post) in zip(
+            cut, walk_spec(spec, layout_id, episode=episode)
+        ):
             success = None
             if segment.step_index < len(step_rows):
                 success = bool(step_rows[segment.step_index].get("success"))
@@ -350,6 +352,10 @@ def inventory_report(index: SegmentIndex) -> dict[str, Any]:
     previews = []
     for layout_id in LAYOUT_IDS:
         for task_id in TASK_IDS:
+            # An uncovered cell has no quota and no placement, so there is
+            # nothing to compose towards.
+            if not is_covered(layout_id, task_id):
+                continue
             spec = get_task(task_id)
             if len(spec.steps) < 2:
                 continue
