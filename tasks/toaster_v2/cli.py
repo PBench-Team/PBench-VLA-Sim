@@ -195,6 +195,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="only keep combinations with consecutive steps from one mother clip",
     )
     stitch.add_argument(
+        "--relax-pre",
+        action="store_true",
+        help="match only the pre-state mechanisms each primitive touches",
+    )
+    stitch.add_argument(
         "--no-promote",
         action="store_true",
         help="do not promote foreign one-step segments into single-step tasks",
@@ -421,6 +426,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             dry_run=args.dry_run,
             variant_dir=args.variant_dir,
             same_task=args.same_task,
+            relaxed=args.relax_pre,
             promote=not args.no_promote,
             require_foreign=args.foreign_only,
             bridge=args.bridge,

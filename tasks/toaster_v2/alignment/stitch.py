@@ -1,19 +1,21 @@
 """Segment stitch: contact replay, joint-space bridge.
 
 Multi-step tasks draw usable segments by (layout, primitive, pre-state).
-Cross-task borrowing is allowed.  Identity combinations (every segment from
-the same mother clip) are skipped.  One-step tasks can promote a foreign
-segment as a whole episode.  Completeness is the collection gate; 3.7 is
-re-measured as detection only.
+Cross-task borrowing is allowed, and ``relaxed`` narrows the pre-state
+match to the mechanisms each primitive actually touches.  Identity
+combinations (every segment from the same mother clip) are skipped.
+One-step tasks can promote a foreign segment as a whole episode.
+Completeness is the collection gate; 3.7 is re-measured as detection only.
 """
 
 from __future__ import annotations
 
 import json
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from itertools import pairwise, product
+from itertools import groupby, pairwise, product
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -93,6 +95,54 @@ def _combo_rank(combo: Sequence[Segment]) -> tuple:
     )
 
 
+def _step_ids(combo: Sequence[Segment]) -> tuple[tuple[int, str, int, int], ...]:
+    return tuple(
+        (position, segment.source_task, segment.episode, segment.step_index)
+        for position, segment in enumerate(combo)
+    )
+
+
+def _capped(
+    combos: Sequence[Sequence[Segment]], cap: int | None
+) -> list[tuple[Segment, ...]]:
+    """Spend the cap across donors instead of on one mother's whole block.
+
+    ``_combo_rank`` orders by episode id once the dirty count ties, so a cell
+    with thousands of clean combinations used to spend its entire cap on the
+    lowest numbered first segment.  Within one dirty tier this takes the
+    combination whose per-step donors have been used least, the same
+    provenance measure the collection planner applies when it fills a cell.
+    """
+
+    ranked = sorted(combos, key=_combo_rank)
+    if cap is None:
+        return [tuple(combo) for combo in ranked]
+    steps: Counter = Counter()
+    mothers: Counter = Counter()
+    out: list[tuple[Segment, ...]] = []
+    for _dirty, tier in groupby(ranked, key=lambda combo: _combo_rank(combo)[0]):
+        pending = [(tuple(combo), _step_ids(combo)) for combo in tier]
+        while pending and len(out) < cap:
+            def spread(item: tuple) -> tuple:
+                _combo, ids = item
+                reuse = [steps[key] for key in ids]
+                return (
+                    sum(count > 0 for count in reuse),
+                    tuple(sorted(reuse, reverse=True)),
+                    sum(mothers[(key[1], key[2])] for key in ids),
+                    tuple(key[1:] for key in ids),
+                )
+
+            index = min(range(len(pending)), key=lambda i: spread(pending[i]))
+            combo, ids = pending.pop(index)
+            out.append(combo)
+            steps.update(ids)
+            mothers.update({(key[1], key[2]) for key in ids})
+        if len(out) >= cap:
+            break
+    return out
+
+
 def iter_stitch_plans(
     index: SegmentIndex,
     *,
@@ -104,6 +154,7 @@ def iter_stitch_plans(
     require_foreign: bool = False,
     bridge: str = BRIDGE_DIRECT,
     linked_only: bool = False,
+    relaxed: bool = False,
 ) -> tuple[StitchPlan, ...]:
     """Cartesian swaps for multi-step tasks, excluding the original mother clip."""
 
@@ -135,6 +186,7 @@ def iter_stitch_plans(
                     primitive_key(step),
                     pre,
                     source_task=source,
+                    relaxed=relaxed,
                 )
                 if not found:
                     empty = True
@@ -153,10 +205,7 @@ def iter_stitch_plans(
                 if linked_only and not _has_linked_pair(combo):
                     continue
                 combos.append(combo)
-            combos.sort(key=_combo_rank)
-            if cap is not None:
-                combos = combos[:cap]
-            for combo in combos:
+            for combo in _capped(combos, cap):
                 plans.append(
                     StitchPlan(
                         layout_id=layout_id,
@@ -189,6 +238,7 @@ def iter_same_task_plans(
     limit: int | None = None,
     bridge: str = BRIDGE_DIRECT,
     linked_only: bool = False,
+    relaxed: bool = False,
 ) -> tuple[StitchPlan, ...]:
     """Cartesian same-task swaps, excluding the original mother clip."""
 
@@ -201,6 +251,7 @@ def iter_same_task_plans(
         same_task=True,
         bridge=bridge,
         linked_only=linked_only,
+        relaxed=relaxed,
     )
 
 
@@ -212,6 +263,7 @@ def iter_promotion_plans(
     per_cell: int | None = None,
     limit: int | None = None,
     bridge: str = BRIDGE_DIRECT,
+    relaxed: bool = False,
 ) -> tuple[StitchPlan, ...]:
     """Replay a foreign one-step segment as a complete target task."""
 
@@ -236,7 +288,7 @@ def iter_promotion_plans(
             found = [
                 segment
                 for segment in index.find(
-                    layout_id, primitive_key(step), pre
+                    layout_id, primitive_key(step), pre, relaxed=relaxed
                 )
                 if segment.source_task != task_id
             ]
@@ -391,6 +443,7 @@ def run_stitch(
     require_foreign: bool = False,
     bridge: str = BRIDGE_DIRECT,
     linked_only: bool = False,
+    relaxed: bool = False,
 ) -> dict[str, Any]:
     """Enumerate segment swaps / promotions and optionally replay them."""
 
@@ -412,6 +465,7 @@ def run_stitch(
             require_foreign=require_foreign,
             bridge=bridge,
             linked_only=linked_only,
+            relaxed=relaxed,
         )
     )
     if promote:
@@ -423,6 +477,7 @@ def run_stitch(
                 layout_ids=layout_ids,
                 per_cell=per_cell,
                 bridge=bridge,
+                relaxed=relaxed,
             )
         )
     if limit is not None:
@@ -439,7 +494,9 @@ def run_stitch(
         ),
     )
     previews = [
-        index.compose_preview(layout_id, task_id, same_task=same_task)
+        index.compose_preview(
+            layout_id, task_id, same_task=same_task, relaxed=relaxed
+        )
         for layout_id in (layout_ids or LAYOUT_IDS)
         for task_id in (multi or selected_tasks)
         if len(get_task(task_id).steps) >= 2
@@ -465,6 +522,7 @@ def run_stitch(
         "require_foreign": require_foreign,
         "bridge": bridge,
         "linked_only": linked_only,
+        "relaxed": relaxed,
         "variant_dir": (
             str(Path(variant_dir).resolve()) if variant_dir is not None else None
         ),

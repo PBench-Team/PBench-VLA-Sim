@@ -24,6 +24,7 @@ from tasks.toaster_v2.replay.segments import (
     control_frame_to_clip,
     diagnostic_label,
     grasp_label,
+    pre_match_key,
     primitive_key,
     segments_from_clip,
     walk_spec,
@@ -154,12 +155,17 @@ class SegmentIndex:
         clean: bool = False,
         usable: bool = True,
         source_task: str | None = None,
+        relaxed: bool = False,
     ) -> tuple[Segment, ...]:
+        want = None if pre is None or not relaxed else pre_match_key(primitive, pre)
         out = []
         for segment in self._segments:
             if segment.layout_id != layout_id or segment.primitive != primitive:
                 continue
-            if pre is not None and segment.pre != pre:
+            if want is not None:
+                if pre_match_key(segment.primitive, segment.pre) != want:
+                    continue
+            elif pre is not None and segment.pre != pre:
                 continue
             if source_task is not None and segment.source_task != source_task:
                 continue
@@ -198,11 +204,13 @@ class SegmentIndex:
         clean: bool = False,
         usable: bool = True,
         same_task: bool = False,
+        relaxed: bool = False,
     ) -> dict[str, Any]:
         """Available usable segments per step if pre-states must match.
 
         The product is an upper bound: no bridge, no re-sim.  3.7 is not a
         gate.  ``same_task`` keeps only segments whose mother clip is ``task_id``.
+        ``relaxed`` matches only the pre-state ``pre_match_key`` calls relevant.
         """
 
         spec = get_task(task_id)
@@ -218,6 +226,7 @@ class SegmentIndex:
                 clean=clean,
                 usable=usable,
                 source_task=source,
+                relaxed=relaxed,
             )
             n = len(found)
             sources = sorted({(row.source_task, row.episode) for row in found})
@@ -241,6 +250,7 @@ class SegmentIndex:
             "layout_id": layout_id,
             "task_id": task_id,
             "same_task": same_task,
+            "relaxed": relaxed,
             "steps": steps,
             "product": product,
         }

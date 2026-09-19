@@ -100,6 +100,26 @@ def primitive_key(step: PrimitiveStep) -> str:
     raise TypeError(f"unsupported toaster primitive {type(step).__name__}")
 
 
+def pre_match_key(primitive: str, pre: WorldState) -> tuple[str, ...]:
+    """The pre-state a donor segment must share for this primitive to transfer.
+
+    Exact ``WorldState`` equality also compares mechanisms the step never
+    touches, which leaves every task5/task6 mechanism step with no donor
+    outside its own mother task.  The model couples only the two buttons, to
+    each other through ``toaster_interlock_rocker_joint``; the slider is an
+    independent slide joint and each slice is a free body.  So a press depends
+    on which button is down, a slider stroke on where the slider is, and a
+    transfer on the seats plus the slider, which carries a seated slice down.
+    Everything else is re-measured by the physics probe, not assumed here.
+    """
+
+    if primitive.startswith("press:"):
+        return ("press", pre.switch)
+    if primitive.startswith("slider:"):
+        return ("slider", pre.slider)
+    return ("bread", pre.slider, pre.left, pre.right)
+
+
 def diagnostic_label(step: PrimitiveStep) -> str:
     """Key used in replay diagnostics for this step."""
 

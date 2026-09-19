@@ -26,7 +26,12 @@ from tasks.toaster_v2.replay.compose import (
     stitch_clip,
     stitch_episode,
 )
-from tasks.toaster_v2.replay.segments import PLATEAU_LEAD_FRAMES, segments_from_clip
+from tasks.toaster_v2.replay.segments import (
+    PLATEAU_LEAD_FRAMES,
+    primitive_key,
+    segments_from_clip,
+    walk_spec,
+)
 
 
 def _clip(
@@ -457,6 +462,78 @@ def test_same_task_plans_skip_identity_and_foreign_tasks() -> None:
     assert (10, 20) in pairs
     assert (20, 10) in pairs
     assert all(3 not in pair for pair in pairs)
+
+
+def _annotated(clip: RealClip, spec) -> tuple:
+    return tuple(
+        annotate_segment(
+            segment,
+            spec.steps[segment.step_index],
+            step_success=True,
+            diagnostics={},
+            fps=30.0,
+        )
+        for segment in segments_from_clip(clip, spec)
+    )
+
+
+def test_native_drops_a_one_step_mother_clips_leading_rest() -> None:
+    spec = get_task("task2")
+    donor = _clip(41, 0, "task2", (), 120, joint0=1.0)
+    donor.joints_rad[:20, :5] = ROBOT_INITIAL_QPOS_RAD[:5]
+    segment = segments_from_clip(donor, spec)[0]
+    assert segment.first_frame == 0
+    assert native_first_frame(donor, segment) == 20
+
+
+def test_relaxed_pre_borrows_a_standalone_slider_clip_into_task5() -> None:
+    spec5 = get_task("task5")
+    spec2 = get_task("task2")
+    mother = _clip(
+        10,
+        0,
+        "task5",
+        (
+            Anchor(80, "container", (-0.10, 0.27), "grasp"),
+            Anchor(200, "toaster", (0.12, 0.33), "release"),
+        ),
+        400,
+    )
+    donor = _clip(41, 0, "task2", (), 120, joint0=1.0)
+    donor.joints_rad[:20, :5] = ROBOT_INITIAL_QPOS_RAD[:5]
+    index = SegmentIndex((*_annotated(mother, spec5), *_annotated(donor, spec2)))
+    _index, step, pre, _post = walk_spec(spec5)[1]
+    assert primitive_key(step) == "slider:down"
+    strict = index.find(0, "slider:down", pre)
+    relaxed = index.find(0, "slider:down", pre, relaxed=True)
+    assert {segment.source_task for segment in strict} == {"task5"}
+    assert {segment.source_task for segment in relaxed} == {"task5", "task2"}
+    assert iter_stitch_plans(index, layout_ids=(0,), task_ids=("task5",)) == ()
+    plans = iter_stitch_plans(
+        index, layout_ids=(0,), task_ids=("task5",), relaxed=True
+    )
+    assert [plan.segments[1].source_task for plan in plans] == ["task2"]
+    stitched = stitch_clip(
+        plans[0].segments,
+        (mother, donor, mother),
+        task_id="task5",
+        bridge=BRIDGE_NATIVE,
+    )
+    assert stitched.frame_count > 0
+
+
+def test_per_cell_cap_spreads_across_donors() -> None:
+    index = SegmentIndex(
+        tuple(
+            segment
+            for episode in (10, 20, 30, 40)
+            for segment in _clean_dual(episode)
+        )
+    )
+    plans = iter_same_task_plans(index, layout_ids=(1,), per_cell=4)
+    assert len(plans) == 4
+    assert len({plan.segments[0].episode for plan in plans}) == 4
+    assert len({plan.segments[1].episode for plan in plans}) == 4
 
 
 def test_per_cell_caps_stitched_jobs(tmp_path: Path) -> None:

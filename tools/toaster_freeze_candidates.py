@@ -41,6 +41,7 @@ SUMMARY_FIELDS = (
     "source",
     "bridge",
     "same_task",
+    "relaxed",
     "linked_only",
     "require_foreign",
     "promote",

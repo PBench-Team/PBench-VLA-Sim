@@ -58,6 +58,18 @@
       "cases": 67,
       "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609101353_rebuild/perturb_l3/summary.json",
       "source_sha256": "ecda15bfa56a478d9374fbe9b6a0ebb878332bec2c0dc9e5bdc2de9dd990ad66"
+    },
+    {
+      "file": "stitch_trimmed_strict.json",
+      "cases": 1304,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609190104_relaxed_prestate_stitch/trimmed_strict/summary.json",
+      "source_sha256": "ff13bb9cbd828fecf0be642c0e76667ea1ea4953bd516fe3e7d89d2173443613"
+    },
+    {
+      "file": "stitch_trimmed_relaxed.json",
+      "cases": 1167,
+      "source_summary": "/work/pengkun/so101-vla-migration/artifacts/tasks/toaster_v2/202609190104_relaxed_prestate_stitch/trimmed_relaxed/summary.json",
+      "source_sha256": "4dab5427a6ef1b60b956da8f89bac42a81448186b92749230c66477cd8206c4e"
     }
   ]
 }

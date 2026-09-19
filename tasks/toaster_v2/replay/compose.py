@@ -177,12 +177,20 @@ def native_first_frame(clip: RealClip, segment: Segment) -> int:
     A ramp straight to the plateau can reach the bread from the side while
     closing the jaws.  Retain the mother's approach instead; never cross its
     previous release/retreat or a rest visit.  Mechanism windows already
-    include their approach and must not borrow another primitive.
+    include their approach and must not borrow another primitive, but a
+    one-step mother clip is its own episode: its single window opens on the
+    rest pose it started from, and copying that into the middle of a task
+    concatenates a return home.  Drop those leading rest frames and keep the
+    stroke; replay ramps into it like any other group.
     """
 
     first = int(segment.first_frame)
     if segment.grasp_frame is None:
-        return first
+        last = min(int(segment.last_frame), clip.frame_count - 1)
+        away = np.flatnonzero(
+            _arm_home_dist(clip.joints_rad[first : last + 1]) > HOME_RETURN_DIST_RAD
+        )
+        return first if not away.size else first + int(away[0])
     if segment.step_index > 0 and not isinstance(
         get_task(segment.source_task).steps[segment.step_index - 1], BreadTransfer
     ):
