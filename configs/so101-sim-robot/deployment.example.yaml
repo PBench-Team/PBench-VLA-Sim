@@ -23,6 +23,7 @@ providers:
     options:
       config_names:
         - pi05_pbench_so101_joint_full
+        - pi05_pbench_so101_joint_toaster_full
       data_home: /archive/public/pengkun/VLA/pretrained/openpi
 
   smolvla:

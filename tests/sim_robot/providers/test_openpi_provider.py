@@ -445,8 +445,17 @@ def test_openpi_worker_declares_tic_tac_toe_single_dataset(tmp_path: Path) -> No
     }
 
 
-def test_openpi_worker_declares_pbench_training_task(tmp_path: Path) -> None:
-    config_name = "pi05_pbench_so101_joint_full"
+@pytest.mark.parametrize(
+    "config_name",
+    (
+        "pi05_pbench_so101_joint_full",
+        "pi05_pbench_so101_joint_toaster_full",
+    ),
+)
+def test_openpi_worker_declares_pbench_training_task(
+    tmp_path: Path,
+    config_name: str,
+) -> None:
     checkpoint = _checkpoint(tmp_path, config_name)
     data_home = _data_home(tmp_path)
     modules = _fake_modules(
