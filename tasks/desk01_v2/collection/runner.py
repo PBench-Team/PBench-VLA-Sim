@@ -685,6 +685,7 @@ def collect_all(
             for row in completed
         ),
         "complete": False,
+        "automatic_checks_passed": False,
         "tasks": completed,
         "failures": failures,
     }
@@ -725,6 +726,7 @@ def collect_all(
         ),
     }
     summary["complete"] = True
+    summary["automatic_checks_passed"] = True
     (output_root / "meta" / "collection_summary.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False) + "\n"
     )

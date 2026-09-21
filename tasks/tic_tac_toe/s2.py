@@ -175,16 +175,14 @@ def _target_cases(split_manifest: dict[str, Any]) -> list[dict[str, Any]]:
             if int(row["optimal_cell"]) == cell
             and board_position(int(row["layout_seed"])) == desired_board_position
         )
-        resolved = resolve_expert_plan(row["state_id"], int(row["layout_seed"]))
+        state = state_by_id(row["state_id"])
         cases.append(
             {
                 "case_id": f"target_cell_{cell}_{desired_board_position}",
                 "kind": "target_cell_dynamic",
                 "selection_index": selection_index,
-                "state": state_by_id(row["state_id"]),
-                "instance": resolved.instance,
-                "candidates": resolved.candidates,
-                "planning": resolved.planning_report,
+                "state": state,
+                "instance": instantiate_state(state, int(row["layout_seed"])),
                 "synthetic_boundary": False,
             }
         )
@@ -249,15 +247,12 @@ def _boundary_cases(split_manifest: dict[str, Any]) -> list[dict[str, Any]]:
                 yaw_rad=yaw_rad,
                 corner=corner,
             )
-            candidates, planning = plan_instance(instance)
             cases.append(
                 {
                     "case_id": f"boundary_{zone}_{corner}_yaw_{yaw_index}",
                     "kind": "boundary_yaw_dynamic",
                     "state": state,
                     "instance": instance,
-                    "candidates": candidates,
-                    "planning": planning,
                     "synthetic_boundary": True,
                 }
             )
@@ -270,18 +265,14 @@ def _boundary_cases(split_manifest: dict[str, Any]) -> list[dict[str, Any]]:
             dense_matches,
             key=lambda item: (int(item[1]["occupied_count"]), -item[0]),
         )
-        resolved = resolve_expert_plan(
-            dense_row["state_id"], int(dense_row["layout_seed"])
-        )
+        state = state_by_id(dense_row["state_id"])
         cases.append(
             {
                 "case_id": f"dense_n{dense_row['occupied_count']}_{zone}",
                 "kind": "dense_dynamic",
                 "selection_index": selection_index,
-                "state": state_by_id(dense_row["state_id"]),
-                "instance": resolved.instance,
-                "candidates": resolved.candidates,
-                "planning": resolved.planning_report,
+                "state": state,
+                "instance": instantiate_state(state, int(dense_row["layout_seed"])),
                 "synthetic_boundary": False,
             }
         )
@@ -289,6 +280,18 @@ def _boundary_cases(split_manifest: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _run_dynamic_case(case: dict[str, Any], output_dir: Path) -> dict[str, Any]:
+    case = dict(case)
+    if case["synthetic_boundary"]:
+        case["candidates"], case["planning"] = plan_instance(case["instance"])
+    else:
+        resolved = resolve_expert_plan(
+            case["instance"].state_id, case["instance"].layout_seed
+        )
+        case.update(
+            instance=resolved.instance,
+            candidates=resolved.candidates,
+            planning=resolved.planning_report,
+        )
     attempts = []
     selected_rank = None
     for rank, candidate in enumerate(case["candidates"], start=1):
@@ -515,14 +518,19 @@ def run_s2_validation(
 
     dynamic_cases = [*_target_cases(split_manifest), *_boundary_cases(split_manifest)]
     dynamic_rows = []
-    for index, case in enumerate(dynamic_cases, start=1):
-        row = _run_dynamic_case(case, output_dir)
-        dynamic_rows.append(row)
-        _append_jsonl(results_path, row)
-        print(
-            f"dynamic {index:02d}/15 case={case['case_id']} passed={row['passed']}",
-            flush=True,
-        )
+    with ProcessPoolExecutor(max_workers=workers) as executor:
+        futures = [
+            executor.submit(_run_dynamic_case, case, output_dir)
+            for case in dynamic_cases
+        ]
+        for index, future in enumerate(futures, start=1):
+            row = future.result()
+            dynamic_rows.append(row)
+            _append_jsonl(results_path, row)
+            print(
+                f"dynamic {index:02d}/15 case={row['case_id']} passed={row['passed']}",
+                flush=True,
+            )
 
     negative_rows = _negative_cases(output_dir)
     for row in negative_rows:

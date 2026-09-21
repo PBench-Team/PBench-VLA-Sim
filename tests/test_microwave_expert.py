@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import math
 from copy import deepcopy
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -15,6 +17,64 @@ from tasks.microwave.expert import ExpertError, execute_expert, wrist_only_targe
 from tasks.microwave.probe import run_task_probe
 from tasks.microwave.strategy import STRATEGY
 from tasks.microwave.success import JOINT_BY_TASK
+
+
+@pytest.mark.parametrize(
+    ("angles", "expected"),
+    [
+        ({0.7: -90.14, 0.8: -85.5, 0.6: -86.0, 0.5: -87.0}, 0.7),
+        ({0.7: -90.05, 0.8: -88.2, 0.6: -86.0, 0.5: -87.0}, 0.8),
+    ],
+)
+def test_knob_release_selection_prioritizes_endpoint_gate(monkeypatch, angles, expected):
+    live_data = SimpleNamespace(angle=-math.pi / 2)
+    env = SimpleNamespace(data=live_data)
+    arm = SimpleNamespace(m=object(), d=live_data, action_hold_frames=1, control_tick_index=7)
+    scratch_arms = []
+
+    def make_arm(model, data, *, action_hold_frames):
+        result = SimpleNamespace(step_frames=lambda _: None, action_hold_frames=action_hold_frames)
+        scratch_arms.append(result)
+        return result
+
+    def release(scratch_env, scratch_arm, recorder, spec, pinch, fraction):
+        assert scratch_env.data is not live_data
+        assert scratch_arm.control_tick_index == 7
+        scratch_env.data.angle = np.deg2rad(angles[fraction])
+        return {}, [scratch_env.data.angle] * 3
+
+    monkeypatch.setattr(microwave_expert.mujoco, "MjData", lambda _: SimpleNamespace())
+    monkeypatch.setattr(microwave_expert.mujoco, "mj_copyData", lambda *_: None)
+    monkeypatch.setattr(microwave_expert, "Arm", make_arm)
+    monkeypatch.setattr(microwave_expert, "_release_knob", release)
+    monkeypatch.setattr(microwave_expert, "joint_position", lambda e, _: e.data.angle)
+    selected = microwave_expert._select_knob_release_fraction(
+        env, arm, STRATEGY.knob_right_to_left, np.array([1.0, 0.0, 0.0]), -math.pi / 2
+    )
+    assert selected == expected
+    assert live_data.angle == -math.pi / 2
+    assert all(a.action_hold_frames == 1 for a in scratch_arms)
+
+
+def test_release_search_retains_valid_candidate_outside_final_bracket(monkeypatch):
+    # Measured response from the 95-degree boundary: contact changes cause a
+    # late bisection sample to jump below the legal band.
+    angles = iter([86.0, 101.5, 94.9, 99.0, 96.4, 96.2, 96.3, 94.98])
+    sampled = []
+
+    def predict(env, arm, distance):
+        angle = np.deg2rad(next(angles))
+        sampled.append((distance, angle))
+        return angle
+
+    monkeypatch.setattr(microwave_expert, "_predict_door_release_angle", predict)
+    distance, target, _ = microwave_expert._solve_door_release_distance(
+        None, None, np.deg2rad(95.0)
+    )
+    angle = dict(sampled)[distance]
+    assert np.deg2rad(95.0) <= angle <= np.deg2rad(125.0)
+    assert angle == pytest.approx(np.deg2rad(96.2))
+    assert target == pytest.approx(np.deg2rad(95.5))
 
 
 def test_wrist_only_target_keeps_other_joints_and_accepts_both_directions() -> None:
@@ -506,6 +566,11 @@ def test_knob_expert_turns_once_and_never_opens_past_30_percent(
     monkeypatch.setattr(microwave_expert, "_grip", fake_grip)
     monkeypatch.setattr(microwave_expert, "_grip_pct_from_ctrl", lambda *_args: 24.0)
     monkeypatch.setattr(microwave_expert, "_turn_knob_wrist_segment", fake_turn)
+    monkeypatch.setattr(
+        microwave_expert,
+        "_select_knob_release_fraction",
+        lambda *_args: microwave_expert.KNOB_RELEASE_CENTERING_FRACTION,
+    )
     monkeypatch.setattr(
         microwave_expert,
         "_centered_knob_release",

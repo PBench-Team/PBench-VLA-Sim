@@ -251,6 +251,7 @@ def test_full_collection_merges_task_outputs_into_final_dataset(
     summary = runner_module.collect_all(output, staging_root=staging)
 
     assert summary["complete"] is True
+    assert summary["automatic_checks_passed"] is True
     assert summary["merge"]["total_tasks"] == 2
     assert merged["expected_episodes"] == 2
     assert [path.relative_to(staging).as_posix() for path in merged["shards"]] == [

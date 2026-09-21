@@ -12,8 +12,10 @@ import numpy as np
 
 from tasks.assets.microwave.model import TIRAMISU_HALF_SIZE_M
 from tasks.common.arm import Arm
+from tasks.microwave.catalog import get_task
 from tasks.microwave.config import MicrowaveEpisodeConfig
 from tasks.microwave.strategy import PlaceTiramisuStrategy
+from tasks.microwave.success import drawer_interior_bounds
 
 FIXED_JAW_REFERENCE_GEOM = "fixed_jaw_box4"
 MOVING_JAW_REFERENCE_GEOM = "moving_jaw_box2"
@@ -102,7 +104,9 @@ def _body_id(model: mujoco.MjModel, name: str) -> int:
     return body
 
 
-def generate_tiramisu_candidates(env: Any) -> tuple[TiramisuGraspCandidate, ...]:
+def generate_tiramisu_candidates(
+    env: Any, *, heights_m: tuple[float, ...] = HEIGHT_OFFSETS_M
+) -> tuple[TiramisuGraspCandidate, ...]:
     """Generate the 24 signed, object-local X/Y grasp candidates."""
 
     body = _body_id(env.model, "tiramisu")
@@ -114,7 +118,8 @@ def generate_tiramisu_candidates(env: Any) -> tuple[TiramisuGraspCandidate, ...]
         for tangent_mm, tangent_offset in zip(
             (-6, 0, 6), TANGENTIAL_OFFSETS_M, strict=True
         ):
-            for height_mm, height_offset in zip((0, 4), HEIGHT_OFFSETS_M, strict=True):
+            for height_offset in heights_m:
+                height_mm = round(height_offset * 1000)
                 local_point = np.zeros(3, dtype=float)
                 local_point[tangent_index] = tangent_offset
                 local_point[2] = height_offset
@@ -335,6 +340,8 @@ def plan_tiramisu(
     config: MicrowaveEpisodeConfig,
     strategy: PlaceTiramisuStrategy,
     solver: ReferencePoseSolver,
+    *,
+    _heights_m: tuple[float, ...] = HEIGHT_OFFSETS_M,
 ) -> TiramisuPlan:
     """Choose the shortest candidate whose complete copied-state path is free."""
 
@@ -343,6 +350,12 @@ def plan_tiramisu(
     tiramisu_body = _body_id(env.model, "tiramisu")
     initial_center = np.asarray(env.data.xpos[tiramisu_body], dtype=float).copy()
     release_xy = np.asarray(config.tiramisu.release_center_xy_m, dtype=float)
+    if "close_door" in get_task(config.task_id).steps:
+        # The open drawer's front region is not all usable once the door closes.
+        # Keep the cake footprint behind the panel's swept volume.
+        release_xy[1] = max(
+            release_xy[1], drawer_interior_bounds(env)["center_xy_m"][1] - 0.025
+        )
     checker = _CopiedStateCollisionChecker(env, arm, config.tiramisu.initial_yaw_rad)
     handle_top = mujoco.mj_name2id(
         env.model, mujoco.mjtObj.mjOBJ_SITE, "microwave_drawer_handle_top_site"
@@ -357,7 +370,7 @@ def plan_tiramisu(
     feasible: list[TiramisuPlan] = []
     rejections: Counter[str] = Counter()
 
-    for candidate in generate_tiramisu_candidates(env):
+    for candidate in generate_tiramisu_candidates(env, heights_m=_heights_m):
         fixed_initial = candidate.fixed_jaw_target_m()
         local_offset_world = np.asarray(candidate.world_point_m) - initial_center
         pregrasp_target = fixed_initial + (
@@ -555,6 +568,12 @@ def plan_tiramisu(
         )
 
     if not feasible:
+        if _heights_m == HEIGHT_OFFSETS_M:
+            # Try the upper face only when the standard routes are blocked;
+            # the same IK, path collision and tracking-envelope checks apply.
+            return plan_tiramisu(
+                env, arm, config, strategy, solver, _heights_m=(0.008,)
+            )
         raise TiramisuPlanningError(
             "no complete tiramisu grasp route is IK- and collision-feasible: "
             f"{dict(rejections)}"

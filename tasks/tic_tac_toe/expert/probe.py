@@ -569,6 +569,22 @@ class TicTacToePickPlaceProbe:
             allow_active_piece=False,
         )
 
+    def _near_base_pick(self) -> bool:
+        return bool(np.linalg.norm(self.env.instance.active_piece.center_m[:2]) < 0.120)
+
+    def _pick_pregrasp(self, fixed_pad: np.ndarray) -> np.ndarray:
+        # A tall vertical approach above the newly included inner corner folds
+        # the arm past its reachable workspace. Approach lower, then lift out.
+        height = 0.040 if self._near_base_pick() else 0.080
+        return fixed_pad + np.array([0.0, 0.0, height])
+
+    def _pick_clearance(self, position: np.ndarray) -> np.ndarray:
+        target = position.copy()
+        target[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
+        if self._near_base_pick():
+            target[1] = max(target[1], 0.140)
+        return target
+
     def plan_candidates(
         self,
         *,
@@ -613,7 +629,7 @@ class TicTacToePickPlaceProbe:
             try:
                 pregrasp_q, above_residual, axis_score, approach_error = (
                     self._solve_reference_pose(
-                        fixed_pad + np.array([0.0, 0.0, 0.080]),
+                        self._pick_pregrasp(fixed_pad),
                         axis,
                         grip_pct=40.0,
                         start_q=current_q,
@@ -625,8 +641,7 @@ class TicTacToePickPlaceProbe:
                     grip_pct=40.0,
                     start_q=pregrasp_q,
                 )
-                lift_pad = fixed_pad.copy()
-                lift_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
+                lift_pad = self._pick_clearance(fixed_pad)
                 lift_q, lift_residual, _, _ = self._solve_reference_pose(
                     lift_pad,
                     axis,
@@ -755,8 +770,7 @@ class TicTacToePickPlaceProbe:
             pair_checks += 1
             target_center = np.asarray(place["target_center"], dtype=float)
             place_axis = self._axis_from_degrees(float(place["angle_deg"]))
-            rotate_pad = grasp_point.copy()
-            rotate_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
+            rotate_pad = self._pick_clearance(grasp_point)
             rotate_pad -= NOMINAL_PLACE_CENTER_OFFSET_M * place_axis
             place_pad = (
                 target_center
@@ -941,7 +955,7 @@ class TicTacToePickPlaceProbe:
         pick_axis = self._axis_from_degrees(candidate.grasp_angle_deg)
         pick_fixed_pad = grasp_point - candidate.pick_pad_offset_m * pick_axis
         pregrasp_q, above_residual, axis_score, _ = self._solve_reference_pose(
-            pick_fixed_pad + np.array([0.0, 0.0, 0.080]),
+            self._pick_pregrasp(pick_fixed_pad),
             pick_axis,
             grip_pct=40.0,
             start_q=self.arm.qpos(),
@@ -989,8 +1003,7 @@ class TicTacToePickPlaceProbe:
         )
         if failure is None:
             self.recorder.begin_retention()
-            lift_pad = pick_fixed_pad.copy()
-            lift_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
+            lift_pad = self._pick_clearance(pick_fixed_pad)
             lift_q, _, _, _ = self._solve_reference_pose(
                 lift_pad,
                 pick_axis,
@@ -1108,7 +1121,7 @@ class TicTacToePickPlaceProbe:
         pick_pad_offset_m = candidate.pick_pad_offset_m
         pick_fixed_pad = grasp_point - pick_pad_offset_m * pick_axis
         pregrasp_q, above_residual, axis_score, _ = self._solve_reference_pose(
-            pick_fixed_pad + np.array([0.0, 0.0, 0.080]),
+            self._pick_pregrasp(pick_fixed_pad),
             pick_axis,
             grip_pct=40.0,
             start_q=self.arm.qpos(),
@@ -1177,8 +1190,7 @@ class TicTacToePickPlaceProbe:
             / (self.arm.hi[5] - self.arm.lo[5])
             * 100.0
         )
-        lift_fixed_pad = pick_fixed_pad.copy()
-        lift_fixed_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
+        lift_fixed_pad = self._pick_clearance(pick_fixed_pad)
         lift_q, _, _, _ = self._solve_reference_pose(
             lift_fixed_pad,
             pick_axis,
@@ -1196,8 +1208,7 @@ class TicTacToePickPlaceProbe:
         # millimetres; using that shifted body centre here creates a new IK
         # target that was never checked.  The measured hold offset is applied
         # below, after rotation, to compensate the final placement instead.
-        rotate_fixed_pad = initial_center.copy()
-        rotate_fixed_pad[2] = CARRY_OBJECT_CENTER_Z_M + 0.004
+        rotate_fixed_pad = self._pick_clearance(initial_center)
         rotate_fixed_pad -= NOMINAL_PLACE_CENTER_OFFSET_M * place_axis
         rotate_q, _, _, _ = self._solve_reference_pose(
             rotate_fixed_pad,

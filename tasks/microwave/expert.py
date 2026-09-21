@@ -682,7 +682,10 @@ def _predict_door_release_angle(
     mujoco.mj_copyData(scratch_data, arm.m, arm.d)
     scratch_env = copy(env)
     scratch_env.data = scratch_data
-    scratch_arm = Arm(arm.m, scratch_data)
+    scratch_arm = Arm(
+        arm.m, scratch_data, action_hold_frames=arm.action_hold_frames
+    )
+    scratch_arm.control_tick_index = arm.control_tick_index
     scratch_arm.microwave_tempo_scale = float(
         getattr(arm, "microwave_tempo_scale", 1.0)
     )
@@ -704,7 +707,7 @@ def _solve_door_release_distance(
     arm: Arm,
     requested_target_rad: float,
 ) -> tuple[float, float, list[float]]:
-    """Bisect the disengage jog that leaves the door on its requested angle.
+    """Search the disengage jog that leaves the door on its requested angle.
 
     Correcting the angle by nudging the live door had to perturb the panel
     contact to learn anything, and every nudge moved the predicted release by a
@@ -725,6 +728,7 @@ def _solve_door_release_distance(
     near_angle = _predict_door_release_angle(env, arm, near_m)
     far_angle = _predict_door_release_angle(env, arm, far_m)
     predictions = [near_angle, far_angle]
+    evaluated = [(near_m, near_angle), (far_m, far_angle)]
     if release_target <= near_angle:
         return near_m, release_target, predictions
     if release_target >= far_angle:
@@ -733,13 +737,21 @@ def _solve_door_release_distance(
         middle_m = 0.5 * (near_m + far_m)
         middle_angle = _predict_door_release_angle(env, arm, middle_m)
         predictions.append(middle_angle)
+        evaluated.append((middle_m, middle_angle))
         if middle_angle < release_target:
             near_m, near_angle = middle_m, middle_angle
         else:
             far_m, far_angle = middle_m, middle_angle
-    if abs(near_angle - release_target) <= abs(far_angle - release_target):
-        return near_m, release_target, predictions
-    return far_m, release_target, predictions
+    # Contact changes make the response locally non-monotonic. Retain every
+    # evaluated candidate: a later bracket can discard the best valid rollout.
+    distance, _ = min(
+        evaluated,
+        key=lambda item: (
+            not low <= item[1] <= high,
+            abs(item[1] - release_target),
+        ),
+    )
+    return distance, release_target, predictions
 
 
 def _follow_door_edge_reference(
@@ -1251,6 +1263,7 @@ def _centered_knob_release(
     pinch_axis: np.ndarray,
     *,
     grip_pct: float,
+    centering_fraction: float = KNOB_RELEASE_CENTERING_FRACTION,
 ) -> dict[str, float]:
     fixed = mujoco.mj_name2id(arm.m, mujoco.mjtObj.mjOBJ_GEOM, FIXED_JAW_REFERENCE_GEOM)
     moving = mujoco.mj_name2id(arm.m, mujoco.mjtObj.mjOBJ_GEOM, "moving_jaw_box2")
@@ -1281,7 +1294,7 @@ def _centered_knob_release(
             arm,
             recorder,
             f"knob_release_centered_open_{index}",
-            current_fixed - KNOB_RELEASE_CENTERING_FRACTION * moving_displacement,
+            current_fixed - centering_fraction * moving_displacement,
             reference_geom_name=FIXED_JAW_REFERENCE_GEOM,
             approach=APPROACH,
             closure_axis=pinch_axis,
@@ -1293,6 +1306,92 @@ def _centered_knob_release(
             position_limit_m=0.008,
         )
     return diagnostics
+
+
+def _release_knob(
+    env: Any, arm: Arm, recorder: Any, spec: KnobStrategy,
+    pinch: np.ndarray, centering_fraction: float,
+) -> tuple[dict[str, float], list[float]]:
+    release_diagnostics = _centered_knob_release(
+        arm,
+        recorder,
+        pinch,
+        grip_pct=spec.release_grip_pct,
+        centering_fraction=centering_fraction,
+    )
+    _jog(
+        arm,
+        recorder,
+        "knob_release_slide_off",
+        -APPROACH,
+        spec.release_slide_m,
+        step_m=KNOB_RELEASE_JOG_STEP_M,
+        frames=KNOB_RELEASE_JOG_FRAMES,
+    )
+    _set_grip(
+        arm,
+        recorder,
+        "knob_release",
+        spec.release_grip_pct,
+        frames=12,
+    )
+    _jog(
+        arm,
+        recorder,
+        "knob_clearance_lift",
+        UP,
+        spec.clearance_lift_m,
+        step_m=KNOB_RELEASE_JOG_STEP_M,
+        frames=KNOB_RELEASE_JOG_FRAMES,
+    )
+    _jog(
+        arm,
+        recorder,
+        "knob_clearance_direct_retract",
+        -APPROACH,
+        max(0.0, spec.clearance_retract_m - spec.release_slide_m),
+        step_m=KNOB_RELEASE_JOG_STEP_M,
+        frames=KNOB_RELEASE_JOG_FRAMES,
+    )
+    _stage(recorder, "knob_post_release_settle")
+    stable_samples = []
+    for _ in range(KNOB_ENDPOINT_STABLE_SAMPLES):
+        arm.step_frames(_scaled_frames(arm, KNOB_ENDPOINT_SAMPLE_FRAMES))
+        stable_samples.append(joint_position(env, "microwave_lever_joint"))
+    return release_diagnostics, stable_samples
+
+
+def _select_knob_release_fraction(
+    env: Any, arm: Arm, spec: KnobStrategy, pinch: np.ndarray, target: float,
+) -> float:
+    """Check release and delayed drift on copies before moving the live grasp."""
+    candidates = []
+    for fraction in (KNOB_RELEASE_CENTERING_FRACTION, 0.8, 0.6, 0.5):
+        scratch = mujoco.MjData(arm.m)
+        mujoco.mj_copyData(scratch, arm.m, arm.d)
+        scratch_env = copy(env)
+        scratch_env.data = scratch
+        scratch_arm = Arm(arm.m, scratch, action_hold_frames=arm.action_hold_frames)
+        scratch_arm.control_tick_index = arm.control_tick_index
+        scratch_arm.microwave_tempo_scale = getattr(arm, "microwave_tempo_scale", 1.0)
+        try:
+            _, samples = _release_knob(
+                scratch_env, scratch_arm, None, spec, pinch, fraction
+            )
+            scratch_arm.step_frames(_scaled_frames(scratch_arm, 200))
+            samples.append(joint_position(scratch_env, "microwave_lever_joint"))
+        except ExpertError:
+            continue
+        error = max(abs(value - target) for value in samples)
+        # A lever left beyond its mechanical endpoint can be moved by the
+        # drawer later, even though it is stationary immediately after release.
+        endpoint_clear = min(samples) >= -np.pi / 2.0 + np.deg2rad(0.1)
+        candidates.append((
+            error > KNOB_ENDPOINT_ERROR_LIMIT_RAD, not endpoint_clear, error, fraction
+        ))
+        if endpoint_clear and error <= KNOB_ENDPOINT_ERROR_LIMIT_RAD:
+            return fraction
+    return min(candidates)[3] if candidates else KNOB_RELEASE_CENTERING_FRACTION
 
 
 def _knob_expert(
@@ -1340,51 +1439,13 @@ def _knob_expert(
     )
     _stage(recorder, "knob_load_settle")
     arm.step_frames(_scaled_frames(arm, 30))
-    release_diagnostics = _centered_knob_release(
-        arm,
-        recorder,
-        pinch,
-        grip_pct=spec.release_grip_pct,
+    centering_fraction = _select_knob_release_fraction(
+        env, arm, spec, pinch, requested_target_lever_rad
     )
-    _jog(
-        arm,
-        recorder,
-        "knob_release_slide_off",
-        -APPROACH,
-        spec.release_slide_m,
-        step_m=KNOB_RELEASE_JOG_STEP_M,
-        frames=KNOB_RELEASE_JOG_FRAMES,
+    release_diagnostics, stable_samples = _release_knob(
+        env, arm, recorder, spec, pinch, centering_fraction
     )
-    _set_grip(
-        arm,
-        recorder,
-        "knob_release",
-        spec.release_grip_pct,
-        frames=12,
-    )
-    _jog(
-        arm,
-        recorder,
-        "knob_clearance_lift",
-        UP,
-        spec.clearance_lift_m,
-        step_m=KNOB_RELEASE_JOG_STEP_M,
-        frames=KNOB_RELEASE_JOG_FRAMES,
-    )
-    _jog(
-        arm,
-        recorder,
-        "knob_clearance_direct_retract",
-        -APPROACH,
-        max(0.0, spec.clearance_retract_m - spec.release_slide_m),
-        step_m=KNOB_RELEASE_JOG_STEP_M,
-        frames=KNOB_RELEASE_JOG_FRAMES,
-    )
-    _stage(recorder, "knob_post_release_settle")
-    stable_samples = []
-    for _ in range(KNOB_ENDPOINT_STABLE_SAMPLES):
-        arm.step_frames(_scaled_frames(arm, KNOB_ENDPOINT_SAMPLE_FRAMES))
-        stable_samples.append(joint_position(env, "microwave_lever_joint"))
+    release_diagnostics["centering_fraction"] = centering_fraction
     stable_errors = [
         abs(value - requested_target_lever_rad) for value in stable_samples
     ]
@@ -1919,7 +1980,12 @@ def _push_drawer_expert(
         closure_axis=closure_axis,
         grip_pct=spec.push_grip_pct,
         wrist_roll_rad=spec.interaction_wrist_roll_rad,
-        target_m=spec.closed_target_m,
+        target_m=(
+            min(spec.closed_target_m, 0.001)
+            if _config(env) is not None
+            and "close_door" in get_task(_config(env).task_id).steps
+            else spec.closed_target_m
+        ),
         step_m=spec.feedback_step_m,
         # Re-solved poses retain a small preload while the loaded drawer follows.
         max_steps=max(1, int(np.ceil(spec.push_m / spec.feedback_step_m)) + 48),
@@ -2013,7 +2079,10 @@ def _place_tiramisu_expert(
         frames=12,
     )
     _stage(recorder, "tiramisu_release_settle")
-    arm.step_frames(_scaled_frames(arm, TIRAMISU_RELEASE_SETTLE_FRAMES))
+    arm.step_frames(_scaled_frames(
+        arm,
+        60 if plan.grasp.local_point_m[2] > 0.004 else TIRAMISU_RELEASE_SETTLE_FRAMES,
+    ))
     _jog(
         arm,
         recorder,
@@ -2181,7 +2250,10 @@ def _open_door_return_is_collision_free(
     scratch_data = mujoco.MjData(arm.m)
     mujoco.mj_copyData(scratch_data, arm.m, arm.d)
     probe = ContactProbe()
-    scratch_arm = Arm(arm.m, scratch_data, probe)
+    scratch_arm = Arm(
+        arm.m, scratch_data, probe, action_hold_frames=arm.action_hold_frames
+    )
+    scratch_arm.control_tick_index = arm.control_tick_index
     scratch_arm.microwave_tempo_scale = float(
         getattr(arm, "microwave_tempo_scale", 1.0)
     )
