@@ -87,6 +87,11 @@ class ProbeRecorder:
             if int(model.geom_bodyid[geom]) in self.robot_bodies
         }
         self.table_geom = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "table")
+        # Contacts are scanned once per physics substep, so resolve the names once.
+        self.geom_names = [
+            mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, geom) or ""
+            for geom in range(model.ngeom)
+        ]
         joint_names = (
             "microwave_right_door_joint",
             "microwave_drawer_joint",
@@ -199,6 +204,16 @@ class ProbeRecorder:
     def before_step(self, _data: mujoco.MjData) -> None:
         return
 
+    def observe_substep(self, data: mujoco.MjData) -> None:
+        """Audit contacts at the physics rate.
+
+        The door contact pairs settle within a few milliseconds, so a contact can
+        both form and resolve inside one 50 Hz control tick. Sampling only at the
+        tick boundary leaves stage gates such as ``fixed_jaw_alone_sweeps_panel``
+        with no evidence that the sweep ever touched the panel.
+        """
+        self._observe_contacts(data)
+
     def _observe_contacts(self, data: mujoco.MjData) -> None:
         force = np.zeros(6)
         for index, contact in enumerate(data.contact[: data.ncon]):
@@ -206,14 +221,8 @@ class ProbeRecorder:
             mujoco.mj_contactForce(self.model, data, index, force)
             normal_force = abs(float(force[0]))
             penetration = max(0.0, -float(contact.dist))
-            first = (
-                mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, contact.geom1)
-                or ""
-            )
-            second = (
-                mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, contact.geom2)
-                or ""
-            )
+            first = self.geom_names[int(contact.geom1)]
+            second = self.geom_names[int(contact.geom2)]
             if self.table_geom in pair_ids:
                 other_geom = (
                     int(contact.geom2)

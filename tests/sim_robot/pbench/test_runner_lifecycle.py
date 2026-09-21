@@ -286,6 +286,7 @@ def test_eef_trial_executes_bounded_ik_commands(
             },
             control={
                 "execute_horizon": 1,
+                "record_physics": True,
                 "action_ema_alpha": 0.5,
                 "inference_seed": 42,
                 "home_tolerances_rad": [0.04] * 6,
@@ -304,6 +305,15 @@ def test_eef_trial_executes_bounded_ik_commands(
             assert np.all(command <= scene.arm.hi)
         assert all(solution.converged != unreachable for solution in solutions)
         assert (tmp_path / result["video_path"]).is_file()
+        from so101_sim_robot.simulation.physics_trace import replay_step
+
+        directory = tmp_path / result["physics_trace"]["directory"]
+        with np.load(directory / "trace.npz") as trace:
+            assert set(trace["phase"]) == {"policy", "auto_home", "settle"}
+            assert trace["frame"].tolist() == list(range(1, result["video_frames"]))
+            for phase in ("policy", "auto_home", "settle"):
+                index = int(np.flatnonzero(trace["phase"] == phase)[0])
+                assert replay_step(directory, index)["exact"]
     finally:
         scene.close()
 

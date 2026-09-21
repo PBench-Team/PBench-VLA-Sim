@@ -17,6 +17,7 @@
 | `--egl-device ID` | MuJoCo 渲染 GPU，可重复传入并轮转 | 必填 |
 | `--max-duration-s N` | 覆盖所有 prompt 的最大执行时间 | 使用规则值 |
 | `--inference-seed N` | 模型请求随机种子 | `42` |
+| `--record-physics` | 保存逐控制步物理状态、动作和接触诊断，支持无 GPU 回放 | 关闭 |
 
 `--execute-horizon` 不能超过 Provider 握手声明的模型 `chunk_size`。
 `--inference-batch-size` 与 action chunk 无关。27 路环境并行可使用
@@ -138,6 +139,13 @@ Provider 握手和推理路径，属于不可变配置。
 
 `--resume` 与 `--output-dir` 不能同时使用。并行数和 EGL 设备可以调整，固定批推理配置不能改变。
 包含已移除动力学覆盖字段的旧配置需新建输出目录运行，不自动改写旧结果。
+
+接触物理版本现为 `so101-contact-v5-local-toaster-fixed-jaw-release`，写入 immutable 配置与
+trial hash。全局 NoSlip 与吐司机滑杆参数保持旧训练数据设置；DESK 容器侧壁、微波炉
+门体/上沿及吐司机顶盖分别只对相应机器人碰撞体使用局部三维接触。物块抓取、盒底、
+其它机构和执行器参数不变，采集与评测使用相同设置。
+旧物理版本的 run 不能接续到新版本；已有分数与新版分数应分别报告。
+复现案例、验证结果和逐步物理回放方法见 [接触卡死诊断](05-contact-physics.md)。
 
 
 ## 布局合同

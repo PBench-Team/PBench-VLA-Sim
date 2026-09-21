@@ -368,8 +368,12 @@ def test_open_door_changes_contact_before_closing(
     )
     monkeypatch.setattr(
         microwave_expert,
-        "_correct_door_release_angle",
-        lambda _env, _arm, _recorder, target: (target, [target]),
+        "_solve_door_release_distance",
+        lambda _env, _arm, target: (
+            microwave_expert.DOOR_DISENGAGE_DISTANCE_M,
+            target,
+            [target],
+        ),
     )
 
     def fake_follow_edge(
@@ -1070,3 +1074,27 @@ def test_place_tiramisu_expert_keeps_the_load_and_finishes_in_the_drawer() -> No
         == 0.0
     )
     assert result["diagnostics"]["control_frame_count"] <= 750
+
+
+@pytest.mark.parametrize("target_deg", [96.0, 105.0, 118.0, 124.0])
+def test_open_door_release_leaves_the_live_door_undisturbed(target_deg: float) -> None:
+    """The release angle is solved for, not nudged into place.
+
+    The jog length is searched in a scratch rollout, so no ``door_release_feedback``
+    stage should reach the recorder and the door should land on its request well
+    inside the four-degree acceptance.
+    """
+    config = replace(
+        sample_episode_config("open_door", 0, "baseline"),
+        door_final_angle_rad=np.deg2rad(target_deg),
+    )
+
+    result = run_task_probe("open_door", episode_config=config)
+
+    assert result["success"] is True, result.get("error")
+    stages = [change["stage"] for change in result["diagnostics"]["stage_changes"]]
+    assert not any(stage.startswith("door_release_feedback") for stage in stages)
+    near_m, far_m = microwave_expert.DOOR_DISENGAGE_DISTANCE_RANGE_M
+    assert near_m <= result["expert"]["release_distance_m"] <= far_m
+    final_angle = result["expert"]["evaluation"]["final_position"]
+    assert abs(final_angle - config.door_final_angle_rad) <= np.deg2rad(2.5)

@@ -291,6 +291,11 @@ class Arm:
 
     # ---------------- motion
     def step_frames(self, n):
+        # A recorder may expose observe_substep when a control tick is too coarse
+        # to witness the contacts it audits.
+        observe_substep = (
+            getattr(self.rec, "observe_substep", None) if self.rec else None
+        )
         for _ in range(n):
             if self.rec:
                 before_step = getattr(self.rec, "before_step", None)
@@ -298,6 +303,8 @@ class Arm:
                     before_step(self.d)
             for _ in range(SUBSTEPS):
                 mujoco.mj_step(self.m, self.d)
+                if observe_substep is not None:
+                    observe_substep(self.d)
             if self.rec:
                 self.rec.capture(self.d)
             self.control_tick_index += 1

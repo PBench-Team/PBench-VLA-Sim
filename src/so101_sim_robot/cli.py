@@ -56,6 +56,10 @@ def build_parser() -> argparse.ArgumentParser:
     benchmark.add_argument("--max-duration-s", type=float)
     benchmark.add_argument("--control-hz", type=int, choices=(25, 50))
     benchmark.add_argument("--execute-horizon", type=int, default=8)
+    benchmark.add_argument(
+        "--record-physics", action="store_true",
+        help="Save per-step MuJoCo states, actions and contact diagnostics for replay",
+    )
     benchmark.add_argument("--action-ema-alpha", type=float, default=1.0)
     benchmark.add_argument("--inference-seed", type=int, default=42)
     benchmark.add_argument("--response-timeout", type=float, default=300.0)

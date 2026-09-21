@@ -14,6 +14,7 @@ from tasks.common.robot_asset import SO101_MODEL_XML
 from tasks.common.scene_base import (
     CAMERA_HEIGHT,
     CAMERA_WIDTH,
+    NOSLIP_ITERATIONS,
     SKYBOX_TEXTURE_XML,
     apply_common_model_config,
     rig_worldbody_xml,
@@ -177,7 +178,7 @@ def scene_xml(
 <mujoco model="{model_name}">
   <option timestep="{PHYSICS_TIMESTEP_S}" gravity="0 0 -9.81"
           integrator="implicitfast" cone="elliptic" impratio="10"
-          noslip_iterations="5"/>
+          noslip_iterations="{NOSLIP_ITERATIONS}"/>
   <compiler angle="radian"/>
   <include file="{ROBOT_XML.resolve()}"/>
   <asset>

@@ -18,6 +18,8 @@ from tasks.assets.microwave.model import (
     LEVER_PIVOT_M,
     LEVER_RANGE_RAD,
     LEVER_VERTICAL_RAD,
+    MICROWAVE_RELEASE_ASSETS,
+    MICROWAVE_RELEASE_ROBOT_GEOMS,
     MICROWAVE_ROOT_POSITION_M,
     MicrowavePose,
     collision_geom_names,
@@ -180,6 +182,51 @@ def test_microwave_scene_compiles_with_latest_articulation_and_tiramisu() -> Non
     tiramisu = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "tiramisu_collision")
     assert model.geom_type[tiramisu] == mujoco.mjtGeom.mjGEOM_BOX
     assert mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "tiramisu_free") >= 0
+
+
+def test_microwave_release_pairs_are_local_to_robot_top_and_door() -> None:
+    model = compile_model()
+    target_names = {
+        name
+        for asset_name in MICROWAVE_RELEASE_ASSETS
+        for name in collision_geom_names(asset_name)
+    }
+    assert model.npair == len(MICROWAVE_RELEASE_ROBOT_GEOMS) * len(target_names)
+
+    actual = set()
+    for pair in range(model.npair):
+        names = {
+            mujoco.mj_id2name(
+                model, mujoco.mjtObj.mjOBJ_GEOM, int(model.pair_geom1[pair])
+            ),
+            mujoco.mj_id2name(
+                model, mujoco.mjtObj.mjOBJ_GEOM, int(model.pair_geom2[pair])
+            ),
+        }
+        robot = (names & set(MICROWAVE_RELEASE_ROBOT_GEOMS)).pop()
+        target = (names & target_names).pop()
+        actual.add((robot, target))
+        assert model.pair_dim[pair] == 3
+        np.testing.assert_allclose(
+            model.pair_friction[pair], [0.6, 0.6, 0.005, 0.0005, 0.0005]
+        )
+        np.testing.assert_allclose(model.pair_solref[pair], [0.005, 1.0])
+        np.testing.assert_allclose(
+            model.pair_solimp[pair], [0.9, 0.95, 0.001, 0.5, 2.0]
+        )
+    assert actual == {
+        (robot, target)
+        for robot in MICROWAVE_RELEASE_ROBOT_GEOMS
+        for target in target_names
+    }
+
+    # Geom defaults and contacts outside the top/door rule stay six-dimensional.
+    assert model.geom_condim[model.geom("fixed_jaw_mesh0").id] == 6
+    assert model.geom_condim[model.geom("tiramisu_collision").id] == 6
+    assert model.geom_condim[model.geom("microwave_drawer_part_000_collision").id] == 6
+    assert (
+        model.geom_condim[model.geom("microwave_lever_knob_part_000_collision").id] == 6
+    )
 
 
 def test_task_scene_can_omit_tiramisu_and_probe_handles_missing_geom() -> None:

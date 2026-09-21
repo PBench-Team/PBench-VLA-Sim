@@ -68,8 +68,12 @@ DOOR_DISENGAGE_EDGE_BAND_RAD = np.deg2rad(5.0)
 DOOR_DISENGAGE_DISTANCE_M = 0.050
 DOOR_DISENGAGE_GRIP_PCT = 50.0
 DOOR_RELEASE_FEEDBACK_MARGIN_RAD = np.deg2rad(0.5)
-DOOR_RELEASE_FEEDBACK_TOLERANCE_RAD = np.deg2rad(0.15)
-DOOR_RELEASE_FEEDBACK_ITERATIONS = 3
+# The straight disengage jog, not the grip release, carries the door through the
+# last twenty degrees, and the angle it lands on grows monotonically with the jog
+# length at roughly 0.3 deg/mm. That makes the jog length the control to solve
+# for; this span brackets the reachable band from every sweep end.
+DOOR_DISENGAGE_DISTANCE_RANGE_M = (0.030, 0.070)
+DOOR_RELEASE_SEARCH_ITERATIONS = 6
 FAST_RETURN_JOG_STEP_M = 0.006
 FAST_RETURN_JOG_FRAMES = 2
 DOOR_DRAWER_RETURN_HOME_FRAMES = 90
@@ -669,7 +673,11 @@ def _door_release_compensation_rad(target_rad: float) -> float:
     )
 
 
-def _predict_door_release_angle(env: Any, arm: Arm) -> float:
+def _predict_door_release_angle(
+    env: Any,
+    arm: Arm,
+    distance_m: float = DOOR_DISENGAGE_DISTANCE_M,
+) -> float:
     scratch_data = mujoco.MjData(arm.m)
     mujoco.mj_copyData(scratch_data, arm.m, arm.d)
     scratch_env = copy(env)
@@ -681,7 +689,7 @@ def _predict_door_release_angle(env: Any, arm: Arm) -> float:
     angle = joint_position(scratch_env, "microwave_right_door_joint")
     scratch_arm.jog(
         _door_outward_normal(angle),
-        DOOR_DISENGAGE_DISTANCE_M,
+        distance_m,
         step_m=DOOR_DRAWER_JOG_STEP_M,
         frames=_scaled_frames(scratch_arm, DOOR_DRAWER_JOG_FRAMES),
     )
@@ -691,39 +699,47 @@ def _predict_door_release_angle(env: Any, arm: Arm) -> float:
     return joint_position(scratch_env, "microwave_right_door_joint")
 
 
-def _correct_door_release_angle(
+def _solve_door_release_distance(
     env: Any,
     arm: Arm,
-    recorder: Any,
     requested_target_rad: float,
-) -> tuple[float, list[float]]:
+) -> tuple[float, float, list[float]]:
+    """Bisect the disengage jog that leaves the door on its requested angle.
+
+    Correcting the angle by nudging the live door had to perturb the panel
+    contact to learn anything, and every nudge moved the predicted release by a
+    couple of degrees in either direction, so the loop chased its own noise. The
+    jog length reaches the same range monotonically and can be searched inside a
+    scratch rollout, which leaves the door untouched until the one withdrawal
+    that is actually executed.
+    """
     low, high = DOOR_EXPERT_FINAL_RANGE_RAD
-    feedback_target = float(
+    release_target = float(
         np.clip(
             requested_target_rad,
             low + DOOR_RELEASE_FEEDBACK_MARGIN_RAD,
             high - DOOR_RELEASE_FEEDBACK_MARGIN_RAD,
         )
     )
-    predictions: list[float] = []
-    for iteration in range(DOOR_RELEASE_FEEDBACK_ITERATIONS):
-        predicted = _predict_door_release_angle(env, arm)
-        predictions.append(predicted)
-        correction = feedback_target - predicted
-        if abs(correction) <= DOOR_RELEASE_FEEDBACK_TOLERANCE_RAD:
-            break
-        current = joint_position(env, "microwave_right_door_joint")
-        _drive_door_arc(
-            env,
-            arm,
-            recorder,
-            f"door_release_feedback_{iteration}",
-            opening=correction > 0.0,
-            target_rad=float(np.clip(current + correction, low, high)),
-            step_m=0.0005,
-            max_steps=16,
-        )
-    return feedback_target, predictions
+    near_m, far_m = DOOR_DISENGAGE_DISTANCE_RANGE_M
+    near_angle = _predict_door_release_angle(env, arm, near_m)
+    far_angle = _predict_door_release_angle(env, arm, far_m)
+    predictions = [near_angle, far_angle]
+    if release_target <= near_angle:
+        return near_m, release_target, predictions
+    if release_target >= far_angle:
+        return far_m, release_target, predictions
+    for _ in range(DOOR_RELEASE_SEARCH_ITERATIONS):
+        middle_m = 0.5 * (near_m + far_m)
+        middle_angle = _predict_door_release_angle(env, arm, middle_m)
+        predictions.append(middle_angle)
+        if middle_angle < release_target:
+            near_m, near_angle = middle_m, middle_angle
+        else:
+            far_m, far_angle = middle_m, middle_angle
+    if abs(near_angle - release_target) <= abs(far_angle - release_target):
+        return near_m, release_target, predictions
+    return far_m, release_target, predictions
 
 
 def _follow_door_edge_reference(
@@ -1587,12 +1603,11 @@ def _open_door_expert(
         step_m=0.001,
         max_steps=24,
     )
-    release_feedback_target, release_predictions = _correct_door_release_angle(
-        env,
-        arm,
-        recorder,
-        sweep_target,
-    )
+    (
+        release_distance_m,
+        release_feedback_target,
+        release_predictions,
+    ) = _solve_door_release_distance(env, arm, sweep_target)
     sweep_end_angle = joint_position(env, "microwave_right_door_joint")
     disengage_angle = joint_position(env, "microwave_right_door_joint")
     _jog(
@@ -1600,7 +1615,7 @@ def _open_door_expert(
         recorder,
         "door_stage2_straight_disengage",
         _door_outward_normal(disengage_angle),
-        DOOR_DISENGAGE_DISTANCE_M,
+        release_distance_m,
         step_m=DOOR_DRAWER_JOG_STEP_M,
         frames=DOOR_DRAWER_JOG_FRAMES,
     )
@@ -1634,6 +1649,7 @@ def _open_door_expert(
         "requested_hook_transition_rad": hook_target,
         "requested_final_door_angle_rad": sweep_target,
         "release_feedback_target_rad": release_feedback_target,
+        "release_distance_m": release_distance_m,
         "predicted_release_angles_rad": release_predictions,
         "insert_residual_m": insert["reference_error_m"],
         "panel_contact_residual_m": panel_contact["reference_error_m"],

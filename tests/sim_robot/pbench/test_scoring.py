@@ -562,6 +562,15 @@ def test_resume_hash_and_score_aggregation(tmp_path: Path) -> None:
     assert not reusable_result(row, tmp_path, "changed")
     assert not reusable_result({**row, "schema": "so101-pbench-result-v1"}, tmp_path, "abc")
     assert not reusable_result({**row, "schema": "so101-pbench-result-v2"}, tmp_path, "abc")
+    traced = {**row, "physics_trace": {"directory": "physics/trial", "incomplete_step": False}}
+    assert not reusable_result(traced, tmp_path, "abc")
+    directory = tmp_path / "physics/trial"
+    directory.mkdir(parents=True)
+    for name in ("model.mjb", "trace.npz"):
+        (directory / name).write_bytes(b"recorded")
+    assert reusable_result(traced, tmp_path, "abc")
+    traced["physics_trace"]["incomplete_step"] = True
+    assert not reusable_result(traced, tmp_path, "abc")
     summary = build_summary(
         (("1-1", 1),), {"1-1_round1": row}, provider_id="openpi", checkpoint="/tmp/c"
     )

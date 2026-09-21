@@ -14,7 +14,9 @@ from tasks.common.robot_asset import SO101_MODEL_XML
 from tasks.common.scene_base import (
     CAMERA_HEIGHT,
     CAMERA_WIDTH,
+    NOSLIP_ITERATIONS,
     SKYBOX_TEXTURE_XML,
+    SLIDING_FRICTION,
     apply_common_model_config,
     rig_worldbody_xml,
     table_geom_xml,
@@ -84,6 +86,19 @@ DYNAMIC_COLLISION = (
     'friction="1 0.05 0.0001" solref="0.005 1" '
     'solimp="0.99 0.999 0.001" group="3" rgba="0.7 0.7 0.7 0.25"'
 )
+
+# Stable collision names from the pinned SO101 asset.  Explicit pairs below
+# change only gripper-to-container-wall contacts; object grasp contacts retain
+# the original six-dimensional friction model used by the training data.
+GRIPPER_COLLISION_GEOMS = (
+    "fixed_jaw_box1", "fixed_jaw_box2", "fixed_jaw_box3", "fixed_jaw_box4",
+    "fixed_jaw_box5", "fixed_jaw_box6", "fixed_jaw_box7",
+    "fixed_jaw_sph_tip1", "fixed_jaw_sph_tip2", "fixed_jaw_sph_tip3",
+    "fixed_jaw_mesh0", "moving_jaw_box1", "moving_jaw_box2",
+    "moving_jaw_box3", "moving_jaw_sph_tip1", "moving_jaw_sph_tip2",
+    "moving_jaw_sph_tip3", "moving_jaw_mesh0", "moving_jaw_mesh1",
+)
+BOX_WALL_SUFFIXES = ("left", "right", "front", "back")
 
 
 @dataclass(frozen=True)
@@ -251,6 +266,21 @@ def _block_xml(block: BlockInstance) -> str:
     </body>"""
 
 
+def _gripper_box_wall_pairs_xml(boxes: Sequence[BoxInstance]) -> str:
+    """Use ordinary tangential friction when a gripper withdraws past a rim."""
+    return "\n".join(
+        f'    <pair geom1="{gripper}" geom2="{box.name}_{wall}" condim="3" '
+        f'friction="{SLIDING_FRICTION} {SLIDING_FRICTION} 0.005 0.0005 0.0005" '
+        # The remaining values are the legacy effective values selected by the
+        # priority=1 gripper geoms before this pair was introduced.
+        'solref="0.01 1" '
+        'solimp="0.9 0.95 0.001 0.5 2"/>'
+        for box in boxes
+        for wall in BOX_WALL_SUFFIXES
+        for gripper in GRIPPER_COLLISION_GEOMS
+    )
+
+
 def scene_xml(
     model_name: str,
     boxes: Sequence[BoxInstance],
@@ -261,10 +291,11 @@ def scene_xml(
     world = "\n".join(
         [*(_box_xml(box) for box in boxes), *(_block_xml(b) for b in blocks)]
     )
+    contact_pairs = _gripper_box_wall_pairs_xml(boxes)
     return f"""
 <mujoco model="{model_name}">
   <option timestep="{DESK_PHYSICS_TIMESTEP_S}" gravity="0 0 -9.81" integrator="implicitfast"
-          cone="elliptic" impratio="10" noslip_iterations="5"/>
+          cone="elliptic" impratio="10" noslip_iterations="{NOSLIP_ITERATIONS}"/>
   <compiler angle="radian"/>
   <include file="{ROBOT_XML.resolve()}"/>
   <asset>
@@ -280,6 +311,9 @@ def scene_xml(
 {table_geom_xml()}
 {world}
   </worldbody>
+  <contact>
+{contact_pairs}
+  </contact>
 </mujoco>
 """
 

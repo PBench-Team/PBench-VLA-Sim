@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "limitations": [
+    "The two terminal cases restore positions from the 30k run, set velocity to zero, and do not reconstruct policy controls or solver warmstart.",
+    "The handle case is frame 151 of archived successful expert episode 000000; it is a real handle contact pose, not the unrecorded 3-2 policy stall pose."
+  ],
+  "terminal_cases": [
+    {
+      "id": "3-2_round2",
+      "task_id": "3-2",
+      "load_direction_world": [0.0, 0.0, -1.0],
+      "initial_layout": {
+        "microwave": {
+          "position_m": [-0.01356703, 0.406, 0.077523112],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "tiramisu": {
+          "position_m": [-0.13, 0.195, 0.01185142],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 0.0,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      },
+      "terminal_state": {
+        "robot_qpos_rad": [0.02169130255934411, -0.3018559542288072, 0.5343559838093004, 0.8811296949284266, -1.0761995177714982, -0.17446247457760028],
+        "tiramisu": {
+          "position_m": [-0.13, 0.195, 0.01135079567704812],
+          "quaternion_wxyz": [1.0, 1.9215870202512744e-14, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 0.00014432598599991173,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.206486175431545
+        }
+      }
+    },
+    {
+      "id": "3-3_round3",
+      "task_id": "3-3",
+      "load_direction_world": [0.0, 0.0, 1.0],
+      "initial_layout": {
+        "microwave": {
+          "position_m": [-0.07356703, 0.406, 0.077523112],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "tiramisu": {
+          "position_m": [0.18, 0.325, 0.01185142],
+          "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 2.6179938779914944,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      },
+      "terminal_state": {
+        "robot_qpos_rad": [0.005333292367899927, -0.5145261429658701, 1.0552704745962154, -0.1638650977794899, -2.0643612381451475, 0.3969184014697117],
+        "tiramisu": {
+          "position_m": [0.18, 0.325, 0.01135079567704812],
+          "quaternion_wxyz": [1.0, 1.3167370542350339e-14, 0.0, 0.0]
+        },
+        "mechanisms": {
+          "door_angle_rad": 0.6664320539457754,
+          "drawer_extension_m": 0.0,
+          "knob_angle_rad": -1.5707963267948966
+        }
+      }
+    }
+  ],
+  "handle_down_reference": {
+    "source": "microwave episode_000000 frame 151, door_moving_jaw_hook_pull_0",
+    "robot_qpos_rad": [0.15739765763282776, -0.11336322128772736, 0.5736539363861084, 0.6544517278671265, -4.991186142433435e-05, 0.40117913484573364],
+    "robot_ctrl_rad": [0.1578979343175888, -0.117972232401371, 0.5758187770843506, 0.6586955785751343, -7.068333798088133e-05, 0.4014280140399933],
+    "door_angle_rad": -7.146540891561318e-05,
+    "expected_contact": ["moving_jaw_mesh1", "microwave_door_part_028_collision"],
+    "load_direction_world": [0.0, 0.0, -1.0]
+  }
+}

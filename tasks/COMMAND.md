@@ -68,7 +68,7 @@ env MUJOCO_GL=egl uv run --locked python -m tasks.collection collect \
   --microwave-evidence-root "$MW_EVIDENCE" \
   --max-workers 10 \
   --expert-hz 50 \
-  --dataset-fps 25
+  --dataset-fps 50
 ```
 
 用 `--task desk01`、`--task microwave`、`--task tic_tac_toe` 或 `--task toaster` 可只采一个

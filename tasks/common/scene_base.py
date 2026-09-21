@@ -41,6 +41,11 @@ SKYBOX_TEXTURE_XML = (
 # 不能统一写成同一个数值。这里只统一滑动摩擦，扭转与滚动保持各资产自己的取值。
 SLIDING_FRICTION = 0.6
 
+# Preserve the legacy global solver setting used to collect the training data.
+# Individual task assets may narrow a known problematic contact pair.
+NOSLIP_ITERATIONS = 5
+CONTACT_PHYSICS_VERSION = "so101-contact-v5-local-toaster-fixed-jaw-release"
+
 CAMERA_WIDTH = 640
 CAMERA_HEIGHT = 480
 

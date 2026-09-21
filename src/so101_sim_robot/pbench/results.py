@@ -21,6 +21,17 @@ def reusable_result(
     trial_hash: str,
 ) -> bool:
     path = result.get("video_path")
+    physics = result.get("physics_trace")
+    if physics is not None:
+        directory = physics.get("directory")
+        if not isinstance(directory, str) or physics.get("incomplete_step"):
+            return False
+        if any(
+            not (output_dir / directory / name).is_file()
+            or (output_dir / directory / name).stat().st_size == 0
+            for name in ("model.mjb", "trace.npz")
+        ):
+            return False
     return bool(
         result.get("schema") == RESULT_SCHEMA
         and result.get("status") == "completed"

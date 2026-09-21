@@ -14,8 +14,10 @@ from tasks.common.robot_asset import SO101_MODEL_XML
 from tasks.common.scene_base import (
     CAMERA_HEIGHT,
     CAMERA_WIDTH,
+    NOSLIP_ITERATIONS,
     ROBOT_JOINT_NAMES,
     SKYBOX_TEXTURE_XML,
+    SLIDING_FRICTION,
     apply_common_model_config,
     rig_worldbody_xml,
     table_geom_xml,
@@ -83,6 +85,17 @@ TOASTER_SLOT_COLLISION_ASSETS = (
     "top_cover",
     "bread_slot_guide",
 )
+# The recorded 2-1_round2 policy stall has both geoms below in sustained
+# contact with top-cover part 032. Apply the release rule across the whole cover
+# so it does not depend on one sampled pose or convex-decomposition index. A
+# broader all-gripper rule caused more archived-action regressions, while
+# restoring moving-jaw cover contacts to 6D did not reproduce the abnormal
+# moment or friction-cone violation.
+TOASTER_RELEASE_ROBOT_GEOMS = (
+    "fixed_jaw_box3",
+    "fixed_jaw_mesh0",
+)
+TOASTER_RELEASE_ASSETS = ("top_cover",)
 TOASTER_UPPER_ASSEMBLY_OFFSET_Z_M = 0.030
 BREAD_BOX_OPENING_HALF_Y_M = 0.039
 # Both meshes put their cavity floor on their own z origin, over 3031 mm^2.
@@ -456,6 +469,25 @@ def _generated_static_collision_xml() -> str:
     return "\n".join(geoms)
 
 
+def _robot_top_cover_release_pairs_xml() -> str:
+    """Remove NoSlip torsion/rolling only for gripper-to-top-cover contact."""
+
+    targets = tuple(
+        geom
+        for asset_name in TOASTER_RELEASE_ASSETS
+        for geom in toaster_static_collision_geom_names(asset_name)
+    )
+    return "\n".join(
+        f'    <pair geom1="{robot}" geom2="{surface}" condim="3" '
+        # Preserve the legacy effective priority=1 gripper contact values.
+        f'friction="{SLIDING_FRICTION} {SLIDING_FRICTION} 0.005 0.0005 0.0005" '
+        'solref="0.01 1" '
+        'solimp="0.9 0.95 0.001 0.5 2"/>'
+        for robot in TOASTER_RELEASE_ROBOT_GEOMS
+        for surface in targets
+    )
+
+
 def _toaster_xml(scene: ToasterScene) -> str:
     x, y = scene.toaster_center_xy_m
     pivot = ROCKER_PIVOT_M
@@ -629,7 +661,7 @@ def scene_xml(model_name: str, scene: ToasterScene) -> str:
   <size memory="{MUJOCO_ARENA_MEMORY}"/>
   <option timestep="{PHYSICS_TIMESTEP_S}" gravity="0 0 -9.81"
           integrator="implicitfast" cone="elliptic" impratio="10"
-          noslip_iterations="5"/>
+          noslip_iterations="{NOSLIP_ITERATIONS}"/>
   <compiler angle="radian"/>
   <include file="{ROBOT_XML.resolve()}"/>
   <asset>
@@ -653,6 +685,7 @@ def scene_xml(model_name: str, scene: ToasterScene) -> str:
     <exclude body1="toaster" body2="toaster_slider"/>
     <exclude body1="toaster" body2="toaster_left_button"/>
     <exclude body1="toaster" body2="toaster_right_button"/>
+{_robot_top_cover_release_pairs_xml()}
   </contact>
   <equality>
     <joint name="toaster_left_button_rocker_coupling"
@@ -725,6 +758,8 @@ __all__ = [
     "SLIDER_RECESS_Z_M",
     "SLIDER_SHOE_Z_M",
     "TILTED_TOASTER_BREAD_Z_M",
+    "TOASTER_RELEASE_ASSETS",
+    "TOASTER_RELEASE_ROBOT_GEOMS",
     "TOASTER_SLOT_COLLISION_ASSETS",
     "TOASTER_SLOT_FLOOR_TOP_Z_M",
     "TOASTER_STATIC_COLLISION_ASSETS",

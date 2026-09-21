@@ -33,6 +33,7 @@ from so101_sim_robot.providers.registry import load_provider
 from so101_sim_robot.runtime.broker import InferenceBroker
 from so101_sim_robot.runtime.supervisor import WorkerSupervisor
 from so101_sim_robot.simulation.video import VIDEO_CONTRACT
+from tasks.common.scene_base import CONTACT_PHYSICS_VERSION
 
 RUN_SCHEMA = "so101-pbench-run-v1"
 PLAN_SCHEMA = "so101-pbench-plan-v1"
@@ -269,6 +270,7 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
         "inference_seed": int(args.inference_seed),
         "home_tolerances_rad": list(args.home_tolerances_rad),
         "max_duration_s": args.max_duration_s,
+        "record_physics": bool(getattr(args, "record_physics", False)),
     }
     output_root = Path(deployment["output_root"])
     output_dir = (
@@ -354,6 +356,7 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
         }
         video_contract = {**VIDEO_CONTRACT, "fps": control["control_hz"]}
         immutable = {
+            "contact_physics_version": CONTACT_PHYSICS_VERSION,
             "suite_id": SUITE_ID,
             "provider_id": args.provider,
             "checkpoint": str(prepared.checkpoint),
@@ -382,6 +385,7 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
                     "round": round_id,
                     "trial_hash": canonical_sha256(
                         {
+                            "contact_physics_version": CONTACT_PHYSICS_VERSION,
                             "task_id": task_id,
                             "round": round_id,
                             "rule": selected_rules[f"{task_id}_round{round_id}"],

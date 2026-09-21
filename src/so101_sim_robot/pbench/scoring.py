@@ -543,6 +543,7 @@ def auto_home(
     control_hz: int = 25,
     capture: Callable[[], None] | None = None,
     on_command: Callable[[np.ndarray], None] | None = None,
+    step: Callable[[int], None] | None = None,
 ) -> dict[str, Any]:
     home_array = np.asarray(home, dtype=np.float64).reshape(6)
     hold_frames = frames_for_25hz_duration(HOME_HOLD_FRAMES, control_hz)
@@ -559,7 +560,10 @@ def auto_home(
         scene.data.ctrl[scene.arm.aids] = np.clip(command, scene.arm.lo, scene.arm.hi)
         if on_command is not None:
             on_command(command.copy())
-        advance_physics(scene.model, scene.data, physics_steps)
+        if step is None:
+            advance_physics(scene.model, scene.data, physics_steps)
+        else:
+            step(physics_steps)
         interpolation_frames += 1
         if capture is not None:
             capture()
@@ -573,7 +577,10 @@ def auto_home(
         )
         if on_command is not None:
             on_command(home_array.copy())
-        advance_physics(scene.model, scene.data, physics_steps)
+        if step is None:
+            advance_physics(scene.model, scene.data, physics_steps)
+        else:
+            step(physics_steps)
         follow_frames += 1
         if capture is not None:
             capture()

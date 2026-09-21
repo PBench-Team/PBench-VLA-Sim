@@ -1,0 +1,153 @@
+{
+  "task_id": "1-3",
+  "initial_layout": {
+    "boxes": [
+      {
+        "id": "small_red",
+        "size": "small",
+        "color": "red",
+        "pose": {
+          "position_m": [
+            -0.06,
+            0.28,
+            0.0
+          ],
+          "quaternion_wxyz": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "id": "small_blue",
+        "size": "small",
+        "color": "blue",
+        "pose": {
+          "position_m": [
+            0.14,
+            0.22,
+            0.0
+          ],
+          "quaternion_wxyz": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    ],
+    "blocks": [
+      {
+        "id": "red_cube",
+        "shape": "cube",
+        "color": "red",
+        "pose": {
+          "position_m": [
+            -0.16,
+            0.165,
+            0.015
+          ],
+          "quaternion_wxyz": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "id": "yellow_cube",
+        "shape": "cube",
+        "color": "yellow",
+        "pose": {
+          "position_m": [
+            -0.08,
+            0.125,
+            0.015
+          ],
+          "quaternion_wxyz": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "id": "blue_cube",
+        "shape": "cube",
+        "color": "blue",
+        "pose": {
+          "position_m": [
+            0.1,
+            0.105,
+            0.015
+          ],
+          "quaternion_wxyz": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    ]
+  },
+  "final_state": {
+    "robot_qpos_rad": [
+      -0.2478483218030783,
+      0.7363281649514094,
+      -0.8970986837155248,
+      1.637408923790524,
+      -0.16517553873206897,
+      -0.17445380308305014
+    ],
+    "bodies": {
+      "red_cube": {
+        "position_m": [
+          -0.0720846941215074,
+          0.2929661835575245,
+          0.019999375684943258
+        ],
+        "quaternion_wxyz": [
+          0.9994693218733515,
+          -1.4927666623344234e-05,
+          -5.837272879614164e-06,
+          0.032574136628823865
+        ]
+      },
+      "yellow_cube": {
+        "position_m": [
+          -0.08,
+          0.125,
+          0.01499937567704811
+        ],
+        "quaternion_wxyz": [
+          1.0,
+          8.646606047349732e-15,
+          0.0,
+          0.0
+        ]
+      },
+      "blue_cube": {
+        "position_m": [
+          0.1,
+          0.105,
+          0.014999375677048116
+        ],
+        "quaternion_wxyz": [
+          1.0,
+          8.435018313866418e-15,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "mechanisms": {}
+  },
+  "source": "20260919100614_30000_h25/jobs/1-3_round1/result.json",
+  "note": "Pose-only reconstruction of the blocked terminal state, not an exact original rollout. Velocities and warmstart were not saved."
+}

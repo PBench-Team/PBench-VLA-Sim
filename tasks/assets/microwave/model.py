@@ -14,7 +14,9 @@ from tasks.common.robot_asset import SO101_MODEL_XML
 from tasks.common.scene_base import (
     CAMERA_HEIGHT,
     CAMERA_WIDTH,
+    NOSLIP_ITERATIONS,
     SKYBOX_TEXTURE_XML,
+    SLIDING_FRICTION,
     apply_common_model_config,
     rig_worldbody_xml,
     table_geom_xml,
@@ -66,6 +68,36 @@ DRAWER_PARTS = ("drawer",)
 DOOR_PARTS = ("door",)
 LEVER_PARTS = ("lever_knob",)
 COLLISION_PARTS = STATIC_PARTS + DRAWER_PARTS + DOOR_PARTS + LEVER_PARTS
+
+# The gripper geoms use condim=6 for object grasps.  Keep that behavior on the
+# tiramisu, drawer and lever, but use ordinary tangential contact when these
+# same geoms rub across the door or the cabinet's upper front lip.  camera_box*
+# belongs to the same priority=1 collision class and can hit the lip while the
+# arm withdraws, so it is included in this microwave-local rule.
+MICROWAVE_RELEASE_ROBOT_GEOMS = (
+    "fixed_jaw_box1",
+    "fixed_jaw_box2",
+    "fixed_jaw_box3",
+    "fixed_jaw_box4",
+    "fixed_jaw_box5",
+    "fixed_jaw_box6",
+    "fixed_jaw_box7",
+    "fixed_jaw_sph_tip1",
+    "fixed_jaw_sph_tip2",
+    "fixed_jaw_sph_tip3",
+    "fixed_jaw_mesh0",
+    "moving_jaw_box1",
+    "moving_jaw_box2",
+    "moving_jaw_box3",
+    "moving_jaw_sph_tip1",
+    "moving_jaw_sph_tip2",
+    "moving_jaw_sph_tip3",
+    "moving_jaw_mesh0",
+    "moving_jaw_mesh1",
+    "camera_box1",
+    "camera_box2",
+)
+MICROWAVE_RELEASE_ASSETS = ("top", "door")
 
 STATIC_COLLISION = (
     'contype="1" conaffinity="1" condim="3" '
@@ -189,6 +221,27 @@ def _group_collision_geoms(
     )
 
 
+def _robot_surface_release_pairs_xml() -> str:
+    """Remove torsional/rolling constraints on robot-to-door/upper-shell contact."""
+
+    targets = tuple(
+        geom
+        for asset_name in MICROWAVE_RELEASE_ASSETS
+        for geom in collision_geom_names(asset_name)
+    )
+    return "\n".join(
+        f'    <pair geom1="{robot}" geom2="{target}" condim="3" '
+        f'friction="{SLIDING_FRICTION} {SLIDING_FRICTION} 0.005 0.0005 0.0005" '
+        # Preserve the priority=1 gripper impedance.  The shorter time constant
+        # matches the microwave surface and expels the archived 2.8 mm overlap;
+        # changing only condim leaves that deeply interlocked snapshot trapped.
+        'solref="0.005 1" '
+        'solimp="0.9 0.95 0.001 0.5 2"/>'
+        for robot in MICROWAVE_RELEASE_ROBOT_GEOMS
+        for target in targets
+    )
+
+
 def assembly_xml(pose: MicrowavePose = DEFAULT_POSE) -> str:
     """Return the fixed appliance layout and its three articulated mechanisms."""
 
@@ -274,7 +327,7 @@ def scene_xml(
 <mujoco model="{model_name}">
   <option timestep="{PHYSICS_TIMESTEP_S}" gravity="0 0 -9.81"
           integrator="implicitfast" cone="elliptic" impratio="10"
-          noslip_iterations="5"/>
+          noslip_iterations="{NOSLIP_ITERATIONS}"/>
   <compiler angle="radian"/>
   <include file="{ROBOT_XML.resolve()}"/>
   <asset>
@@ -296,6 +349,7 @@ def scene_xml(
     <exclude body1="microwave" body2="microwave_drawer"/>
     <exclude body1="microwave" body2="microwave_right_door"/>
     <exclude body1="microwave" body2="microwave_lever"/>
+{_robot_surface_release_pairs_xml()}
   </contact>
 </mujoco>
 """
@@ -381,6 +435,8 @@ __all__ = [
     "LEVER_RANGE_RAD",
     "LEVER_UPPER_SITE_AT_RIGHT_M",
     "LEVER_VERTICAL_RAD",
+    "MICROWAVE_RELEASE_ASSETS",
+    "MICROWAVE_RELEASE_ROBOT_GEOMS",
     "MICROWAVE_ROOT_POSITION_M",
     "TIRAMISU_HALF_SIZE_M",
     "TIRAMISU_INITIAL_CENTER_M",

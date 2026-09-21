@@ -181,6 +181,7 @@ def test_explicit_scene_instances_compile(
         assert scene.kind == expected_kind
         assert scene.model.nq > 0
         assert scene.model.opt.timestep == pytest.approx(0.001)
+        assert scene.model.opt.noslip_iterations == 5
         geom = int(scene.model.geom("table").id)
         assert tuple(scene.model.geom_rgba[geom]) == pytest.approx(
             table_rgba_for_task(task_id)

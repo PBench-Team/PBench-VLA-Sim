@@ -33,12 +33,16 @@ BOARD_CENTER_XY_BY_POSITION: dict[BoardPosition, tuple[float, float]] = {
 }
 ACTIVE_YAW_RANGE_RAD = (-pi / 4.0, pi / 4.0)
 MAX_ACTIVE_SAMPLING_ATTEMPTS = 128
-TABLE_EDGE_CLEARANCE_M = 0.090
+# pbench 1-1 把活动物块放在 y=0.095、|x|=0.06 处，旧的 90 mm 近边留白与 80 mm
+# 中线留白都把这些位姿排除在采样区之外，评测点因此落在训练分布以外。两个留白按
+# 45° 时的最大投影半径（21.2 mm）加 10 mm 余量重新取值，使整个 yaw 区间都覆盖到
+# 评测位姿；参见 tests/test_tic_tac_toe_scene.py 的覆盖断言。
+TABLE_EDGE_CLEARANCE_M = 0.060
 # 桌面左右两侧只保留 20 mm，把活动物块的采样区沿 x 轴扩到贴近边缘；靠近机器人的
-# 近边与远边仍按 TABLE_EDGE_CLEARANCE_M 留 90 mm。
+# 近边与远边按 TABLE_EDGE_CLEARANCE_M 留 60 mm。
 TABLE_SIDE_CLEARANCE_M = 0.020
 ACTIVE_BOARD_GAP_M = 0.010
-ACTIVE_CENTERLINE_GAP_M = 0.080
+ACTIVE_CENTERLINE_GAP_M = 0.050
 # 颜色决定默认区域，但每个 episode 有 10% 的概率落到对侧区域，让策略不能只靠
 # 物块出现在哪一半桌面来推断颜色。
 CROSS_ZONE_PROBABILITY = 0.10

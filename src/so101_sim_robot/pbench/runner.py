@@ -148,6 +148,11 @@ def run_trial(
     final_video = output_dir / "videos" / f"{trial_id}.mp4"
     scene = None
     video = None
+    physics_trace = None
+    physics_trace_result = None
+    trace_frame = 0
+    trace_phase = "policy"
+    trace_action = None
     caught: Exception | None = None
     frame = 0
     inference_calls = 0
@@ -167,6 +172,19 @@ def run_trial(
     home = np.asarray(ROBOT_INITIAL_QPOS_RAD, dtype=np.float64)
     tolerances = np.asarray(control["home_tolerances_rad"], dtype=np.float64)
     skip_remaining: str | None = None
+
+    def step(steps: int) -> None:
+        nonlocal trace_frame
+        if physics_trace is not None:
+            physics_trace.begin(
+                scene.data, frame=trace_frame + 1, prompt=prompt["id"],
+                phase=trace_phase, steps=steps, raw_action=trace_action,
+            )
+        advance_physics(scene.model, scene.data, steps)
+        trace_frame += 1
+        if physics_trace is not None:
+            physics_trace.end(scene.data)
+
     try:
         scene = make_scene(task_id, layout)
         if not math.isclose(float(scene.model.opt.timestep), 0.001, abs_tol=1e-12):
@@ -188,6 +206,12 @@ def run_trial(
         temporary_video.unlink(missing_ok=True)
         video = CompositeVideoWriter(temporary_video, fps=control_hz)
         video.capture(scene.env)
+        if control.get("record_physics", False):
+            from so101_sim_robot.simulation.physics_trace import PhysicsTrace
+
+            physics_trace = PhysicsTrace(
+                scene.model, scene.arm, output_dir / "physics" / trial_id
+            )
 
         for prompt in rule["prompts"]:
             if skip_remaining is not None:
@@ -263,6 +287,7 @@ def run_trial(
             return_method = "none"
             auto_home_result = None
             chunk_index = 0
+            trace_phase = "policy"
             while frame - prompt_start_frame < max_frames:
                 observation, diagnostic = observation_builder.build(prompt["text"])
                 preprocess_ms.append(float(diagnostic["preprocess_ms"]))
@@ -305,7 +330,8 @@ def run_trial(
                     if eef_controller is not None:
                         eef_controller.commit(command)
                     scene.data.ctrl[scene.arm.aids] = command
-                    advance_physics(scene.model, scene.data, physics_steps)
+                    trace_action = action
+                    step(physics_steps)
                     frame += 1
                     video.capture(scene.env)
                     tracker.observe(prompt["id"], frame, scene.evaluate)
@@ -322,12 +348,14 @@ def run_trial(
             policy_end_frame = frame
             policy_frames = frame - prompt_start_frame
             if return_method == "none":
+                trace_phase, trace_action = "auto_home", None
                 auto_home_result = auto_home(
                     scene,
                     home,
                     tolerances,
                     control_hz=control_hz,
                     capture=lambda: video.capture(scene.env),
+                    **({"step": step} if physics_trace is not None else {}),
                 )
                 frame += int(
                     auto_home_result["interpolation_frames"]
@@ -342,8 +370,9 @@ def run_trial(
                     else "timeout_auto_home_failed"
                 )
 
+            trace_phase, trace_action = "settle", None
             for _ in range(settle_frames):
-                advance_physics(scene.model, scene.data, physics_steps)
+                step(physics_steps)
                 frame += 1
                 video.capture(scene.env)
             terminal_eval_frame = frame
@@ -381,6 +410,12 @@ def run_trial(
     except Exception as error:  # noqa: BLE001 - infrastructure errors are recorded before aborting.
         caught = error
     finally:
+        if physics_trace is not None:
+            try:
+                physics_trace_result = physics_trace.close()
+                physics_trace_result["directory"] = f"physics/{trial_id}"
+            except Exception as error:  # noqa: BLE001 - persist failures like video errors.
+                caught = caught or error
         if video is not None:
             try:
                 video.close()
@@ -417,6 +452,7 @@ def run_trial(
         "initial_state": initial_state,
         "final_state": final_state,
         "video_path": video_path,
+        "physics_trace": physics_trace_result,
         "video_layout": VIDEO_LAYOUT,
         "control_hz": control_hz,
         "video_frames": 0 if video is None else video.frames,

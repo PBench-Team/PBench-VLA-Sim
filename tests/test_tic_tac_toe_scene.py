@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from tasks.tic_tac_toe.layout import (
     TABLE_EDGE_CLEARANCE_M,
     TABLE_SIDE_CLEARANCE_M,
     active_zone,
+    active_zone_bounds,
     board_to_world_xy,
     cell_local_bounds,
     cell_local_center,
@@ -72,8 +74,8 @@ def test_layout_resamples_only_active_position_within_the_same_zone() -> None:
         "right_rear": (0.100, 0.300),
     }
     assert ACTIVE_BOARD_GAP_M == 0.010
-    assert ACTIVE_CENTERLINE_GAP_M == 0.080
-    assert TABLE_EDGE_CLEARANCE_M == 0.090
+    assert ACTIVE_CENTERLINE_GAP_M == 0.050
+    assert TABLE_EDGE_CLEARANCE_M == 0.060
     assert TABLE_SIDE_CLEARANCE_M == 0.020
     assert CROSS_ZONE_PROBABILITY == 0.10
     state = load_states()[123]
@@ -317,3 +319,30 @@ def test_full_footprint_requires_half_millimeter_cell_margin() -> None:
         corners_world = board_to_world_xy(instance.board, corners_local)
         assert footprint_inside_cell(instance.board, corners_world, 4) is expected
     assert CELL_SUCCESS_MARGIN_M == 0.0005
+
+
+def test_active_sampling_zone_covers_every_pbench_1_1_piece_pose() -> None:
+    """The collection zone must contain the poses 1-1 actually evaluates.
+
+    pbench places the active cube at y=0.095 and |x|=0.06, both of which the
+    original near-edge and centerline clearances excluded, so the benchmark asked
+    for generalisation to positions no episode ever sampled.
+    """
+    layouts = json.loads(
+        Path("configs/so101-sim-robot/pbench_layouts.template.json").read_text()
+    )
+    poses = [
+        np.asarray(piece["pose"]["position_m"][:2], dtype=float)
+        for layout in layouts["trials"]["1-1"].values()
+        for piece in layout["pieces"]
+        if piece["initial_cell"] is None
+    ]
+    assert len(poses) == 3
+    margin_m = 0.010
+    for pose in poses:
+        zone = "left" if pose[0] < 0.0 else "right"
+        # Every yaw the collection samples, not just the upright benchmark pose.
+        for yaw in np.linspace(*ACTIVE_YAW_RANGE_RAD, 9):
+            low, high = active_zone_bounds(zone, float(yaw))
+            assert np.all(pose >= low + margin_m), (pose, yaw, low)
+            assert np.all(pose <= high - margin_m), (pose, yaw, high)
