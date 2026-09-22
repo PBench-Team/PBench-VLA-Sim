@@ -918,9 +918,9 @@ def _run_bounded_tasks(
     max_workers: int,
 ) -> dict[str, Any]:
     """Submit at most seven tasks and stop new submissions after a hard failure."""
-    if max_workers != MAX_PARALLEL_TASKS:
+    if not 1 <= max_workers <= MAX_PARALLEL_TASKS:
         raise ValueError(
-            f"Microwave collection requires max_workers={MAX_PARALLEL_TASKS}"
+            f"max_workers must be in [1, {MAX_PARALLEL_TASKS}]"
         )
     pending_requests = iter(requests)
     results: dict[str, dict[str, Any]] = {}
@@ -1056,11 +1056,17 @@ def _validated_evidence_root(
         if check_passed is not True and not allow_failed_checks:
             raise RuntimeError(f"validate-v2 {check_name} is not true")
     parallelism = report.get("parallelism")
-    if not isinstance(parallelism, dict) or any(
-        parallelism.get(field) != MAX_PARALLEL_TASKS
-        for field in ("requested_max_workers", "actual_workers")
+    if not isinstance(parallelism, dict):
+        raise ValueError("validate-v2 parallelism must be an object")
+    requested_workers = parallelism.get("requested_max_workers")
+    actual_workers = parallelism.get("actual_workers")
+    if (
+        type(requested_workers) is not int
+        or not 1 <= requested_workers <= MAX_PARALLEL_TASKS
+        or type(actual_workers) is not int
+        or actual_workers != requested_workers
     ):
-        raise ValueError("validate-v2 report must record requested/actual workers as 7")
+        raise ValueError("validate-v2 requested/actual workers must match and be in [1, 7]")
 
     manifest_path = evidence_root / "suite_manifest.json"
     try:
@@ -1076,7 +1082,7 @@ def _validated_evidence_root(
     expected_manifest = {
         "plan_schema": PLAN_SCHEMA,
         "case_count": S3_V2_SUITE_CASE_COUNT,
-        "parallel_workers": MAX_PARALLEL_TASKS,
+        "parallel_workers": requested_workers,
     }
     for check_name, expected in expected_manifest.items():
         if manifest.get(check_name) != expected:
@@ -1118,10 +1124,10 @@ def run_collection_preflight(
     expert_hz: int = 50,
     dataset_fps: int = DATASET_FPS,
 ) -> dict[str, Any]:
-    """Run eleven fully written one-episode preflights with seven workers."""
-    if max_workers != MAX_PARALLEL_TASKS:
+    """Run eleven fully written one-episode preflights with bounded parallelism."""
+    if not 1 <= max_workers <= MAX_PARALLEL_TASKS:
         raise ValueError(
-            f"Microwave collection requires max_workers={MAX_PARALLEL_TASKS}"
+            f"max_workers must be in [1, {MAX_PARALLEL_TASKS}]"
         )
     destination = Path(output_dir)
     _prepare_parallel_root(destination)
@@ -1162,6 +1168,7 @@ def collect_all_tasks(
     dataset_root: Path,
     *,
     evidence_root: Path | None = None,
+    work_root: Path | None = None,
     max_workers: int = MAX_PARALLEL_TASKS,
     save_preview: bool = True,
     allow_failed_strategy_validation: bool = False,
@@ -1169,18 +1176,24 @@ def collect_all_tasks(
     dataset_fps: int = DATASET_FPS,
 ) -> dict[str, Any]:
     """Collect eleven isolated shards in parallel, then deterministically merge."""
-    if max_workers != MAX_PARALLEL_TASKS:
+    if not 1 <= max_workers <= MAX_PARALLEL_TASKS:
         raise ValueError(
-            f"Microwave collection requires max_workers={MAX_PARALLEL_TASKS}"
+            f"max_workers must be in [1, {MAX_PARALLEL_TASKS}]"
         )
     destination = Path(dataset_root)
     if destination.exists():
         raise FileExistsError(f"{destination} already exists")
-    evidence_root, validation_report = _validated_evidence_root(
-        destination,
-        evidence_root=evidence_root,
-        allow_failed_checks=allow_failed_strategy_validation,
-    )
+    validation_report = None
+    if evidence_root is not None or work_root is None:
+        evidence_root, validation_report = _validated_evidence_root(
+            destination,
+            evidence_root=evidence_root,
+            allow_failed_checks=allow_failed_strategy_validation,
+        )
+    validated_source = evidence_root
+    if work_root is not None:
+        evidence_root = Path(work_root).resolve()
+    assert evidence_root is not None
     preflight_root = evidence_root / "preflight"
     shard_root = evidence_root / "shards"
     collection_report_path = evidence_root / "parallel_collection_report.json"
@@ -1210,25 +1223,26 @@ def collect_all_tasks(
         run_task_shard,
         max_workers=max_workers,
     )
-    strategy_validation = {
-        "path": str(evidence_root / "validation_report.json"),
-        "plan_schema": validation_report["plan_schema"],
-        "automatic_checks_passed": validation_report["automatic_checks_passed"],
-    }
-    if allow_failed_strategy_validation:
-        strategy_validation.update(
-            failed_checks_override=True,
-            label_checks_passed=validation_report["label_checks_passed"],
-            safety_checks_passed=validation_report["safety_checks_passed"],
-            execution_checks_passed=validation_report["execution_checks_passed"],
-        )
+    if validation_report is not None:
+        strategy_validation = {
+            "path": str(validated_source / "validation_report.json"),
+            "plan_schema": validation_report["plan_schema"],
+            "automatic_checks_passed": validation_report["automatic_checks_passed"],
+        }
+        if allow_failed_strategy_validation:
+            strategy_validation.update(
+                failed_checks_override=True,
+                label_checks_passed=validation_report["label_checks_passed"],
+                safety_checks_passed=validation_report["safety_checks_passed"],
+                execution_checks_passed=validation_report["execution_checks_passed"],
+            )
+        report["strategy_validation"] = strategy_validation
     report.update(
         gate="microwave_s3_v2_parallel_collection",
         preflight=preflight,
         evidence_root=str(evidence_root),
         shard_root=str(shard_root),
         dataset_root=str(destination),
-        strategy_validation=strategy_validation,
         expert_hz=expert_hz,
         dataset_fps=dataset_fps,
     )

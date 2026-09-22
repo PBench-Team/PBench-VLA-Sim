@@ -386,12 +386,14 @@ def test_preflight_builds_all_eleven_task_requests(
     assert report["automatic_checks_passed"] is True
 
     invalid = tmp_path / "invalid_preflight"
-    with pytest.raises(ValueError, match="max_workers=7"):
-        runner.run_collection_preflight(invalid, max_workers=6)
+    with pytest.raises(ValueError, match="max_workers must be in"):
+        runner.run_collection_preflight(invalid, max_workers=0)
     assert not invalid.exists()
 
 
+@pytest.mark.parametrize("workers", [1, 2, 7])
 def test_parallel_collection_merges_only_after_every_shard_passes(
+    workers,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -430,17 +432,17 @@ def test_parallel_collection_merges_only_after_every_shard_passes(
     validation_report = json.loads(
         (evidence_root / "validation_report.json").read_text()
     )
-    report = runner.collect_all_tasks(output)
+    report = runner.collect_all_tasks(output, max_workers=workers)
 
     assert len(captured["shards"]) == 11
     assert captured["output_dir"] == output
-    assert captured["merge_workers"] == 7
+    assert captured["merge_workers"] == workers
     assert preflight_calls == [
         (
             tmp_path
             / "artifacts/tasks/microwave/202608260100_diversity_s3_v2/preflight",
                 {
-                    "max_workers": 7,
+                    "max_workers": workers,
                     "save_preview": True,
                     "expert_hz": 50,
                     "dataset_fps": 50,
@@ -578,13 +580,13 @@ def test_collection_rejects_invalid_validate_v2_gate_without_writing(
             "parallelism",
             {"requested_max_workers": 6, "actual_workers": 7},
             ValueError,
-            "workers as 7",
+            "workers must match",
         ),
         (
             "parallelism",
             {"requested_max_workers": 7, "actual_workers": 6},
             ValueError,
-            "workers as 7",
+            "workers must match",
         ),
     ),
 )

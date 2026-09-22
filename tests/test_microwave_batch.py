@@ -257,7 +257,9 @@ def test_cli_all_uses_full_catalog_defaults(
     }
 
 
-def test_collect_cli_requires_and_forwards_the_frozen_parallel_contract(
+@pytest.mark.parametrize("workers", [1, 2, 7])
+def test_collect_cli_requires_and_forwards_the_worker_limit(
+    workers,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -285,14 +287,14 @@ def test_collect_cli_requires_and_forwards_the_frozen_parallel_contract(
             "--dataset-root",
             str(dataset_root),
             "--max-workers",
-            "7",
+            str(workers),
             "--allow-failed-strategy-validation",
         ]
     )
 
     assert captured == {
         "dataset_root": dataset_root,
-        "max_workers": 7,
+        "max_workers": workers,
         "allow_failed_strategy_validation": True,
     }
     assert json.loads(capsys.readouterr().out)["automatic_checks_passed"] is True
@@ -307,7 +309,7 @@ def test_collect_cli_requires_and_forwards_the_frozen_parallel_contract(
                 "--dataset-root",
                 str(dataset_root),
                 "--max-workers",
-                "6",
+                "0",
             ]
         )
     assert wrong_workers.value.code == 2
@@ -347,7 +349,9 @@ def test_formal_collection_cli_delegates_to_the_single_runner(
     }
 
 
-def test_preflight_cli_requires_seven_workers_and_forwards_output(
+@pytest.mark.parametrize("workers", [1, 2, 7])
+def test_preflight_cli_accepts_worker_limit_and_forwards_output(
+    workers,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -366,11 +370,11 @@ def test_preflight_cli_requires_seven_workers_and_forwards_output(
             "--output-dir",
             str(output_dir),
             "--max-workers",
-            "7",
+            str(workers),
         ]
     )
 
-    assert captured == {"output_dir": output_dir, "max_workers": 7}
+    assert captured == {"output_dir": output_dir, "max_workers": workers}
     assert json.loads(capsys.readouterr().out)["automatic_checks_passed"] is True
 
     with pytest.raises(SystemExit) as wrong_workers:
@@ -380,13 +384,15 @@ def test_preflight_cli_requires_seven_workers_and_forwards_output(
                 "--output-dir",
                 str(output_dir),
                 "--max-workers",
-                "6",
+                "0",
             ]
         )
     assert wrong_workers.value.code == 2
 
 
-def test_validate_v2_cli_requires_seven_workers_and_delegates(
+@pytest.mark.parametrize("workers", [1, 2, 7])
+def test_validate_v2_cli_accepts_worker_limit_and_delegates(
+    workers,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -405,11 +411,11 @@ def test_validate_v2_cli_requires_seven_workers_and_delegates(
             "--output-dir",
             str(output_dir),
             "--max-workers",
-            "7",
+            str(workers),
         ]
     )
 
-    assert captured == {"output_dir": output_dir, "max_workers": 7}
+    assert captured == {"output_dir": output_dir, "max_workers": workers}
     assert json.loads(capsys.readouterr().out)["automatic_checks_passed"] is True
     with pytest.raises(SystemExit) as wrong_workers:
         cli.main(
@@ -418,7 +424,7 @@ def test_validate_v2_cli_requires_seven_workers_and_delegates(
                 "--output-dir",
                 str(output_dir),
                 "--max-workers",
-                "6",
+                "0",
             ]
         )
     assert wrong_workers.value.code == 2

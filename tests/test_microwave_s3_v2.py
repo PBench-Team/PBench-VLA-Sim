@@ -191,12 +191,14 @@ def test_knob_regressions_are_exactly_mode_balanced_with_fixed_targets() -> None
         ] * 4
 
 
-def test_v2_validation_rejects_less_than_maximum_parallelism(tmp_path) -> None:
-    with pytest.raises(ValueError, match="requires seven workers"):
-        run_s3_v2_validation(tmp_path / "evidence", max_workers=6)
+def test_v2_validation_rejects_invalid_parallelism(tmp_path) -> None:
+    with pytest.raises(ValueError, match="max_workers must be in"):
+        run_s3_v2_validation(tmp_path / "evidence", max_workers=0)
 
 
+@pytest.mark.parametrize("workers", [1, 2, 7])
 def test_v2_validation_requests_all_task0_path_tempo_videos(
+    workers,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     captured = {}
@@ -221,7 +223,10 @@ def test_v2_validation_requests_all_task0_path_tempo_videos(
         }
 
     monkeypatch.setattr("tasks.microwave.s3_v2.run_parallel_probes", fake_parallel)
-    report = run_s3_v2_validation(tmp_path / "evidence", max_workers=7)
+    report = run_s3_v2_validation(tmp_path / "evidence", max_workers=workers)
+    assert captured["max_workers"] == workers
+    manifest = json.loads((tmp_path / "evidence/suite_manifest.json").read_text())
+    assert manifest["parallel_workers"] == workers
 
     assert report["automatic_checks_passed"] is True
     assert captured["video_path_tempo_task_ids"] == ("open_door",)

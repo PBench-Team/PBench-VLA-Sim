@@ -54,14 +54,6 @@ def collection_plan(
         else Path(work_root).resolve()
     )
     selected = _selected_tasks(tasks)
-    if "microwave" in selected and microwave_evidence_root is None:
-        raise ValueError(
-            "--microwave-evidence-root is required when collecting microwave"
-        )
-    if "microwave" in selected and max_workers < MICROWAVE_WORKERS:
-        raise ValueError(
-            f"microwave requires max_workers >= {MICROWAVE_WORKERS}"
-        )
     if (
         output_root == work_root
         or output_root in work_root.parents
@@ -120,15 +112,13 @@ def _collect_one(
         )
 
         assert MAX_PARALLEL_TASKS == MICROWAVE_WORKERS
-        assert microwave_evidence_root is not None
         return collect_all_tasks(
             output_dir,
             evidence_root=microwave_evidence_root,
-            max_workers=MAX_PARALLEL_TASKS,
+            work_root=work_dir,
+            max_workers=min(max_workers, MAX_PARALLEL_TASKS),
             save_preview=save_preview,
-            allow_failed_strategy_validation=(
-                allow_failed_microwave_validation
-            ),
+            allow_failed_strategy_validation=(allow_failed_microwave_validation),
             expert_hz=expert_hz,
             dataset_fps=dataset_fps,
         )
@@ -235,6 +225,11 @@ def collect_datasets(
     if dry_run:
         return plan
 
+    microwave_evidence_root = (
+        Path(plan["microwave_evidence_root"])
+        if plan["microwave_evidence_root"] is not None
+        else None
+    )
     output_root = Path(plan["output_root"])
     work_root = Path(plan["work_root"])
     for row in plan["tasks"]:
@@ -258,9 +253,7 @@ def collect_datasets(
                 dataset_fps=dataset_fps,
                 save_preview=save_preview,
                 microwave_evidence_root=microwave_evidence_root,
-                allow_failed_microwave_validation=(
-                    allow_failed_microwave_validation
-                ),
+                allow_failed_microwave_validation=(allow_failed_microwave_validation),
             )
         except Exception as error:  # noqa: BLE001 - preserve independent failures
             failures.append(

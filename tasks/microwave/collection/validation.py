@@ -531,9 +531,9 @@ def validate_collection_dataset(
     """Validate the complete formal 324-episode Microwave collection."""
 
     root = Path(root)
-    if max_workers != MAX_VALIDATION_WORKERS:
+    if not 1 <= max_workers <= MAX_VALIDATION_WORKERS:
         raise ValueError(
-            f"Microwave collection validation requires {MAX_VALIDATION_WORKERS} workers"
+            f"max_workers must be in [1, {MAX_VALIDATION_WORKERS}]"
         )
     metadata_errors: list[str] = []
     distribution_errors: list[str] = []

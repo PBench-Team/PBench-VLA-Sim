@@ -384,7 +384,9 @@ def _write_shard(root: Path, task_index: int) -> None:
     )
 
 
-def test_full_validator_uses_seven_workers_and_checks_trace_config(
+@pytest.mark.parametrize("workers", [1, 2, 7])
+def test_full_validator_respects_workers_and_checks_trace_config(
+    workers,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -397,10 +399,10 @@ def test_full_validator_uses_seven_workers_and_checks_trace_config(
         lambda _root, episode, *_args: calls.append(episode) or {},
     )
 
-    report = validate_collection_dataset(root)
+    report = validate_collection_dataset(root, max_workers=workers)
 
     assert report["passed"] is True
-    assert report["actual_workers"] == 7
+    assert report["actual_workers"] == workers
     assert len(calls) == TOTAL_EPISODES
     assert report["counts"]["training_videos"] == 972
     for task_id in (
@@ -417,7 +419,7 @@ def test_full_validator_uses_seven_workers_and_checks_trace_config(
     frames = json.loads(trace.read_text())
     del frames[0]["episode_config"]
     _write_json(trace, frames)
-    report = validate_collection_dataset(root)
+    report = validate_collection_dataset(root, max_workers=workers)
     assert report["passed"] is False
     assert report["failed_episode_count"] == 1
     assert "missing episode_config" in " ".join(report["episode_reports"][0]["errors"])

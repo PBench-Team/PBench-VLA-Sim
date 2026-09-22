@@ -87,21 +87,37 @@ def test_failed_task_checks_produce_nonzero_collection_result(
     ]
 
 
-def test_microwave_requires_explicit_validation_evidence(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="microwave-evidence-root"):
-        runner.collection_plan(tmp_path / "sim", tasks=["microwave"])
-
-
-def test_microwave_worker_requirement_is_validated_before_collection(
-    tmp_path: Path,
+def test_microwave_runs_without_historical_evidence(
+    tmp_path: Path, monkeypatch
 ) -> None:
-    with pytest.raises(ValueError, match="max_workers >= 7"):
-        runner.collection_plan(
-            tmp_path / "sim",
-            tasks=["microwave"],
-            max_workers=6,
-            microwave_evidence_root=tmp_path / "evidence",
-        )
+    from tasks.microwave.collection import runner as microwave
+
+    plan = runner.collect_datasets(tmp_path / "dry", dry_run=True)
+    assert plan["microwave_evidence_root"] is None
+    assert not (tmp_path / "dry").exists()
+
+    def fake_collect(output_dir, **kwargs):
+        assert kwargs["evidence_root"] is None
+        assert kwargs["work_root"] == tmp_path / "work" / "microwave"
+        return {"automatic_checks_passed": True}
+
+    monkeypatch.setattr(microwave, "collect_all_tasks", fake_collect)
+    report = runner.collect_datasets(
+        tmp_path / "sim", tasks=["microwave"], work_root=tmp_path / "work"
+    )
+    assert report["automatic_checks_passed"] is True
+
+
+@pytest.mark.parametrize("workers", [1, 2, 6, 7, 10])
+def test_microwave_respects_worker_cap(tmp_path: Path, monkeypatch, workers) -> None:
+    from tasks.microwave.collection import runner as microwave
+
+    def fake_collect(output_dir, **kwargs):
+        assert kwargs["max_workers"] == min(workers, 7)
+        return {"automatic_checks_passed": True}
+
+    monkeypatch.setattr(microwave, "collect_all_tasks", fake_collect)
+    runner.collect_datasets(tmp_path / "sim", tasks=["microwave"], max_workers=workers)
 
 
 def test_work_root_cannot_add_staging_directories_to_output_root(
@@ -147,3 +163,22 @@ def test_formal_entry_collects_toaster_with_the_frozen_tiered_policy(
     assert captured["verify_actions"] is True
     assert captured["dataset_fps"] == 50
     assert captured["expert_hz"] == 50
+
+
+def test_direct_microwave_collection_still_requires_preflight(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from tasks.microwave.collection import runner as microwave
+
+    def unexpected_validation(*args, **kwargs):
+        pytest.fail("direct collection must not read historical strategy reports")
+
+    def failing_preflight(output_dir, **kwargs):
+        assert output_dir == tmp_path / "work" / "preflight"
+        raise RuntimeError("preflight rejected")
+
+    monkeypatch.setattr(microwave, "_validated_evidence_root", unexpected_validation)
+    monkeypatch.setattr(microwave, "run_collection_preflight", failing_preflight)
+    with pytest.raises(RuntimeError, match="preflight rejected"):
+        microwave.collect_all_tasks(tmp_path / "dataset", work_root=tmp_path / "work")
+    assert not (tmp_path / "dataset").exists()

@@ -37,14 +37,22 @@ def _parser() -> argparse.ArgumentParser:
         choices=TASK_NAMES,
         help="task family to collect; repeat as needed (default: all four)",
     )
-    collect.add_argument("--max-workers", type=int, default=10)
+    collect.add_argument(
+        "--max-workers",
+        type=int,
+        default=10,
+        help=(
+            "per-task worker cap (default: 10); microwave caps at 7; "
+            "desk01 caps at 9, tic_tac_toe at 4, toaster at 24"
+        ),
+    )
     collect.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
     collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=50)
     collect.add_argument("--no-preview-videos", action="store_true")
     collect.add_argument(
         "--microwave-evidence-root",
         type=Path,
-        help="completed validate-v2 directory; required when collecting microwave",
+        help="optional validate-v2 directory for checking a changed strategy",
     )
     collect.add_argument(
         "--allow-failed-microwave-validation",

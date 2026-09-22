@@ -334,8 +334,8 @@ def run_s3_v2_validation(
     *,
     max_workers: int = MAX_PARALLEL_TASKS,
 ) -> dict[str, Any]:
-    if max_workers != MAX_PARALLEL_TASKS:
-        raise ValueError("Microwave S3 v2 validation requires seven workers")
+    if not 1 <= max_workers <= MAX_PARALLEL_TASKS:
+        raise ValueError(f"max_workers must be in [1, {MAX_PARALLEL_TASKS}]")
     configs, labels = build_s3_v2_cases()
     destination = default_output_dir() if output_dir is None else Path(output_dir)
     report = run_parallel_probes(
@@ -377,7 +377,7 @@ def run_s3_v2_validation(
         "knob_regression_mode_counts": KNOB_REGRESSION_MODE_COUNTS,
         "tiramisu_cases_per_side": TIRAMISU_CASES_PER_SIDE,
         "long_horizon_cases": LONG_HORIZON_CASES,
-        "parallel_workers": MAX_PARALLEL_TASKS,
+        "parallel_workers": max_workers,
     }
     (destination / "suite_manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",

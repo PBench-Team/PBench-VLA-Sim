@@ -9,8 +9,7 @@
 - v1 状态：`complete`，保留为历史数据和证据，不原地修改或与 v2 episode 混合。
 - v2 状态：`automatic_collection_complete_manual_review_pending`；324 条正式数据已独立重采、合并，
   最终 7-worker 自动验证通过。完成计划中的三视角人工抽检后才能标记 S3 v2 `complete`。
-- v2 并行：1131 项策略验证、11 项全写盘预检、正式 shard 调度和最终数据验证均固定为 7/7
-  worker，不允许逐任务串行运行。
+- 并行设置：策略验证、写盘预检、采集和最终验证均支持 1–7 worker；下述历史运行使用 7 worker。
 - v2 正式数据：`artifacts/datasets/sim/microwave/202608261740_real_quota_v2/`；采集与策略证据位于
   `artifacts/tasks/microwave/202608261740_diversity_s3_v2/`，恢复证据位于
   `artifacts/tasks/microwave/202608261943_collection_recovery_safety_retry/`。
@@ -108,22 +107,7 @@ v1 正式采集前的定向修复复验保存在
 
 ## 执行与门禁
 
-```bash
-MUJOCO_GL=egl uv run --locked python -m tasks.microwave validate-v2 \
-  --output-dir ../artifacts/tasks/microwave/<timestamp>_diversity_s3_v2 \
-  --max-workers 7
-
-MUJOCO_GL=egl uv run --locked python -m tasks.microwave collect \
-  --dataset-root ../artifacts/datasets/sim/microwave/<timestamp>_real_quota_v2 \
-  --max-workers 7
-```
-
-先以单个 7-worker 池完成 1131 项 v2 边界与联合随机验证。通过后，正式 CLI 自动以 7/7 worker
-完成 11 项 collection-profile 全写盘预检，再最多同时运行 7 个独立 task shard。不合格 attempt
-保留 trial 并按槽位补采；只有数据完整性失败停止派发新任务。11 个 shard 全部通过后才执行
-确定性合并和完整数据验证。
-验证和采集路径中的 `<timestamp>` 必须相同；正式 CLI 会在写入前校验同目录中的 1131 条前置
-验证证据。
+当前复现命令见 [`../COMMAND.md`](../COMMAND.md)。
 
 完成门禁为：324 个 parquet、324 个 expert trace、972 个三路训练视频及逐 episode checksum
 全部有效；任务、路径、节奏和连续分层配额完全匹配；每个任务/路径/节奏、旋钮 exact/varied

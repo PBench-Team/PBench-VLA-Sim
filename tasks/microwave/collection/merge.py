@@ -331,9 +331,9 @@ def merge_shards(
     """Merge all task shards, validate in parallel, and atomically publish."""
 
     output_dir = Path(output_dir)
-    if max_workers != MAX_VALIDATION_WORKERS:
+    if not 1 <= max_workers <= MAX_VALIDATION_WORKERS:
         raise ValueError(
-            f"Microwave shard merge requires {MAX_VALIDATION_WORKERS} workers"
+            f"max_workers must be in [1, {MAX_VALIDATION_WORKERS}]"
         )
     if output_dir.exists():
         raise FileExistsError(f"output already exists: {output_dir}")

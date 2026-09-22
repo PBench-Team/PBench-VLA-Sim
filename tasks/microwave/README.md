@@ -123,7 +123,7 @@ episode，最多 648 次 attempt。task0 至 task10 的成功配额依次为
 提拉米苏任务均覆盖 8 个 yaw 分层及初始/释放位置分层。v1 数据和证据保持只读历史版本，不与
 v2 episode 混合。
 
-正式采集前先在 87 使用 7/7 worker 执行 1131 项 v2 策略矩阵：
+策略变更后可在 87 执行 1131 项 v2 策略矩阵，支持 1–7 worker：
 
 ```bash
 MUJOCO_GL=egl uv run --locked python -m tasks.microwave validate-v2 \
@@ -131,24 +131,20 @@ MUJOCO_GL=egl uv run --locked python -m tasks.microwave validate-v2 \
   --max-workers 7
 ```
 
-正式采集只允许 7/7 worker。统一入口先并行执行 11 项各一条的全写盘预检；通过后动态调度
-11 个独立 task shard，全部通过后按 task index 和计划槽位合并，并以 7 worker 验证完整 324 条数据：
+定版策略可直接采集，支持 1–7 worker。统一入口先执行 11 项各一条的全写盘预检；通过后动态调度
+11 个独立 task shard，全部通过后按 task index 和计划槽位合并。各阶段均使用指定并行上限：
 
 ```bash
 MUJOCO_GL=egl uv run --locked python -m tasks.collection collect \
   --output-root ../artifacts/datasets/sim/<timestamp>_microwave_only \
   --work-root ../artifacts/tasks/collection/<timestamp>_microwave_only \
-  --task microwave --max-workers 7 \
-  --microwave-evidence-root \
-    ../artifacts/tasks/microwave/<timestamp>_diversity_s3_v2
+  --task microwave --max-workers 7
 ```
 
-统一入口会在任何 preflight 或 shard 写入前，交叉检查指定
-证据目录中的 v2 validation report、suite manifest 和 1131 条结果，拒绝缺失、未通过或损坏的
-前置验证。
+仅显式传入 `--microwave-evidence-root` 时才检查对应策略验证文件。默认不依赖历史报告。
 
 预检、task shard、失败证据和编排报告自动保留在
-`artifacts/tasks/microwave/<timestamp>_diversity_s3_v2/`。规划、语义、安全或端点失败保留 trial
+指定工作目录下的 `microwave/`。规划、语义、安全或端点失败保留 trial
 并在相同计划槽位内补采；只有渲染、parquet、trace、视频或 metadata 等数据完整性错误会停止
 派发新任务。
 

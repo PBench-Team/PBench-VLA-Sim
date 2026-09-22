@@ -73,9 +73,9 @@ def _build_collect_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-workers",
         type=int,
-        choices=(FORMAL_COLLECTION_WORKERS,),
+        choices=range(1, FORMAL_COLLECTION_WORKERS + 1),
         required=True,
-        help="formal collection requires seven parallel workers",
+        help="formal collection worker limit (1-7)",
     )
     parser.add_argument(
         "--allow-failed-strategy-validation",
@@ -96,9 +96,9 @@ def _build_preflight_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-workers",
         type=int,
-        choices=(FORMAL_COLLECTION_WORKERS,),
+        choices=range(1, FORMAL_COLLECTION_WORKERS + 1),
         required=True,
-        help="collection preflight requires seven parallel workers",
+        help="collection preflight worker limit (1-7)",
     )
     parser.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
     parser.add_argument("--dataset-fps", type=int, choices=(25, 50), default=50)
@@ -111,9 +111,9 @@ def _build_validate_v2_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-workers",
         type=int,
-        choices=(FORMAL_COLLECTION_WORKERS,),
+        choices=range(1, FORMAL_COLLECTION_WORKERS + 1),
         required=True,
-        help="S3 v2 validation requires seven parallel workers",
+        help="S3 v2 validation worker limit (1-7)",
     )
     return parser
 
