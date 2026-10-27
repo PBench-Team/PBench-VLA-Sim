@@ -364,7 +364,7 @@
             "shape": "cube",
             "color": "red",
             "pose": {
-              "position_m": [-0.16, 0.165, 0.015],
+              "position_m": [-0.16, 0.175, 0.015],
               "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
             }
           },
@@ -373,7 +373,7 @@
             "shape": "cube",
             "color": "yellow",
             "pose": {
-              "position_m": [-0.08, 0.125, 0.015],
+              "position_m": [-0.08, 0.135, 0.015],
               "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
             }
           },
@@ -424,7 +424,7 @@
             "shape": "cube",
             "color": "yellow",
             "pose": {
-              "position_m": [-0.15, 0.075, 0.015],
+              "position_m": [-0.15, 0.085, 0.015],
               "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
             }
           },
@@ -433,7 +433,7 @@
             "shape": "cube",
             "color": "blue",
             "pose": {
-              "position_m": [0.01, 0.145, 0.015],
+              "position_m": [0.04, 0.155, 0.015],
               "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
             }
           }
@@ -466,7 +466,7 @@
             "shape": "cube",
             "color": "red",
             "pose": {
-              "position_m": [0.01, 0.145, 0.015],
+              "position_m": [0.04, 0.155, 0.015],
               "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
             }
           },
@@ -484,7 +484,7 @@
             "shape": "cube",
             "color": "blue",
             "pose": {
-              "position_m": [-0.16, 0.165, 0.015],
+              "position_m": [-0.16, 0.175, 0.015],
               "quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]
             }
           }

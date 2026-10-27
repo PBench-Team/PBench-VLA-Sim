@@ -155,9 +155,11 @@ def test_microwave_scene_compiles_with_latest_articulation_and_tiramisu() -> Non
         model, mujoco.mjtObj.mjOBJ_JOINT, "microwave_drawer_joint"
     )
     lever = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "microwave_lever_joint")
+    door = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "microwave_right_door_joint")
     assert model.dof_frictionloss[model.jnt_dofadr[drawer]] == pytest.approx(0.20)
     assert model.dof_frictionloss[model.jnt_dofadr[lever]] == pytest.approx(0.02)
     assert model.dof_damping[model.jnt_dofadr[lever]] == pytest.approx(0.064)
+    assert model.dof_damping[model.jnt_dofadr[door]] == pytest.approx(0.02)
 
     for entry in json.loads((ASSET_DIR / "manifest.json").read_text(encoding="utf-8"))[
         "files"

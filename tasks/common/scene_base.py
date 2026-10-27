@@ -49,11 +49,10 @@ CONTACT_PHYSICS_VERSION = "so101-contact-v5-local-toaster-fixed-jaw-release"
 CAMERA_WIDTH = 640
 CAMERA_HEIGHT = 480
 
-# MuJoCo 默认开 4x MSAA，而多重采样的解析步骤在不同进程、不同卡上会给出 ±1 LSB
-# 的像素差（一帧 307200 像素里约 40 个，全在几何边缘）。闭环评测里这点差异会被
-# 逐帧放大，两次同配置的 run 轨迹完全分叉、分数无法复现。统一关掉多重采样换取
-# 逐位一致的图像，代价是边缘出现锯齿；采集与评测走同一条渲染路径，不引入偏差。
-RENDER_OFFSAMPLES = 0
+# 4x MSAA，与 MuJoCo 默认一致。关掉后物体边缘锯齿明显；采集与评测走同一条渲染
+# 路径，不引入偏差。代价是多重采样解析在不同进程、不同卡上有 ±1 LSB 的像素差
+# （一帧约 40 个像素，全在几何边缘），闭环评测不再逐位可复现。
+RENDER_OFFSAMPLES = 4
 
 WRIST_CAMERA_NAME = "wrist_cam"
 

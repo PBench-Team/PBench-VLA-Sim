@@ -53,7 +53,7 @@ CKPT=/archive/public/pengkun/VLA/checkpoints/openpi/pi05_pbench_so101_joint_full
 `--parallel-trials 9 --inference-batch-size 4`，27 路会继续增加仿真和视频编码的 CPU/内存压力，
 但不会把单次模型 batch 提高到 4 以上。
 
-并行度只影响墙钟，不影响分数：`--parallel-trials` 取任何值结果逐位相同，见「结果可复现性」。
+并行度本身不影响分数，但默认开启的 4x MSAA 使重复运行不逐位一致，见「结果可复现性」。
 
 `--egl-device` 可重复传入，多 trial 按给定设备轮转；只传一次时所有环境共享该渲染 GPU。
 未给 `--model-gpu` 时模型默认使用第一个 `--egl-device`；需要隔离模型和 MuJoCo 渲染时可显式传
@@ -216,11 +216,13 @@ prompt 标记为 `skipped`，不再调用推理，但 trial 保留已获得分�
 
 ## 结果可复现性
 
-闭环里只有两个非确定性源，都已在默认配置中关闭，不要打开：
+闭环里只有两个非确定性源：
 
-- MuJoCo 的 4x MSAA。多重采样解析在不同进程、不同卡上给出 ±1 LSB 的像素差（一帧 307200
-  像素里约 40 个，全在几何边缘）。`tasks/common/scene_base.py` 的 `RENDER_OFFSAMPLES = 0`
-  统一关闭，本仓所有渲染器都从同文件的 `make_renderer` 构造，不要直接调 `mujoco.Renderer`。
+- MuJoCo 的 4x MSAA，默认开启。采集与评测统一使用，避免物体边缘锯齿。多重采样解析在不同进程、
+  不同卡上给出 ±1 LSB 的像素差（一帧 307200 像素里约 40 个，全在几何边缘），闭环里会被逐帧放大，
+  同配置两次 run 的轨迹可能分叉。`tasks/common/scene_base.py` 的 `RENDER_OFFSAMPLES` 统一设置，
+  本仓所有渲染器都从同文件的 `make_renderer` 构造，不要直接调 `mujoco.Renderer`。排查分叉等
+  需要逐位复现时临时设为 `0`。
 - XLA 自动调优。XLA 默认为每个 GEMM 现场跑基准挑最快 kernel，挑中哪个受当时机器负载影响，
   同一份权重在不同进程里会选到不同 kernel，动作差约 1e-4 rad。OpenPI Provider 默认下发
   `XLA_FLAGS=--xla_gpu_autotune_level=0`；其余 Provider 走 PyTorch，不涉及。
@@ -228,7 +230,7 @@ prompt 标记为 `skipped`，不再调用推理，但 trial 保留已获得分�
 其余环节本来就是确定的：MuJoCo 物理逐位一致（qpos 跨进程跨卡 15 位相同），Runner 按帧数而非
 墙钟推进，推理噪声由 `(inference_seed, episode_id, chunk_index)` 派生、与请求到达顺序无关。
 
-因此并行度不改变任何一帧。实测 `--parallel-trials 1` 与 `9` 跑同一轮：9 个 trial 分数全部
+`RENDER_OFFSAMPLES = 0` 时并行度不改变任何一帧。实测 `--parallel-trials 1` 与 `9` 跑同一轮：9 个 trial 分数全部
 相同，`result.json` 的 2865 个字段（排除耗时与时间戳）无一不同，其中包含对 3000 帧轨迹取极值的
 `max_error_rad` 这类 16 位有效数字的连续量；9 个 MP4 的 md5 也全部相同。
 
@@ -247,6 +249,7 @@ prompt 标记为 `skipped`，不再调用推理，但 trial 保留已获得分�
 
 两项关闭之前，同一 checkpoint 重复跑 27 trial 的总分 sd 为 0.959、range 5.8–8.7（n=9），噪声
 集中在 4 个双峰格（`3-1` 二三轮、`1-2` 一轮、`2-2` 三轮，各自在 0 与 1.0 之间摆动），贡献 63%
-的方差，另有 9 格完全确定、14 格小抖动。在没有关闭这两项的环境里比较 checkpoint，以 95%/80%
+的方差，另有 9 格完全确定、14 格小抖动。两项都开时比较 checkpoint，以 95%/80%
 把握分辨 1.0 分需每边 15 次 run、2.0 分需 4 次、0.5 分需 58 次；单次 run 之间 2 分以内的分差
-读不出任何东西。
+读不出任何东西。只开 MSAA、关 autotune（当前默认）时的分数方差尚未重测，比较 checkpoint 前
+应先对同一 checkpoint 重复跑几次估计噪声。

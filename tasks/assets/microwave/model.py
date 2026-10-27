@@ -271,9 +271,10 @@ def assembly_xml(pose: MicrowavePose = DEFAULT_POSE) -> str:
               rgba="0 1 0 0"/>
       </body>
       <body name="microwave_right_door" pos="{_vector(DOOR_PIVOT_M)}">
+        <!-- 真机门随夹爪走、松手即停；damping=0 时一拨就滑行到底。0.02 让滑行 <3°。 -->
         <joint name="microwave_right_door_joint" type="hinge" axis="0 0 1"
                range="{DOOR_RANGE_RAD[0]} {DOOR_RANGE_RAD[1]}"
-               limited="true" damping="0" frictionloss="0.003"
+               limited="true" damping="0.02" frictionloss="0.003"
                solreflimit="0.001 1" solimplimit="0.9999 0.99999 0.001"/>
         {_group_geoms(DOOR_PARTS, door_mesh)}
         {_group_collision_geoms(DOOR_PARTS, door_mesh, dynamic=True)}
