@@ -218,9 +218,9 @@ prompt 标记为 `skipped`，不再调用推理，但 trial 保留已获得分�
 
 闭环里只有两个非确定性源：
 
-- MuJoCo 的 4x MSAA，默认开启。采集与评测统一使用，避免物体边缘锯齿。多重采样解析在不同进程、
+- MuJoCo 的 4x MSAA，默认开启。采集与评测统一使用，改善画质，避免明显不自然的锯齿边缘。多重采样解析在不同进程、
   不同卡上给出 ±1 LSB 的像素差（一帧 307200 像素里约 40 个，全在几何边缘），闭环里会被逐帧放大，
-  同配置两次 run 的轨迹可能分叉。`tasks/common/scene_base.py` 的 `RENDER_OFFSAMPLES` 统一设置，
+  同配置两次 run 的轨迹可能分叉，增加评估结果的波动。`tasks/common/scene_base.py` 的 `RENDER_OFFSAMPLES` 统一设置为 `4`，
   本仓所有渲染器都从同文件的 `make_renderer` 构造，不要直接调 `mujoco.Renderer`。排查分叉等
   需要逐位复现时临时设为 `0`。
 - XLA 自动调优。XLA 默认为每个 GEMM 现场跑基准挑最快 kernel，挑中哪个受当时机器负载影响，

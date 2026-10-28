@@ -201,7 +201,10 @@ STRATEGY = MicrowaveStrategy(
         wrist_delta_rad=np.deg2rad(98.0),
         pinch_axis=(-_DIAGONAL, 0.0, _DIAGONAL),
         data_grasp_seed_qpos_rad=tuple(np.deg2rad((0.5, 16.8, 66.6, -82.9, -127.0))),
-        data_closure_offset_m=-0.006,
+        # closure re-tuned after the (-10, +5) mm layout shift: -6 mm sat on the
+        # cliff edge there, -10 mm is inside the 19/19 plateau and keeps the
+        # baseline episode at 750 control frames (202610271412_layout_reuse/knob_expert)
+        data_closure_offset_m=-0.010,
         data_radial_offset_m=-0.006,
         **_KNOB_SHARED,
     ),

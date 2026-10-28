@@ -47,7 +47,7 @@ def test_knob_atoms_use_data_aligned_single_stage_wrist_turns() -> None:
     assert np.rad2deg(right.data_grasp_seed_qpos_rad) == pytest.approx(
         (0.5, 16.8, 66.6, -82.9, -127.0)
     )
-    assert right.data_closure_offset_m == pytest.approx(-0.006)
+    assert right.data_closure_offset_m == pytest.approx(-0.010)
     assert right.data_radial_offset_m == pytest.approx(-0.006)
     assert left.data_closure_offset_m == pytest.approx(-0.002)
     assert left.data_radial_offset_m == pytest.approx(-0.006)
