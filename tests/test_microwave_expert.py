@@ -855,7 +855,10 @@ def test_knob_feedback_turn_preloads_left_endpoint_with_wrist_only(
     assert wrist_commands[-1] - wrist_commands[-2] == pytest.approx(
         microwave_expert.KNOB_LEFT_ENDPOINT_PRELOAD_RAD
     )
-    assert delta == pytest.approx(np.deg2rad(92.0))
+    # stops within one feedback increment past -90 deg, then preloads 2 deg
+    preload = microwave_expert.KNOB_LEFT_ENDPOINT_PRELOAD_RAD
+    assert np.deg2rad(90.0) + preload - 1e-9 <= delta
+    assert delta <= np.deg2rad(90.0) + microwave_expert.KNOB_TURN_INCREMENT_RAD + preload + 1e-9
     assert other_error == 0.0
 
 

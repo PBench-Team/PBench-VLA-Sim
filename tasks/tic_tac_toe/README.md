@@ -77,7 +77,7 @@ S2 自动检查 150 个生产布局、15 个代表性完整抓放和成功判定
 
 ## 数据与评测
 
-- 数据合同为 LeRobot v2.1、`robot_type=sim_so101`、25 Hz、关节弧度、三相机。
+- 数据合同为 LeRobot v2.1、`robot_type=sim_so101`、30 Hz、关节弧度、三相机。
 - collection manifest 记录完整 `scene_config`、`scene_config_sha256`、split hash、活动区域和 yaw。
 - `placement_success` 表示棋子稳定落入任一格；`task_success` 表示落入提示词指定格。
 - 闭环评测继续使用冻结的 train-seen/orbit-heldout D4 轨道划分，episode plan 的唯一

@@ -55,7 +55,7 @@ class StepSnapshot:
 
 
 class DatasetSnapshotRecorder(ProbeRecorder):
-    """Run the frozen S2 diagnostics while capturing 25 Hz dataset samples."""
+    """Run the frozen S2 diagnostics while capturing 30 Hz dataset samples."""
 
     def __init__(
         self,
@@ -150,7 +150,7 @@ class DatasetSnapshotRecorder(ProbeRecorder):
         )
 
     def capture(self, data: mujoco.MjData) -> None:
-        """Keep the S2 post-step diagnostics on every 50 Hz control tick."""
+        """Keep the S2 post-step diagnostics on every 30 Hz control tick."""
         super().capture(data)
 
     def finalize(self, *, success: bool) -> None:

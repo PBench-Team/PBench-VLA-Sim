@@ -23,7 +23,7 @@ import numpy as np
 import pyarrow.parquet as pq
 
 from tasks.common.arm import JOINTS
-from tasks.common.cadence import BASE_CONTROL_HZ, SUBSTEPS, SUPPORTED_RATES_HZ
+from tasks.common.cadence import SUPPORTED_RATES_HZ, physics_steps
 
 DATASET_TO_TASK = {
     "desk01": "desk01_v2",
@@ -100,11 +100,10 @@ def _drive(
     control_range = np.asarray(model.actuator_ctrlrange[actuators], dtype=np.float64)
     clipped = np.clip(actions, control_range[:, 0], control_range[:, 1])
     maximum_clip = float(np.max(np.abs(clipped - actions), initial=0.0))
-    physics_steps_per_action = SUBSTEPS * (BASE_CONTROL_HZ // dataset_fps)
     started = perf_counter()
-    for target in clipped:
+    for tick, target in enumerate(clipped):
         data.ctrl[actuators] = target
-        for _ in range(physics_steps_per_action):
+        for _ in range(physics_steps(tick)):
             mujoco.mj_step(model, data)
     return {
         "duration_s": len(actions) / dataset_fps,
@@ -439,9 +438,7 @@ def _summary(
             "control_key": control_key,
             "control_rate_hz": dataset_fps,
             "control_hold_ms": 1000.0 / dataset_fps,
-            "physics_steps_per_action": (
-                SUBSTEPS * (BASE_CONTROL_HZ // dataset_fps)
-            ),
+            "physics_steps_per_action": [physics_steps(tick) for tick in range(3)],
             "rendering": False,
             "score": "final task semantics; collection cleanliness gates excluded",
         },

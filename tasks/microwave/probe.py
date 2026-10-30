@@ -13,6 +13,7 @@ import numpy as np
 
 from tasks.assets.microwave.model import MicrowavePose
 from tasks.common.arm import JOINTS
+from tasks.common.cadence import BASE_CONTROL_HZ
 from tasks.common.scene_base import TaskCameraRenderer
 from tasks.microwave.catalog import get_task
 from tasks.microwave.config import (
@@ -148,7 +149,7 @@ class ProbeRecorder:
         for role, path in paths.items():
             self.writers[role] = imageio.get_writer(
                 path,
-                fps=25,
+                fps=BASE_CONTROL_HZ,
                 codec="libx264",
                 quality=7,
                 ffmpeg_params=["-threads", "1"],
@@ -208,7 +209,7 @@ class ProbeRecorder:
         """Audit contacts at the physics rate.
 
         The door contact pairs settle within a few milliseconds, so a contact can
-        both form and resolve inside one 50 Hz control tick. Sampling only at the
+        both form and resolve inside one 30 Hz control tick. Sampling only at the
         tick boundary leaves stage gates such as ``fixed_jaw_alone_sweeps_panel``
         with no evidence that the sweep ever touched the panel.
         """
@@ -361,7 +362,7 @@ class ProbeRecorder:
             gripper_extrema[kind]["maximum"] = max(
                 gripper_extrema[kind]["maximum"], value
             )
-        if self.renderer is not None and self.control_frames % 2 == 0:
+        if self.renderer is not None:
             images = self.renderer.render(data)
             roles = {
                 "wrist": images["wrist_camera"],

@@ -178,7 +178,7 @@ def validate_episode_files(
 
 @dataclass
 class StepRecord:
-    """One synchronized 25 Hz sample in radians and native RGB resolution."""
+    """One synchronized 30 Hz sample in radians and native RGB resolution."""
 
     observation_state: np.ndarray
     action: np.ndarray

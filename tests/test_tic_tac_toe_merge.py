@@ -50,7 +50,7 @@ def _make_shard(
     split_manifest = load_split_manifest()
     production = production_rows(split_manifest)
     selected = production[shard_index]
-    writer = LeRobotV21Writer(root, fps=25)
+    writer = LeRobotV21Writer(root, fps=30)
     writer.write_episode(
         episode_index=0,
         records=[_record(float(shard_index)), _record(float(shard_index + 1))],
@@ -95,7 +95,7 @@ def _make_shard(
         "outcome_counts": {"success": 1},
         "recording_mode": "offline",
         "observation_action_alignment": "causal",
-        "action_hold_control_ticks": 2,
+        "action_hold_control_ticks": 1,
         "eef_rotation_continuity": "unwrapped",
         "collection_wall_time_s": 1.0,
         "selected_episodes": [

@@ -1,4 +1,4 @@
-"""Causal 25 Hz state snapshots and offline three-camera rendering."""
+"""Causal 30 Hz state snapshots and offline three-camera rendering."""
 
 from __future__ import annotations
 

@@ -351,7 +351,7 @@ def _write_shard(root: Path, task_index: int) -> None:
         {
             "codebase_version": "test",
             "robot_type": "sim_so101",
-            "fps": 25,
+            "fps": 30,
             "features": {},
             "units": {},
             "total_episodes": task_plan.episodes,

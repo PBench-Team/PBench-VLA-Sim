@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from tasks.common.cadence import CadenceConfig
+from tasks.common.cadence import DEFAULT_CADENCE
 
 TASK_NAMES = ("desk01", "microwave", "tic_tac_toe", "toaster")
 DATASET_DIR_NAMES = {task: task for task in TASK_NAMES}
@@ -40,13 +40,10 @@ def collection_plan(
     tasks: Sequence[str] | None = None,
     work_root: Path | None = None,
     max_workers: int = 10,
-    expert_hz: int = 50,
-    dataset_fps: int = 50,
     microwave_evidence_root: Path | None = None,
 ) -> dict[str, Any]:
     if max_workers <= 0:
         raise ValueError("max_workers must be positive")
-    cadence = CadenceConfig(expert_hz=expert_hz, dataset_fps=dataset_fps)
     output_root = Path(output_root).resolve()
     work_root = (
         _default_work_root(output_root)
@@ -73,7 +70,7 @@ def collection_plan(
             for task in selected
         ],
         "max_workers": max_workers,
-        **cadence.to_dict(),
+        **DEFAULT_CADENCE.to_dict(),
         "microwave_evidence_root": (
             None
             if microwave_evidence_root is None
@@ -88,8 +85,6 @@ def _collect_one(
     output_dir: Path,
     work_dir: Path,
     max_workers: int,
-    expert_hz: int,
-    dataset_fps: int,
     save_preview: bool,
     microwave_evidence_root: Path | None,
     allow_failed_microwave_validation: bool,
@@ -102,8 +97,6 @@ def _collect_one(
             staging_root=work_dir / "task_shards",
             workers=min(max_workers, 9),
             no_preview_videos=not save_preview,
-            expert_hz=expert_hz,
-            dataset_fps=dataset_fps,
         )
     if task == "microwave":
         from tasks.microwave.collection.runner import (
@@ -119,8 +112,6 @@ def _collect_one(
             max_workers=min(max_workers, MAX_PARALLEL_TASKS),
             save_preview=save_preview,
             allow_failed_strategy_validation=(allow_failed_microwave_validation),
-            expert_hz=expert_hz,
-            dataset_fps=dataset_fps,
         )
     if task == "tic_tac_toe":
         from tasks.tic_tac_toe.expert.runner import (
@@ -135,8 +126,6 @@ def _collect_one(
             split_manifest=DEFAULT_SPLIT_MANIFEST_PATH,
             num_shards=DEFAULT_NUM_SHARDS,
             workers=min(max_workers, DEFAULT_NUM_SHARDS),
-            expert_hz=expert_hz,
-            dataset_fps=dataset_fps,
         )
     if task == "toaster":
         from tasks.toaster_v2.alignment.run import MAX_PARALLEL_CASES
@@ -154,8 +143,6 @@ def _collect_one(
             max_workers=min(max_workers, MAX_PARALLEL_CASES),
             save_preview=save_preview,
             variant_dir=FULL_EXPORT_DIR,
-            expert_hz=expert_hz,
-            dataset_fps=dataset_fps,
             verify_actions=True,
             tiered=True,
         )
@@ -204,8 +191,6 @@ def collect_datasets(
     tasks: Sequence[str] | None = None,
     work_root: Path | None = None,
     max_workers: int = 10,
-    expert_hz: int = 50,
-    dataset_fps: int = 50,
     save_preview: bool = True,
     microwave_evidence_root: Path | None = None,
     allow_failed_microwave_validation: bool = False,
@@ -216,8 +201,6 @@ def collect_datasets(
         tasks=tasks,
         work_root=work_root,
         max_workers=max_workers,
-        expert_hz=expert_hz,
-        dataset_fps=dataset_fps,
         microwave_evidence_root=microwave_evidence_root,
     )
     plan["save_preview"] = save_preview
@@ -249,8 +232,6 @@ def collect_datasets(
                 output_dir=Path(row["output_dir"]),
                 work_dir=Path(row["work_dir"]),
                 max_workers=max_workers,
-                expert_hz=expert_hz,
-                dataset_fps=dataset_fps,
                 save_preview=save_preview,
                 microwave_evidence_root=microwave_evidence_root,
                 allow_failed_microwave_validation=(allow_failed_microwave_validation),

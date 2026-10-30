@@ -305,8 +305,6 @@ def _build_parser() -> argparse.ArgumentParser:
             "render, no video, only trials.jsonl and the tier histogram"
         ),
     )
-    collect.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
-    collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=50)
     pack = commands.add_parser(
         "pack-staging",
         help="merge already-written staging episodes into one LeRobot v2.1 dataset",
@@ -497,8 +495,6 @@ def main(argv: Sequence[str] | None = None) -> None:
             save_preview=not args.no_preview,
             variant_dir=variant_dir,
             survey=args.survey,
-            expert_hz=args.expert_hz,
-            dataset_fps=args.dataset_fps,
             clean_only=args.clean_only,
             verify_actions=args.verify_actions,
             tiered=args.tiered,

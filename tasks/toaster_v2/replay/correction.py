@@ -38,6 +38,7 @@ from tasks.assets.toaster.model import (
     bread_box_collision_geom_names,
     toaster_slot_collision_geom_names,
 )
+from tasks.common.cadence import frames
 from tasks.toaster_v2.catalog import (
     TOASTER_SLOTS,
     BreadTransfer,
@@ -93,13 +94,13 @@ HELD_SLICE_RADIUS_M = 0.060
 # A mid-carry drop starts from a pinch this close and then opens; a missed pick
 # is tens of millimetres off at the grasp and is the one grasp-follow can help.
 PINCHED_SLICE_RADIUS_M = 0.025
-# Every release opens that gap; only a drop opens it and holds it open.  At
-# 50 Hz control this is 0.2 s - measured, releases run 0 to 3 frames early.
-MIN_ESCAPE_FRAMES = 10
-# A graze that never settled in the pads opens the gap ~15 control frames
-# after the grasp (layout0 task3).  A mid-carry drop of a real pick opens it
-# around 100 (layout4 task3).  Only the latter gets a dual grasp+release knot.
-MIN_CARRY_HOLD_FRAMES = 40
+# Every release opens that gap; only a drop opens it and holds it open: 0.2 s,
+# measured, releases run 0 to 3 frames early.
+MIN_ESCAPE_FRAMES = frames(0.2)
+# A graze that never settled in the pads opens the gap ~0.3 s after the grasp
+# (layout0 task3).  A mid-carry drop of a real pick opens it around 2 s
+# (layout4 task3).  Only the latter gets a dual grasp+release knot.
+MIN_CARRY_HOLD_FRAMES = frames(0.8)
 # Slot-to-box misses loiter next to a slice that never left the toaster, then
 # trip carry_drops at 60 mm.  Dual knots are only for bread that actually
 # travelled away from the source seat (layout1 task4 ep308, 150 mm).

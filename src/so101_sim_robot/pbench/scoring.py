@@ -541,6 +541,7 @@ def auto_home(
     tolerances_rad: Sequence[float],
     *,
     control_hz: int = 25,
+    start_tick: int = 0,
     capture: Callable[[], None] | None = None,
     on_command: Callable[[np.ndarray], None] | None = None,
     step: Callable[[int], None] | None = None,
@@ -549,7 +550,6 @@ def auto_home(
     hold_frames = frames_for_25hz_duration(HOME_HOLD_FRAMES, control_hz)
     follow_limit = frames_for_25hz_duration(AUTO_HOME_FOLLOW_FRAMES, control_hz)
     max_delta_rad = AUTO_HOME_MAX_DELTA_RAD * 25.0 / control_hz
-    physics_steps = physics_steps_per_action(control_hz)
     tracker = HomeTracker(np.asarray(tolerances_rad), hold_frames=hold_frames)
     tracker.left_home = True
     interpolation_frames = 0
@@ -560,6 +560,9 @@ def auto_home(
         scene.data.ctrl[scene.arm.aids] = np.clip(command, scene.arm.lo, scene.arm.hi)
         if on_command is not None:
             on_command(command.copy())
+        physics_steps = physics_steps_per_action(
+            control_hz, start_tick + interpolation_frames
+        )
         if step is None:
             advance_physics(scene.model, scene.data, physics_steps)
         else:
@@ -577,6 +580,9 @@ def auto_home(
         )
         if on_command is not None:
             on_command(home_array.copy())
+        physics_steps = physics_steps_per_action(
+            control_hz, start_tick + interpolation_frames + follow_frames
+        )
         if step is None:
             advance_physics(scene.model, scene.data, physics_steps)
         else:

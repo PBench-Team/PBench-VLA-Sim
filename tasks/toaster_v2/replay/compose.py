@@ -64,17 +64,22 @@ def _linked_pair(previous: Segment, current: Segment) -> bool:
     )
 
 
-def joint_ramp(start: np.ndarray, end: np.ndarray) -> np.ndarray:
+def joint_ramp(
+    start: np.ndarray,
+    end: np.ndarray,
+    max_delta_rad: float = MAX_JOINT_DELTA_PER_FRAME_RAD,
+) -> np.ndarray:
     """Smooth joint-space bridge, paced by the slowest joint.
 
     The first row is after ``start``; the last row is ``end``.  Identical poses
-    yield a single copy of ``end``.
+    yield a single copy of ``end``.  ``max_delta_rad`` is per row: clip frames
+    here, control ticks in the replay's home ramps.
     """
 
     start = np.asarray(start, dtype=float)
     end = np.asarray(end, dtype=float)
     span = float(np.max(np.abs(end - start)))
-    frames = max(int(np.ceil(span / MAX_JOINT_DELTA_PER_FRAME_RAD)), 1)
+    frames = max(int(np.ceil(span / max_delta_rad)), 1)
     blend = np.linspace(0.0, 1.0, frames + 1)[1:]
     blend = blend * blend * (3.0 - 2.0 * blend)
     return start + blend[:, None] * (end - start)

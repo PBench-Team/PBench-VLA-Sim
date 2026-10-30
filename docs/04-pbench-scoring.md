@@ -23,8 +23,8 @@
 | gate（前置条件） | 进入某个 prompt 前对状态的检查。失败即**直接结束 trial**。 |
 | penalty（惩罚） | 命中特殊情况时作用在 node 上的得分系数（×0.5 或 ×0）。 |
 | latch（锁存） | `grasp`、触碰惩罚等过程事件一旦成立便保留；终态节点不因中途成立而锁分。 |
-| 策略控制帧 | 由策略动作驱动的 25/50 Hz 帧，频率来自 Provider handshake。过程事件、首次达成帧和惩罚只在这些帧上产生。 |
-| runner 控制阶段 | prompt 收尾的 auto-home 与静置 25 帧。不记录过程事件或惩罚；其后终态复核可使已达到的持续状态失效，但不能创造新分。 |
+| 策略控制帧 | 由策略动作驱动的帧（新模型 30 Hz，旧模型 25/50 Hz），频率来自 Provider handshake。过程事件、首次达成帧和惩罚只在这些帧上产生。 |
+| runner 控制阶段 | prompt 收尾的 auto-home 与静置 1 秒。不记录过程事件或惩罚；其后终态复核可使已达到的持续状态失效，但不能创造新分。 |
 
 **trial 得分** = Σ(已完成的 node.weight × 该 node 的 penalty 系数)。`grasp` 的完成来自
 过程 latch；`place`、`mechanism`、`remain_on_desk` 的完成来自所属 prompt 回位和静置后的终态。
@@ -52,16 +52,16 @@
    重置 `HomeTracker`。惩罚 latch **不在此处统一重置**，每条按 §5 规定的窗口独立维护
    （只有 `toaster_foreign_bread` 是随 prompt 重置的）。
 
-### 3.3 prompt 运行（25/50 Hz，策略控制帧）
+### 3.3 prompt 运行（策略控制帧）
 
 每帧：建观测 → 推理 → 取 `execute_horizon` 个动作 → EMA 平滑 + 关节限位 clip → 步进物理
-（25 Hz 为 40 步，50 Hz 为 20 步）→ 录像 → 读状态评分 → 更新惩罚 latch → 更新 `HomeTracker`。
+（30 Hz 按 33/34/33 步循环；25/50 Hz 为 40/20 步）→ 录像 → 读状态评分 → 更新惩罚 latch → 更新 `HomeTracker`。
 
 评分只读状态、不推进物理，详见 §4.0。每帧评估的 node 是「评分窗口覆盖本 prompt、且硬依赖
 已完成」的全部非终态 node；`terminal_only` node 不在这里评估。
 
-**过程判定**：判据连续满足 120 ms 后，`first_frame` 记为首帧（25 Hz 为 3 帧，50 Hz 为
-6 帧）。这些帧用的是
+**过程判定**：判据连续满足 120 ms 后，`first_frame` 记为首帧（30 Hz 为 4 帧，25/50 Hz 为
+3/6 帧；帧数四舍五入）。这些帧用的是
 策略执行过程中自然产生的连续帧，不额外推进仿真。`grasp` 在此时完成并 latch；其他 node
 只记录首次达到，不立即得分，且之后仍继续读取状态，最终以 §3.4 的回位和静置后终态为准。
 
@@ -69,8 +69,8 @@
 
 | 终止 | 条件 |
 | --- | --- |
-| `policy_returned_home` | 机械臂先离开 home 容差，此后六关节全部回到容差内并**连续 25 帧**保持。立即结束本 prompt 并判终态。 |
-| `timeout` | 帧数达到 `ceil(max_duration_s × control_hz)`；规则默认 `max_duration_s = 120 s`（25 Hz 为 3000 帧，50 Hz 为 6000 帧）。 |
+| `policy_returned_home` | 机械臂先离开 home 容差，此后六关节全部回到容差内并**连续 1 秒**保持。立即结束本 prompt 并判终态。 |
+| `timeout` | 帧数达到 `ceil(max_duration_s × control_hz)`；规则默认 `max_duration_s = 120 s`（30 Hz 为 3600 帧）。 |
 
 ### 3.4 prompt 收尾
 
@@ -79,10 +79,10 @@
 1. 记录 `policy_end_frame`，冻结 `grasp`、`first_frame` 与触碰惩罚；runner 后续动作不再产生
    过程事件、顺序记录或惩罚。
 2. 若不是策略回位：runner 用 smoothstep 关节插值回 `ROBOT_INITIAL_QPOS_RAD`，控制目标变化
-   上限按频率缩放以保持相同速度（25 Hz 为 `0.02 rad`，50 Hz 为 `0.01 rad`），随后最多跟随
+   上限按频率缩放以保持相同速度（`0.5 rad/s ÷ control_hz`），随后最多跟随
    10 秒；全程继续录像。成功 → `timeout_auto_home`，
    失败 → `timeout_auto_home_failed`。
-3. 静置 1 秒（25 Hz 为 25 帧，50 Hz 为 50 帧），继续录像。
+3. 静置 1 秒（30 Hz 为 30 帧），继续录像。
 4. 记录 `terminal_eval_frame` 并读取当前状态：`place`、`mechanism`、`remain_on_desk` 满足才得分。
    除 `terminal_only` 外，持续状态 node 还必须在策略控制帧中已有 `first_frame`，因此 runner
    不能替策略创造成功；但 runner 回位或静置使状态回退时会记 `terminal_satisfied = false`、不得分。
@@ -117,7 +117,7 @@
 - 逐帧触碰（§4.5）在策略控制帧上直接检查、命中即 latch；
 - 3 帧去抖只用于过程事件和记录 `first_frame`；
 - `place`、`mechanism`、`remain_on_desk` 在回位与静置后读终态，判一次；
-- 收尾的静置 25 帧是 `advance_physics`，会让物块继续滑动、倾倒、碰撞，是额外的 1 秒物理演化
+- 收尾的静置 1 秒是 `advance_physics`，会让物块继续滑动、倾倒、碰撞，是额外的 1 秒物理演化
   而不是无感观察，因此它会影响终态分（§3.4），但不会产生过程事件或触碰惩罚。
 
 ### 4.1 `grasp`（夹取成功）
@@ -212,7 +212,7 @@ auto-home 与静置不计——否则 runner 自己的插值路径扫过物体�
 同一 node 命中多条 ×0.5 时**取乘积**（最低 0.25）。
 
 `toaster_foreign_bread` 不再对瞬时误触或盒内滑动扣分。接触计数按**连续策略控制帧**累加，
-中间断开则清零；连续接触满 1 秒（25 Hz 为 25 帧，50 Hz 为 50 帧）才 latch。位移不看欧氏距离，也不用放置用的
+中间断开则清零；连续接触满 1 秒（30 Hz 为 30 帧）才 latch。位移不看欧氏距离，也不用放置用的
 「地板承托 ≥ 20%」：本 prompt 开始时与某座位碰撞几何（底板、壁、口沿）有接触的无关面包片，
 只要还在碰同一座位就不扣；只碰到另一座位立即 latch；连续 3 帧不再碰到起始座位
 （拿出、掉到桌上）也 latch。靠在原盒壁上、口沿上仍算在原容器里。两条任一成立即对本子任务

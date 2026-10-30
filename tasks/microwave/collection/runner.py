@@ -16,11 +16,10 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
-from tasks.common.cadence import CadenceConfig
+from tasks.common.cadence import DEFAULT_CADENCE, CadenceConfig
 from tasks.common.recorder import LeRobotV21Writer, StepRecord
 from tasks.microwave.catalog import TASKS, MicrowaveTaskSpec, get_task
 from tasks.microwave.collection.recording import (
-    DATASET_FPS,
     EEF_ROTATION_CONTINUITY,
     OBSERVATION_ACTION_ALIGNMENT,
     RECORDING_MODE,
@@ -61,13 +60,10 @@ class TaskShardRequest:
     task_id: str
     overwrite: bool = False
     save_preview: bool = True
-    expert_hz: int = 50
-    dataset_fps: int = DATASET_FPS
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "output_dir", Path(self.output_dir))
         object.__setattr__(self, "task_id", get_task(self.task_id).task_id)
-        CadenceConfig(expert_hz=self.expert_hz, dataset_fps=self.dataset_fps)
 
 
 @dataclass(frozen=True)
@@ -76,13 +72,10 @@ class PreflightTaskRequest:
     task_id: str
     overwrite: bool = False
     save_preview: bool = True
-    expert_hz: int = 50
-    dataset_fps: int = DATASET_FPS
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "output_dir", Path(self.output_dir))
         object.__setattr__(self, "task_id", get_task(self.task_id).task_id)
-        CadenceConfig(expert_hz=self.expert_hz, dataset_fps=self.dataset_fps)
 
 
 @dataclass
@@ -495,11 +488,9 @@ def collect_task_shard(
     overwrite: bool = False,
     save_preview: bool = True,
     plan: MicrowaveCollectionPlan | None = None,
-    expert_hz: int = 50,
-    dataset_fps: int = DATASET_FPS,
 ) -> dict[str, Any]:
     """Fill one task's planned slots, retaining every failed attempt as evidence."""
-    cadence = CadenceConfig(expert_hz=expert_hz, dataset_fps=dataset_fps)
+    cadence = DEFAULT_CADENCE
     plan = load_collection_plan() if plan is None else plan
     spec = get_task(task_id)
     task_plan = get_task_plan(spec.task_id, plan)
@@ -780,8 +771,6 @@ def run_task_shard(request: TaskShardRequest) -> dict[str, Any]:
         request.task_id,
         overwrite=request.overwrite,
         save_preview=request.save_preview,
-        expert_hz=request.expert_hz,
-        dataset_fps=request.dataset_fps,
     )
 
 
@@ -791,10 +780,7 @@ def run_preflight_task(request: PreflightTaskRequest) -> dict[str, Any]:
     spec = get_task(request.task_id)
     task_plan = get_task_plan(spec.task_id, plan)
     planned = config_for_attempt(spec.task_id, 0, 0, plan)
-    cadence = CadenceConfig(
-        expert_hz=request.expert_hz,
-        dataset_fps=request.dataset_fps,
-    )
+    cadence = DEFAULT_CADENCE
     writer = LeRobotV21Writer(
         request.output_dir,
         fps=cadence.dataset_fps,
@@ -1121,8 +1107,6 @@ def run_collection_preflight(
     *,
     max_workers: int = MAX_PARALLEL_TASKS,
     save_preview: bool = True,
-    expert_hz: int = 50,
-    dataset_fps: int = DATASET_FPS,
 ) -> dict[str, Any]:
     """Run eleven fully written one-episode preflights with bounded parallelism."""
     if not 1 <= max_workers <= MAX_PARALLEL_TASKS:
@@ -1136,8 +1120,6 @@ def run_collection_preflight(
             destination / f"task_{spec.task_index:02d}_{spec.task_id}",
             spec.task_id,
             save_preview=save_preview,
-            expert_hz=expert_hz,
-            dataset_fps=dataset_fps,
         )
         for spec in TASKS
     ]
@@ -1148,8 +1130,7 @@ def run_collection_preflight(
     )
     report.update(
         gate="microwave_s3_v2_collection_preflight",
-        expert_hz=expert_hz,
-        dataset_fps=dataset_fps,
+        **DEFAULT_CADENCE.to_dict(),
         automatic_checks_passed=bool(
             not report["failures"]
             and not report["skipped_task_ids"]
@@ -1172,8 +1153,6 @@ def collect_all_tasks(
     max_workers: int = MAX_PARALLEL_TASKS,
     save_preview: bool = True,
     allow_failed_strategy_validation: bool = False,
-    expert_hz: int = 50,
-    dataset_fps: int = DATASET_FPS,
 ) -> dict[str, Any]:
     """Collect eleven isolated shards in parallel, then deterministically merge."""
     if not 1 <= max_workers <= MAX_PARALLEL_TASKS:
@@ -1204,8 +1183,6 @@ def collect_all_tasks(
         preflight_root,
         max_workers=max_workers,
         save_preview=save_preview,
-        expert_hz=expert_hz,
-        dataset_fps=dataset_fps,
     )
     shard_root.mkdir()
     requests = [
@@ -1213,8 +1190,6 @@ def collect_all_tasks(
             shard_root / f"task_{spec.task_index:02d}_{spec.task_id}",
             spec.task_id,
             save_preview=save_preview,
-            expert_hz=expert_hz,
-            dataset_fps=dataset_fps,
         )
         for spec in TASKS
     ]
@@ -1243,8 +1218,7 @@ def collect_all_tasks(
         evidence_root=str(evidence_root),
         shard_root=str(shard_root),
         dataset_root=str(destination),
-        expert_hz=expert_hz,
-        dataset_fps=dataset_fps,
+        **DEFAULT_CADENCE.to_dict(),
     )
     all_shards_passed = bool(
         not report["failures"]

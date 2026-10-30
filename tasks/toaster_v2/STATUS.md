@@ -114,7 +114,7 @@ accepted 与 clean 都上升——新场景里被接受的组合质量更高。
 | 来源构成 | 222 whole + 159 stitched + 48 perturbed | 同上 |
 | 取用策略 | 四档排序 `--tiered --verify-actions` | `collection/runner.py::tiered_selection` |
 | 补采预算 | `TIER_ATTEMPT_BUDGET = 4.0` | `collection/runner.py:95` |
-| 节拍 | **expert 50 Hz / dataset 50 Hz** | `tasks/common/cadence.py::CadenceConfig` 默认值 |
+| 节拍 | **expert 30 Hz / dataset 30 Hz**（与真机同节拍，retarget 不再重采样） | `tasks/common/cadence.py` |
 
 预算从 2.0 提到 4.0 的依据：L3 task4 在 2× 下只到 12/20 条一档，单格 4× 探针跑出
 **20/20 全一档、20 条不同母轨迹、73 次尝试**，与 `--clean-only` 在这一格用掉的 73 次吻合。
@@ -124,12 +124,9 @@ accepted 与 clean 都上升——新场景里被接受的组合质量更高。
 `cell.primaries` / `backup_jobs` 而不是 `as_completed` 顺序），逐 episode 物理相互独立，
 所以并发度不影响选中的是哪 429 条。这是读代码得到的结论，尚未用两次实跑逐条比对。
 
-节拍从 50/25 改为 **50/50**（2026-09-19）：`CadenceConfig.dataset_fps` 默认值以及四个任务
-CLI、`tasks.collection`、desk01/ttt 的 `dataset_fps` 默认值全部改为 50，
-`control_ticks_per_sample` 从 2 变 1，`action_covers_full_sample_interval` 变 True——每个
-控制拍都落一帧，专家指令与数据集采样一一对应，不再有跨帧插值。`cadence_from_metadata` 的
-`fallback_dataset_fps` 仍是 25，那是读旧数据集的兜底，不能动。代价是帧数与视频体积翻倍：
-toaster 429 条预计从 165k 帧 / 1.7 GB 涨到约 330k 帧 / 3.4 GB。
+节拍 2026-10-30 统一为 **30/30**：控制拍 1/30 s（1 ms 物理按 33/34/33 步循环），
+专家指令与数据集帧一一对应；真机片段本身是 30 fps，retarget 的 `resample` 退化为恒等。
+采集 CLI 不再有 `--expert-hz/--dataset-fps`。下文 25/50 Hz 的数字是旧节拍下的历史结果。
 
 正式入口已接线：`tasks/collection/runner.py` 的 toaster 分支现在传 `tiered=True,
 verify_actions=True`，`python -m tasks.collection --task toaster` 跑的就是这套口径。

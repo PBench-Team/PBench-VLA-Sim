@@ -32,7 +32,7 @@ def test_pbench_defaults_to_all_27_trials() -> None:
     assert args.control_hz is None
 
 
-@pytest.mark.parametrize("control_hz", (25, 50))
+@pytest.mark.parametrize("control_hz", (25, 30, 50))
 def test_pbench_accepts_explicit_control_hz(control_hz: int) -> None:
     args = parse_args([*BASE, "--control-hz", str(control_hz)])
     assert args.control_hz == control_hz
@@ -40,7 +40,7 @@ def test_pbench_accepts_explicit_control_hz(control_hz: int) -> None:
 
 def test_pbench_rejects_unsupported_control_hz() -> None:
     with pytest.raises(SystemExit):
-        parse_args([*BASE, "--control-hz", "30"])
+        parse_args([*BASE, "--control-hz", "40"])
 
 
 def test_parallel_pbench_accepts_multiple_egl_devices_and_fixed_batch() -> None:

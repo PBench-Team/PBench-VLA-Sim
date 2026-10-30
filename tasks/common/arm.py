@@ -11,11 +11,23 @@ from typing import Protocol, runtime_checkable
 import mujoco
 import numpy as np
 
-from tasks.common.cadence import ACTION_HOLD_CONTROL_TICKS, SUBSTEPS
+from tasks.common.cadence import (
+    ACTION_HOLD_CONTROL_TICKS,
+    BASE_CONTROL_HZ,
+    frames,
+    physics_steps,
+)
 
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex",
           "wrist_roll", "gripper")
 REST = np.array([0.0, -1.5707963, 1.5707963, 0.66, 0.0, -1.1])
+# Default resolved-rate jog: 2-tick steps at 67 mm/s.
+JOG_FRAMES = 2
+JOG_STEP_M = 0.004 / 0.060 * JOG_FRAMES / BASE_CONTROL_HZ
+GOTO_FRAMES = frames(0.5)
+CLOSE_MAX_FRAMES = frames(1.2)
+CONTACT_CONFIRM_FRAMES = frames(0.12)
+REST_SETTLE_FRAMES = frames(0.6)
 
 
 @runtime_checkable
@@ -301,7 +313,7 @@ class Arm:
                 before_step = getattr(self.rec, "before_step", None)
                 if before_step is not None:
                     before_step(self.d)
-            for _ in range(SUBSTEPS):
+            for _ in range(physics_steps(self.control_tick_index)):
                 mujoco.mj_step(self.m, self.d)
                 if observe_substep is not None:
                     observe_substep(self.d)
@@ -344,7 +356,8 @@ class Arm:
         mujoco.mj_forward(self.m, self.d)
         return err
 
-    def goto(self, pos, roll, grip_pct=None, frames=25, approach=None, w_rot=0.05):
+    def goto(self, pos, roll, grip_pct=None, frames=GOTO_FRAMES, approach=None,
+             w_rot=0.05):
         q0 = self.d.ctrl[self.aids].copy()
         target = np.asarray(pos, float)
         # multi-seed IK: current pose, rest pose, and a stretched-reach seed.
@@ -366,7 +379,7 @@ class Arm:
         self.move_ctrl(np.array([*best_q, grip]), frames)
         return best_r
 
-    def jog(self, direction, dist_m, step_m=0.004, frames=3):
+    def jog(self, direction, dist_m, step_m=JOG_STEP_M, frames=JOG_FRAMES):
         """Resolved-rate TCP translation: incremental Jacobian steps applied
         from the measured pose.  Unlike goto(), this can never jump to a
         different IK branch, so it is safe next to obstacles and from strained
@@ -391,7 +404,7 @@ class Arm:
         min_pct=1.0,
         start_pct=None,
         squeeze_pct=1.5,
-        max_frames=60,
+        max_frames=CLOSE_MAX_FRAMES,
         *,
         static_contact_geoms=None,
         moving_contact_geoms=None,
@@ -401,7 +414,7 @@ class Arm:
         arm_target_qpos=None,
         arm_target_grip_pct=None,
         close_step_pct=None,
-        contact_confirm_frames=6,
+        contact_confirm_frames=CONTACT_CONFIRM_FRAMES,
     ):
         tgeoms = set()
         for b in target_bodies:
@@ -476,7 +489,8 @@ class Arm:
                 "max_frames must be a positive multiple of action_hold_frames"
             )
         if close_step_pct is None:
-            close_step_pct = 1.2 * hold
+            # 60 %/s of jaw travel.
+            close_step_pct = 60.0 / BASE_CONTROL_HZ * hold
         if not np.isfinite(close_step_pct) or close_step_pct <= 0.0:
             raise ValueError("close_step_pct must be finite and positive")
         if contact_confirm_frames < 1 or contact_confirm_frames % hold:
@@ -556,7 +570,7 @@ class Arm:
         )
         return False
 
-    def init_rest(self, settle=30, pose=None):
+    def init_rest(self, settle=REST_SETTLE_FRAMES, pose=None):
         pose = REST if pose is None else np.asarray(pose, float)
         self.d.qpos[self.qadr] = pose
         self.d.ctrl[self.aids] = np.clip(pose, self.lo, self.hi)

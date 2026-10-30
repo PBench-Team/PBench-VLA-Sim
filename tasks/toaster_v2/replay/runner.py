@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING, Any, Mapping, Sequence
 import mujoco
 import numpy as np
 
-from tasks.common.arm import JOINTS, SUBSTEPS
+from tasks.common.arm import JOINTS
+from tasks.common.cadence import BASE_CONTROL_HZ, frames, physics_steps
 from tasks.toaster_v2.catalog import (
     BreadTransfer,
     MoveSlider,
@@ -47,8 +48,10 @@ from tasks.toaster_v2.success import capture_task_state, evaluate_task
 if TYPE_CHECKING:
     from tasks.toaster_v2.environment import ToasterEnv
 
-SETTLE_FRAMES = 25
-FINAL_SETTLE_FRAMES = 60
+SETTLE_FRAMES = frames(0.5)
+# Home ramps run on control ticks: 1 rad/s on the slowest joint.
+HOME_RAMP_DELTA_PER_TICK_RAD = 1.0 / BASE_CONTROL_HZ
+FINAL_SETTLE_FRAMES = frames(1.2)
 
 
 @dataclass
@@ -107,9 +110,11 @@ def build_targets(
         grip_approach_open=grip_approach_open,
     )
     home = np.asarray(env.initial_qpos(), dtype=float)
-    lead = joint_ramp(home, targets[0])
+    lead = joint_ramp(home, targets[0], HOME_RAMP_DELTA_PER_TICK_RAD)
     return (
-        np.vstack([lead, targets, joint_ramp(targets[-1], home)]),
+        np.vstack(
+            [lead, targets, joint_ramp(targets[-1], home, HOME_RAMP_DELTA_PER_TICK_RAD)]
+        ),
         diagnostics,
         int(len(lead)),
     )
@@ -192,7 +197,7 @@ def _run_pass(
         nonlocal control_tick_index
         if recorder is not None and hasattr(recorder, "before_step"):
             recorder.before_step(data)
-        for _ in range(SUBSTEPS):
+        for _ in range(physics_steps(control_tick_index)):
             mujoco.mj_step(model, data)
         if recorder is not None:
             recorder.capture(data)

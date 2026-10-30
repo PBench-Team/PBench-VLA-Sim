@@ -130,13 +130,12 @@ def run_trial(
     control: dict[str, Any],
 ) -> tuple[dict[str, Any], Exception | None]:
     control_hz = int(metadata.get("control_hz", 25))
-    physics_steps = physics_steps_per_action(control_hz)
     settle_frames = frames_for_25hz_duration(SETTLE_FRAMES, control_hz)
     home_hold_frames = frames_for_25hz_duration(25, control_hz)
     if "action_interpolation" in control:
         raise ValueError(
             "action_interpolation is no longer supported; actions hold for "
-            f"{1000 // control_hz} ms"
+            f"{1000 / control_hz:.1f} ms"
         )
 
     from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
@@ -331,7 +330,7 @@ def run_trial(
                         eef_controller.commit(command)
                     scene.data.ctrl[scene.arm.aids] = command
                     trace_action = action
-                    step(physics_steps)
+                    step(physics_steps_per_action(control_hz, frame))
                     frame += 1
                     video.capture(scene.env)
                     tracker.observe(prompt["id"], frame, scene.evaluate)
@@ -354,6 +353,7 @@ def run_trial(
                     home,
                     tolerances,
                     control_hz=control_hz,
+                    start_tick=frame,
                     capture=lambda: video.capture(scene.env),
                     **({"step": step} if physics_trace is not None else {}),
                 )
@@ -372,7 +372,7 @@ def run_trial(
 
             trace_phase, trace_action = "settle", None
             for _ in range(settle_frames):
-                step(physics_steps)
+                step(physics_steps_per_action(control_hz, frame))
                 frame += 1
                 video.capture(scene.env)
             terminal_eval_frame = frame

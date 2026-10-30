@@ -12,7 +12,9 @@ import numpy as np
 from tasks.common.arm import Arm
 from tasks.common.cadence import (
     ACTION_HOLD_CONTROL_TICKS,
+    BASE_CONTROL_HZ,
     CONTROL_TICKS_PER_SAMPLE,
+    frames,
 )
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.desk01_v2.expert.models import EpisodePlan
@@ -31,24 +33,24 @@ UNEXPECTED_CONTACT_DEPTH_TOLERANCE_M = 2e-5
 
 
 def _align_action_frames(frames: int) -> int:
-    """Round a control-tick budget up to the 25 Hz dataset cadence."""
+    """Round a control-tick budget up to the dataset sampling cadence."""
     every = CONTROL_TICKS_PER_SAMPLE
     return ((frames + every - 1) // every) * every
 
 
 @dataclass(frozen=True)
 class ExecutionConfig:
-    """Conservative 50 Hz control with 25 Hz dataset sampling."""
+    """Conservative 30 Hz control; joint limits are 1 rad/s (0.5 near grasps)."""
 
-    max_joint_delta_per_frame_rad: float = 0.020
-    grasp_max_joint_delta_per_frame_rad: float = 0.010
-    carry_max_joint_delta_per_frame_rad: float = 0.020
-    minimum_segment_frames: int = 12
-    gripper_segment_frames: int = 40
-    object_settle_frames: int = 36
-    final_settle_frames: int = 80
-    multi_object_final_settle_frames: int = 200
-    close_max_frames: int = 60
+    max_joint_delta_per_frame_rad: float = 1.0 / BASE_CONTROL_HZ
+    grasp_max_joint_delta_per_frame_rad: float = 0.5 / BASE_CONTROL_HZ
+    carry_max_joint_delta_per_frame_rad: float = 1.0 / BASE_CONTROL_HZ
+    minimum_segment_frames: int = frames(0.24)
+    gripper_segment_frames: int = frames(0.8)
+    object_settle_frames: int = frames(0.72)
+    final_settle_frames: int = frames(1.6)
+    multi_object_final_settle_frames: int = frames(4.0)
+    close_max_frames: int = frames(1.2)
     close_squeeze_pct: float = 2.5
     l_block_close_squeeze_pct: float = 2.5
     joint_convergence_tolerance_rad: float = 0.005

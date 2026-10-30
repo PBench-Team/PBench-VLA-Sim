@@ -12,8 +12,6 @@ def test_dry_run_resolves_four_final_dataset_directories(tmp_path: Path) -> None
     report = runner.collect_datasets(
         output_root,
         microwave_evidence_root=tmp_path / "microwave_evidence",
-        expert_hz=25,
-        dataset_fps=50,
         dry_run=True,
     )
 
@@ -24,8 +22,8 @@ def test_dry_run_resolves_four_final_dataset_directories(tmp_path: Path) -> None
         "tic_tac_toe",
         "toaster",
     ]
-    assert report["expert_hz"] == 25
-    assert report["dataset_fps"] == 50
+    assert report["expert_hz"] == 30
+    assert report["dataset_fps"] == 30
     assert not output_root.exists()
 
 
@@ -46,8 +44,6 @@ def test_collection_runs_selected_tasks_through_common_adapter(
         output_root,
         tasks=["toaster", "desk01"],
         max_workers=6,
-        expert_hz=25,
-        dataset_fps=25,
     )
 
     assert [task for task, _ in calls] == ["desk01", "toaster"]
@@ -153,16 +149,13 @@ def test_formal_entry_collects_toaster_with_the_frozen_tiered_policy(
         work_dir=tmp_path / "work",
         max_workers=4,
         save_preview=False,
-        expert_hz=50,
-        dataset_fps=50,
         microwave_evidence_root=None,
         allow_failed_microwave_validation=False,
     )
 
     assert captured["tiered"] is True
     assert captured["verify_actions"] is True
-    assert captured["dataset_fps"] == 50
-    assert captured["expert_hz"] == 50
+    assert "dataset_fps" not in captured
 
 
 def test_direct_microwave_collection_still_requires_preflight(

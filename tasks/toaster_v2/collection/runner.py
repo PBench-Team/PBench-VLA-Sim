@@ -20,10 +20,9 @@ import pyarrow.parquet as pq
 
 from tasks.common.arm import Arm
 from tasks.common.cadence import (
-    BASE_CONTROL_HZ,
-    SUBSTEPS,
-    CadenceConfig,
+    DEFAULT_CADENCE,
     cadence_from_metadata,
+    physics_steps,
 )
 from tasks.common.recorder import (
     VIDEO_KEYS,
@@ -43,7 +42,6 @@ from tasks.toaster_v2.collection.plan import (
     load_plan,
 )
 from tasks.toaster_v2.collection.recording import (
-    DATASET_FPS,
     EEF_ROTATION_CONTINUITY,
     OBSERVATION_ACTION_ALIGNMENT,
     RECORDING_MODE,
@@ -242,7 +240,6 @@ def _validate_pos_action_replay(
     layout_id: int,
     episode: int | None,
     actions: Sequence[np.ndarray],
-    dataset_fps: int,
 ) -> dict[str, Any]:
     """Replay the exact float32 labels under the deployment control contract."""
 
@@ -255,8 +252,7 @@ def _validate_pos_action_replay(
         initial_state = capture_task_state(env)
         arm = Arm(env.model, env.data)
         maximum_clip = 0.0
-        physics_steps = SUBSTEPS * (BASE_CONTROL_HZ // dataset_fps)
-        for action in actions:
+        for tick, action in enumerate(actions):
             target = np.asarray(action, dtype=np.float64)
             clipped = np.clip(target, arm.lo, arm.hi)
             maximum_clip = max(
@@ -264,7 +260,7 @@ def _validate_pos_action_replay(
                 float(np.max(np.abs(clipped - target), initial=0.0)),
             )
             env.data.ctrl[arm.aids] = clipped
-            for _ in range(physics_steps):
+            for _ in range(physics_steps(tick)):
                 mujoco.mj_step(env.model, env.data)
         evaluation = evaluate_task(
             env,
@@ -287,10 +283,7 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
     candidate_id = str(payload["candidate_id"])
     staging_root = Path(payload["staging_root"])
     save_preview = bool(payload["save_preview"])
-    cadence = CadenceConfig(
-        expert_hz=int(payload["expert_hz"]),
-        dataset_fps=int(payload["dataset_fps"]),
-    )
+    cadence = DEFAULT_CADENCE
     variant_dir = payload.get("variant_dir")
     if variant_dir:
         from tasks.toaster_v2.alignment.run import _activate_variant_dir
@@ -342,7 +335,6 @@ def _collect_one(payload: Mapping[str, Any]) -> dict[str, Any]:
                     layout_id=layout_id,
                     episode=episode,
                     actions=[record.action for record in recorder.records],
-                    dataset_fps=cadence.dataset_fps,
                 )
             actions_passed = action_replay is None or bool(action_replay["success"])
             # Tiered mode keeps every demonstration that completes the task and
@@ -671,8 +663,6 @@ def run_collect(
     dry_run: bool = False,
     save_preview: bool = True,
     variant_dir: Path | str | None = None,
-    expert_hz: int = 50,
-    dataset_fps: int = DATASET_FPS,
     clean_only: bool = False,
     verify_actions: bool = False,
     tiered: bool = False,
@@ -683,7 +673,7 @@ def run_collect(
     if tiered and clean_only:
         raise ValueError("tiered ranks the gates instead of filtering on them")
 
-    cadence = CadenceConfig(expert_hz=expert_hz, dataset_fps=dataset_fps)
+    cadence = DEFAULT_CADENCE
     if variant_dir is not None:
         _activate_variant_dir(variant_dir)
     plan = load_plan(
@@ -743,8 +733,6 @@ def run_collect(
         body["staging_root"] = str(staging_root)
         body["save_preview"] = save_preview
         body["variant_dir"] = None if variant_dir is None else str(Path(variant_dir).resolve())
-        body["expert_hz"] = cadence.expert_hz
-        body["dataset_fps"] = cadence.dataset_fps
         body["require_clean"] = clean_only
         body["verify_actions"] = verify_actions
         body["tiered"] = tiered

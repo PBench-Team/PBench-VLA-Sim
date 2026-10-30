@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from tasks.common.cadence import BASE_CONTROL_HZ
 from tasks.toaster_v2.catalog import (
     BreadTransfer,
     MoveSlider,
@@ -25,7 +26,7 @@ from tasks.toaster_v2.replay.clips import RealClip
 # before the following pick.  Duplicated so this module does not import MuJoCo.
 PLATEAU_LEAD_FRAMES = 25
 # Replay control rate; ``arm_collision.frame`` is a control index.
-CONTROL_HZ = 50.0
+CONTROL_HZ = float(BASE_CONTROL_HZ)
 
 
 @dataclass(frozen=True)

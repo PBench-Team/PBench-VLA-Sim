@@ -20,3 +20,21 @@ def test_action_boundary_alignment_waits_on_current_target() -> None:
     assert waits == [1]
     assert arm.align_action_boundary() == 0
     assert waits == [1]
+
+
+def test_step_frames_track_30_hz_wall_time() -> None:
+    import mujoco
+
+    arm = Arm.__new__(Arm)
+    arm.m = mujoco.MjModel.from_xml_string(
+        "<mujoco><option timestep='0.001'/><worldbody/></mujoco>"
+    )
+    arm.d = mujoco.MjData(arm.m)
+    arm.rec = None
+    arm.control_tick_index = 0
+
+    for tick in range(1, 61):
+        arm.step_frames(1)
+        assert abs(arm.d.time - tick / 30) <= 0.00067
+    assert arm.control_tick_index == 60
+    assert round(arm.d.time * 1000) == 2000

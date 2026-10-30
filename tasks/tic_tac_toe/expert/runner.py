@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from tasks.common.cadence import DEFAULT_CADENCE
 from tasks.tic_tac_toe.expert.config import CollectionConfig
 from tasks.tic_tac_toe.expert.merge import merge_shards
 from tasks.tic_tac_toe.split import load_split_manifest, production_rows
@@ -23,8 +24,6 @@ class ShardRequest:
     max_grasp_attempts: int
     shard_index: int
     num_shards: int
-    expert_hz: int
-    dataset_fps: int
 
 
 def _run_shard(request: ShardRequest) -> dict[str, Any]:
@@ -38,8 +37,6 @@ def _run_shard(request: ShardRequest) -> dict[str, Any]:
             preview_every=1,
             shard_index=request.shard_index,
             num_shards=request.num_shards,
-            expert_hz=request.expert_hz,
-            dataset_fps=request.dataset_fps,
         )
     )
     return {
@@ -62,8 +59,6 @@ def collect_all_shards(
     max_grasp_attempts: int = 6,
     num_shards: int = DEFAULT_NUM_SHARDS,
     workers: int = DEFAULT_WORKERS,
-    expert_hz: int = 50,
-    dataset_fps: int = 50,
 ) -> dict[str, Any]:
     """Collect production shards in parallel, then merge and validate them."""
     if num_shards < 2:
@@ -87,8 +82,6 @@ def collect_all_shards(
             max_grasp_attempts=max_grasp_attempts,
             shard_index=index,
             num_shards=num_shards,
-            expert_hz=expert_hz,
-            dataset_fps=dataset_fps,
         )
         for index in range(num_shards)
     ]
@@ -119,8 +112,8 @@ def collect_all_shards(
         "shard_root": str(shard_root),
         "num_shards": num_shards,
         "workers": actual_workers,
-        "expert_hz": expert_hz,
-        "dataset_fps": dataset_fps,
+        "expert_hz": DEFAULT_CADENCE.expert_hz,
+        "dataset_fps": DEFAULT_CADENCE.dataset_fps,
         "expected_episodes": expected_episodes,
         "results": results,
         "failures": failures,

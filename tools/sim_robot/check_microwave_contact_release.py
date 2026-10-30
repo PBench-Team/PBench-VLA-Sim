@@ -17,7 +17,11 @@ import numpy as np
 from so101_sim_robot.pbench.scenes import _set_free_body_pose, make_scene
 from so101_sim_robot.pbench.scoring import auto_home
 from tasks.common.arm import Arm
-from tasks.common.cadence import SUBSTEPS
+from tasks.common.cadence import (
+    BASE_CONTROL_HZ,
+    PHYSICS_STEPS_PER_SECOND,
+    physics_steps,
+)
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.microwave.environment import make_env
 
@@ -209,20 +213,21 @@ def _load_probe(fixture: dict[str, Any], probe: str, mode: str) -> dict[str, Any
 
         # Arm.jog computes each small joint increment from the measured pose.
         # Replace only its stepping hook so contacts are sampled every 1 ms
-        # physics substep instead of once after each 20 ms control frame.
+        # physics substep instead of once after each 33 ms control frame.
         def sampled_step_frames(frames: int) -> None:
             for _ in range(frames):
-                for _ in range(SUBSTEPS):
+                for _ in range(physics_steps(arm.control_tick_index)):
                     mujoco.mj_step(env.model, env.data)
                     sampler.capture(env.data)
                 arm.control_tick_index += 1
 
         arm.step_frames = sampled_step_frames
-        arm.jog(direction, 0.030, step_m=0.001, frames=3)
+        # 1 mm per 60 ms, in two-tick steps.
+        arm.jog(direction, 0.030, step_m=0.001 / 0.060 * 2 / BASE_CONTROL_HZ, frames=2)
         after_jog = arm.tcp_pos()
         # Hold the final actuator target for five seconds.  This distinguishes
         # a transiently slow release from a contact that stays constrained.
-        for _ in range(250 * SUBSTEPS):
+        for _ in range(5 * PHYSICS_STEPS_PER_SECOND):
             mujoco.mj_step(env.model, env.data)
             sampler.capture(env.data)
         after_hold = arm.tcp_pos()

@@ -140,7 +140,7 @@ def test_eef_prompt_after_auto_home_starts_from_current_arm(monkeypatch, tmp_pat
     def advance(_model, data, _steps):
         scene.arm.current = data.ctrl.copy()
 
-    def auto_home(_scene, _home, _tolerances, *, control_hz, capture):
+    def auto_home(_scene, _home, _tolerances, *, control_hz, capture, start_tick=0):
         assert control_hz == 25
         scene.data.ctrl[:] = 0.0
         scene.arm.current[:] = 0.0
@@ -422,7 +422,7 @@ def test_timeout_uses_runner_home_without_scoring_that_phase(
     auto_calls = []
 
     def fake_auto_home(
-        _scene, _home, _tolerances, *, control_hz, capture
+        _scene, _home, _tolerances, *, control_hz, capture, start_tick=0
     ) -> dict:
         assert control_hz == 25
         auto_calls.append(True)
@@ -501,7 +501,7 @@ def test_desk_13_timeout_does_not_award_blue_cube_remain(
     monkeypatch.setattr(runner, "advance_physics", advance)
 
     def fake_auto_home(
-        _scene, _home, _tolerances, *, control_hz, capture
+        _scene, _home, _tolerances, *, control_hz, capture, start_tick=0
     ) -> dict:
         assert control_hz == 25
         _scene.arm.current = np.zeros(6)
@@ -689,7 +689,7 @@ def test_runner_home_can_invalidate_terminal_mechanism_score(
     monkeypatch.setattr(runner, "advance_physics", advance)
 
     def fake_auto_home(
-        _scene, _home, _tolerances, *, control_hz, capture
+        _scene, _home, _tolerances, *, control_hz, capture, start_tick=0
     ) -> dict:
         assert control_hz == 25
         _scene.data.ctrl[:] = 0.0
@@ -872,7 +872,7 @@ def test_each_action_holds_for_40_ms_across_chunk_boundaries(
     monkeypatch.setattr(
         runner,
         "auto_home",
-        lambda *_args, control_hz, capture: (capture(), {
+        lambda *_args, control_hz, capture, start_tick=0: (capture(), {
             "success": True,
             "interpolation_frames": 1,
             "follow_frames": 25,
@@ -946,7 +946,7 @@ def test_50_hz_actions_hold_for_20_ms_and_preserve_duration(
     monkeypatch.setattr(
         runner,
         "auto_home",
-        lambda *_args, control_hz, capture: (
+        lambda *_args, control_hz, capture, start_tick=0: (
             capture(),
             {
                 "success": True,
@@ -999,6 +999,76 @@ def test_50_hz_actions_hold_for_20_ms_and_preserve_duration(
     assert result["prompts"][0]["policy_frames"] == 10
     assert schedule[0] == runner.INITIAL_SETTLE_PHYSICS_STEPS
     assert schedule[1:11] == [20] * 10
+
+
+def test_30_hz_actions_cycle_33_34_33_ms_and_preserve_duration(
+    monkeypatch, tmp_path: Path
+) -> None:
+    scene = _Scene()
+    scene_module = ModuleType("so101_sim_robot.pbench.scenes")
+    scene_module.make_scene = lambda _task_id, _layout: scene  # type: ignore[attr-defined]
+    base_module = ModuleType("tasks.common.scene_base")
+    base_module.ROBOT_INITIAL_QPOS_RAD = np.zeros(6)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "so101_sim_robot.pbench.scenes", scene_module)
+    monkeypatch.setitem(sys.modules, "tasks.common.scene_base", base_module)
+    monkeypatch.setattr(runner, "ObservationBuilder", _ObservationBuilder)
+    monkeypatch.setattr(runner, "CompositeVideoWriter", _Video)
+    monkeypatch.setattr(
+        runner,
+        "auto_home",
+        lambda *_args, control_hz, capture, start_tick=0: (
+            capture(),
+            {
+                "success": True,
+                "interpolation_frames": 1,
+                "follow_frames": control_hz,
+            },
+        )[1],
+    )
+    schedule: list[int] = []
+
+    def advance(_model, data, steps) -> None:
+        schedule.append(int(steps))
+        scene.arm.current = np.asarray(data.ctrl, dtype=float).copy()
+
+    monkeypatch.setattr(runner, "advance_physics", advance)
+    result, error = runner.run_trial(
+        task_id="2-1",
+        round_id=1,
+        rule={
+            "prompts": [
+                {
+                    "id": "only",
+                    "text": "only prompt",
+                    "max_duration_s": 0.2,
+                    "gate": [],
+                    "nodes": [],
+                }
+            ]
+        },
+        layout={},
+        trial_hash="30hz",
+        worker=_RampWorker(),
+        metadata={
+            "control_hz": 30,
+            "action_spec": {"representation": "joint_position", "dim": 6},
+            "chunk_size": 26,
+            "capabilities": {"inference_seed": False},
+        },
+        output_dir=tmp_path,
+        control={
+            "execute_horizon": 8,
+            "action_ema_alpha": 1.0,
+            "inference_seed": 42,
+            "home_tolerances_rad": [0.04] * 6,
+            "max_duration_s": None,
+        },
+    )
+    assert error is None
+    assert result["control_hz"] == 30
+    assert result["prompts"][0]["policy_frames"] == 6
+    assert schedule[0] == runner.INITIAL_SETTLE_PHYSICS_STEPS
+    assert schedule[1:7] == [33, 34, 33] * 2
 
 
 def test_saved_interpolation_job_cannot_replay_with_changed_action_semantics(

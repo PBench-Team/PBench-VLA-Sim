@@ -85,8 +85,6 @@ def _build_collect_parser() -> argparse.ArgumentParser:
             "strategy checks failed; episode and dataset gates remain unchanged"
         ),
     )
-    parser.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
-    parser.add_argument("--dataset-fps", type=int, choices=(25, 50), default=50)
     return parser
 
 
@@ -100,8 +98,6 @@ def _build_preflight_parser() -> argparse.ArgumentParser:
         required=True,
         help="collection preflight worker limit (1-7)",
     )
-    parser.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
-    parser.add_argument("--dataset-fps", type=int, choices=(25, 50), default=50)
     return parser
 
 
@@ -123,33 +119,24 @@ def _run_formal_collection(
     *,
     max_workers: int,
     allow_failed_strategy_validation: bool = False,
-    expert_hz: int = 50,
-    dataset_fps: int = 50,
 ) -> dict[str, Any]:
     from tasks.microwave.collection.runner import collect_all_tasks
 
-    kwargs: dict[str, Any] = {
-        "max_workers": max_workers,
-        "allow_failed_strategy_validation": allow_failed_strategy_validation,
-    }
-    if (expert_hz, dataset_fps) != (50, 50):
-        kwargs.update(expert_hz=expert_hz, dataset_fps=dataset_fps)
-    return collect_all_tasks(dataset_root, **kwargs)
+    return collect_all_tasks(
+        dataset_root,
+        max_workers=max_workers,
+        allow_failed_strategy_validation=allow_failed_strategy_validation,
+    )
 
 
 def _run_collection_preflight(
     output_dir: Path,
     *,
     max_workers: int,
-    expert_hz: int = 50,
-    dataset_fps: int = 50,
 ) -> dict[str, Any]:
     from tasks.microwave.collection.runner import run_collection_preflight
 
-    kwargs: dict[str, Any] = {"max_workers": max_workers}
-    if (expert_hz, dataset_fps) != (50, 50):
-        kwargs.update(expert_hz=expert_hz, dataset_fps=dataset_fps)
-    return run_collection_preflight(output_dir, **kwargs)
+    return run_collection_preflight(output_dir, max_workers=max_workers)
 
 
 def _run_s3_v2_validation(
@@ -167,18 +154,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     if arguments[:1] == ["collect"]:
         collect_parser = _build_collect_parser()
         collect_args = collect_parser.parse_args(arguments[1:])
-        kwargs: dict[str, Any] = {
-            "max_workers": collect_args.max_workers,
-            "allow_failed_strategy_validation": (
+        report = _run_formal_collection(
+            collect_args.dataset_root,
+            max_workers=collect_args.max_workers,
+            allow_failed_strategy_validation=(
                 collect_args.allow_failed_strategy_validation
             ),
-        }
-        if (collect_args.expert_hz, collect_args.dataset_fps) != (50, 50):
-            kwargs.update(
-                expert_hz=collect_args.expert_hz,
-                dataset_fps=collect_args.dataset_fps,
-            )
-        report = _run_formal_collection(collect_args.dataset_root, **kwargs)
+        )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if report["automatic_checks_passed"] is not True:
             raise SystemExit(1)
@@ -186,13 +168,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     if arguments[:1] == ["preflight"]:
         preflight_parser = _build_preflight_parser()
         preflight_args = preflight_parser.parse_args(arguments[1:])
-        kwargs = {"max_workers": preflight_args.max_workers}
-        if (preflight_args.expert_hz, preflight_args.dataset_fps) != (50, 50):
-            kwargs.update(
-                expert_hz=preflight_args.expert_hz,
-                dataset_fps=preflight_args.dataset_fps,
-            )
-        report = _run_collection_preflight(preflight_args.output_dir, **kwargs)
+        report = _run_collection_preflight(
+            preflight_args.output_dir,
+            max_workers=preflight_args.max_workers,
+        )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if report["automatic_checks_passed"] is not True:
             raise SystemExit(1)

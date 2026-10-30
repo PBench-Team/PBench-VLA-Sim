@@ -8,9 +8,7 @@ RUN_ID="$(date +%Y%m%d%H%M%S)"
 MUJOCO_GL=egl uv run --locked python -m tasks.collection collect \
   --output-root "../artifacts/datasets/sim/${RUN_ID}_production" \
   --work-root "../artifacts/tasks/collection/${RUN_ID}_production" \
-  --max-workers 10 \
-  --expert-hz 50 \
-  --dataset-fps 50
+  --max-workers 10
 ```
 
 默认依次采集四个任务，各任务内部并行，自动完成写盘预检、分片采集、合并和数据检查。

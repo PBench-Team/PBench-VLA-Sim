@@ -54,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     benchmark.add_argument("--home-tolerance", action="append", default=[])
     benchmark.add_argument("--max-duration-s", type=float)
-    benchmark.add_argument("--control-hz", type=int, choices=(25, 50))
+    benchmark.add_argument("--control-hz", type=int, choices=(25, 30, 50))
     benchmark.add_argument("--execute-horizon", type=int, default=8)
     benchmark.add_argument(
         "--record-physics", action="store_true",

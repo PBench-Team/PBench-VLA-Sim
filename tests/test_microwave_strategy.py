@@ -70,7 +70,7 @@ def test_drawer_atoms_are_not_coupled_to_the_door_expert() -> None:
     assert STRATEGY.push_drawer.push_m == pytest.approx(0.100)
     assert STRATEGY.push_drawer.feedback_step_m == pytest.approx(0.001)
     assert STRATEGY.push_drawer.closed_target_m == pytest.approx(0.006)
-    assert STRATEGY.push_drawer.closed_settle_frames == 20
+    assert STRATEGY.push_drawer.closed_settle_frames == 12  # 0.4 s at 30 Hz
     assert STRATEGY.push_drawer.left_knob_clearance_offset_x_m == pytest.approx(0.015)
 
 

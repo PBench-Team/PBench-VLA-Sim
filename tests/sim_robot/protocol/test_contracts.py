@@ -130,7 +130,7 @@ def test_handshake_accepts_joint_and_eef_observations(factory) -> None:
     ("path", "value"),
     [
         (("robot_type",), "so101"),
-        (("control_hz",), 30),
+        (("control_hz",), 40),
         (("action_spec", "dim"), 6),
         (("action_spec", "coordinate_frame"), "world"),
         (("observation_spec", "states"), ["joint_position"]),
@@ -149,7 +149,7 @@ def test_rejects_incompatible_eef_v2_contract(path, value) -> None:
 @pytest.mark.parametrize(
     ("path", "value", "message"),
     [
-        (("control_hz",), 30, "control_hz"),
+        (("control_hz",), 40, "control_hz"),
         (("action_spec", "units"), "normalized_-100_100", "action_spec"),
         (("observation_spec", "states"), ["eef_pose"], "states"),
     ],

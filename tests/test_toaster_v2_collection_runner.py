@@ -43,7 +43,7 @@ def test_backup_collection_retries_and_preserves_attempts(
         save_preview,
         dataset_fps,
     ):
-        assert dataset_fps == 50
+        assert dataset_fps == 30
         packed.extend(selected)
         runner._write_trials(output_dir, trials, selected)
         return {"total_frames": 1, "task_count": 1}

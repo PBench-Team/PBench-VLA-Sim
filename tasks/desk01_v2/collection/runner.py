@@ -14,7 +14,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
-from tasks.common.cadence import CadenceConfig
+from tasks.common.cadence import DEFAULT_CADENCE
 from tasks.common.recorder import (
     VIDEO_KEYS,
     LeRobotV21Writer,
@@ -34,7 +34,6 @@ from tasks.desk01_v2.collection.metrics import (
 )
 from tasks.desk01_v2.collection.prepare import PreparedEpisode, prepare_episode
 from tasks.desk01_v2.collection.recording import (
-    DATASET_FPS,
     EEF_ROTATION_CONTINUITY,
     OBSERVATION_ACTION_ALIGNMENT,
     RECORDING_MODE,
@@ -74,7 +73,7 @@ class DeskTrial:
 def _recorded_transport_contact_audit(
     records: list[StepRecord],
 ) -> dict[str, Any]:
-    """Reject only a 50 Hz pre-release detach, not transient pad jitter."""
+    """Reject only a per-tick pre-release detach, not transient pad jitter."""
     checked = [
         record
         for record in records
@@ -469,8 +468,6 @@ def _collect_task_to_dir(
     task_index: int,
     output_dir: Path,
     no_preview_videos: bool,
-    expert_hz: int,
-    dataset_fps: int,
 ) -> dict[str, Any]:
     task = get_task_plan(scene_id, task_index)
 
@@ -485,8 +482,6 @@ def _collect_task_to_dir(
             sampling_mode=str(segment["sampling_mode"]),
             layout_id=str(segment["layout_id"]),
             no_preview_videos=no_preview_videos,
-            expert_hz=expert_hz,
-            dataset_fps=dataset_fps,
         )
 
     segments = task["segments"]
@@ -519,8 +514,6 @@ def collect_task(
     task_index: int,
     *,
     no_preview_videos: bool = False,
-    expert_hz: int = 50,
-    dataset_fps: int = DATASET_FPS,
 ) -> dict[str, Any]:
     """Collect one planned task into its canonical dataset path."""
     output_root = output_root.resolve()
@@ -533,8 +526,6 @@ def collect_task(
         task_index,
         output_dir,
         no_preview_videos,
-        expert_hz,
-        dataset_fps,
     )
 
 
@@ -543,8 +534,6 @@ def _collect_task_job(
     task_index: int,
     output_dir: Path,
     no_preview_videos: bool,
-    expert_hz: int,
-    dataset_fps: int,
 ) -> dict[str, Any]:
     return {
         "scene_id": scene_id,
@@ -555,8 +544,6 @@ def _collect_task_job(
             task_index,
             output_dir,
             no_preview_videos,
-            expert_hz,
-            dataset_fps,
         ),
     }
 
@@ -567,13 +554,10 @@ def collect_all(
     staging_root: Path | None = None,
     workers: int = 1,
     no_preview_videos: bool = False,
-    expert_hz: int = 50,
-    dataset_fps: int = DATASET_FPS,
 ) -> dict[str, Any]:
     """Collect all nine D1-D5 tasks and merge them into one dataset."""
     if workers <= 0:
         raise ValueError("workers must be positive")
-    CadenceConfig(expert_hz=expert_hz, dataset_fps=dataset_fps)
     output_root = output_root.resolve()
     staging_root = (
         output_root.parent / f".{output_root.name}_task_shards"
@@ -630,8 +614,6 @@ def collect_all(
                     task_index,
                     output_dir,
                     no_preview_videos,
-                    expert_hz,
-                    dataset_fps,
                 )
             except Exception as error:
                 record(scene_id, task_index, None, error)
@@ -646,8 +628,6 @@ def collect_all(
                     task_index,
                     output_dir,
                     no_preview_videos,
-                    expert_hz,
-                    dataset_fps,
                 ): (scene_id, task_index)
                 for scene_id, task_index, output_dir in jobs
             }
@@ -674,8 +654,8 @@ def collect_all(
         "staging_root": str(staging_root),
         "workers": min(workers, len(tasks)),
         "cadence": {
-            "expert_hz": expert_hz,
-            "dataset_fps": dataset_fps,
+            "expert_hz": DEFAULT_CADENCE.expert_hz,
+            "dataset_fps": DEFAULT_CADENCE.dataset_fps,
         },
         "requested_tasks": len(tasks),
         "requested_episodes": expected_episodes,

@@ -23,7 +23,7 @@ segment 配额。
   物体起点；全部完成后不重置物体，碰撞检查回共享初始姿态。
 - 只在 DESK01 环境内将前 5 个机械臂关节设为 `kv=4.0`、关节阻尼设为 `2.0`；公共机器人
   资产、线性插值、速度、夹爪与执行器力矩上限不变。
-- acquisition 要求双侧各 3 N 接触，最大夹爪压入 5 mm；release 前连续 3 个 50 Hz 帧失联
+- acquisition 要求双侧各 3 N 接触，最大夹爪压入 5 mm；release 前连续 2 个 30 Hz 控制拍（约 60 ms）失联
   判定为掉落。
 - 仅完整成功且通过语义、回位、Parquet、trace、三路训练视频及可选 preview 哈希审核的
   episode 进入 LeRobot v2.1。每个 attempt 都写入 `meta/trials.jsonl`。

@@ -23,7 +23,8 @@ import mujoco
 import numpy as np
 
 from tasks.assets.toaster.model import ToasterScene
-from tasks.common.arm import JOINTS, SUBSTEPS
+from tasks.common.arm import JOINTS
+from tasks.common.cadence import BASE_CONTROL_HZ
 from tasks.toaster_v2.layout import object_residual_m
 from tasks.toaster_v2.replay.clips import RealClip
 
@@ -37,7 +38,7 @@ ARM_JOINTS = JOINTS[:5]
 # every measured grasp above the bread's top edge.
 STATIC_PADS = ("fixed_jaw_box4", "fixed_jaw_box5")
 MOVING_PADS = ("moving_jaw_box2", "moving_jaw_box3")
-CONTROL_HZ = 1000.0 / SUBSTEPS
+CONTROL_HZ = float(BASE_CONTROL_HZ)
 ROT_SCALE_M = 0.05          # one radian of wrist error counts as 50 mm
 JOINT_SCALE_M = 0.05        # and so does one radian of drift off the seed
 MAX_STEP_RAD = 0.15         # keep Gauss-Newton away from wrist singularities

@@ -16,12 +16,16 @@ PHYSICS_STEPS_PER_ACTION = 40  # Legacy 25 Hz default.
 INITIAL_SETTLE_PHYSICS_STEPS = 250
 
 
-def physics_steps_per_action(control_hz: int) -> int:
+def physics_steps_per_action(control_hz: int, tick: int = 0) -> int:
+    """Physics steps of control tick ``tick``; 30 Hz cycles 33/34/33."""
+
     if isinstance(control_hz, bool) or control_hz not in SUPPORTED_CONTROL_HZ:
         raise ValueError(
             f"control_hz must be one of {SUPPORTED_CONTROL_HZ}, got {control_hz!r}"
         )
-    return PHYSICS_STEPS_PER_SECOND // control_hz
+    return round((tick + 1) * PHYSICS_STEPS_PER_SECOND / control_hz) - round(
+        tick * PHYSICS_STEPS_PER_SECOND / control_hz
+    )
 
 
 def frames_for_25hz_duration(frames: int, control_hz: int) -> int:
@@ -29,7 +33,7 @@ def frames_for_25hz_duration(frames: int, control_hz: int) -> int:
 
     if not isinstance(frames, int) or frames < 1:
         raise ValueError("25 Hz frame threshold must be a positive integer")
-    return frames * control_hz // 25
+    return max(1, round(frames * control_hz / 25))
 
 
 def derive_inference_seed(root_seed: int, episode_id: str, chunk_index: int) -> int:

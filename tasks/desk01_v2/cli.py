@@ -16,8 +16,6 @@ def _parser() -> argparse.ArgumentParser:
     collect.add_argument("--task", type=int)
     collect.add_argument("--workers", type=int, default=1)
     collect.add_argument("--no-preview-videos", action="store_true")
-    collect.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
-    collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=50)
     return parser
 
 
@@ -36,8 +34,6 @@ def main() -> None:
             args.output_root,
             workers=args.workers,
             no_preview_videos=args.no_preview_videos,
-            expert_hz=args.expert_hz,
-            dataset_fps=args.dataset_fps,
         )
     else:
         if args.workers != 1:
@@ -49,8 +45,6 @@ def main() -> None:
             args.scene,
             args.task,
             no_preview_videos=args.no_preview_videos,
-            expert_hz=args.expert_hz,
-            dataset_fps=args.dataset_fps,
         )
     print(json.dumps(result, indent=2, ensure_ascii=False))
 

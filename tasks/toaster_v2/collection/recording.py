@@ -1,4 +1,4 @@
-"""Causal 25 Hz snapshots and offline three-camera rendering for collect."""
+"""Causal 30 Hz snapshots and offline three-camera rendering for collect."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ class StepSnapshot:
 
 
 class DatasetSnapshotRecorder(AlignRecorder):
-    """Capture 25 Hz dataset samples on the scored replay pass."""
+    """Capture 30 Hz dataset samples on the scored replay pass."""
 
     def __init__(self, env: Any, *, every: int = CONTROL_TICKS_PER_SAMPLE) -> None:
         super().__init__(env.model, None, save_individual_views=False, every_control_frames=every)

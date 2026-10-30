@@ -46,8 +46,6 @@ def _parser() -> argparse.ArgumentParser:
             "desk01 caps at 9, tic_tac_toe at 4, toaster at 24"
         ),
     )
-    collect.add_argument("--expert-hz", type=int, choices=(25, 50), default=50)
-    collect.add_argument("--dataset-fps", type=int, choices=(25, 50), default=50)
     collect.add_argument("--no-preview-videos", action="store_true")
     collect.add_argument(
         "--microwave-evidence-root",
@@ -75,8 +73,6 @@ def main() -> None:
             tasks=args.task,
             work_root=args.work_root,
             max_workers=args.max_workers,
-            expert_hz=args.expert_hz,
-            dataset_fps=args.dataset_fps,
             save_preview=not args.no_preview_videos,
             microwave_evidence_root=args.microwave_evidence_root,
             allow_failed_microwave_validation=(

@@ -10,6 +10,7 @@ from tasks.toaster_v2.alignment.inventory import (
 from tasks.toaster_v2.catalog import get_task, initial_profile_for
 from tasks.toaster_v2.replay.clips import Anchor, RealClip
 from tasks.toaster_v2.replay.segments import (
+    CONTROL_HZ,
     PLATEAU_LEAD_FRAMES,
     apply_step,
     control_frame_to_clip,
@@ -153,7 +154,7 @@ def test_a_second_step_arm_hit_does_not_reject_the_first_segment() -> None:
     )
     segs = segments_from_clip(clip, spec)
     hit_clip_frame = (segs[1].first_frame + segs[1].last_frame) // 2
-    control_frame = int(round(hit_clip_frame * 50.0 / 30.0))
+    control_frame = int(round(hit_clip_frame * CONTROL_HZ / 30.0))
     assert segs[1].first_frame <= control_frame_to_clip(control_frame, fps=30) <= segs[1].last_frame
     diagnostics = {
         "arm_collision": {

@@ -15,6 +15,7 @@ from typing import Mapping
 import numpy as np
 
 from tasks.assets.microwave.model import TIRAMISU_HALF_SIZE_M
+from tasks.common import cadence
 from tasks.microwave.success import DRAWER_OPEN_MIN_M
 
 REQUIRED_SITES: tuple[str, ...] = (
@@ -203,7 +204,8 @@ STRATEGY = MicrowaveStrategy(
         data_grasp_seed_qpos_rad=tuple(np.deg2rad((0.5, 16.8, 66.6, -82.9, -127.0))),
         # closure re-tuned after the (-10, +5) mm layout shift: -6 mm sat on the
         # cliff edge there, -10 mm is inside the 19/19 plateau and keeps the
-        # baseline episode at 750 control frames (202610271412_layout_reuse/knob_expert)
+        # baseline episode at 750 control frames at 50 Hz
+        # (202610271412_layout_reuse/knob_expert)
         data_closure_offset_m=-0.010,
         data_radial_offset_m=-0.006,
         **_KNOB_SHARED,
@@ -269,7 +271,7 @@ STRATEGY = MicrowaveStrategy(
         push_m=0.100,
         feedback_step_m=0.001,
         closed_target_m=0.006,
-        closed_settle_frames=20,
+        closed_settle_frames=cadence.frames(0.4),
         left_knob_clearance_offset_x_m=0.015,
     ),
     place_tiramisu=PlaceTiramisuStrategy(

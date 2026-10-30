@@ -8,8 +8,9 @@ from typing import Any, Callable
 import mujoco
 import numpy as np
 
+from tasks.common import cadence
 from tasks.common.arm import Arm
-from tasks.common.cadence import ACTION_HOLD_CONTROL_TICKS
+from tasks.common.cadence import ACTION_HOLD_CONTROL_TICKS, BASE_CONTROL_HZ
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.microwave.catalog import MicrowaveTaskSpec, get_task
 from tasks.microwave.config import (
@@ -39,7 +40,9 @@ from tasks.microwave.success import (
 )
 from tasks.microwave.tiramisu_planner import plan_tiramisu
 
-SETTLE_FRAMES = 20
+# Durations are control ticks at 30 Hz, written in seconds.  Jog steps are
+# derived from a TCP speed so a step and its tick count stay paired.
+SETTLE_FRAMES = cadence.frames(0.4)
 APPROACH = np.array([0.0, 1.0, 0.0])
 PINCH_X = np.array([1.0, 0.0, 0.0])
 UP = np.array([0.0, 0.0, 1.0])
@@ -52,15 +55,19 @@ SIDE_APPROACH_TILT_LIMIT_RAD = np.deg2rad(12.0)
 GRASP_ROTATION_WEIGHT_M = 0.006
 RETURN_HOME_RETRACT_M = 0.090
 RETURN_HOME_LIFT_M = 0.070
-RETURN_HOME_FRAMES = 150
+RETURN_HOME_FRAMES = cadence.frames(3.0)
 TCP_POSITION_LIMIT_M = 0.025
-DOOR_DRAWER_APPROACH_FRAMES = 40
-DOOR_DRAWER_CONTACT_FRAMES = 30
-DOOR_CLOSE_CONTACT_FRAMES = 40
-DOOR_DRAWER_JOG_STEP_M = 0.003
-DOOR_DRAWER_JOG_FRAMES = 3
-DOOR_OPEN_SWEEP_WAYPOINT_FRAMES = 4
-DOOR_CLOSE_SWEEP_WAYPOINT_FRAMES = 6
+DOOR_DRAWER_APPROACH_FRAMES = cadence.frames(0.8)
+DOOR_DRAWER_CONTACT_FRAMES = cadence.frames(0.6)
+DOOR_CLOSE_CONTACT_FRAMES = cadence.frames(0.8)
+DOOR_DRAWER_JOG_FRAMES = 2
+DOOR_DRAWER_JOG_STEP_M = 0.050 * DOOR_DRAWER_JOG_FRAMES / BASE_CONTROL_HZ
+DOOR_OPEN_SWEEP_WAYPOINT_FRAMES = 2
+# 40 deg/s along the panel edge.
+DOOR_OPEN_SWEEP_WAYPOINT_RAD = (
+    np.deg2rad(40.0) * DOOR_OPEN_SWEEP_WAYPOINT_FRAMES / BASE_CONTROL_HZ
+)
+DOOR_CLOSE_SWEEP_WAYPOINT_FRAMES = cadence.frames(0.12)
 DOOR_HANDLE_TRANSFER_STANDOFF_M = 0.180
 DOOR_HANDLE_WAYPOINT_STANDOFF_M = 0.050
 DOOR_DISENGAGE_COMPENSATION_RAD = tuple(np.deg2rad((20.0, 22.0, 22.0, 23.5)))
@@ -74,24 +81,32 @@ DOOR_RELEASE_FEEDBACK_MARGIN_RAD = np.deg2rad(0.5)
 # for; this span brackets the reachable band from every sweep end.
 DOOR_DISENGAGE_DISTANCE_RANGE_M = (0.030, 0.070)
 DOOR_RELEASE_SEARCH_ITERATIONS = 6
-FAST_RETURN_JOG_STEP_M = 0.006
-FAST_RETURN_JOG_FRAMES = 2
-DOOR_DRAWER_RETURN_HOME_FRAMES = 90
-DRAWER_RETURN_HOME_FRAMES = 60
-KNOB_RETURN_HOME_FRAMES = 60
-KNOB_RELEASE_JOG_STEP_M = 0.004
-KNOB_RELEASE_JOG_FRAMES = 2
+FAST_RETURN_JOG_FRAMES = 1
+FAST_RETURN_JOG_STEP_M = 0.150 * FAST_RETURN_JOG_FRAMES / BASE_CONTROL_HZ
+DOOR_DRAWER_RETURN_HOME_FRAMES = cadence.frames(1.8)
+DRAWER_RETURN_HOME_FRAMES = cadence.frames(1.2)
+KNOB_RETURN_HOME_FRAMES = cadence.frames(1.2)
+KNOB_RELEASE_JOG_FRAMES = 1
+KNOB_RELEASE_JOG_STEP_M = 0.100 * KNOB_RELEASE_JOG_FRAMES / BASE_CONTROL_HZ
 KNOB_RELEASE_CENTERING_FRACTION = 0.7
-KNOB_RELEASE_CENTERED_STEP_FRAMES = 4
+KNOB_RELEASE_CENTERED_STEP_FRAMES = 2
+# The centered release opens the jaw at 25 %/s.
+KNOB_RELEASE_CENTERED_STEP_PCT = (
+    25.0 * KNOB_RELEASE_CENTERED_STEP_FRAMES / BASE_CONTROL_HZ
+)
 DOOR_EXPERT_FINAL_RANGE_RAD = DOOR_COLLECTION_RANGE_RAD
 KNOB_ENDPOINT_ERROR_LIMIT_RAD = float(np.deg2rad(2.0))
 KNOB_ENDPOINT_STABLE_SAMPLES = 3
-KNOB_ENDPOINT_SAMPLE_FRAMES = 20
+KNOB_ENDPOINT_SAMPLE_FRAMES = cadence.frames(0.4)
 KNOB_LEFT_ENDPOINT_PRELOAD_RAD = float(np.deg2rad(2.0))
-KNOB_ENDPOINT_PRELOAD_FRAMES = 12
-OPEN_DOOR_HOME_SETTLE_FRAMES = 20
-TIRAMISU_RELEASE_SETTLE_FRAMES = 20
-TIRAMISU_LOADED_TRANSPORT_FRAMES = 50
+# The knob feedback turn commands the wrist at 50 deg/s in per-tick increments.
+KNOB_TURN_INCREMENT_RAD = np.deg2rad(50.0) / BASE_CONTROL_HZ
+KNOB_ENDPOINT_PRELOAD_FRAMES = cadence.frames(0.24)
+OPEN_DOOR_HOME_SETTLE_FRAMES = cadence.frames(0.4)
+TIRAMISU_RELEASE_SETTLE_FRAMES = cadence.frames(0.4)
+TIRAMISU_LOADED_TRANSPORT_FRAMES = cadence.frames(1.0)
+TIRAMISU_RETREAT_JOG_FRAMES = 1
+TIRAMISU_RETREAT_JOG_STEP_M = 0.200 * TIRAMISU_RETREAT_JOG_FRAMES / BASE_CONTROL_HZ
 
 
 class ExpertError(RuntimeError):
@@ -420,7 +435,7 @@ def _goto_reference_geom(
     approach: np.ndarray,
     closure_axis: np.ndarray,
     grip_pct: float,
-    frames: int = 40,
+    frames: int = cadence.frames(0.8),
     wrist_delta_rad: float = 0.0,
     fixed_wrist_roll_rad: float | None = None,
     current_seed_only: bool = False,
@@ -496,7 +511,7 @@ def _goto_tcp(
     *,
     grip_pct: float,
     approach: np.ndarray = APPROACH,
-    frames: int = 45,
+    frames: int = cadence.frames(0.9),
     roll: float | None = None,
     limit_m: float = TCP_POSITION_LIMIT_M,
 ) -> float:
@@ -516,7 +531,11 @@ def _goto_tcp(
 
 
 def _set_grip(
-    arm: Arm, recorder: Any, stage: str, grip_pct: float, frames: int = 20
+    arm: Arm,
+    recorder: Any,
+    stage: str,
+    grip_pct: float,
+    frames: int = cadence.frames(0.4),
 ) -> None:
     _stage(recorder, stage)
     target = arm.d.ctrl[arm.aids].copy()
@@ -542,7 +561,7 @@ def _grip(
         min_pct=0.0,
         start_pct=start_pct,
         squeeze_pct=squeeze_pct,
-        max_frames=80,
+        max_frames=cadence.frames(1.6),
         pinch_axis=pinch_axis,
         minimum_contact_force_n=minimum_contact_force_n,
         minimum_normal_alignment=minimum_normal_alignment,
@@ -556,8 +575,8 @@ def _jog(
     direction: np.ndarray,
     distance_m: float,
     *,
-    step_m: float = 0.002,
-    frames: int = 4,
+    step_m: float = 0.025 * 2 / BASE_CONTROL_HZ,
+    frames: int = 2,
 ) -> None:
     if distance_m <= 1e-5:
         return
@@ -576,8 +595,8 @@ def _follow_positions(
     stage: str,
     positions: np.ndarray,
     *,
-    step_m: float = 0.002,
-    frames: int = 5,
+    step_m: float = 0.020 * 3 / BASE_CONTROL_HZ,
+    frames: int = 3,
 ) -> None:
     previous = arm.tcp_pos()
     for index, target in enumerate(positions):
@@ -698,7 +717,7 @@ def _predict_door_release_angle(
     )
     target = scratch_arm.d.ctrl[scratch_arm.aids].copy()
     target[5] = scratch_arm.grip_rad(DOOR_DISENGAGE_GRIP_PCT)
-    scratch_arm.move_ctrl(target, _scaled_frames(scratch_arm, 12))
+    scratch_arm.move_ctrl(target, _scaled_frames(scratch_arm, cadence.frames(0.24)))
     return joint_position(scratch_env, "microwave_right_door_joint")
 
 
@@ -842,7 +861,7 @@ def _drive_drawer_closed(
             grip_pct=grip_pct,
             fixed_wrist_roll_rad=wrist_roll_rad,
             current_seed_only=True,
-            frames=2,
+            frames=1,
             enforce_side_pose=False,
             position_limit_m=0.012,
         )
@@ -879,8 +898,8 @@ def _return_home(
     arm: Arm,
     recorder: Any,
     *,
-    jog_step_m: float = 0.004,
-    jog_frames: int = 4,
+    jog_step_m: float = 0.050 * 2 / BASE_CONTROL_HZ,
+    jog_frames: int = 2,
     home_frames: int = RETURN_HOME_FRAMES,
     smooth: bool = False,
 ) -> None:
@@ -1050,7 +1069,7 @@ def _align_knob_grasp(
         closure_axis=pinch,
         grip_pct=spec.approach_grip_pct,
         fixed_wrist_roll_rad=float(ROBOT_INITIAL_QPOS_RAD[4]),
-        frames=55,
+        frames=cadence.frames(1.1),
         enforce_side_pose=False,
     )
     prealign_delta, prealign_other_error = _set_wrist_roll(
@@ -1058,7 +1077,7 @@ def _align_knob_grasp(
         recorder,
         "knob_safe_wrist_prealign",
         pregrasp_wrist_roll_rad,
-        frames=55,
+        frames=cadence.frames(1.1),
     )
     diagnostics["live_pregrasp_wrist_roll_rad"] = pregrasp_wrist_roll_rad
     diagnostics["safe_wrist_prealign_delta_rad"] = prealign_delta
@@ -1092,7 +1111,7 @@ def _align_knob_grasp(
             fixed_wrist_roll_rad=pregrasp_wrist_roll_rad,
             current_seed_only=True,
             seed_qpos_rad=data_seed,
-            frames=50,
+            frames=cadence.frames(1.0),
             enforce_side_pose=False,
         )
         diagnostics["grasp"] = _goto_reference_geom(
@@ -1106,7 +1125,7 @@ def _align_knob_grasp(
             wrist_delta_rad=spec.wrist_delta_rad,
             fixed_wrist_roll_rad=pregrasp_wrist_roll_rad,
             current_seed_only=True,
-            frames=40,
+            frames=cadence.frames(0.8),
             enforce_side_pose=False,
         )
         diagnostics["data_seed_qpos_rad"] = data_seed.tolist()
@@ -1130,7 +1149,7 @@ def _align_knob_grasp(
         grip_pct=spec.approach_grip_pct,
         wrist_delta_rad=spec.wrist_delta_rad,
         fixed_wrist_roll_rad=pregrasp_wrist_roll_rad,
-        frames=50,
+        frames=cadence.frames(1.0),
         enforce_side_pose=False,
     )
     axis_errors: list[list[float]] = []
@@ -1149,7 +1168,7 @@ def _align_knob_grasp(
             wrist_delta_rad=spec.wrist_delta_rad,
             fixed_wrist_roll_rad=pregrasp_wrist_roll_rad,
             current_seed_only=True,
-            frames=35,
+            frames=cadence.frames(0.7),
             enforce_side_pose=False,
         )
     diagnostics["grasp"] = _goto_reference_geom(
@@ -1163,7 +1182,7 @@ def _align_knob_grasp(
         wrist_delta_rad=spec.wrist_delta_rad,
         fixed_wrist_roll_rad=pregrasp_wrist_roll_rad,
         current_seed_only=True,
-        frames=40,
+        frames=cadence.frames(0.8),
         enforce_side_pose=False,
     )
     diagnostics["axis_errors_xz_m"] = axis_errors
@@ -1200,7 +1219,7 @@ def _turn_knob_wrist_segment(
     if direction == 0.0:
         raise ExpertError("knob wrist turn requires a non-zero direction")
     maximum_delta = abs(float(wrist_delta_rad))
-    increment = np.deg2rad(1.0)
+    increment = KNOB_TURN_INCREMENT_RAD
     commanded = 0.0
     allocated_frames = 0
     total_frames = _scaled_frames(arm, frames)
@@ -1271,7 +1290,9 @@ def _centered_knob_release(
         raise ExpertError("missing jaw geometry for centered knob release")
 
     current_pct = _grip_pct_from_ctrl(arm)
-    steps = max(1, int(np.ceil((grip_pct - current_pct) / 2.0)))
+    steps = max(
+        1, int(np.ceil((grip_pct - current_pct) / KNOB_RELEASE_CENTERED_STEP_PCT))
+    )
     diagnostics: dict[str, float] = {}
     for index, next_pct in enumerate(np.linspace(current_pct, grip_pct, steps + 1)[1:]):
         current_fixed = np.asarray(arm.d.geom_xpos[fixed], dtype=float).copy()
@@ -1333,7 +1354,7 @@ def _release_knob(
         recorder,
         "knob_release",
         spec.release_grip_pct,
-        frames=12,
+        frames=cadence.frames(0.24),
     )
     _jog(
         arm,
@@ -1378,7 +1399,7 @@ def _select_knob_release_fraction(
             _, samples = _release_knob(
                 scratch_env, scratch_arm, None, spec, pinch, fraction
             )
-            scratch_arm.step_frames(_scaled_frames(scratch_arm, 200))
+            scratch_arm.step_frames(_scaled_frames(scratch_arm, cadence.frames(4.0)))
             samples.append(joint_position(scratch_env, "microwave_lever_joint"))
         except ExpertError:
             continue
@@ -1433,12 +1454,12 @@ def _knob_expert(
         recorder,
         "knob_wrist_turn",
         spec.wrist_delta_rad,
-        frames=140,
+        frames=cadence.frames(2.8),
         env=env,
         target_lever_rad=target_lever_rad,
     )
     _stage(recorder, "knob_load_settle")
-    arm.step_frames(_scaled_frames(arm, 30))
+    arm.step_frames(_scaled_frames(arm, cadence.frames(0.6)))
     centering_fraction = _select_knob_release_fraction(
         env, arm, spec, pinch, requested_target_lever_rad
     )
@@ -1562,7 +1583,7 @@ def _open_door_expert(
         recorder,
         "door_moving_jaw_hook_open",
         spec.hook_grip_pct,
-        frames=6,
+        frames=cadence.frames(0.12),
     )
     _drive_door_arc(
         env,
@@ -1596,7 +1617,7 @@ def _open_door_expert(
         recorder,
         "door_stage2_close_in_clearance",
         spec.sweep_grip_pct,
-        frames=12,
+        frames=cadence.frames(0.24),
     )
 
     start = joint_position(env, "microwave_right_door_joint")
@@ -1650,7 +1671,7 @@ def _open_door_expert(
         contact_offset_m=spec.sweep_contact_offset_m,
         waypoints=max(
             12,
-            int(np.ceil(abs(release_target - start) / np.deg2rad(3.2))),
+            int(np.ceil(abs(release_target - start) / DOOR_OPEN_SWEEP_WAYPOINT_RAD)),
         ),
         waypoint_frames=DOOR_OPEN_SWEEP_WAYPOINT_FRAMES,
     )
@@ -1685,7 +1706,7 @@ def _open_door_expert(
         recorder,
         "door_stage2_release_open",
         DOOR_DISENGAGE_GRIP_PCT,
-        frames=12,
+        frames=cadence.frames(0.24),
     )
     final_angle = joint_position(env, "microwave_right_door_joint")
     if final_angle < spec.minimum_sweep_angle_rad:
@@ -1877,7 +1898,13 @@ def _pull_drawer_expert(
         frames=DOOR_DRAWER_CONTACT_FRAMES,
         enforce_side_pose=False,
     )
-    _set_grip(arm, recorder, "drawer_handle_hook", spec.hook_grip_pct, frames=8)
+    _set_grip(
+        arm,
+        recorder,
+        "drawer_handle_hook",
+        spec.hook_grip_pct,
+        frames=cadence.frames(0.16),
+    )
     _drive_drawer_open(
         env,
         arm,
@@ -2034,7 +2061,10 @@ def _place_tiramisu_expert(
         config = sample_episode_config("place_tiramisu_in_drawer", 0, "baseline")
     plan = plan_tiramisu(env, arm, config, spec, _reference_geom_qpos)
     pregrasp, grasp, *loaded = plan.waypoints
-    for waypoint, frames in ((pregrasp, 60), (grasp, 70)):
+    for waypoint, frames in (
+        (pregrasp, cadence.frames(1.2)),
+        (grasp, cadence.frames(1.4)),
+    ):
         _stage(recorder, waypoint.stage)
         arm.move_ctrl(
             np.asarray(waypoint.qpos_rad, dtype=float),
@@ -2053,10 +2083,18 @@ def _place_tiramisu_expert(
     )
     if not grasped:
         raise ExpertError("tiramisu did not contact both gripper pads")
-    _set_grip(arm, recorder, "tiramisu_squeeze", spec.grasp_grip_pct, frames=8)
+    _set_grip(
+        arm,
+        recorder,
+        "tiramisu_squeeze",
+        spec.grasp_grip_pct,
+        frames=cadence.frames(0.16),
+    )
     for index, waypoint in enumerate(loaded):
         _stage(recorder, waypoint.stage)
-        frames = 70 if index == 0 else TIRAMISU_LOADED_TRANSPORT_FRAMES
+        frames = (
+            cadence.frames(1.4) if index == 0 else TIRAMISU_LOADED_TRANSPORT_FRAMES
+        )
         arm.move_ctrl(
             np.asarray(waypoint.qpos_rad, dtype=float),
             _scaled_frames(arm, frames),
@@ -2076,12 +2114,14 @@ def _place_tiramisu_expert(
         recorder,
         "tiramisu_release",
         spec.approach_grip_pct,
-        frames=12,
+        frames=cadence.frames(0.24),
     )
     _stage(recorder, "tiramisu_release_settle")
     arm.step_frames(_scaled_frames(
         arm,
-        60 if plan.grasp.local_point_m[2] > 0.004 else TIRAMISU_RELEASE_SETTLE_FRAMES,
+        cadence.frames(1.2)
+        if plan.grasp.local_point_m[2] > 0.004
+        else TIRAMISU_RELEASE_SETTLE_FRAMES,
     ))
     _jog(
         arm,
@@ -2089,8 +2129,8 @@ def _place_tiramisu_expert(
         "tiramisu_retreat_back",
         -APPROACH,
         0.050,
-        step_m=0.008,
-        frames=2,
+        step_m=TIRAMISU_RETREAT_JOG_STEP_M,
+        frames=TIRAMISU_RETREAT_JOG_FRAMES,
     )
     _jog(
         arm,
@@ -2098,8 +2138,8 @@ def _place_tiramisu_expert(
         "tiramisu_retreat",
         UP,
         spec.retreat_lift_m,
-        step_m=0.008,
-        frames=2,
+        step_m=TIRAMISU_RETREAT_JOG_STEP_M,
+        frames=TIRAMISU_RETREAT_JOG_FRAMES,
     )
     return {
         "route": spec.route,
@@ -2298,9 +2338,9 @@ def _return_after_atom(
         _return_home(
             arm,
             recorder,
-            jog_step_m=0.008,
-            jog_frames=2,
-            home_frames=60,
+            jog_step_m=TIRAMISU_RETREAT_JOG_STEP_M,
+            jog_frames=TIRAMISU_RETREAT_JOG_FRAMES,
+            home_frames=cadence.frames(1.2),
             smooth=True,
         )
     elif task_id in {"pull_drawer", "push_drawer"}:
@@ -2388,7 +2428,7 @@ def execute_expert(
     _return_after_atom(arm, recorder, phases[-1]["task_id"])
     _stage(recorder, "final_settle")
     if "place_tiramisu_in_drawer" in spec.steps:
-        final_settle_frames = 120 if spec.is_long_horizon else 60
+        final_settle_frames = cadence.frames(2.4 if spec.is_long_horizon else 1.2)
     else:
         final_settle_frames = SETTLE_FRAMES
     arm.step_frames(_scaled_frames(arm, final_settle_frames))

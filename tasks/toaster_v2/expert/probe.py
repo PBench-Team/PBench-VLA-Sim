@@ -9,6 +9,7 @@ from typing import Any
 import mujoco
 import numpy as np
 
+from tasks.common.cadence import BASE_CONTROL_HZ, frames
 from tasks.common.scene_base import (
     CAMERA_HEIGHT,
     CAMERA_WIDTH,
@@ -23,11 +24,11 @@ from tasks.toaster_v2.layout import scene_for_layout
 from tasks.toaster_v2.replay.clips import RealClip
 from tasks.toaster_v2.replay.runner import replay_task
 
-MISSING_CLIP_VIDEO_FRAMES = 75
+MISSING_CLIP_VIDEO_FRAMES = frames(3.0)
 
 
 class AlignRecorder:
-    """Record one 25 Hz preview and three frame-synchronized camera videos."""
+    """Record one 30 Hz preview and three frame-synchronized camera videos."""
 
     def __init__(
         self,
@@ -36,7 +37,7 @@ class AlignRecorder:
         *,
         save_individual_views: bool,
         save_desk_top_view: bool = False,
-        every_control_frames: int = 2,
+        every_control_frames: int = 1,
     ):
         if every_control_frames < 1:
             raise ValueError("every_control_frames must be positive")
@@ -63,7 +64,7 @@ class AlignRecorder:
         self.renderer = TaskCameraRenderer(model)
         self.preview_writer = imageio.get_writer(
             output_path,
-            fps=25,
+            fps=BASE_CONTROL_HZ,
             codec="libx264",
             quality=7,
             ffmpeg_params=["-threads", "1"],
@@ -74,7 +75,7 @@ class AlignRecorder:
                 path = output_path.with_name(f"{output_path.stem}_{role}.mp4")
                 self.view_writers[role] = imageio.get_writer(
                     path,
-                    fps=25,
+                    fps=BASE_CONTROL_HZ,
                     codec="libx264",
                     quality=7,
                     ffmpeg_params=["-threads", "1"],
@@ -84,7 +85,7 @@ class AlignRecorder:
             path = output_path.with_name(f"{output_path.stem}_desk_top.mp4")
             self.view_writers["desk_top"] = imageio.get_writer(
                 path,
-                fps=25,
+                fps=BASE_CONTROL_HZ,
                 codec="libx264",
                 quality=7,
                 ffmpeg_params=["-threads", "1"],

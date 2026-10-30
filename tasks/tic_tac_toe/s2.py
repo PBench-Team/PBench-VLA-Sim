@@ -22,6 +22,7 @@ from tasks.assets.tic_tac_toe.model import (
     CUBE_EXTENT_M,
     PieceInstance,
 )
+from tasks.common.cadence import BASE_CONTROL_HZ
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD, TaskCameraRenderer
 from tasks.tic_tac_toe.environment import TicTacToeEnv, make_env
 from tasks.tic_tac_toe.expert.planning import plan_instance, resolve_expert_plan
@@ -49,7 +50,7 @@ from tasks.tic_tac_toe.split import (
 )
 from tasks.tic_tac_toe.validation import DEFAULT_SETTLE_STEPS, validate_instance_physics
 
-STATIC_VIDEO_FRAMES = 25
+STATIC_VIDEO_FRAMES = BASE_CONTROL_HZ  # one second
 NEGATIVE_STATE_ID = "white_n1_beeeeeeee"
 TARGET_ZONES = ("left", "right")
 TARGET_CELLS = tuple(range(9))
@@ -351,7 +352,9 @@ def _set_piece_pose(
 def _record_static_video(env: TicTacToeEnv, path: Path) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     renderer = TaskCameraRenderer(env.model)
-    writer = imageio.get_writer(path, fps=25, codec="libx264", quality=7)
+    writer = imageio.get_writer(
+        path, fps=BASE_CONTROL_HZ, codec="libx264", quality=7
+    )
     try:
         for _ in range(STATIC_VIDEO_FRAMES):
             images = renderer.render(env.data)
