@@ -1,6 +1,14 @@
 # 接触卡死诊断与修复
 
-当前接触物理版本：`so101-contact-v5-local-toaster-fixed-jaw-release`。
+当前接触物理版本：`so101-contact-v6-camera-plate-offset`。
+
+## 腕部相机支架对齐（v6）
+
+`camera_box2` 与支架可视模型在 `camera_mount` 坐标系内同步平移
+(-3.42, -6.94, +21.27) mm，修正真机轨迹回放时支架与家电过深接触的问题。
+相机外参、原有质量、质心和惯量保持不变，资产细节见
+[PROVENANCE.md](../tasks/assets/robotstudio_so101/PROVENANCE.md)。
+几何变化使 immutable 配置与 trial hash 更新，v5 及更早的 run 需新建输出目录评测。
 
 ## DESK局部壁面释放（v3）
 
@@ -134,7 +142,7 @@ v5保留全局NoSlip=5，为已证实异常的`fixed_jaw_mesh0`、`fixed_jaw_box
 参数均未改变。
 
 范围筛选期的1216-pair和128-pair远端run曾使用
-`so101-contact-v5-local-toaster-surface-release`。最终128-pair配置改用上面的
+`so101-contact-v5-local-toaster-surface-release`。最终128-pair配置改用
 `so101-contact-v5-local-toaster-fixed-jaw-release`，使immutable配置拒绝把宽候选run
 接续到最终模型；该标记变化不改变任何模型数组。
 

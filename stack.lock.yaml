@@ -7,7 +7,7 @@ simulation:
     name: robotstudio_so101
     upstream_repository: https://github.com/google-deepmind/mujoco_menagerie.git
     upstream_commit: 4c358ef9d9d7f32ca58b40b490884a0c1726a440
-    manifest_sha256: 19df30fe19d3dd5f9c1be1410f6fa2aecb9e13efa6e9a3febcfaf1405ee6ccd3
+    manifest_sha256: 319d1123349b55840d7d6c85630e34462871c6c90ffe51f2b8aee281866425c4
 starvla:
   repository: git@github.com:VLA-Bench/starVLA.git
   commit: ad222d673039d5ef52536a55b587fb7ab4d33e4d

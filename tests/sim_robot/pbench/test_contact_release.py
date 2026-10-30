@@ -119,6 +119,9 @@ def blocked_microwave(case_id: str):
         scene.data.qpos[scene.model.joint(name).qposadr[0]] = state["mechanisms"][key]
     scene.data.qvel[:] = 0.0
     scene.data.ctrl[scene.arm.aids] = scene.arm.qpos()
+    # The fixture was recorded before camera_box2 was shifted (robotstudio_so101
+    # PROVENANCE.md); restore its upstream pose so the recorded blocking contact exists.
+    scene.model.geom("camera_box2").pos[:] = (-0.001, 0.06, -0.04)
     mujoco.mj_forward(scene.model, scene.data)
     return scene
 

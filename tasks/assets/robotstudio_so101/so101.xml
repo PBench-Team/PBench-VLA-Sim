@@ -217,14 +217,23 @@
                 <site group="3" name="gripperframe" pos="0.012 -0.000218 -0.098127" quat="0 0 1 0"/>
                 <!-- Camera mount -->
                 <body name="camera_mount">
+                  <!-- Preserve the original MuJoCo 3.5.0 mass properties so visual
+                       calibration does not change the robot dynamics. -->
+                  <inertial mass="0.012" pos="-0.0009316021647151766 0.05015953175138088 -0.03543815482904921"
+                    quat="-0.3709944824590795 0.6039161056276212 -0.5980133440272004 -0.3742037836712713"
+                    diaginertia="4.871996346461968e-6 3.833764238074214e-6 1.1727282901777604e-6"/>
                   <camera name="wrist_cam" mode="fixed" pos="0.0 0.055 -0.045" euler="-0.57 0 0" resolution="1920 1080"
                     fovy="48.5"/>
-                  <geom type="mesh" mass="0.012" class="visual" pos="0 -0.000218 0.00095" quat="0 1 0 0"
+                  <!-- Apply the camera_box2 translation to the visual mount as well. -->
+                  <geom type="mesh" mass="0.012" class="visual" pos="-0.00342 -0.007158 0.02222" quat="0 1 0 0"
                     mesh="wrist_roll_follower_so101_camera_mount" material="wrist_roll_follower_so101_v1_material"/>
                   <geom name="camera_box1" class="collision_gripper" type="box" size="0.015 0.015 0.003"
                     pos="-0.0025 0.03 -0.03"/>
+                  <!-- camera_box2 and the visual mount are shifted by (-3.42, -6.94, +21.27) mm:
+                       real teleop joints put the upstream CAD plate 1-2 cm into the microwave
+                       and toaster. The wrist_cam pose is unchanged. See PROVENANCE.md. -->
                   <geom name="camera_box2" class="collision_gripper" type="box" size="0.021 0.021 0.003"
-                    pos="-0.001 0.06 -0.04" euler="-0.55 0 0"/>
+                    pos="-0.00442 0.05306 -0.01873" euler="-0.55 0 0"/>
                 </body>
                 <!-- Link moving_jaw_so101_v1 -->
                 <body name="moving_jaw_so101_v1" pos="0.0202 0.0188 -0.0234" quat="1 1 0 0">

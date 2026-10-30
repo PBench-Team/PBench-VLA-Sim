@@ -28,6 +28,21 @@ Studio, developed by I2RT Robotics.
 - `so101.xml`: named the three gripper collision-mesh geoms
   `fixed_jaw_mesh0`, `moving_jaw_mesh0`, and `moving_jaw_mesh1` for stable
   diagnostics. Their geometry and physical parameters are unchanged.
+- `so101.xml`: translated the wrist camera plate collision box `camera_box2`
+  and the camera-mount visual mesh by (-3.42, -6.94, +21.27) mm in the
+  `camera_mount` frame, preserving their relative pose. The collision box
+  moves from `-0.001 0.06 -0.04` to `-0.00442 0.05306 -0.01873`; the visual
+  geom moves from `0 -0.000218 0.00095` to `-0.00342 -0.007158 0.02222`.
+  Sizes and orientations are unchanged. This is a real-to-sim contact
+  correction: replaying real microwave_v21 / toaster_v21 joint trajectories
+  put the CAD plate 1-2 cm into the appliances at 50-180 N, while the real
+  camera only grazed them. The direction is the panel offset of a mountable
+  bracket variant. The `wrist_cam` pose and the `camera_box1` support collision
+  remain unchanged. Explicit inertial parameters preserve the original
+  MuJoCo 3.5.0 camera-mount mass (0.012 kg), center of mass and inertia, so
+  moving the visual geom does not change robot dynamics. Rendered views now
+  reflect the translated mount. Evidence:
+  `artifacts/tasks/microwave/real2sim/02b_camera_plate/`, `02f_plate_other_tasks/`.
 
 The vendored `scene.xml` / `scene_box.xml` are kept for provenance only; the
 runtime synthesizes its own scene wrappers and does not load them.
