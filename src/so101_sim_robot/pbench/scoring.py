@@ -1,4 +1,4 @@
-"""PBench process tracking, terminal scoring, and home-return control."""
+"""PBench process tracking, terminal scoring, and the plain joint withdrawal."""
 
 from __future__ import annotations
 
@@ -535,7 +535,12 @@ def smoothstep_commands(
         steps += 1
 
 
-def auto_home(
+# The home pose the contact-release probes were calibrated on (ROBOT_INITIAL_QPOS_RAD before
+# 2026-11-03), frozen so later home changes do not move the regression baselines.
+WITHDRAWAL_PROBE_TARGET_RAD = np.array([0.0, -1.7453292519943224, 1.59, 1.05, 0.0, -0.1745])
+
+
+def joint_withdrawal(
     scene: Any,
     home: Sequence[float],
     tolerances_rad: Sequence[float],
@@ -546,6 +551,12 @@ def auto_home(
     on_command: Callable[[np.ndarray], None] | None = None,
     step: Callable[[int], None] | None = None,
 ) -> dict[str, Any]:
+    """Plain smoothstep joint move to ``home``, then follow until held.
+
+    This was the runner auto-home up to result schema v3.  It ignores contacts, which makes it the
+    probe for contact-release regressions (toward ``WITHDRAWAL_PROBE_TARGET_RAD``); the runner now
+    uses ``home_return.auto_home``.
+    """
     home_array = np.asarray(home, dtype=np.float64).reshape(6)
     hold_frames = frames_for_25hz_duration(HOME_HOLD_FRAMES, control_hz)
     follow_limit = frames_for_25hz_duration(AUTO_HOME_FOLLOW_FRAMES, control_hz)
@@ -607,9 +618,10 @@ __all__ = [
     "FOREIGN_BREAD_CONTACT_HOLD_FRAMES",
     "FOREIGN_BREAD_UNSEATED_FRAMES",
     "HOME_HOLD_FRAMES",
+    "WITHDRAWAL_PROBE_TARGET_RAD",
     "HomeTracker",
     "MilestoneTracker",
     "PenaltyTracker",
-    "auto_home",
+    "joint_withdrawal",
     "smoothstep_commands",
 ]

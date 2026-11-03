@@ -11,12 +11,13 @@
     "Set gripperframe quaternion to 0 0 1 0 for the project TCP convention.",
     "Use white structural materials and the project color palette.",
     "Keep stable collision geom names fixed_jaw_mesh0, moving_jaw_mesh0, and moving_jaw_mesh1.",
-    "Translate camera_box2 and the camera-mount visual mesh by (-3.42, -6.94, +21.27) mm in camera_mount; preserve wrist_cam extrinsics and the original mass properties with an explicit inertial."
+    "Translate camera_box2 and the camera-mount visual mesh by (-3.42, -6.94, +21.27) mm in camera_mount; preserve wrist_cam extrinsics and the original mass properties with an explicit inertial.",
+    "Set joint ranges and arm ctrlranges to the printed-part hard stops and the sts3215 class to the STS3215-C018 12 V servo (kp 19, kv 0.7, damping 0.6, frictionloss 0.14, gripper forcerange 1.47)."
   ],
   "files": [
-    {"file": "CHANGELOG.md", "sha256": "d9ba6fe2c0d9cd4b536600d354111fd7a3d60c6f0a7bf46eb70f2106af14ec81"},
+    {"file": "CHANGELOG.md", "sha256": "8b9e7b79893a01e60671a96ea2878bc762f7e5c7f5c97e9e35ff04b5b988299b"},
     {"file": "LICENSE", "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"},
-    {"file": "PROVENANCE.md", "sha256": "4bcecd73dfb213cf5d0054733f63e314107930e12a0b332bef20912d66dc5b05"},
+    {"file": "PROVENANCE.md", "sha256": "8d96d5d265a179b76bcb12a6ec27f32ccefbea5de34a9e3cd4f7867f7e038d78"},
     {"file": "README.md", "sha256": "e2344e7c14290bed85c7907247aecb8bf6cb4392e3de0d7c45680efe9bb9b5a9"},
     {"file": "assets/base_motor_holder_so101_v1.stl", "sha256": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424"},
     {"file": "assets/base_so101_v2.stl", "sha256": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d"},
@@ -39,6 +40,6 @@
     {"file": "assets/wrist_roll_pitch_so101_v2.stl", "sha256": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae"},
     {"file": "scene.xml", "sha256": "4290463f2d6a2055374a45ce4d752f6aea10da43c55bca5e7efa5eff94520432"},
     {"file": "scene_box.xml", "sha256": "0899a35a3fa3760f700a8d9cdc9b37fce5f9b64e7d623e01000afa10e289307e"},
-    {"file": "so101.xml", "sha256": "8d3269c50c3748587ac46411bc217b475bd1e8cd7221fd55f2f837ff0ce1ff39"}
+    {"file": "so101.xml", "sha256": "13d69b144c80d2ec52fdeec631636dc49b5391e66d7d55805fc8c87e5d71f2e3"}
   ]
 }

@@ -34,12 +34,13 @@ ASSEMBLY_BOUNDS_M = (
 )
 # Fixed at the rear-right of the common table; Z puts the lowest cabinet point
 # on the tabletop.  X/Y are the original layout (lever pivot on world X=0,
-# root Y 0.426) shifted by (-10, +5) mm: replaying the real microwave_v21 joints
-# unchanged, this robot-microwave offset passes the most episodes (2026-10-27,
-# artifacts/tasks/microwave/202610271204_layout_shift).
+# root Y 0.426) shifted by (0, +15) mm: replaying the real microwave_v21
+# pos_action through the real servo model and joint zero offsets, this
+# robot-microwave offset passes the most episodes (2026-11-03,
+# artifacts/tasks/microwave/202611031703_kinematic_v1).
 MICROWAVE_ROOT_POSITION_M = (
-    0.04643296983696519,
-    0.431,
+    0.05643296983696519,
+    0.441,
     0.0775231122970581,
 )
 DOOR_PIVOT_M = (0.1158705443777144, -0.150, -0.012523116543889)

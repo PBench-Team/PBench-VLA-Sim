@@ -31,6 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from tasks.common.real_joints import ARM_JOINT_NAMES, arm_joints_rad, gripper_rad
 from tasks.toaster_v2.ids import (
     CLIP_TASK_NAME,
     TASK_IDS,
@@ -45,24 +46,16 @@ DEFAULT_CALIBRATION = (
     / "my_awesome_follower_arm.json"
 )
 
-# Feetech tick convention, identical to so101-real-robot's kinematics.py and to
-# collect-studio's exporter: 2048 ticks is the URDF zero, 4096 is one turn.
-ARM_JOINT_NAMES = (
-    "shoulder_pan",
-    "shoulder_lift",
-    "elbow_flex",
-    "wrist_flex",
-    "wrist_roll",
-)
-TICKS_PER_REVOLUTION = 4096.0
-ZERO_TICKS = 2048.0
-
-# The clip's sixth column is the *leader* command, not the follower's measured
-# jaw: a position-controlled jaw that is squeezing a rigid slice reads the
-# slice's thickness, not the operator's intent, and the replay needs the intent.
-# 0-100 percent maps linearly onto the simulated jaw joint's -10..+100 degrees.
-GRIPPER_RAD_CLOSED = -np.pi / 18.0
-GRIPPER_RAD_OPEN = np.pi * 100.0 / 180.0
+# Clips keep the pre-v1 mapping: measured follower joints as exporter angles
+# (``arm_joints_rad``, no zero offsets) plus the leader's gripper command, and
+# ``--verify`` against the calibrated clips depends on it.  The real2sim
+# v1 replay (``real_to_sim_rad`` on ``pos_action``, ``delayed_commands``) needs
+# the clips, their bias fields and ``LAYOUT_RESIDUAL_M`` rebuilt together; see
+# tasks/toaster_v2/STATUS.md.
+#
+# The sixth column is the *leader* command, not the follower's measured jaw: a
+# position-controlled jaw that is squeezing a rigid slice reads the slice's
+# thickness, not the operator's intent, and the replay needs the intent.
 
 # A carry shows up on the *follower* channel as a long plateau under 8 percent:
 # the jaws are around 5 percent while a slice is held and around 3 percent while
@@ -133,23 +126,6 @@ def load_calibration(path: Path) -> dict:
     if missing:
         raise ExportError(f"calibration {path} is missing {missing}")
     return calibration
-
-
-def arm_joints_rad(normalized: np.ndarray, calibration: dict) -> np.ndarray:
-    """RANGE_M100_100 follower joints -> the URDF's radians."""
-
-    out = np.empty((normalized.shape[0], len(ARM_JOINT_NAMES)), dtype=float)
-    for column, name in enumerate(ARM_JOINT_NAMES):
-        entry = calibration[name]
-        low, high = float(entry["range_min"]), float(entry["range_max"])
-        ticks = (normalized[:, column] + 100.0) / 200.0 * (high - low) + low
-        out[:, column] = np.deg2rad((ticks - ZERO_TICKS) * 360.0 / TICKS_PER_REVOLUTION)
-    return out
-
-
-def gripper_rad(commanded_pct: np.ndarray) -> np.ndarray:
-    span = GRIPPER_RAD_OPEN - GRIPPER_RAD_CLOSED
-    return GRIPPER_RAD_CLOSED + commanded_pct / 100.0 * span
 
 
 def carry_spans(measured_pct: np.ndarray) -> list[tuple[int, int]]:

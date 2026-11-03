@@ -43,6 +43,24 @@ Studio, developed by I2RT Robotics.
   moving the visual geom does not change robot dynamics. Rendered views now
   reflect the translated mount. Evidence:
   `artifacts/tasks/microwave/real2sim/02b_camera_plate/`, `02f_plate_other_tasks/`.
+- `so101.xml`: real servo and printed-part limits (real2sim v1, 2026-11-03).
+  - Joint `range` and the arm `ctrlrange` are the hard stops where the printed
+    parts touch (exact mesh overlap): pan -116.0..+123.5, lift -109.0..+104.5,
+    elbow -104.5..+90.5, wrist -106.5..+104.0, gripper -12.0..+119.5 deg.
+    wrist_roll has no stop and keeps its range.  The gripper `ctrlrange`
+    stays -10..100 deg, which is the 0..100 % command mapping.
+  - `sts3215` uses the STS3215-C018 12 V datasheet with the LeRobot P
+    coefficient 16: `kp` 19 N m/rad, `kv` 0.7, joint damping 0.6 (stall
+    2.94 N m / no-load 4.9 rad/s), `frictionloss` 0.14; armature unchanged.
+    The gripper torque limit is 1.47 N m (Max_Torque_Limit 500).  Upstream
+    used kp 998.22 / kv 2.731 / frictionloss 0.052, which tracks commands
+    almost rigidly.
+  - Evidence: real microwave_v21 pos_action replayed two frames late follows
+    the measured joints to about 1 deg with no time shift, and passes more
+    clips than the old servo driven by the measured joints.
+    `artifacts/tasks/microwave/202611031703_kinematic_v1/`,
+    `artifacts/tasks/microwave/202611021631_servo_spec_probe/`,
+    `artifacts/tasks/microwave/202611021720_review_followup/`.
 
 The vendored `scene.xml` / `scene_box.xml` are kept for provenance only; the
 runtime synthesizes its own scene wrappers and does not load them.

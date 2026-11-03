@@ -182,5 +182,5 @@ MUJOCO_GL=egl uv run --locked python -m tasks.microwave \
 ```
 
 代表视频按“每个任务 × 路径模板”及提拉米苏左右区域选择，画面从左到右固定为 `wrist`、
-`left_rear`、`right_rear`。运行目录保存配置、逐次结果、失败分类、视频和冻结报告。冻结结果见
-`S2_STATUS.md`：自动矩阵与 33 个任务/路径三视角代表视频均已通过。
+`left_rear`、`right_rear`。运行目录保存配置、逐次结果、失败分类、视频和冻结报告。门禁状态见
+`S2_STATUS.md`：v1 机器人下需重新验证。

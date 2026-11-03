@@ -91,10 +91,11 @@ ROBOT_JOINT_NAMES = (
     "wrist_roll",
     "gripper",
 )
-# tasks 最早使用的收缩初态，单位为 rad；不经过 LeRobot 标定或归一化换算。
-ROBOT_INITIAL_QPOS_RAD = np.array(
-    [0.0, -1.7453292519943224, 1.59, 1.05, 0.0, -0.1745]
-)
+# 收缩初态，单位为 rad。取真机四个数据集第 0 帧 observation.pos_state 经 real_joints
+# 换算后的中位数（pan 3.4°、lift −105.2°、elbow 90.25° 顶住肘部卡位、夹爪 −6.7°）。
+# 例外：wrist 真机为 73.6°，仿真腕部/夹爪碰撞盒在约 70.6° 就压到肩部，所以取 70°；
+# wrist_roll 各条散布大，取 0。证据：artifacts/tasks/desk01_v2/202611032037_home_elbow_limit/。
+ROBOT_INITIAL_QPOS_RAD = np.radians([3.4, -105.2, 90.25, 70.0, 0.0, -6.7])
 
 
 def third_person_axis(

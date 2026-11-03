@@ -78,10 +78,30 @@
 
 1. 记录 `policy_end_frame`，冻结 `grasp`、`first_frame` 与触碰惩罚；runner 后续动作不再产生
    过程事件、顺序记录或惩罚。
-2. 若不是策略回位：runner 用 smoothstep 关节插值回 `ROBOT_INITIAL_QPOS_RAD`，控制目标变化
-   上限按频率缩放以保持相同速度（`0.5 rad/s ÷ control_hz`），随后最多跟随
-   10 秒；全程继续录像。成功 → `timeout_auto_home`，
-   失败 → `timeout_auto_home_failed`。
+2. 若不是策略回位：runner 执行 auto-home（`so101_sim_robot.pbench.home_return`，
+   策略 `open_retreat_plan_v1`），回到 `ROBOT_INITIAL_QPOS_RAD`。全程继续录像。
+   - 张开：机械臂保持当前实测姿态（不沿用策略最后一条可能顶着物体的指令），夹爪张到 35°，
+     松开所夹物体。活动颚开始碰到原先没碰的物体时停止张开，避免把旁边的物体推走。
+   - 脱离：保持夹爪朝向，末端沿脱离方向移动 2–8 cm，直到与环境无接触。脱离方向依次为
+     接触法向＋向上＋朝基座、接触法向、向上＋朝基座、向上、朝基座；实测落后指令 15 mm
+     即换下一个方向。
+   - 转移：在当前场景的冻结副本上做运动学碰撞检查。机械臂与环境：环境碰撞体及含机械臂的
+     显式 pair（门、外壳、箱壁接触都是 pair，不受 geom margin 影响）外扩 8 mm，要求间隙 4 mm；
+     自碰撞按仿真同样的 margin 0 检查，不得穿透（home 腕部 70°，约 72° 起腕部会碰肩部）。
+     起点或 home 本身更近时以其距离为准。依次尝试直接、先肩部抬臂、腕部最后三条
+     路线，都不通时用固定种子 RRT-Connect 并做捷径平滑。脱离位姿处合拢夹爪不碰撞时先合拢
+     再转移，否则到 home 再合拢。执行受阻时重新脱离并规划，最多 2 次。
+   - 保持：目标按限速斜坡到 home（转移受阻、手臂停在半路时同样限速），最多跟随 10 秒。
+
+   各阶段下发「目标关节角 + 重力前馈 `qfrc_bias / kp`」：软舵机（kp 19）受重力约下沉 1°，
+   保持实测姿态时不会再往下压。目标关节角限速：机械臂 1.0 rad/s，夹爪单独张开或合拢
+   1.5 rad/s，每帧上限为速率 ÷ `control_hz`（`rate_limit_rad`、`grip_rate_limit_rad`），
+   `auto_home.max_command_delta_rad` 记录实际最大步长。机械臂速率是 `joint_withdrawal`
+   （0.5 rad/s）的 2 倍：在顶住门、箱壁的停滞现场上回位时间约缩短 1/3，跟踪滞后最大 3.4°。目标重置到实测姿态（卸力，不是运动）单独记
+   `max_rebase_rad`。同一状态结果确定。成功 → `timeout_auto_home`，
+   失败 → `timeout_auto_home_failed`。`result.json` 的 `auto_home` 记录 `strategy` 与各阶段
+   `phases` 诊断。结果 schema v3 及以前的成绩使用纯 smoothstep 关节插值回位，与 v4
+   在回位环节不可比，历史成绩不重算。
 3. 静置 1 秒（30 Hz 为 30 帧），继续录像。
 4. 记录 `terminal_eval_frame` 并读取当前状态：`place`、`mechanism`、`remain_on_desk` 满足才得分。
    除 `terminal_only` 外，持续状态 node 还必须在策略控制帧中已有 `first_frame`，因此 runner
@@ -483,7 +503,7 @@ of the microwave, then pull out the drawer`
 
 ## 9. 结果字段要求
 
-`results.jsonl` 每行 `so101-pbench-result-v3`，除现有字段外需补：
+`results.jsonl` 每行 `so101-pbench-result-v4`，除现有字段外需补：
 
 - `milestones[]`：`penalties`（命中的惩罚 id 列表）、`multiplier`、`awarded`
   （= `weight × multiplier`）、`order_index`、`grasp_baseline_z_m`、`preconditioned`（§4.3）、
@@ -504,7 +524,8 @@ of the microwave, then pull out the drawer`
 | 得分点、权重、`order_index`、门禁声明 | `pbench/rules.py` |
 | 过程事件、终态判定、去抖、惩罚系数、顺序判定 | `pbench/scoring.py` |
 | 各判据求值与逐帧触碰追踪 | `pbench/scenes.py` |
-| 生命周期、prompt 串接、收尾与回位 | `pbench/runner.py` |
+| 生命周期、prompt 串接、收尾 | `pbench/runner.py` |
+| auto-home（张开、脱离、规划转移、保持） | `pbench/home_return.py` |
 | 结果字段与汇总 | `pbench/results.py` |
 
 `rules` 的静态校验保留三条：每轮权重和为 1.0、node id 唯一、**有顺序约束的 prompt 内**

@@ -15,14 +15,13 @@ import mujoco
 import numpy as np
 
 from so101_sim_robot.pbench.scenes import _set_free_body_pose, make_scene
-from so101_sim_robot.pbench.scoring import auto_home
+from so101_sim_robot.pbench.scoring import WITHDRAWAL_PROBE_TARGET_RAD, joint_withdrawal
 from tasks.common.arm import Arm
 from tasks.common.cadence import (
     BASE_CONTROL_HZ,
     PHYSICS_STEPS_PER_SECOND,
     physics_steps,
 )
-from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 from tasks.microwave.environment import make_env
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -158,9 +157,9 @@ def _withdrawal(case: dict[str, Any], mode: str, perturbation=None) -> dict[str,
                 mujoco.mj_step(scene.model, scene.data)
                 sampler.capture(scene.data)
 
-        result = auto_home(
+        result = joint_withdrawal(
             scene,
-            ROBOT_INITIAL_QPOS_RAD,
+            WITHDRAWAL_PROBE_TARGET_RAD,
             np.full(6, 0.04),
             control_hz=50,
             step=step,
@@ -171,7 +170,7 @@ def _withdrawal(case: dict[str, Any], mode: str, perturbation=None) -> dict[str,
             "perturbation": perturbation,
             "success": bool(result["success"]),
             "final_max_home_error_rad": float(
-                np.max(np.abs(scene.arm.qpos() - ROBOT_INITIAL_QPOS_RAD))
+                np.max(np.abs(scene.arm.qpos() - WITHDRAWAL_PROBE_TARGET_RAD))
             ),
             "interpolation_frames": int(result["interpolation_frames"]),
             "follow_frames": int(result["follow_frames"]),

@@ -25,8 +25,9 @@ from so101_sim_robot.simulation.eef_control import EefActionController
 from so101_sim_robot.simulation.observation import ObservationBuilder
 from so101_sim_robot.simulation.video import VIDEO_LAYOUT, CompositeVideoWriter
 
+from .home_return import auto_home
 from .results import RESULT_SCHEMA
-from .scoring import HomeTracker, MilestoneTracker, PenaltyTracker, auto_home
+from .scoring import HomeTracker, MilestoneTracker, PenaltyTracker
 
 SETTLE_FRAMES = 25
 

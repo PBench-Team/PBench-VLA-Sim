@@ -63,5 +63,5 @@ tasks/
 | --- | --- | --- |
 | `desk01_v2` | S3 | D1–D5、9 个 task、422 条生产计划对齐真机；见 [`desk01_v2/README.md`](desk01_v2/README.md)。 |
 | `tic_tac_toe` | S2 | 完整格内随机场景已通过全量 S2；数据规划已收敛为 v1 前 150 条，等待正式采集。 |
-| `microwave` | S3 | v1 的 324 条保留为历史版本；v2 的 324 条已通过 7-worker 自动验证，等待人工三视角复核；见 [`microwave/S3_STATUS.md`](microwave/S3_STATUS.md)。 |
-| `toaster_v2` | 仿真对齐真机 | 数据集 353/430。见 [`toaster_v2/INVENTORY.md`](toaster_v2/INVENTORY.md)。 |
+| `microwave` | S2 | v1 机器人下专家 5/55，S2 需重新验证；v1/v2 的 324 条为旧舵机产物；见 [`microwave/S2_STATUS.md`](microwave/S2_STATUS.md)。 |
+| `toaster_v2` | 仿真对齐真机 | 回放生产线需在 v1 机器人上重建；见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。 |

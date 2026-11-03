@@ -8,8 +8,7 @@ import numpy as np
 import pytest
 
 from so101_sim_robot.pbench.scenes import _set_free_body_pose, make_scene
-from so101_sim_robot.pbench.scoring import auto_home
-from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
+from so101_sim_robot.pbench.scoring import WITHDRAWAL_PROBE_TARGET_RAD, joint_withdrawal
 from tools.sim_robot.check_toaster_contact_release import hold_snapshot
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures/pbench/red_box_contact.json"
@@ -33,15 +32,14 @@ def blocked_red_box():
     return scene
 
 
-@pytest.mark.parametrize("local_wall_pair,expected", [(False, False), (True, True)])
-def test_red_box_withdrawal_with_local_wall_pair(local_wall_pair, expected):
+def test_red_box_withdrawal_with_local_wall_pair():
+    # No negative control: the legacy condim-6 wall (pair_dim 6) trapped the stiff kp-998 servo, but
+    # the real2sim v1 servo (kp 19) withdraws through it too (checked 2026-11-03).  The case still
+    # guards penetration and the placed cube.
     scene = blocked_red_box()
     try:
         assert scene.model.opt.noslip_iterations == 5
-        if not local_wall_pair:
-            scene.model.pair_dim[:] = 6
-            mujoco.mj_forward(scene.model, scene.data)
-        target = np.asarray(ROBOT_INITIAL_QPOS_RAD)
+        target = WITHDRAWAL_PROBE_TARGET_RAD
         worst_depth = []
 
         def capture():
@@ -49,17 +47,14 @@ def test_red_box_withdrawal_with_local_wall_pair(local_wall_pair, expected):
                 max((max(0.0, -c.dist) for c in scene.data.contact), default=0)
             )
 
-        result = auto_home(
+        result = joint_withdrawal(
             scene, target, np.full(6, 0.04), control_hz=50, capture=capture
         )
-        assert result["success"] is expected
+        assert result["success"] is True
         assert np.max(worst_depth) < 0.003
-        if expected:
-            assert np.max(np.abs(scene.arm.qpos() - target)) < 0.04
-            # Releasing the robot must not throw the previously placed cube out.
-            assert scene.data.xpos[scene.model.body("red_cube").id, 2] < 0.03
-        else:
-            assert np.max(np.abs(scene.arm.qpos() - target)) > 2.0
+        assert np.max(np.abs(scene.arm.qpos() - target)) < 0.04
+        # Releasing the robot must not throw the previously placed cube out.
+        assert scene.data.xpos[scene.model.body("red_cube").id, 2] < 0.03
     finally:
         scene.close()
 
@@ -160,8 +155,8 @@ def test_microwave_withdrawal_with_local_surface_pair(
         expected_dim = 3 if local_surface_pair else 6
         assert all(contact.dim == expected_dim for contact in initial_robot_contacts)
 
-        target = np.asarray(ROBOT_INITIAL_QPOS_RAD)
-        result = auto_home(scene, target, np.full(6, 0.04), control_hz=50)
+        target = WITHDRAWAL_PROBE_TARGET_RAD
+        result = joint_withdrawal(scene, target, np.full(6, 0.04), control_hz=50)
         assert result["success"] is expected
         if expected:
             assert np.max(np.abs(scene.arm.qpos() - target)) < 0.04

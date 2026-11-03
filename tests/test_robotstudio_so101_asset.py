@@ -86,10 +86,18 @@ def test_stack_lock_pins_the_asset_manifest() -> None:
 
 def test_robot_model_keeps_physics_camera_tcp_and_material_contracts() -> None:
     model = _model()
-    np.testing.assert_allclose(
-        model.actuator_forcerange,
-        np.tile([-2.94, 2.94], (model.nu, 1)),
-    )
+    # STS3215-C018 at 12 V; the gripper runs at half torque (Max_Torque_Limit 500).
+    stall = np.full(model.nu, 2.94)
+    stall[_id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, "gripper")] = 1.47
+    np.testing.assert_allclose(model.actuator_forcerange, np.c_[-stall, stall])
+    np.testing.assert_allclose(model.actuator_gainprm[:, 0], 19.0)
+    np.testing.assert_allclose(model.actuator_biasprm[:, 1:3], np.tile([-19.0, -0.7], (model.nu, 1)))
+    # Printed-part hard stops (deg); wrist_roll has none.
+    stops = {"shoulder_pan": (-116.0, 123.5), "shoulder_lift": (-109.0, 104.5),
+             "elbow_flex": (-104.5, 90.5), "wrist_flex": (-106.5, 104.0), "gripper": (-12.0, 119.5)}
+    for name, stop in stops.items():
+        joint = _id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
+        np.testing.assert_allclose(np.degrees(model.jnt_range[joint]), stop, atol=1e-4)
 
     camera = _id(model, mujoco.mjtObj.mjOBJ_CAMERA, "wrist_cam")
     np.testing.assert_allclose(model.cam_pos[camera], [0.0, 0.055, -0.045])

@@ -12,10 +12,9 @@ import mujoco
 import numpy as np
 
 from so101_sim_robot.pbench.scenes import _set_free_body_pose, make_scene
-from so101_sim_robot.pbench.scoring import auto_home
+from so101_sim_robot.pbench.scoring import WITHDRAWAL_PROBE_TARGET_RAD, joint_withdrawal
 from so101_sim_robot.simulation.control import advance_physics
 from so101_sim_robot.simulation.physics_trace import PhysicsTrace
-from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
 
 
 def check(case: dict, output_dir: Path, local_wall_pair: bool) -> dict:
@@ -43,7 +42,7 @@ def check(case: dict, output_dir: Path, local_wall_pair: bool) -> dict:
             nonlocal frame, max_depth
             frame += 1
             trace.begin(
-                data, frame=frame, prompt="withdrawal", phase="auto_home", steps=steps
+                data, frame=frame, prompt="withdrawal", phase="withdrawal", steps=steps
             )
             advance_physics(model, data, steps)
             trace.end(data)
@@ -51,14 +50,14 @@ def check(case: dict, output_dir: Path, local_wall_pair: bool) -> dict:
                 max_depth, max((max(0.0, -c.dist) for c in data.contact), default=0.0)
             )
 
-        result = auto_home(
-            scene, ROBOT_INITIAL_QPOS_RAD, np.full(6, 0.04), control_hz=50, step=step
+        result = joint_withdrawal(
+            scene, WITHDRAWAL_PROBE_TARGET_RAD, np.full(6, 0.04), control_hz=50, step=step
         )
         result.update(
             local_wall_pair=local_wall_pair,
             noslip_iterations=int(model.opt.noslip_iterations),
             final_home_error_rad=np.abs(
-                scene.arm.qpos() - ROBOT_INITIAL_QPOS_RAD
+                scene.arm.qpos() - WITHDRAWAL_PROBE_TARGET_RAD
             ).tolist(),
             max_sampled_penetration_m=max_depth,
             trace=trace.close(),

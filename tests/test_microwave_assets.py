@@ -253,13 +253,13 @@ def test_fixed_layout_places_knob_center_on_world_x_zero_at_rear_right() -> None
     lever_joint = mujoco.mj_name2id(
         model, mujoco.mjtObj.mjOBJ_JOINT, "microwave_lever_joint"
     )
-    assert np.isclose(data.xanchor[lever_joint, 0], -0.010, atol=1e-9)
+    assert np.isclose(data.xanchor[lever_joint, 0], 0.0, atol=1e-9)
 
     low = np.asarray(ASSEMBLY_BOUNDS_M[0]) + MICROWAVE_ROOT_POSITION_M
     high = np.asarray(ASSEMBLY_BOUNDS_M[1]) + MICROWAVE_ROOT_POSITION_M
     assert low[0] >= -0.225 and high[0] <= 0.225
     assert low[1] >= 0.0 and high[1] <= 0.450
-    assert np.isclose(0.450 - high[1], 0.016, atol=1e-9)
+    assert np.isclose(0.450 - high[1], 0.006, atol=1e-9)
     assert np.isclose(low[2], 0.0, atol=1e-8)
     assert low[1] > 0.18
 

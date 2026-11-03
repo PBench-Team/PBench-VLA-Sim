@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | `desk01_v2/` | D1–D5 命名布局连续夹取与分拣 | S3：9 个 task、422 条专家数据生产 |
 | `tic_tac_toe/` | 单枚黑/白棋指定格位放置 | S3：验收左右侧随机布局后重新采集 150 条数据 |
-| `microwave/` | 门、抽屉、双向旋钮、提拉米苏放置 | S3：v1 已归档，v2 自动采集验证通过、人工复核待完成 |
-| `toaster_v2/` | 面包机装配、面包搬运、滑杆和互锁按钮，对齐 toaster_v21 的 430 条配额 | 可写 353/430。表见 [`toaster_v2/INVENTORY.md`](toaster_v2/INVENTORY.md) |
+| `microwave/` | 门、抽屉、双向旋钮、提拉米苏放置 | 退回 S2：v1 机器人下专家 5/55，需重新验证，见 [`microwave/S2_STATUS.md`](microwave/S2_STATUS.md)；v1/v2 数据集为旧舵机产物 |
+| `toaster_v2/` | 面包机装配、面包搬运、滑杆和互锁按钮，对齐 toaster_v21 的 430 条配额 | 回放生产线需在 v1 机器人上重建；开环回放 221/430，见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md) |
 
 四类任务共享 SO101、橙色桌面、三相机和 LeRobot v2.1。机械臂控制、相机、记录器及容器无关
 放置度量位于 `tasks/common/`；资产语义、场景、规划和成功判据留在具体任务目录。
@@ -34,7 +34,9 @@
 
 ## Microwave 当前路线
 
-- S2 的 11 个任务、三种路径、三档人类节奏及动作参数范围已经完成自动与三视角人工门禁；
+- 机器人换成 v1 舵机与卡位后（2026-11-03），现有专家每任务 5 个 seed 只过 5/55，S2 门禁失效，
+  需重新验证后才能按下述 S3 计划采集，见 [`microwave/S2_STATUS.md`](microwave/S2_STATUS.md)；
+- 旧舵机下 S2 的 11 个任务、三种路径、三档人类节奏及动作参数范围曾通过自动与三视角人工门禁；
 - S3 v2 权威计划为 `microwave/data/collection_plan.json`：324 条成功 episode、648 次 attempt 上限；
 - 门初态与开门目标覆盖 95–125°；旋钮每任务 24 条精确初态、16 条带内变化初态，目标固定为
   `0°/-90°`；提拉米苏额外均衡左右区域、8 个 yaw 层和释放 X 侧别；
@@ -60,13 +62,9 @@
 
 ## Toaster v2 当前路线
 
-- 跳过 S2。任务 ID 等于 `toaster_v21` 的 `task_index`；五个布局的面包机和容器冻结在注册坐标，不按 episode 改场景。
-- 十格基线（每布局：夹取放置 + 上滑滑杆）已于 2026-08-29 全部通过：
-  `artifacts/tasks/toaster_v2/202608292102_baseline_align_traj_fix8/`，`automatic_checks_passed=true`。
-- 家具坐标未改；轨迹侧使用布局共享残差 `LAYOUT_RESIDUAL_M` 和局部修正。
-- 当前完成度 298/419，可写 **353/430**（整 clip + 换段按格封顶），还空 77。3.7 干净度规则只检测。表见 [`toaster_v2/INVENTORY.md`](toaster_v2/INVENTORY.md)。
-- 换段：同任务 175/468，跨任务 146/431。L0 task3/task4 仍 0。
-- 数据集 `artifacts/datasets/sim/toaster_v2/202609011545_inventory/`：**353/430**（`automatic_checks_passed=true`）。旧 3.7 门禁 192 条保留。
+- 跳过 S2。任务 ID 等于 `toaster_v21` 的 `task_index`；家具按布局整体放置，不按 episode 改场景。
+- v1 机器人下（2026-11-03），真机 `pos_action` 晚 2 拍开环回放 221/430；clip 校准、`LAYOUT_RESIDUAL_M`、
+  候选库和数据集都是旧舵机产物，需重建，待办见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。
 
 
 # 数据采集策略和回放情况

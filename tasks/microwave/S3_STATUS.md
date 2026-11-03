@@ -6,6 +6,8 @@
 
 ## 当前结论
 
+- 机器人模型 2026-11-03 换成 v1 舵机与卡位后 S2 门禁失效，见 [`S2_STATUS.md`](S2_STATUS.md)；
+  下述 v1、v2 数据均为旧舵机模型采集，重新验证前不按本计划采集。
 - v1 状态：`complete`，保留为历史数据和证据，不原地修改或与 v2 episode 混合。
 - v2 状态：`automatic_collection_complete_manual_review_pending`；324 条正式数据已独立重采、合并，
   最终 7-worker 自动验证通过。完成计划中的三视角人工抽检后才能标记 S3 v2 `complete`。

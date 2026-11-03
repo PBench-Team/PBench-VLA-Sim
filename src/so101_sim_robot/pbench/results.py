@@ -11,7 +11,9 @@ from so101_sim_robot.simulation.video import VIDEO_LAYOUT
 
 from .rules import ROUNDS, TASK_IDS
 
-RESULT_SCHEMA = "so101-pbench-result-v3"
+# v4: runner auto-home is home_return.auto_home (open, retreat, planned transit); auto_home rows carry
+# "strategy" and "phases".
+RESULT_SCHEMA = "so101-pbench-result-v4"
 SUMMARY_SCHEMA = "so101-pbench-summary-v1"
 
 

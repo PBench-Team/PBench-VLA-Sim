@@ -67,7 +67,7 @@ RIGHT_RGBA = (0.95, 0.45, 0.15, 1.0)
 LOOKAT_RGBA = (0.15, 0.80, 0.35, 1.0)
 
 # 预览初始姿态的五个臂关节：把腕部相机举到桌面上方（约 0.28 m 高、光轴朝下 43 度、
-# 落点在桌面中心区），且不与桌面/自身穿模。夹爪另取关节下限（见 preview_pose）。
+# 落点在桌面中心区），且不与桌面/自身穿模。夹爪另取执行器闭合下限（见 preview_pose）。
 #
 # 这里不能直接用 arm.REST：REST 的 gripper=-1.1 是喂给 data.ctrl 的**饱和闭合
 # 指令**，执行器 ctrlrange 会把它限幅到关节下限 -0.1745 才收敛成闭合；而调参页是直接
@@ -216,11 +216,11 @@ class TunerScene:
     def preview_pose(self) -> np.ndarray:
         """预览初始姿态：腕部相机在桌面上方朝下，夹爪闭合。
 
-        夹爪取关节下限——实测该处爪尖间距 2.6 mm（即闭合），也正是 ``REST`` 那条
-        饱和闭合指令经执行器限幅后收敛到的位置。
+        夹爪取执行器 ``ctrlrange`` 下限——实测该处爪尖间距 2.6 mm（即闭合），也正是 ``REST``
+        那条饱和闭合指令经执行器限幅后收敛到的位置。关节下限是更深的打印件卡位，仿真到不了。
         """
-        gripper = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, "gripper")
-        return np.array([*PREVIEW_ARM_POSE, float(self.model.jnt_range[gripper][0])])
+        gripper = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, "gripper")
+        return np.array([*PREVIEW_ARM_POSE, float(self.model.actuator_ctrlrange[gripper][0])])
 
     def set_arm(self, qpos: np.ndarray) -> None:
         """写入机械臂关节角并前向学。"""

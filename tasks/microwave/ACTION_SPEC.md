@@ -79,6 +79,10 @@ q_rad(v) = (ticks(v) - 2048) * 2*pi / 4096
 文中的角度数组顺序固定为
 `[shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll]`。
 
+本文的 `q_deg` 都是上表的导出器角度。送进仿真时还要减去真机零点相对仿真模型零点的偏差
+（lift −1.9°、elbow +2.3°，其余 0），夹爪按 0–100 % 对应 −10°..100°。真机 `pos_action` 回放
+要晚 2 拍。实现与依据见 `tasks/common/real_joints.py`。
+
 ## 3. 全局硬约束
 
 ### 3.1 腕滚只为动作或安全服务

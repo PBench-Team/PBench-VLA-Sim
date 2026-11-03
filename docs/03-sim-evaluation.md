@@ -121,7 +121,7 @@ outputs/pbench_v1/<provider>/<model_config>/<model_run>/<timestamp_checkpoint_ho
 └── videos/<task_id>_round<round>.mp4
 ```
 
-每条结果使用 `so101-pbench-result-v3`，记录 trial 分数、prompt 终止原因、里程碑首次达成帧、
+每条结果使用 `so101-pbench-result-v4`，记录 trial 分数、prompt 终止原因、里程碑首次达成帧、
 回位方式、门禁诊断、跳过原因、显式初态和最终状态。`success` 仅表示该 trial 得到完整 1.0。
 
 摘要以分数为主，包含所选总分、按任务、按轮次和 9×3 矩阵。只有完整 27 项全部完成时才写
@@ -193,8 +193,9 @@ EEF 控制器每条 prompt 从当前静置后的关节姿态初始化 IK 种子�
 
 策略必须先离开 home 区域，之后六关节全部进入容差并连续保持 1 秒，才算策略回位
 （30 Hz 为 30 帧；25/50 Hz 为 25/50 帧）。
-策略回位立即结束当前 prompt，已锁定的部分分保留。超时后停止计分，Runner 使用 smoothstep
-关节插值回到 `ROBOT_INITIAL_QPOS_RAD`；为保持相同回位速度，相邻控制目标最大变化为
+策略回位立即结束当前 prompt，已锁定的部分分保留。超时后停止计分，Runner 执行 auto-home
+回到 `ROBOT_INITIAL_QPOS_RAD`：张开夹爪、沿脱离方向退出接触、按碰撞检查规划的关节路径转移、
+在 home 保持，细节见 `04-pbench-scoring.md` §3.4。机械臂关节相邻控制目标最大变化为
 `0.5 rad/s ÷ control_hz`（30 Hz 约 `0.0167 rad`）。该阶段继续按策略频率录像。
 
 回位后静置 1 秒并检查机械臂和下一 prompt 的实时状态门禁。回位失败或门禁失败时，后续

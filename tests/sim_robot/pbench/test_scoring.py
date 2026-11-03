@@ -562,6 +562,8 @@ def test_resume_hash_and_score_aggregation(tmp_path: Path) -> None:
     assert not reusable_result(row, tmp_path, "changed")
     assert not reusable_result({**row, "schema": "so101-pbench-result-v1"}, tmp_path, "abc")
     assert not reusable_result({**row, "schema": "so101-pbench-result-v2"}, tmp_path, "abc")
+    # v3 rows came from the plain joint-interpolation auto-home.
+    assert not reusable_result({**row, "schema": "so101-pbench-result-v3"}, tmp_path, "abc")
     traced = {**row, "physics_trace": {"directory": "physics/trial", "incomplete_step": False}}
     assert not reusable_result(traced, tmp_path, "abc")
     directory = tmp_path / "physics/trial"
