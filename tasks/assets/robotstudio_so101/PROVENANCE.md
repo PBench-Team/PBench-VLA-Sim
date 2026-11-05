@@ -61,6 +61,16 @@ Studio, developed by I2RT Robotics.
     `artifacts/tasks/microwave/202611031703_kinematic_v1/`,
     `artifacts/tasks/microwave/202611021631_servo_spec_probe/`,
     `artifacts/tasks/microwave/202611021720_review_followup/`.
+- `so101.xml`: elbow servo refit (2026-11-04).  `sts3215_elbow` (elbow_flex only)
+  uses `kp` 14, `kv` 0.3, `frictionloss` 0.23; joint damping stays 0.6.
+  - In slow contact-free real data the elbow lags its command by 6.2 deg per N m
+    of gravity torque with no constant offset; the 19/0.7 servo gave 3.8.  The
+    other joints keep `sts3215`.
+  - Fit on 33 microwave episodes (free-space measured joints only, not task
+    success).  Elbow RMSE on held-out microwave 0.71 -> 0.56 deg, on all toaster
+    episodes 0.83 -> 0.68 deg; median jaw-height error before drawer hooking
+    +3.7 -> +0.3 mm.  `artifacts/tasks/microwave/202611041340_servo_alignment/`,
+    `artifacts/tasks/microwave/202611041700_elbow_param_review/`.
 
 The vendored `scene.xml` / `scene_box.xml` are kept for provenance only; the
 runtime synthesizes its own scene wrappers and does not load them.

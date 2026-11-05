@@ -9,13 +9,13 @@
 tasks/
   _template/                 # 新任务模板
   assets/                    # 可复用任务资产
-  collection/                # 四个活动任务统一的正式采集入口
+  collection/                # 专家任务（desk01_v2、tic_tac_toe）统一的正式采集入口
   common/                    # 跨任务公共层，只放与具体任务无关的东西
   tools/                     # 开发工具（相机调参页等），不是库
   desk01_v2/                 # S3：D1–D5 命名布局连续夹取/分拣
   tic_tac_toe/               # S3：单棋子指定格位放置、双层判定与专家采集
-  microwave/                 # S3：v1 已归档，v2 正式数据自动验证通过、人工复核待完成
-  toaster_v2/                # 对齐 toaster_v21：十格基线已通过；语义成功可采，3.7 只检测
+  microwave/                 # 真机 microwave_v21 回放（real2sim）：场景、任务、判据
+  toaster_v2/                # 真机 toaster_v21 回放（real2sim）：场景、任务、判据
 ```
 
 四个任务族的边界、随机布局定义和门禁见 [`ROADMAP.md`](ROADMAP.md)。
@@ -50,8 +50,8 @@ tasks/
   `artifacts/` 顶层。
 - 任务迭代过程需要保留完整的策略视频（包含失败部分）；失败 attempt 不进入训练数据并按计划补采，
   数据完整性错误才停止采集。
-- 四任务联合采集保存到 `artifacts/datasets/sim/<run_name>/`，其下固定只有
-  `desk01/`、`microwave/`、`tic_tac_toe/`、`toaster/` 四个正式数据集目录；单任务调试产物
+- 专家任务联合采集保存到 `artifacts/datasets/sim/<run_name>/`，其下固定只有
+  `desk01/`、`tic_tac_toe/` 两个正式数据集目录；单任务调试产物
   仍保存到 `artifacts/datasets/sim/<task_name>/YYYYMMDDHHmm_<description>/`。
 
 - 数据集、权重、MP4 与其他生成产物不进 Git；任务 README、NOTES、结论性 JSON 与代码进 Git。
@@ -63,5 +63,5 @@ tasks/
 | --- | --- | --- |
 | `desk01_v2` | S3 | D1–D5、9 个 task、422 条生产计划对齐真机；见 [`desk01_v2/README.md`](desk01_v2/README.md)。 |
 | `tic_tac_toe` | S2 | 完整格内随机场景已通过全量 S2；数据规划已收敛为 v1 前 150 条，等待正式采集。 |
-| `microwave` | S2 | v1 机器人下专家 5/55，S2 需重新验证；v1/v2 的 324 条为旧舵机产物；见 [`microwave/S2_STATUS.md`](microwave/S2_STATUS.md)。 |
-| `toaster_v2` | 仿真对齐真机 | 回放生产线需在 v1 机器人上重建；见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。 |
+| `microwave` | real2sim | 专家已删除，按 A/B1/B2 渐进式回放真机 324 条；见 [`microwave/STATUS.md`](microwave/STATUS.md)。 |
+| `toaster_v2` | real2sim | 拼接线已删除，按 A/B1/B2 渐进式回放真机 430 条；见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。 |

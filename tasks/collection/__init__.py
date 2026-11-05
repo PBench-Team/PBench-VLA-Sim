@@ -1,8 +1,7 @@
-"""Unified production collection entry point for all active task families."""
+"""Unified production collection entry point for the expert-collected task families."""
 
 from tasks.collection.runner import (
     DATASET_DIR_NAMES,
-    MICROWAVE_WORKERS,
     TASK_NAMES,
     CollectionRunError,
     collect_datasets,
@@ -11,7 +10,6 @@ from tasks.collection.runner import (
 
 __all__ = [
     "DATASET_DIR_NAMES",
-    "MICROWAVE_WORKERS",
     "TASK_NAMES",
     "CollectionRunError",
     "collect_datasets",

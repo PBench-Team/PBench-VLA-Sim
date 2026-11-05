@@ -38,3 +38,22 @@ def test_step_frames_track_30_hz_wall_time() -> None:
         assert abs(arm.d.time - tick / 30) <= 0.00067
     assert arm.control_tick_index == 60
     assert round(arm.d.time * 1000) == 2000
+
+
+def test_gravity_feedforward_holds_soft_servo_on_target() -> None:
+    import mujoco
+    import numpy as np
+
+    from tasks.common.robot_asset import SO101_MODEL_XML
+
+    model = mujoco.MjModel.from_xml_path(str(SO101_MODEL_XML))
+    reach = np.array([0.0, 0.9, -0.8, 1.2, 0.0, 0.2])
+    errors = {}
+    for feedforward in (False, True):
+        data = mujoco.MjData(model)
+        arm = Arm(model, data, gravity_feedforward=feedforward)
+        arm.init_rest(settle=30, pose=reach)
+        errors[feedforward] = np.abs(arm.qpos()[:5] - reach[:5]).max()
+        np.testing.assert_allclose(arm.target, reach)
+    assert errors[False] > np.radians(1.0)
+    assert errors[True] < np.radians(0.5)

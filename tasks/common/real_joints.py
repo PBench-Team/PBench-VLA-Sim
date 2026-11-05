@@ -1,7 +1,7 @@
 """真机 so101 关节值到仿真关节弧度的换算，以及真机指令在仿真里的回放约定。
 
 前五关节先按 follower 标定的 tick 行程线性换算（``arm_joints_rad``，即
-``tasks/microwave/ACTION_SPEC.md`` 第 2 节的导出器角度），再减去真机零点相对仿真模型零点的偏差；
+``tasks/microwave/REAL_DATA.md`` 第 2 节的导出器角度），再减去真机零点相对仿真模型零点的偏差；
 夹爪 0–100 % 对应 -10°..100°，即模型夹爪 ``ctrlrange``。``real_to_sim_rad`` 是 v1 换算；
 只调用 ``arm_joints_rad`` 而不减零点偏差的是 v1 之前的旧口径。
 

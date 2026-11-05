@@ -1,4 +1,8 @@
-"""Unified orchestration for the four production simulation datasets."""
+"""Unified orchestration for the expert-collected simulation datasets.
+
+microwave and toaster are built by real2sim replay of the real datasets instead
+(``artifacts/tasks/<task>/real2sim/``) and are not collected here.
+"""
 
 from __future__ import annotations
 
@@ -9,9 +13,8 @@ from typing import Any
 
 from tasks.common.cadence import DEFAULT_CADENCE
 
-TASK_NAMES = ("desk01", "microwave", "tic_tac_toe", "toaster")
+TASK_NAMES = ("desk01", "tic_tac_toe")
 DATASET_DIR_NAMES = {task: task for task in TASK_NAMES}
-MICROWAVE_WORKERS = 7
 
 
 class CollectionRunError(RuntimeError):
@@ -40,7 +43,6 @@ def collection_plan(
     tasks: Sequence[str] | None = None,
     work_root: Path | None = None,
     max_workers: int = 10,
-    microwave_evidence_root: Path | None = None,
 ) -> dict[str, Any]:
     if max_workers <= 0:
         raise ValueError("max_workers must be positive")
@@ -71,11 +73,6 @@ def collection_plan(
         ],
         "max_workers": max_workers,
         **DEFAULT_CADENCE.to_dict(),
-        "microwave_evidence_root": (
-            None
-            if microwave_evidence_root is None
-            else str(Path(microwave_evidence_root).resolve())
-        ),
     }
 
 
@@ -86,8 +83,6 @@ def _collect_one(
     work_dir: Path,
     max_workers: int,
     save_preview: bool,
-    microwave_evidence_root: Path | None,
-    allow_failed_microwave_validation: bool,
 ) -> dict[str, Any]:
     if task == "desk01":
         from tasks.desk01_v2.collection.runner import collect_all
@@ -97,21 +92,6 @@ def _collect_one(
             staging_root=work_dir / "task_shards",
             workers=min(max_workers, 9),
             no_preview_videos=not save_preview,
-        )
-    if task == "microwave":
-        from tasks.microwave.collection.runner import (
-            MAX_PARALLEL_TASKS,
-            collect_all_tasks,
-        )
-
-        assert MAX_PARALLEL_TASKS == MICROWAVE_WORKERS
-        return collect_all_tasks(
-            output_dir,
-            evidence_root=microwave_evidence_root,
-            work_root=work_dir,
-            max_workers=min(max_workers, MAX_PARALLEL_TASKS),
-            save_preview=save_preview,
-            allow_failed_strategy_validation=(allow_failed_microwave_validation),
         )
     if task == "tic_tac_toe":
         from tasks.tic_tac_toe.expert.runner import (
@@ -126,25 +106,6 @@ def _collect_one(
             split_manifest=DEFAULT_SPLIT_MANIFEST_PATH,
             num_shards=DEFAULT_NUM_SHARDS,
             workers=min(max_workers, DEFAULT_NUM_SHARDS),
-        )
-    if task == "toaster":
-        from tasks.toaster_v2.alignment.run import MAX_PARALLEL_CASES
-        from tasks.toaster_v2.collection.plan import (
-            FROZEN_SCREEN,
-            frozen_stitch_paths,
-        )
-        from tasks.toaster_v2.collection.runner import run_collect
-        from tasks.toaster_v2.replay.clips import FULL_EXPORT_DIR
-
-        return run_collect(
-            FROZEN_SCREEN,
-            output_dir=output_dir,
-            stitch_path=list(frozen_stitch_paths()),
-            max_workers=min(max_workers, MAX_PARALLEL_CASES),
-            save_preview=save_preview,
-            variant_dir=FULL_EXPORT_DIR,
-            verify_actions=True,
-            tiered=True,
         )
     raise AssertionError(f"unhandled task {task}")
 
@@ -192,8 +153,6 @@ def collect_datasets(
     work_root: Path | None = None,
     max_workers: int = 10,
     save_preview: bool = True,
-    microwave_evidence_root: Path | None = None,
-    allow_failed_microwave_validation: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     plan = collection_plan(
@@ -201,18 +160,12 @@ def collect_datasets(
         tasks=tasks,
         work_root=work_root,
         max_workers=max_workers,
-        microwave_evidence_root=microwave_evidence_root,
     )
     plan["save_preview"] = save_preview
     plan["dry_run"] = dry_run
     if dry_run:
         return plan
 
-    microwave_evidence_root = (
-        Path(plan["microwave_evidence_root"])
-        if plan["microwave_evidence_root"] is not None
-        else None
-    )
     output_root = Path(plan["output_root"])
     work_root = Path(plan["work_root"])
     for row in plan["tasks"]:
@@ -233,8 +186,6 @@ def collect_datasets(
                 work_dir=Path(row["work_dir"]),
                 max_workers=max_workers,
                 save_preview=save_preview,
-                microwave_evidence_root=microwave_evidence_root,
-                allow_failed_microwave_validation=(allow_failed_microwave_validation),
             )
         except Exception as error:  # noqa: BLE001 - preserve independent failures
             failures.append(
@@ -285,7 +236,6 @@ def collect_datasets(
 
 __all__ = [
     "DATASET_DIR_NAMES",
-    "MICROWAVE_WORKERS",
     "TASK_NAMES",
     "CollectionRunError",
     "collect_datasets",

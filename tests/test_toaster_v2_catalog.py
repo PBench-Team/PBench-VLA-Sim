@@ -6,12 +6,12 @@ from collections import Counter
 import pytest
 
 from tasks.toaster_v2.catalog import (
-    BreadTransfer,
     EPISODE_INITIAL_PROFILE,
     INITIAL_PROFILE_BY_CELL,
+    TASKS,
+    BreadTransfer,
     MoveSlider,
     PressSwitch,
-    TASKS,
     TaskSpec,
     catalog_payload,
     get_task,
@@ -57,23 +57,11 @@ def test_compound_tasks_keep_dataset_order() -> None:
     )
 
 
-def test_catalog_payload_lists_baseline_cells() -> None:
+def test_catalog_payload_lists_covered_cells() -> None:
     payload = catalog_payload()
     assert payload["task_name"] == "toaster_v2"
     assert len(payload["tasks"]) == 10
     assert len(payload["covered_cases"]) == 31
-    assert payload["baseline_cases"] == [
-        {"layout_id": 0, "task_id": "task3"},
-        {"layout_id": 0, "task_id": "task6"},
-        {"layout_id": 1, "task_id": "task3"},
-        {"layout_id": 1, "task_id": "task7"},
-        {"layout_id": 2, "task_id": "task5"},
-        {"layout_id": 2, "task_id": "task6"},
-        {"layout_id": 3, "task_id": "task3"},
-        {"layout_id": 3, "task_id": "task4"},
-        {"layout_id": 4, "task_id": "task3"},
-        {"layout_id": 4, "task_id": "task7"},
-    ]
 
 
 def test_task_contract_round_trips_through_json() -> None:

@@ -1,14 +1,12 @@
-"""toaster_v21 identity: episode ranges, task ids, quotas, and clip names.
+"""toaster_v21 identity: episode ranges, task ids, and quotas.
 
-Task ids in this package are the dataset ``task_index`` values.  The removed
-legacy catalog used a different numbering; clip files on disk still carry
-those names, and ``CLIP_TASK_NAME`` is the only translation.
+Task ids in this package are the dataset ``task_index`` values.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Mapping
 
 LAYOUT_IDS = (0, 1, 2, 3, 4)
 TASK_IDS = tuple(f"task{index}" for index in range(10))
@@ -94,41 +92,6 @@ REAL_DATASET_QUOTA: Mapping[int, Mapping[str, int]] = MappingProxyType(
     }
 )
 
-# Distinct real clips sampled per covered cell for the next alignment slice.
-# Cells with a smaller clean-clip pool contribute every available trajectory.
-TRAJECTORY_SAMPLE_COUNT = 3
-
-# First alignment slice: the most pick-and-place-heavy native task, then the
-# slider-up task.  layout2 has no two-transfer episode; layout3 has no slider.
-BASELINE_CASES: tuple[tuple[int, str], ...] = (
-    (0, "task3"),
-    (0, "task6"),
-    (1, "task3"),
-    (1, "task7"),
-    (2, "task5"),
-    (2, "task6"),
-    (3, "task3"),
-    (3, "task4"),
-    (4, "task3"),
-    (4, "task7"),
-)
-
-# On-disk clip stems still use the removed legacy catalog ids.
-CLIP_TASK_NAME: Mapping[str, str] = MappingProxyType(
-    {
-        "task0": "task3",
-        "task1": "task2",
-        "task2": "task4",
-        "task3": "task0",
-        "task4": "task1",
-        "task5": "task6",
-        "task6": "task7",
-        "task7": "task5",
-        "task8": "task9",
-        "task9": "task8",
-    }
-)
-
 DATASET_TASK_INDEX: Mapping[str, int] = MappingProxyType(
     {task_id: int(task_id.removeprefix("task")) for task_id in TASK_IDS}
 )
@@ -144,16 +107,6 @@ def layout_id_for_episode(episode: int) -> int:
             if start <= episode <= end:
                 return layout_id
     raise KeyError(f"toaster_v21 episode {episode} is outside 0-429")
-
-
-def clip_stem(layout_id: int, task_id: str) -> str:
-    """Return the on-disk stem for one ``(layout, dataset-task)`` cell."""
-
-    try:
-        legacy = CLIP_TASK_NAME[task_id]
-    except KeyError as error:
-        raise KeyError(f"unknown toaster_v2 task {task_id!r}") from error
-    return f"layout{int(layout_id)}_{legacy}"
 
 
 def quota_total() -> int:
@@ -173,16 +126,12 @@ def covered_quota_cases() -> tuple[tuple[int, str, int], ...]:
 
 
 __all__ = [
-    "BASELINE_CASES",
-    "CLIP_TASK_NAME",
     "DATASET_TASK_INDEX",
     "LAYOUT_EPISODE_RANGES",
     "LAYOUT_IDS",
     "REAL_DATASET_LAYOUTS",
     "REAL_DATASET_QUOTA",
     "TASK_IDS",
-    "TRAJECTORY_SAMPLE_COUNT",
-    "clip_stem",
     "covered_quota_cases",
     "layout_id_for_episode",
     "quota_total",

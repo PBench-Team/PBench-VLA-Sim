@@ -1,6 +1,12 @@
 # 接触卡死诊断与修复
 
-当前接触物理版本：`so101-contact-v6-camera-plate-offset`。
+当前物理版本：`so101-contact-v7-elbow-servo-refit`。
+
+## 肘关节舵机标定（v7）
+
+`elbow_flex` 采用独立的 `sts3215_elbow` 舵机类，参数与验证依据见
+[PROVENANCE.md](../tasks/assets/robotstudio_so101/PROVENANCE.md)。动力学参数变更同步更新
+immutable 配置与 trial hash 中的物理版本；v6 及更早的 run 需新建输出目录评测。
 
 ## 腕部相机支架对齐（v6）
 

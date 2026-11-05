@@ -51,6 +51,7 @@ class Arm:
         recorder: RecorderProtocol | None = None,
         *,
         action_hold_frames: int = ACTION_HOLD_CONTROL_TICKS,
+        gravity_feedforward: bool = False,
     ):
         if action_hold_frames < 1:
             raise ValueError("action_hold_frames must be positive")
@@ -67,6 +68,13 @@ class Arm:
         self.tcp = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "gripperframe")
         cr = model.actuator_ctrlrange[self.aids]
         self.lo, self.hi = cr[:, 0].copy(), cr[:, 1].copy()
+        # 软舵机（kp 19）在重力下静态下垂约 1–2.5°；开启后指令按目标位形的静态重力矩
+        # 预偏，关节停在目标上，录制的动作即实际下发值，与真机 leader/follower 的偏差同义。
+        self.gravity_feedforward = bool(gravity_feedforward)
+        self._kp = model.actuator_gainprm[self.aids, 0].copy()
+        self._ff_data = mujoco.MjData(model) if gravity_feedforward else None
+        self._ff_bias = np.zeros(model.nv)
+        self._target = data.ctrl[self.aids].copy()
         self.pads = {}
         for tag, bn in (("static", "gripper"), ("moving", "moving_jaw_so101_v1")):
             bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, bn)
@@ -82,6 +90,37 @@ class Arm:
 
     def tcp_pos(self):
         return self.d.site_xpos[self.tcp].copy()
+
+    @property
+    def target(self) -> np.ndarray:
+        """Commanded joint target (rad), before any gravity feedforward."""
+        if not self.gravity_feedforward:
+            return self.d.ctrl[self.aids].copy()
+        return self._target.copy()
+
+    def gravity_offset(self, q_arm) -> np.ndarray:
+        """Command offset (5,) holding the arm still at ``q_arm`` against gravity."""
+        f = self._ff_data
+        if f is None:
+            return np.zeros(5)
+        f.qpos[:] = self.d.qpos
+        f.qpos[self.qadr[:5]] = np.asarray(q_arm, float)[:5]
+        f.qvel[:] = 0.0
+        mujoco.mj_kinematics(self.m, f)
+        mujoco.mj_comPos(self.m, f)
+        mujoco.mj_rne(self.m, f, 0, self._ff_bias)
+        return self._ff_bias[self.dadr[:5]] / self._kp[:5]
+
+    def command(self, q) -> None:
+        """Set the 6-joint target and write the matching actuator controls."""
+        q = np.asarray(q, float)
+        if not self.gravity_feedforward:
+            self.d.ctrl[self.aids] = q
+            return
+        self._target = q.copy()
+        ctrl = q.copy()
+        ctrl[:5] += self.gravity_offset(q)
+        self.d.ctrl[self.aids] = np.clip(ctrl, self.lo, self.hi)
 
     def grip_rad(self, pct: float) -> float:
         return self.lo[5] + pct / 100.0 * (self.hi[5] - self.lo[5])
@@ -337,11 +376,11 @@ class Arm:
         if frames % hold:
             raise ValueError("frames must be divisible by action_hold_frames")
         self.align_action_boundary()
-        start = self.d.ctrl[self.aids].copy()
+        start = self.target
         target = np.clip(target_ctrl, self.lo, self.hi)
         for elapsed in range(hold, frames + 1, hold):
             a = elapsed / frames
-            self.d.ctrl[self.aids] = (1 - a) * start + a * target
+            self.command((1 - a) * start + a * target)
             self.step_frames(hold)
 
     def _approach_err(self, q_arm, approach):
@@ -358,7 +397,7 @@ class Arm:
 
     def goto(self, pos, roll, grip_pct=None, frames=GOTO_FRAMES, approach=None,
              w_rot=0.05):
-        q0 = self.d.ctrl[self.aids].copy()
+        q0 = self.target
         target = np.asarray(pos, float)
         # multi-seed IK: current pose, rest pose, and a stretched-reach seed.
         # Rank by position residual + (if constrained) approach-angle error.
@@ -395,7 +434,7 @@ class Arm:
             dx = (dist_m / n) * direction
             dq = Jp.T @ np.linalg.solve(Jp @ Jp.T + 0.02**2 * np.eye(3), dx)
             q_cmd = np.clip(self.qpos()[:5] + dq, self.lo[:5], self.hi[:5])
-            grip = self.d.ctrl[self.aids][5]
+            grip = self.target[5]
             self.move_ctrl(np.array([*q_cmd, grip]), frames)
 
     def close_until_contact(
@@ -433,7 +472,7 @@ class Arm:
         if pinch_axis is not None:
             axis = np.asarray(pinch_axis, dtype=float)
             axis /= np.linalg.norm(axis)
-        cur = self.d.ctrl[self.aids][5]
+        cur = self.target[5]
         cur_pct = (cur - self.lo[5]) / (self.hi[5] - self.lo[5]) * 100
         if start_pct is None:
             start_pct = cur_pct
@@ -469,17 +508,19 @@ class Arm:
             )
 
         def command_close(close_pct):
+            q = self.target
             if target_arm_qpos is not None:
                 progress = np.clip(
                     (float(start_pct) - float(close_pct)) / close_range_pct,
                     0.0,
                     1.0,
                 )
-                self.d.ctrl[self.aids[:5]] = (
+                q[:5] = (
                     (1.0 - progress) * start_arm_qpos
                     + progress * target_arm_qpos
                 )
-            self.d.ctrl[self.aids[5]] = self.grip_rad(close_pct)
+            q[5] = self.grip_rad(close_pct)
+            self.command(q)
 
         pct = start_pct
         fbuf = np.zeros(6)
@@ -573,6 +614,6 @@ class Arm:
     def init_rest(self, settle=REST_SETTLE_FRAMES, pose=None):
         pose = REST if pose is None else np.asarray(pose, float)
         self.d.qpos[self.qadr] = pose
-        self.d.ctrl[self.aids] = np.clip(pose, self.lo, self.hi)
         mujoco.mj_forward(self.m, self.d)
+        self.command(np.clip(pose, self.lo, self.hi))
         self.step_frames(settle)

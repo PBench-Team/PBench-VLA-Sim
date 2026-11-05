@@ -14,9 +14,8 @@ from tasks.assets.microwave.model import (
     MICROWAVE_ROOT_POSITION_M,
     TIRAMISU_HALF_SIZE_M,
 )
-from tasks.common.arm import Arm
 from tasks.microwave import config as microwave_config
-from tasks.microwave.catalog import TASKS, get_task
+from tasks.microwave.catalog import TASKS
 from tasks.microwave.config import (
     DOOR_COLLECTION_RANGE_RAD,
     DOOR_HOOK_X_FROZEN_SCREEN_M,
@@ -29,11 +28,6 @@ from tasks.microwave.config import (
     sample_episode_config,
 )
 from tasks.microwave.environment import make_env
-from tasks.microwave.expert import _body_rotation, _door_hinge, _door_tangent, _site
-from tasks.microwave.tiramisu_planner import (
-    _CopiedStateCollisionChecker,
-    generate_tiramisu_candidates,
-)
 
 
 def test_baseline_config_matches_explicit_scene_presets() -> None:
@@ -135,42 +129,6 @@ def test_collection_and_robustness_state_ranges_are_task_scoped() -> None:
         assert robust_open.door_final_angle_rad <= np.deg2rad(120.0)
 
 
-def test_door_hook_offset_is_door_local_x_and_tangent_is_live() -> None:
-    env = make_env(get_task("open_door").initial_pose)
-    try:
-        base_local = np.array([0.011, 0.025, -0.015])
-        handle = _site(env, "microwave_door_handle_site")
-        closed_rotation = _body_rotation(env, "microwave_right_door")
-        baseline = handle + closed_rotation @ base_local
-        shifted = handle + closed_rotation @ (base_local + np.array([0.020, 0.0, 0.0]))
-        assert shifted - baseline == pytest.approx((0.020, 0.0, 0.0))
-
-        door = mujoco.mj_name2id(
-            env.model, mujoco.mjtObj.mjOBJ_JOINT, "microwave_right_door_joint"
-        )
-        env.data.qpos[env.model.jnt_qposadr[door]] = np.deg2rad(70.0)
-        mujoco.mj_forward(env.model, env.data)
-        rotation = _body_rotation(env, "microwave_right_door")
-        world_shift = rotation @ np.array([0.020, 0.0, 0.0])
-        assert not np.allclose(world_shift, (0.020, 0.0, 0.0))
-
-        local_contact = base_local + np.array([0.020, 0.0, 0.0])
-        tangent = _door_tangent(env, opening=True, contact_offset_local_m=local_contact)
-        contact = _site(env, "microwave_door_handle_site") + rotation @ local_contact
-        radial = contact - _door_hinge(env)
-        radial[2] = 0.0
-        assert np.dot(tangent, radial) == pytest.approx(0.0, abs=1e-8)
-        outward = _door_tangent(
-            env,
-            opening=True,
-            contact_offset_local_m=local_contact,
-            direction_offset_rad=np.deg2rad(5.0),
-        )
-        assert np.dot(outward, radial / np.linalg.norm(radial)) > 0.0
-    finally:
-        env.close()
-
-
 def test_robustness_open_screen_uses_only_declared_candidates() -> None:
     observed = {
         sample_episode_config("open_door", seed, "robustness").door_hook_x_offset_m
@@ -201,7 +159,7 @@ def test_collection_hook_offsets_stay_inside_frozen_intervals() -> None:
     )
 
 
-def test_tiramisu_pose_reset_and_24_local_candidates_follow_yaw() -> None:
+def test_tiramisu_pose_reset_follows_config() -> None:
     config = sample_episode_config("place_tiramisu_in_drawer", 7, "collection")
     env = make_env(episode_config=config)
     try:
@@ -228,32 +186,6 @@ def test_tiramisu_pose_reset_and_24_local_candidates_follow_yaw() -> None:
                 + microwave_config.TIRAMISU_RIGHT_DRAWER_CLEARANCE_M
                 <= drawer_front_y + 1e-9
             )
-        candidates = generate_tiramisu_candidates(env)
-        assert len(candidates) == 24
-        assert len({candidate.candidate_id for candidate in candidates}) == 24
-        assert {round(candidate.local_point_m[2], 3) for candidate in candidates} == {
-            0.0,
-            0.004,
-        }
-        tangential = {
-            round(
-                candidate.local_point_m[
-                    1 if abs(candidate.local_pinch_axis[0]) > 0.5 else 0
-                ],
-                3,
-            )
-            for candidate in candidates
-        }
-        assert tangential == {-0.006, 0.0, 0.006}
-        for candidate in candidates:
-            assert candidate.required_opening_m == pytest.approx(
-                2.0
-                * TIRAMISU_HALF_SIZE_M[
-                    0 if abs(candidate.local_pinch_axis[0]) > 0.5 else 1
-                ]
-            )
-            assert np.linalg.norm(candidate.world_pinch_axis) == pytest.approx(1.0)
-            assert candidate.world_pinch_axis[2] == pytest.approx(0.0)
     finally:
         env.close()
 
@@ -309,27 +241,3 @@ def test_tiramisu_release_sampling_keeps_five_millimeter_margin() -> None:
         assert delta[0] >= 0.006
         assert delta[0] + half_x + 0.005 <= DRAWER_OPENING_HALF_XY_M[0] + 1e-9
         assert delta[1] + half_y + 0.005 <= DRAWER_OPENING_HALF_XY_M[1] + 1e-9
-
-
-def test_copied_state_checker_rejects_object_overlapping_robot() -> None:
-    config = sample_episode_config("place_tiramisu_in_drawer", 0, "baseline")
-    env = make_env(episode_config=config)
-    try:
-        assert config.tiramisu is not None
-        arm = Arm(env.model, env.data, None)
-        checker = _CopiedStateCollisionChecker(
-            env, arm, config.tiramisu.initial_yaw_rad
-        )
-        fixed_jaw = mujoco.mj_name2id(
-            env.model, mujoco.mjtObj.mjOBJ_GEOM, "fixed_jaw_box4"
-        )
-        overlap_center = np.asarray(env.data.geom_xpos[fixed_jaw], dtype=float)
-        collisions = checker.collisions(
-            arm.qpos(),
-            overlap_center,
-            allow_pad_object=False,
-            held_object=True,
-        )
-        assert collisions
-    finally:
-        env.close()

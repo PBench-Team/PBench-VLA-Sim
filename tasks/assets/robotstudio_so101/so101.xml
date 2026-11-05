@@ -47,6 +47,14 @@
            follows the measured joints to about 1 degree (real2sim v1, 2026-11-03). -->
       <joint damping="0.60" frictionloss="0.14" armature="0.028"/>
       <position kp="19" kv="0.7" forcerange="-2.94 2.94"/>
+      <default class="sts3215_elbow">
+        <!-- The real elbow sags 6.2 deg/N m under gravity, the 19/0.7 servo only 3.8 (no constant
+             offset).  Fit to free-space real readings of 33 microwave episodes; held-out microwave
+             and all toaster episodes follow the elbow 0.71 -> 0.56 and 0.83 -> 0.68 deg RMSE
+             (artifacts/tasks/microwave/202611041340_servo_alignment, 2026-11-04). -->
+        <joint frictionloss="0.23"/>
+        <position kp="14" kv="0.3"/>
+      </default>
     </default>
 
     <default class="backlash">
@@ -143,7 +151,7 @@
           <!-- Link lower_arm -->
           <body name="lower_arm" pos="-0.11257 -0.028 0" quat="1 0 0 1">
             <!-- Joint from upper_arm to lower_arm -->
-            <joint axis="0 0 1" name="elbow_flex" type="hinge" range="-1.823869 1.579523" class="sts3215"/>
+            <joint axis="0 0 1" name="elbow_flex" type="hinge" range="-1.823869 1.579523" class="sts3215_elbow"/>
             <inertial pos="-0.098070 0.0032438 0.018283" mass="0.104"
               fullinertia="2.87438e-05 0.000159844 0.00014529 7.41152e-06 1.26409e-06 -4.90188e-08"/>
             <!-- Part under_arm_so101_v1 -->
@@ -274,7 +282,7 @@
   <actuator>
     <position class="sts3215" name="shoulder_pan" joint="shoulder_pan" ctrlrange="-2.024582 2.155482"/>
     <position class="sts3215" name="shoulder_lift" joint="shoulder_lift" ctrlrange="-1.902409 1.823869"/>
-    <position class="sts3215" name="elbow_flex" joint="elbow_flex" ctrlrange="-1.823869 1.579523"/>
+    <position class="sts3215_elbow" name="elbow_flex" joint="elbow_flex" ctrlrange="-1.823869 1.579523"/>
     <position class="sts3215" name="wrist_flex" joint="wrist_flex" ctrlrange="-1.858776 1.815142"/>
     <position class="sts3215" name="wrist_roll" joint="wrist_roll" ctrlrange="-2.74385 2.84121"/>
     <!-- Joint ranges are the printed-part hard stops (mesh overlap); wrist_roll has none.  The gripper

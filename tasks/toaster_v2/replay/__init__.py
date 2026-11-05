@@ -1,38 +1,5 @@
-"""Reproduce toaster_v21 trajectories on the five frozen layouts."""
+"""Replay diagnostics for toaster_v2: per-tick trace and arm-collision report."""
 
-from tasks.toaster_v2.replay.clips import (
-    RealClip,
-    available_clips,
-    cell_clip_pool,
-    clip_for,
-    clip_for_episode,
-    clip_variants,
-    sample_cell_clips,
-)
-from tasks.toaster_v2.replay.correction import (
-    ReplayTrace,
-    StepPhase,
-    local_corrections,
-    resolve_phases,
-)
-from tasks.toaster_v2.replay.retarget import retarget_clip, warp_schedule
-from tasks.toaster_v2.replay.runner import ReplayResult, build_targets, replay_task
+from tasks.toaster_v2.replay.trace import ReplayTrace, arm_collisions
 
-__all__ = [
-    "RealClip",
-    "ReplayResult",
-    "ReplayTrace",
-    "StepPhase",
-    "available_clips",
-    "build_targets",
-    "cell_clip_pool",
-    "clip_for",
-    "clip_for_episode",
-    "clip_variants",
-    "sample_cell_clips",
-    "local_corrections",
-    "replay_task",
-    "resolve_phases",
-    "retarget_clip",
-    "warp_schedule",
-]
+__all__ = ["ReplayTrace", "arm_collisions"]

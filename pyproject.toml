@@ -21,7 +21,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.9"]
 collision-assets = ["coacd==1.0.11", "scipy>=1.14", "trimesh==4.11.2"]
-# tools/toaster_export_clips.py reads the real LeRobot dataset; Mac only.
+# real2sim replay scripts (artifacts/tasks/<task>/real2sim) read the real LeRobot datasets.
 real-clips = ["pandas>=2.2", "pyarrow>=16"]
 
 [project.scripts]

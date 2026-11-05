@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | `desk01_v2/` | D1–D5 命名布局连续夹取与分拣 | S3：9 个 task、422 条专家数据生产 |
 | `tic_tac_toe/` | 单枚黑/白棋指定格位放置 | S3：验收左右侧随机布局后重新采集 150 条数据 |
-| `microwave/` | 门、抽屉、双向旋钮、提拉米苏放置 | 退回 S2：v1 机器人下专家 5/55，需重新验证，见 [`microwave/S2_STATUS.md`](microwave/S2_STATUS.md)；v1/v2 数据集为旧舵机产物 |
-| `toaster_v2/` | 面包机装配、面包搬运、滑杆和互锁按钮，对齐 toaster_v21 的 430 条配额 | 回放生产线需在 v1 机器人上重建；开环回放 221/430，见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md) |
+| `microwave/` | 门、抽屉、双向旋钮、提拉米苏放置 | real2sim：真机 324 条渐进式回放（专家已删除），见 [`microwave/STATUS.md`](microwave/STATUS.md) |
+| `toaster_v2/` | 面包机装配、面包搬运、滑杆和互锁按钮，对齐 toaster_v21 的 430 条配额 | real2sim：真机 430 条渐进式回放（拼接线已删除），见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md) |
 
 四类任务共享 SO101、橙色桌面、三相机和 LeRobot v2.1。机械臂控制、相机、记录器及容器无关
 放置度量位于 `tasks/common/`；资产语义、场景、规划和成功判据留在具体任务目录。
@@ -34,17 +34,10 @@
 
 ## Microwave 当前路线
 
-- 机器人换成 v1 舵机与卡位后（2026-11-03），现有专家每任务 5 个 seed 只过 5/55，S2 门禁失效，
-  需重新验证后才能按下述 S3 计划采集，见 [`microwave/S2_STATUS.md`](microwave/S2_STATUS.md)；
-- 旧舵机下 S2 的 11 个任务、三种路径、三档人类节奏及动作参数范围曾通过自动与三视角人工门禁；
-- S3 v2 权威计划为 `microwave/data/collection_plan.json`：324 条成功 episode、648 次 attempt 上限；
-- 门初态与开门目标覆盖 95–125°；旋钮每任务 24 条精确初态、16 条带内变化初态，目标固定为
-  `0°/-90°`；提拉米苏额外均衡左右区域、8 个 yaw 层和释放 X 侧别；
-- 正式入口固定为 `python -m tasks.microwave collect --dataset-root <path> --max-workers 7`，11 个
-  task shard 动态保持最多 7 个并行，全部通过后再合并并以 7 worker 验证；
-- v1 数据集 `artifacts/datasets/sim/microwave/202608252356_real_quota_v1/` 保留为历史版本；v2
-  数据集 `artifacts/datasets/sim/microwave/202608261740_real_quota_v2/` 已完成 324 条独立重采、
-  合并和 7-worker 自动验证，等待人工三视角复核；尚未划分 heldout 或训练。
+- 2026-11-03 起不再使用脚本专家（v1 机器人下只过 5/55），也不做子轨迹拼接；仿真数据由真机
+  `microwave_v21` 324 条逐条回放生成，按 A（统一映射原样通过）、B1（任务开始时机构/物体初值）、
+  B2（单步局部动作修复）渐进；流程与进度见 `artifacts/tasks/microwave/real2sim/`。
+- 旧舵机专家数据集 v1/v2（`artifacts/datasets/sim/microwave/2026082*_real_quota_v*/`）只读保留。
 
 ## 井字棋当前路线
 
@@ -62,9 +55,10 @@
 
 ## Toaster v2 当前路线
 
-- 跳过 S2。任务 ID 等于 `toaster_v21` 的 `task_index`；家具按布局整体放置，不按 episode 改场景。
-- v1 机器人下（2026-11-03），真机 `pos_action` 晚 2 拍开环回放 221/430；clip 校准、`LAYOUT_RESIDUAL_M`、
-  候选库和数据集都是旧舵机产物，需重建，待办见 [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。
+- 任务 ID 等于 `toaster_v21` 的 `task_index`；家具按布局整体放置，不按 episode 改场景。
+- 2026-11-03 起删除母轨迹重定向、子轨迹拼接与候选库；仿真数据由真机 430 条逐条回放生成，
+  按 A / B1（面包片初始偏移）/ B2 渐进；当前机器人参数、回放基线和待完成门禁见
+  [`toaster_v2/STATUS.md`](toaster_v2/STATUS.md)。
 
 
 # 数据采集策略和回放情况

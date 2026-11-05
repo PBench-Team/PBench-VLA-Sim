@@ -14,12 +14,12 @@ off the first frame of all 430 real episodes.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Literal, Mapping, TypeAlias, cast
+from typing import Any, Literal, TypeAlias, cast
 
 from tasks.toaster_v2.ids import (
-    BASELINE_CASES,
     LAYOUT_IDS,
     REAL_DATASET_LAYOUTS,
     TASK_IDS,
@@ -117,20 +117,6 @@ def covered_layout_cases(
         for layout_id in selected_layouts
         for task_id in selected_tasks
         if is_covered(layout_id, task_id)
-    )
-
-
-def baseline_cases(
-    task_ids: tuple[str, ...] | None = None,
-    layout_ids: tuple[int, ...] | None = None,
-) -> tuple[tuple[int, str], ...]:
-    """The first alignment slice: pick-and-place plus slider-up per layout."""
-
-    return tuple(
-        (layout_id, task_id)
-        for layout_id, task_id in BASELINE_CASES
-        if (task_ids is None or task_id in task_ids)
-        and (layout_ids is None or layout_id in layout_ids)
     )
 
 
@@ -544,10 +530,6 @@ def catalog_payload() -> dict[str, Any]:
             {"task_id": task_id, "layout_id": layout_id}
             for task_id, layout_id in covered_cases()
         ],
-        "baseline_cases": [
-            {"layout_id": layout_id, "task_id": task_id}
-            for layout_id, task_id in baseline_cases()
-        ],
         "initial_profiles": [
             {
                 "layout_id": layout_id,
@@ -679,10 +661,6 @@ def validate_catalog() -> list[str]:
         if expected_steps.get(task.task_id) != task.steps:
             errors.append(f"{task.task_id}: primitive order differs from contract")
 
-    for layout_id, task_id in BASELINE_CASES:
-        if not is_covered(layout_id, task_id):
-            errors.append(f"baseline ({layout_id}, {task_id}) is not in the real dataset")
-
     covered = set(covered_layout_cases())
     cells = set(INITIAL_PROFILE_BY_CELL)
     for cell in sorted(covered - cells):
@@ -714,25 +692,20 @@ def validate_catalog() -> list[str]:
 
 __all__ = [
     "BREAD_IDS",
-    "EPISODE_INITIAL_PROFILE",
-    "INITIAL_PROFILE_BY_CELL",
-    "PROFILE_SEATS",
     "BREAD_LOCATIONS",
     "CONTAINERS",
+    "EPISODE_INITIAL_PROFILE",
     "INITIAL_PROFILES",
+    "INITIAL_PROFILE_BY_CELL",
+    "PROFILE_SEATS",
+    "REAL_DATASET_LAYOUTS",
     "SLIDER_DIRECTIONS",
     "SWITCH_COLORS",
-    "REAL_DATASET_LAYOUTS",
     "TASKS",
     "TASK_BY_ID",
     "TOASTER_SLOTS",
     "BreadId",
     "BreadLocation",
-    "baseline_cases",
-    "covered_cases",
-    "covered_layout_cases",
-    "is_covered",
-    "layouts_for_task",
     "BreadTransfer",
     "InitialProfile",
     "MoveSlider",
@@ -742,8 +715,12 @@ __all__ = [
     "SwitchColor",
     "TaskSpec",
     "catalog_payload",
+    "covered_cases",
+    "covered_layout_cases",
     "get_task",
     "initial_profile_for",
+    "is_covered",
+    "layouts_for_task",
     "primitive_from_dict",
     "validate_catalog",
 ]

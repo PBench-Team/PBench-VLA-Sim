@@ -1,31 +1,13 @@
-"""Physics regressions from the 2026-09-21 production validation failures.
+"""Physics regressions from the 2026-09-21 production validation failures (tic_tac_toe).
 
 Run on the simulation server; these exercise the unchanged formal gates.
 """
 
 import math
 
-import pytest
-
-from tasks.microwave.probe import run_task_probe
-from tasks.microwave.s3_v2 import build_s3_v2_cases
 from tasks.tic_tac_toe.expert.planning import plan_instance
 from tasks.tic_tac_toe.layout import representative_state_for_cell
 from tasks.tic_tac_toe.s2 import _synthetic_instance
-
-
-@pytest.mark.parametrize(
-    "case_number", [29, 48, 240, 306, 322, 326, 327, 349, 428, 717, 853, 940, 1088, 1116]
-)
-def test_microwave_formal_validation_regression(case_number):
-    configs, _ = build_s3_v2_cases()
-    assert len(configs) == 1131
-    config = configs[case_number - 1]
-    result = run_task_probe(config.task_id, episode_config=config)
-    assert result["execution_checks_passed"], {
-        key: result.get(key)
-        for key in ("error", "safety", "action_norms", "success")
-    }
 
 
 def test_near_base_boundary_has_a_dynamically_qualified_route():

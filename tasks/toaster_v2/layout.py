@@ -1,96 +1,54 @@
 """Five frozen toaster / container poses, one per real-dataset layout.
 
 The numbered scenes are the only legal placements.  They may be fine-tuned so
-that real trajectories meet the simulated objects, but the result is still five
-poses: never a per-episode or per-clip scene.  Trajectory residuals after that
-are handled by ``replay.correction``, not by moving the furniture.
+that replayed real trajectories meet the simulated objects, but the result is
+still five poses: never a per-episode scene.  What is left after that is fixed
+per episode on the trajectory or the bread, not by moving the furniture.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Mapping
-
-import numpy as np
 
 from tasks.assets.toaster.model import ToasterScene
 from tasks.toaster_v2.ids import LAYOUT_IDS
 
 DEFAULT_LAYOUT_ID = 0
-OBJECTS = ("toaster", "container")
 
 # Nearest-anchor match must still split layout2 from layout4 (47 mm toaster x).
 LAYOUT_MATCH_TOLERANCE_M = 0.050
 
-# Registered against toaster_v21.  These are the starting point for v2; a later
-# fine-tune may shift them by a few millimetres, then freeze the new five
-# values in place of these.
+# Registered against toaster_v21, then refit 2026-11-03 for the v1 robot: the open-loop
+# replay of every real episode (delayed pos_action, production home) was searched per
+# layout and confirmed on a +-5 mm grid (artifacts/tasks/toaster_v2/real2sim/01_baseline,
+# 215/430 passing; no +-5 mm neighbour scores higher).  Refit moved the furniture 5-20 mm away from
+# the robot (y); the old values are in that directory's base_t2c1.json offsets.
 TOASTER_LAYOUTS: Mapping[int, ToasterScene] = MappingProxyType(
     {
         0: ToasterScene(
-            toaster_center_xy_m=(0.124, 0.331),
-            bread_box_center_m=(-0.116, 0.270, 0.005),
+            toaster_center_xy_m=(0.134, 0.336),
+            bread_box_center_m=(-0.116, 0.280, 0.005),
         ),
         1: ToasterScene(
-            toaster_center_xy_m=(0.070, 0.342),
-            bread_box_center_m=(-0.128, 0.165, 0.005),
+            toaster_center_xy_m=(0.075, 0.347),
+            bread_box_center_m=(-0.148, 0.185, 0.005),
         ),
         2: ToasterScene(
-            toaster_center_xy_m=(0.075, 0.330),
-            bread_box_center_m=(0.166, 0.144, 0.005),
+            toaster_center_xy_m=(0.075, 0.350),
+            bread_box_center_m=(0.166, 0.164, 0.005),
         ),
         3: ToasterScene(
-            toaster_center_xy_m=(-0.045, 0.327),
-            bread_box_center_m=(0.140, 0.243, 0.005),
+            toaster_center_xy_m=(-0.055, 0.337),
+            bread_box_center_m=(0.150, 0.263, 0.005),
         ),
         4: ToasterScene(
-            toaster_center_xy_m=(0.028, 0.330),
+            toaster_center_xy_m=(0.028, 0.350),
             bread_box_center_m=(0.166, 0.144, 0.005),
         ),
     }
 )
-
-# Shared tool residual per layout, applied to every clip of that layout.
-# Median of the two baseline-task historical furniture biases, in metres.
-# Evidence: artifacts/tasks/toaster_v2/202608291915_baseline_align/fit.json
-LAYOUT_RESIDUAL_M: Mapping[int, Mapping[str, tuple[float, float, float]]] = (
-    MappingProxyType(
-        {
-            0: MappingProxyType(
-                {
-                    "toaster": (-0.0045, -0.0020, 0.0000),
-                    "container": (-0.0025, -0.0050, -0.0040),
-                }
-            ),
-            1: MappingProxyType(
-                {
-                    "toaster": (-0.0050, 0.0000, -0.0030),
-                    "container": (0.0050, -0.0100, -0.0060),
-                }
-            ),
-            2: MappingProxyType(
-                {
-                    "toaster": (-0.0005, -0.0045, -0.0015),
-                    "container": (0.0000, 0.0015, -0.0040),
-                }
-            ),
-            3: MappingProxyType(
-                {
-                    "toaster": (0.0000, 0.0000, -0.0020),
-                    "container": (-0.0040, -0.0035, -0.0020),
-                }
-            ),
-            4: MappingProxyType(
-                {
-                    "toaster": (0.0030, -0.0040, -0.0015),
-                    "container": (-0.0080, -0.0080, -0.0080),
-                }
-            ),
-        }
-    )
-)
-
 
 def scene_for_layout(layout_id: int) -> ToasterScene:
     """Return the frozen scene for a numbered layout."""
@@ -101,15 +59,6 @@ def scene_for_layout(layout_id: int) -> ToasterScene:
         return TOASTER_LAYOUTS[layout_id]
     except (KeyError, TypeError) as error:
         raise KeyError(f"unknown toaster layout {layout_id!r}") from error
-
-
-def object_residual_m(layout_id: int) -> dict[str, np.ndarray]:
-    """Shared xyz tool residual for every clip of this layout, in metres."""
-
-    if isinstance(layout_id, bool) or layout_id not in LAYOUT_RESIDUAL_M:
-        raise KeyError(f"unknown toaster layout {layout_id!r}")
-    residual = LAYOUT_RESIDUAL_M[layout_id]
-    return {owner: np.asarray(residual[owner], dtype=float) for owner in OBJECTS}
 
 
 def shifted_scene(
@@ -178,11 +127,8 @@ __all__ = [
     "DEFAULT_LAYOUT_ID",
     "LAYOUT_IDS",
     "LAYOUT_MATCH_TOLERANCE_M",
-    "LAYOUT_RESIDUAL_M",
-    "OBJECTS",
     "TOASTER_LAYOUTS",
     "layout_id_for_scene",
-    "object_residual_m",
     "scene_for_layout",
     "shifted_scene",
 ]

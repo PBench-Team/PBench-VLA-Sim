@@ -27,7 +27,6 @@ from tasks.assets.microwave.model import (
     set_initial_joint_positions,
 )
 from tasks.microwave.environment import make_env
-from tasks.microwave.probe import ProbeRecorder
 
 ASSET_DIR = Path("tasks/assets/microwave")
 
@@ -231,7 +230,7 @@ def test_microwave_release_pairs_are_local_to_robot_top_and_door() -> None:
     )
 
 
-def test_task_scene_can_omit_tiramisu_and_probe_handles_missing_geom() -> None:
+def test_task_scene_can_omit_tiramisu() -> None:
     model = compile_model(include_tiramisu=False)
 
     assert mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "tiramisu") == -1
@@ -239,10 +238,6 @@ def test_task_scene_can_omit_tiramisu_and_probe_handles_missing_geom() -> None:
         mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "tiramisu_collision") == -1
     )
     assert mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "tiramisu_free") == -1
-
-    recorder = ProbeRecorder(model, None)
-    assert recorder.tiramisu_geom is None
-    recorder.close()
 
 
 def test_fixed_layout_places_knob_center_on_world_x_zero_at_rear_right() -> None:

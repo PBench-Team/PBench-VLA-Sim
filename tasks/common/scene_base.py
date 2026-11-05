@@ -44,8 +44,9 @@ SLIDING_FRICTION = 0.6
 # Preserve the legacy global solver setting used to collect the training data.
 # Individual task assets may narrow a known problematic contact pair.
 NOSLIP_ITERATIONS = 5
-# Bump when contact geometry or solver parameters change; PBench hashes include it.
-CONTACT_PHYSICS_VERSION = "so101-contact-v6-camera-plate-offset"
+# Bump when robot dynamics, contact geometry, or solver parameters change;
+# PBench includes this version in its immutable configuration and trial hashes.
+CONTACT_PHYSICS_VERSION = "so101-contact-v7-elbow-servo-refit"
 
 CAMERA_WIDTH = 640
 CAMERA_HEIGHT = 480
