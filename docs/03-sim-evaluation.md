@@ -142,10 +142,11 @@ Provider 握手和推理路径，属于不可变配置。
 `--resume` 与 `--output-dir` 不能同时使用。并行数和 EGL 设备可以调整，固定批推理配置不能改变。
 包含已移除动力学覆盖字段的旧配置需新建输出目录运行，不自动改写旧结果。
 
-物理版本现为 `so101-contact-v7-elbow-servo-refit`，写入 immutable 配置与
-trial hash。v7 采用肘关节舵机标定，参数与依据见
-[机器人资产说明](../tasks/assets/robotstudio_so101/PROVENANCE.md)。
-当前设置包含 v6 的腕部相机支架对齐及各任务的局部接触配置，采集与评测使用相同设置。
+物理版本现为 `so101-contact-v8-series-compliance`，写入 immutable 配置与
+trial hash。v8 在 lift、elbow、wrist 舵机关节后加入被动柔度关节（连杆下垂），并收紧两个夹爪碰撞盒，
+参数与依据见 [机器人资产说明](../tasks/assets/robotstudio_so101/PROVENANCE.md)。
+当前设置包含 v7 的肘关节舵机标定、v6 的腕部相机支架对齐及各任务的局部接触配置，采集与评测使用相同设置。
+v8 同时把面包机（2-x）、微波炉（3-x）布局同步到重拟合后的训练布局。
 旧物理版本的 run 不能接续到新版本；已有分数与新版分数应分别报告。
 复现案例、验证结果和逐步物理回放方法见 [接触卡死诊断](05-contact-physics.md)。
 

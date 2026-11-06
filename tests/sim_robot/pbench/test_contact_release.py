@@ -121,8 +121,12 @@ def blocked_microwave(case_id: str):
     return scene
 
 
+# The legacy-pair negative controls ((False, False): the condim-6 pair kept the jaw on the door) were
+# dropped with the v8 series link compliance: from these rigid-arm terminal states (*_flex at 0) the
+# compliant arm withdraws through the legacy pair too (checked 2026-11-05,
+# artifacts/tasks/toaster_v2/202611052200_compliance_merge/diag/negative_controls.py).
 @pytest.mark.parametrize("case_id", ["3-2_round2", "3-3_round3"])
-@pytest.mark.parametrize("local_surface_pair,expected", [(False, False), (True, True)])
+@pytest.mark.parametrize("local_surface_pair,expected", [(True, True)])
 def test_microwave_withdrawal_with_local_surface_pair(
     case_id, local_surface_pair, expected
 ):
@@ -264,14 +268,5 @@ def test_real_toaster_stall_state_releases_with_local_top_cover_pair():
         assert all(contact["dim"] == 3 for contact in released["initial_contacts"])
     finally:
         current.close()
-
-    legacy = make_scene("2-1", fixture["layout"])
-    try:
-        legacy.model.pair_dim[:] = 6
-        blocked = hold_snapshot(legacy.model, fixture, physics_steps=250)
-        assert blocked["max_arm_motion_rad"] < fixture["acceptance"][
-            "legacy_max_arm_motion_rad"
-        ]
-        assert all(contact["dim"] == 6 for contact in blocked["initial_contacts"])
-    finally:
-        legacy.close()
+    # No legacy negative control since v8: with the passive *_flex joints at 0 the compliant arm also
+    # leaves the condim-6 pair (0.35 rad, checked 2026-11-05).

@@ -136,6 +136,10 @@ def test_open_holds_the_arm_against_gravity():
         home = np.asarray(ROBOT_INITIAL_QPOS_RAD)
         tracker = HomeTracker(TOLERANCES, hold_frames=25)
         ex = _Executor(scene, home, tracker, 30, 0, None, None, None)
+        # The restored state has the passive *_flex joints at 0; hold 0.5 s so the links settle first.
+        held = scene.arm.qpos()
+        for _ in range(15):
+            ex.command(held)
         before = scene.arm.qpos()[:5].copy()
         _open(ex, np.radians(35.0), 0.02 * 25 / 30)
         assert np.max(np.abs(scene.arm.qpos()[:5] - before)) < np.radians(0.3)

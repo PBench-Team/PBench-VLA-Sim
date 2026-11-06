@@ -17,7 +17,7 @@
   "files": [
     {"file": "CHANGELOG.md", "sha256": "927681742c7bf9aafaa2890539e9634900a807251775cbb37b2e855cdb5ecbbb"},
     {"file": "LICENSE", "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"},
-    {"file": "PROVENANCE.md", "sha256": "d1aba5430f85199517134fa0fb7118e0e029889231c43a4c4440c022ab700305"},
+    {"file": "PROVENANCE.md", "sha256": "da1bd14041de7c30b4ef0b72ddd7436131ac70e76f3ba11f858505a35376e52a"},
     {"file": "README.md", "sha256": "e2344e7c14290bed85c7907247aecb8bf6cb4392e3de0d7c45680efe9bb9b5a9"},
     {"file": "assets/base_motor_holder_so101_v1.stl", "sha256": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424"},
     {"file": "assets/base_so101_v2.stl", "sha256": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d"},
@@ -40,6 +40,6 @@
     {"file": "assets/wrist_roll_pitch_so101_v2.stl", "sha256": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae"},
     {"file": "scene.xml", "sha256": "4290463f2d6a2055374a45ce4d752f6aea10da43c55bca5e7efa5eff94520432"},
     {"file": "scene_box.xml", "sha256": "0899a35a3fa3760f700a8d9cdc9b37fce5f9b64e7d623e01000afa10e289307e"},
-    {"file": "so101.xml", "sha256": "d7ab211cc6f25c548675f7942ae2ae39f5e79e0b40ffc16900540902d4f8663d"}
+    {"file": "so101.xml", "sha256": "7c98cd06524cea24401ff26bf97fbdabad85b2b10eac1b2728f48d596f1635a5"}
   ]
 }

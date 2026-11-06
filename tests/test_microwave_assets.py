@@ -254,7 +254,7 @@ def test_fixed_layout_places_knob_center_on_world_x_zero_at_rear_right() -> None
     high = np.asarray(ASSEMBLY_BOUNDS_M[1]) + MICROWAVE_ROOT_POSITION_M
     assert low[0] >= -0.225 and high[0] <= 0.225
     assert low[1] >= 0.0 and high[1] <= 0.450
-    assert np.isclose(0.450 - high[1], 0.006, atol=1e-9)
+    assert np.isclose(0.450 - high[1], 0.011, atol=1e-9)
     assert np.isclose(low[2], 0.0, atol=1e-8)
     assert low[1] > 0.18
 

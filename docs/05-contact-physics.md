@@ -1,6 +1,13 @@
 # 接触卡死诊断与修复
 
-当前物理版本：`so101-contact-v7-elbow-servo-refit`。
+当前物理版本：`so101-contact-v8-series-compliance`。
+
+## 串联柔度与夹爪碰撞盒（v8）
+
+`shoulder_lift`、`elbow_flex`、`wrist_flex` 之后各加一个同轴被动铰链（`link_flex` 类），模拟编码器之后的
+连杆下垂；固定颚无名碰撞盒与 `moving_jaw_box1` 收紧到所覆盖的 CAD 包围盒。参数与依据见
+[PROVENANCE.md](../tasks/assets/robotstudio_so101/PROVENANCE.md)。模型 `nq`/`nv` 各增加 3，
+保存完整积分状态的旧夹具与 `--record-physics` 轨迹不能直接载入新模型。
 
 ## 肘关节舵机标定（v7）
 

@@ -71,6 +71,20 @@ Studio, developed by I2RT Robotics.
     episodes 0.83 -> 0.68 deg; median jaw-height error before drawer hooking
     +3.7 -> +0.3 mm.  `artifacts/tasks/microwave/202611041340_servo_alignment/`,
     `artifacts/tasks/microwave/202611041700_elbow_param_review/`.
+- `so101.xml`: series link compliance and tight gripper boxes (2026-11-05).
+  - `shoulder_lift_flex`, `elbow_flex_flex`, `wrist_flex_flex` (class
+    `link_flex`): passive hinges coaxial with and right after each servo joint,
+    so the link sags beyond the encoder.  Stiffness 1 / (0.85 c), c = 6.15 / 5.49
+    / 16.22 deg/N m from the wrist-camera pegboard fit; critical damping at the
+    reach pose.  `tasks/common/real_joints.py` shifts real commands by the sag at
+    the microwave knob, faded out near home.
+  - The unnamed fixed-jaw box and `moving_jaw_box1` are shrunk to the vertex
+    bounds of the CAD they cover (half-height 18 -> 6 mm, half-width 10 -> 4.8 mm).
+  - A-level real replay with the refit layouts: microwave 225 -> 251, toaster
+    242 -> 280 in the fit (`artifacts/tasks/toaster_v2/202611051400_series_compliance/`);
+    the production rerun gives 248 / 271, the gap being chaotic flips of
+    threshold-edge episodes (`artifacts/tasks/toaster_v2/202611052200_compliance_merge/`).
+  - The 13-value keyframe of `scene_box.xml` no longer matches `nq`.
 
 The vendored `scene.xml` / `scene_box.xml` are kept for provenance only; the
 runtime synthesizes its own scene wrappers and does not load them.

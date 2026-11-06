@@ -1,9 +1,8 @@
-"""Replay a real toaster stall state against legacy and current contact physics."""
+"""Replay a real toaster stall state against the current contact physics."""
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -16,14 +15,6 @@ from tasks.common.scene_base import ROBOT_JOINT_NAMES
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FIXTURE = ROOT / "tests/fixtures/pbench/toaster_contact_stall.json"
-DEFAULT_LEGACY_MODEL = (
-    ROOT
-    / "artifacts/contact_release/toaster_remote_audit/instrumented/physics"
-    / "2-1_round2/model.mjb"
-)
-DEFAULT_BASELINE_ARRAYS = (
-    ROOT / "artifacts/contact_release/toaster_remote_audit/local_baseline_arrays.npz"
-)
 DEFAULT_OUTPUT = (
     ROOT / "artifacts/contact_release/toaster_remote_audit/causal_hold_comparison.json"
 )
@@ -129,46 +120,9 @@ def hold_snapshot(
     }
 
 
-def _arrays_equal(first: np.ndarray, second: np.ndarray) -> bool:
-    if first.shape != second.shape or first.dtype != second.dtype:
-        return False
-    if np.issubdtype(first.dtype, np.inexact):
-        return bool(np.array_equal(first, second, equal_nan=True))
-    return bool(np.array_equal(first, second))
-
-
-def audit_model_arrays(model: mujoco.MjModel, path: Path) -> dict[str, Any]:
-    """Compare the candidate with arrays exported from the no-pair baseline."""
-
-    expected_metadata = {"_sizes", "names_map", "name_pairadr"}
-    changed = []
-    unexpected = []
-    with np.load(path, allow_pickle=False) as baseline:
-        for name in baseline.files:
-            if not hasattr(model, name):
-                unexpected.append(name)
-                continue
-            current = np.asarray(getattr(model, name))
-            if _arrays_equal(current, baseline[name]):
-                continue
-            changed.append(name)
-            if not (name.startswith("pair_") or name in expected_metadata or (
-                name.startswith("name_") and name.endswith("adr")
-            )):
-                unexpected.append(name)
-    return {
-        "baseline": str(path),
-        "changed_arrays": changed,
-        "unexpected_changed_arrays": unexpected,
-        "passed": not unexpected,
-    }
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", type=Path, default=DEFAULT_FIXTURE)
-    parser.add_argument("--legacy-model", type=Path, default=DEFAULT_LEGACY_MODEL)
-    parser.add_argument("--baseline-arrays", type=Path, default=DEFAULT_BASELINE_ARRAYS)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
     fixture = json.loads(args.fixture.read_text(encoding="utf-8"))
@@ -178,34 +132,13 @@ def main() -> None:
             f"{fixture['mujoco_version']}, running {mujoco.__version__}"
         )
 
-    digest = hashlib.sha256(args.legacy_model.read_bytes()).hexdigest()
-    if digest != fixture["source_model_sha256"]:
-        raise ValueError("legacy model checksum does not match the fixture source")
-    legacy = mujoco.MjModel.from_binary_path(str(args.legacy_model))
     scene = make_scene("2-1", fixture["layout"])
     try:
-        legacy_geoms = [_geom_name(legacy, index) for index in range(legacy.ngeom)]
-        current_geoms = [_geom_name(scene.model, index) for index in range(scene.model.ngeom)]
-        if legacy_geoms != current_geoms:
-            raise ValueError("candidate geom order differs from the recorded model")
-        runs = {
-            "legacy_noslip6d": hold_snapshot(legacy, fixture),
-            "v5_local_top_cover_3d": hold_snapshot(scene.model, fixture),
-        }
+        runs = {"v5_local_top_cover_3d": hold_snapshot(scene.model, fixture)}
         limits = fixture["acceptance"]
-        motion_passed = bool(
-            runs["legacy_noslip6d"]["max_arm_motion_rad"]
-            <= limits["legacy_max_arm_motion_rad"]
-            and runs["v5_local_top_cover_3d"]["max_arm_motion_rad"]
+        passed = bool(
+            runs["v5_local_top_cover_3d"]["max_arm_motion_rad"]
             >= limits["v5_min_arm_motion_rad"]
-        )
-        model_array_audit = (
-            audit_model_arrays(scene.model, args.baseline_arrays)
-            if args.baseline_arrays.is_file()
-            else None
-        )
-        passed = motion_passed and (
-            model_array_audit is None or model_array_audit["passed"]
         )
         output = {
             "fixture": str(args.fixture),
@@ -217,7 +150,6 @@ def main() -> None:
             ),
             "acceptance": limits,
             "runs": runs,
-            "model_array_audit": model_array_audit,
             "passed": passed,
         }
     finally:

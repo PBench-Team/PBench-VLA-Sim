@@ -17,7 +17,7 @@ from tasks.toaster_v2.ids import LAYOUT_IDS
 
 DEFAULT_LAYOUT_ID = 0
 
-# Nearest-anchor match must still split layout2 from layout4 (47 mm toaster x).
+# Nearest-anchor match must still split layout2 from layout4 (57 mm toaster x).
 LAYOUT_MATCH_TOLERANCE_M = 0.050
 
 # Registered against toaster_v21, then refit 2026-11-03 for the v1 robot: the open-loop
@@ -25,18 +25,22 @@ LAYOUT_MATCH_TOLERANCE_M = 0.050
 # layout and confirmed on a +-5 mm grid (artifacts/tasks/toaster_v2/real2sim/01_baseline,
 # 215/430 passing; no +-5 mm neighbour scores higher).  Refit moved the furniture 5-20 mm away from
 # the robot (y); the old values are in that directory's base_t2c1.json offsets.
+# Toasters refit again 2026-11-05 for the series link compliance (so101.xml *_flex): layout0
+# (-5, +5) mm, layouts 1 and 2 (+10, 0) mm, bread boxes unchanged; 242 -> 280/430 passing in the
+# fit (271 in the production rerun), no +-5 mm neighbour scores higher
+# (artifacts/tasks/toaster_v2/202611051400_series_compliance).
 TOASTER_LAYOUTS: Mapping[int, ToasterScene] = MappingProxyType(
     {
         0: ToasterScene(
-            toaster_center_xy_m=(0.134, 0.336),
+            toaster_center_xy_m=(0.129, 0.341),
             bread_box_center_m=(-0.116, 0.280, 0.005),
         ),
         1: ToasterScene(
-            toaster_center_xy_m=(0.075, 0.347),
+            toaster_center_xy_m=(0.085, 0.347),
             bread_box_center_m=(-0.148, 0.185, 0.005),
         ),
         2: ToasterScene(
-            toaster_center_xy_m=(0.075, 0.350),
+            toaster_center_xy_m=(0.085, 0.350),
             bread_box_center_m=(0.166, 0.164, 0.005),
         ),
         3: ToasterScene(

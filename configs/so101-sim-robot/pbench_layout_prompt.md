@@ -96,12 +96,12 @@ PYTHONPATH=. uv run python tools/sim_robot/render_pbench_layouts.py \
 ### `2-1` / `2-2` / `2-3` toaster
 
 可写：`toaster`、`front_box`、`rear_box`（平面）、两片 `breads`（完整姿态）、`mechanisms`。  
-`mechanisms` 必须 `switch=white`、`slider=up`。面包逻辑 id：`2-1` = `bread_front` + `bread_left_slot`；`2-2` = `bread_left_slot` + `bread_right_slot`；`2-3` = `bread_front` + `bread_rear`。`model_id` 必须 `left`/`right` 各一。默认 toaster `(0.124, 0.331, 0)`。
+`mechanisms` 必须 `switch=white`、`slider=up`。面包逻辑 id：`2-1` = `bread_front` + `bread_left_slot`；`2-2` = `bread_left_slot` + `bread_right_slot`；`2-3` = `bread_front` + `bread_rear`。`model_id` 必须 `left`/`right` 各一。训练布局见 `tasks/toaster_v2/layout.py`；`2-1`/`2-2`/`2-3` 分别跟随训练 layout 1/3/4，训练布局重定时按同样差值平移面包机、面包盒与所载面包（2026-11-05 已同步，脚本见 `artifacts/tasks/toaster_v2/202611052200_compliance_merge/pbench_shift.py`）。
 
 ### `3-1` / `3-2` / `3-3` microwave
 
 可写：`microwave`（平面）、`tiramisu`（完整）、`mechanisms`。  
-抽屉 `≤0.010` 关，旋钮 `≤ -80°` 左。`3-1`/`3-2` 门 `<70°` 关；`3-3` 门 `≥70°` 开。默认微波炉根 `(0.05643, 0.426, 0.07752)`，提拉米苏 `(-0.120, 0.220, 0.01185)`。
+抽屉 `≤0.010` 关，旋钮 `≤ -80°` 左。`3-1`/`3-2` 门 `<70°` 关；`3-3` 门 `≥70°` 开。训练微波炉根 `(0.05643, 0.436, 0.07752)`（`MICROWAVE_ROOT_POSITION_M`；`3-1` 与其相同，`3-2`/`3-3` 为固定偏移），提拉米苏 `(-0.120, 0.220, 0.01185)`。
 
 ---
 

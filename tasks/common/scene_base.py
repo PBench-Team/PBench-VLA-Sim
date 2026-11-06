@@ -46,7 +46,7 @@ SLIDING_FRICTION = 0.6
 NOSLIP_ITERATIONS = 5
 # Bump when robot dynamics, contact geometry, or solver parameters change;
 # PBench includes this version in its immutable configuration and trial hashes.
-CONTACT_PHYSICS_VERSION = "so101-contact-v7-elbow-servo-refit"
+CONTACT_PHYSICS_VERSION = "so101-contact-v8-series-compliance"
 
 CAMERA_WIDTH = 640
 CAMERA_HEIGHT = 480

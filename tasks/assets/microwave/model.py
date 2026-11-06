@@ -37,10 +37,12 @@ ASSEMBLY_BOUNDS_M = (
 # root Y 0.426) shifted by (0, +15) mm: replaying the real microwave_v21
 # pos_action through the real servo model and joint zero offsets, this
 # robot-microwave offset passes the most episodes (2026-11-03,
-# artifacts/tasks/microwave/202611031703_kinematic_v1).
+# artifacts/tasks/microwave/202611031703_kinematic_v1).  Refit (0, -5) mm for the
+# series link compliance (so101.xml *_flex), 244 -> 251/324 passing in the fit, 248 in the
+# production rerun (2026-11-05, artifacts/tasks/toaster_v2/202611051400_series_compliance).
 MICROWAVE_ROOT_POSITION_M = (
     0.05643296983696519,
-    0.441,
+    0.436,
     0.0775231122970581,
 )
 DOOR_PIVOT_M = (0.1158705443777144, -0.150, -0.012523116543889)

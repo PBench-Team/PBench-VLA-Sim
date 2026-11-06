@@ -13,8 +13,11 @@
     136.23000000028642,
     -0.018034870222002928,
     -0.06974340183784829,
+    0.0,
     -0.11236236607762565,
+    0.0,
     0.9423120137546183,
+    0.0,
     0.08489623258013931,
     -0.12261922746044727,
     0.0,
@@ -37,8 +40,11 @@
     -0.030314606368952262,
     -2.107348907409396e-07,
     -1.1279525160270815e-06,
+    0.0,
     -3.780552070330789e-06,
+    0.0,
     -3.2939178143038053e-06,
+    0.0,
     2.8682901689613165e-08,
     -0.0007142543869723588,
     0.0,
@@ -59,8 +65,11 @@
     8.25581429184735e-17,
     4.352983849287284e-05,
     0.0002332661562860494,
+    0.0,
     0.0007808900784738171,
+    0.0,
     0.0006801567521392826,
+    0.0,
     -5.9151175122451605e-06,
     4.992188623529178,
     0.0,
@@ -85,6 +94,9 @@
     0.8967126607894897,
     0.07157675176858902,
     -0.12270501255989075,
+    0.0,
+    0.0,
+    0.0,
     0.0,
     0.0,
     0.0,
@@ -319,8 +331,7 @@
     ]
   ],
   "acceptance": {
-    "legacy_max_arm_motion_rad": 1e-06,
     "v5_min_arm_motion_rad": 0.25
   },
-  "note": "Full mjSTATE_INTEGRATION snapshot including velocity, controls, external forces, and solver warmstart. Hold the recorded command for 5 s at the 1 ms physics timestep."
+  "note": "Full mjSTATE_INTEGRATION snapshot including velocity, controls, external forces, and solver warmstart. Hold the recorded command for 5 s at the 1 ms physics timestep. Carried over to the v8 robot (2026-11-05): passive *_flex joints at 0 with zero velocity, everything else copied by name (artifacts/tasks/toaster_v2/202611052200_compliance_merge/convert_stall_fixture.py)."
 }

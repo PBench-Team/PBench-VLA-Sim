@@ -13,6 +13,11 @@ microwave_v21 与 toaster_v21 使用同一 follower 标定 ``FOLLOWER_CALIBRATIO
 的中位偏差约 0.3–0.9°，最佳时移为 0。
 证据：``artifacts/tasks/microwave/202611031703_kinematic_v1/``、
 ``202611022240_zero_offset_fit/``。
+
+模型里编码器之后的连杆柔度（so101.xml 的 ``*_flex`` 被动关节）会让旋钮姿态下垂；
+``real_to_sim_rad`` 因此在 lift、elbow、wrist 上再加 ``SAG_COMMAND_SHIFT_DEG``，使旋钮姿态
+保持在零偏拟合的位置。离 home 10° 内线性渐隐：停放时手臂靠在限位上，不下垂。
+证据：``artifacts/tasks/toaster_v2/202611051400_series_compliance/``。
 """
 
 from __future__ import annotations
@@ -42,6 +47,9 @@ FOLLOWER_CALIBRATION = {
 # 真机零点相对仿真零点（pan、lift、elbow、wrist、roll）。pan 可被场景整体转动吸收，
 # wrist_roll 与腕部相机安装角等价，两者都无法独立辨识，取 0。
 ARM_ZERO_OFFSET_DEG = np.array([0.0, -1.9, 2.3, 0.0, 0.0])
+# 0.85·c·τ_knob：柔度 c（6.15、5.49、16.22 °/(N·m)）乘旋钮抓取姿态的重力矩。
+SAG_COMMAND_SHIFT_DEG = np.array([0.0, -2.088, -0.921, -1.770, 0.0])
+SAG_SHIFT_FADE_DEG = 10.0
 GRIPPER_CLOSED_RAD = -math.pi / 18.0
 GRIPPER_OPEN_RAD = math.radians(100.0)
 COMMAND_DELAY_TICKS = 2
@@ -70,16 +78,35 @@ def gripper_rad(pct: np.ndarray) -> np.ndarray:
     return GRIPPER_CLOSED_RAD + np.asarray(pct, dtype=float) / 100.0 * span
 
 
+def sag_shift_weight(arm_rad: np.ndarray) -> np.ndarray:
+    """``(..., >=4)`` 仿真关节弧度 -> 下垂补偿权重：pan..wrist 离 home 的最大角度 / 10°，截到 [0, 1]。"""
+
+    from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
+
+    away = np.abs(np.asarray(arm_rad, dtype=float)[..., :4] - ROBOT_INITIAL_QPOS_RAD[:4]).max(axis=-1)
+    return np.clip(np.degrees(away) / SAG_SHIFT_FADE_DEG, 0.0, 1.0)
+
+
 def real_to_sim_rad(
-    normalized: np.ndarray, calibration: Mapping[str, Mapping] | None = None
+    normalized: np.ndarray,
+    calibration: Mapping[str, Mapping] | None = None,
+    *,
+    sag_shift: bool = True,
 ) -> np.ndarray:
-    """``(..., 6)`` 真机值（前五关节 [-100, 100]，夹爪 [0, 100] %）-> 仿真关节弧度。"""
+    """``(..., 6)`` 真机值（前五关节 [-100, 100]，夹爪 [0, 100] %）-> 仿真关节弧度。
+
+    ``sag_shift`` 默认叠加下垂补偿，用于驱动柔性模型和与其关节比较。按真机姿态做刚性 FK 的
+    几何判断（离桌高度、TCP 下的物体位置）传 ``False``：零偏是按刚性 FK 拟合的。
+    """
 
     raw = np.asarray(normalized, dtype=float)
     if raw.ndim == 0 or raw.shape[-1] != 6:
         raise ValueError(f"真机关节值最后一维必须是 6，实际形状 {raw.shape}")
     out = np.empty(raw.shape, dtype=float)
-    out[..., :5] = arm_joints_rad(raw[..., :5], calibration) - np.radians(ARM_ZERO_OFFSET_DEG)
+    arm = arm_joints_rad(raw[..., :5], calibration) - np.radians(ARM_ZERO_OFFSET_DEG)
+    out[..., :5] = arm
+    if sag_shift:
+        out[..., :5] += sag_shift_weight(arm)[..., None] * np.radians(SAG_COMMAND_SHIFT_DEG)
     out[..., 5] = gripper_rad(raw[..., 5])
     return out
 
@@ -101,10 +128,13 @@ __all__ = [
     "FOLLOWER_CALIBRATION",
     "GRIPPER_CLOSED_RAD",
     "GRIPPER_OPEN_RAD",
+    "SAG_COMMAND_SHIFT_DEG",
+    "SAG_SHIFT_FADE_DEG",
     "TICKS_PER_REVOLUTION",
     "ZERO_TICKS",
     "arm_joints_rad",
     "delayed_commands",
     "gripper_rad",
     "real_to_sim_rad",
+    "sag_shift_weight",
 ]
