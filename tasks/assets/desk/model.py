@@ -32,6 +32,8 @@ DESK_PHYSICS_TIMESTEP_S = 0.001
 BOX_WALL_M = 0.010
 BOX_FLOOR_M = 0.005
 BOX_HEIGHT_M = 0.060
+# Rx(-pi/2): the cube STL hole (local +Y) faces the table, as on the real blocks.
+CUBE_VISUAL_HOLE_DOWN_QUAT = "0.707106781 -0.707106781 0 0"
 
 BOX_SPECS = {
     "large": {
@@ -254,13 +256,18 @@ def _block_xml(block: BlockInstance) -> str:
         quaternion = block.quaternion_wxyz
     quat = " ".join(f"{value:.9f}" for value in quaternion)
     visual_pos = -extent / 2.0
+    visual_quat = ""
+    if block.shape == "cube":
+        # The collision box is symmetric, so only the visual turns.
+        visual_pos = np.array([-extent[0], -extent[1], extent[2]]) / 2.0
+        visual_quat = f'quat="{CUBE_VISUAL_HOLE_DOWN_QUAT}" '
     return f"""
     <body name="{block.name}" pos="{center[0]:.8f} {center[1]:.8f} {center[2]:.8f}"
           quat="{quat}">
       <freejoint name="{block.name}_free"/>
       <geom name="{block.name}_visual" type="mesh" mesh="desk_block_{block.shape}_visual"
             pos="{visual_pos[0]:.8f} {visual_pos[1]:.8f} {visual_pos[2]:.8f}"
-            rgba="{COLORS[block.color]}" contype="0" conaffinity="0"
+            {visual_quat}rgba="{COLORS[block.color]}" contype="0" conaffinity="0"
             group="2" mass="0"/>
       {_block_collision_xml(block)}
     </body>"""

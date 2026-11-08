@@ -35,6 +35,8 @@ BLOCK_HEIGHT_M = 0.030
 CUBOID_UPRIGHT_HEIGHT_M = 0.050
 
 TASK_BLOCK_CENTER_Y_MAX_M = {"D4": 0.180}
+# 盒子固定在命名盒位（与真机布局一致，不抖动）；只扩大物块采样域（正前方带）。
+LAYOUT_VERSION = "desk01_v2_layout_v3_front_band"
 TASK_BOX_LAYOUTS_M: dict[str, dict[str, dict[str, tuple[float, float]]]] = {
     "D1": {
         "blue_left_red_right": {
@@ -156,7 +158,7 @@ def task_box_placements(
     task_index: int,
     layout_id: str | None = None,
 ) -> tuple[AssetPlacement, ...]:
-    """Materialize one named D1-D5 box layout at zero yaw."""
+    """Materialize one named D1-D5 box layout (nominal centers, zero yaw)."""
     allowed = task_layout_ids(scene, task_index)
     if layout_id is None:
         if len(allowed) != 1:
@@ -190,8 +192,10 @@ def _validate_task_layout(
     layout_id: str | None,
     boxes: Sequence[AssetPlacement],
 ) -> list[str]:
-    expected = task_box_placements(scene, task_index, layout_id)
-    return [] if tuple(boxes) == expected else ["boxes do not match the named layout"]
+    nominal = task_box_placements(scene, task_index, layout_id)
+    if tuple(boxes) != nominal:
+        return [f"boxes do not match named layout {layout_id!r}"]
+    return []
 
 
 @dataclass(frozen=True)
@@ -202,11 +206,15 @@ class _LocalRect:
 
 # Conservative XY projections of initial-pose robot collision geometry that
 # intersects the 0--60 mm asset height band: shoulder at the table edge, the
-# full open/close jaw sweep over the near-center table, and the wrist camera
-# on its left.  These are small occupied regions, not a front/back partition.
+# closed jaws hanging over the near-center table (y 0.048–0.139 m at home, tip
+# 13–20 mm above the table), and
+# the wrist camera on its left.  The jaws open only after the first approach has
+# lifted them (planner collision checks cover the opening sweep), so the band in
+# front of the jaws stays available: real operators place 12.5 % of the blocks
+# directly in front of the robot, mostly 0.14–0.20 m from the table edge.
 INITIAL_ROBOT_EXCLUSION_RECTS_M = (
     _LocalRect((0.000, 0.025), (0.050, 0.030)),
-    _LocalRect((0.000, 0.130), (0.045, 0.075)),
+    _LocalRect((0.006, 0.095), (0.026, 0.047)),
     _LocalRect((-0.060, 0.107), (0.030, 0.035)),
 )
 

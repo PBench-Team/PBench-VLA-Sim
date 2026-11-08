@@ -19,15 +19,32 @@ MINIMUM_CONTACT_NORMAL_ALIGNMENT = 0.8
 MAXIMUM_GRIPPER_PENETRATION_M = 0.005
 PRE_RELEASE_LOSS_GAP_FRAMES = frames(0.06)
 
+# 平面夹爪面加指尖内侧球：半扭矩夹爪下物块常被指尖球分担大半夹持力，法向仍沿夹持轴。
+# 指尖球在最下端、比平面夹爪面向内凸 0.65 mm：贴着物块侧面下探时会擦到侧面（允许），
+# 但也可能落在物块顶面上沿（不允许，见 INTENDED_TIP_GEOMS 的用法）。
+INTENDED_TIP_GEOMS = (
+    "fixed_jaw_sph_tip1",
+    "fixed_jaw_sph_tip2",
+    "fixed_jaw_sph_tip3",
+    "moving_jaw_sph_tip1",
+    "moving_jaw_sph_tip2",
+    "moving_jaw_sph_tip3",
+)
 INTENDED_STATIC_PAD_GEOMS = (
     "fixed_jaw_box4",
     "fixed_jaw_box5",
     "fixed_jaw_box6",
     "fixed_jaw_box7",
+    "fixed_jaw_sph_tip1",
+    "fixed_jaw_sph_tip2",
+    "fixed_jaw_sph_tip3",
 )
 INTENDED_MOVING_PAD_GEOMS = (
     "moving_jaw_box2",
     "moving_jaw_box3",
+    "moving_jaw_sph_tip1",
+    "moving_jaw_sph_tip2",
+    "moving_jaw_sph_tip3",
 )
 
 
@@ -123,14 +140,14 @@ def observe_acquisition(
         if side is None:
             continue
         mujoco.mj_contactForce(arm.m, arm.d, index, contact_force)
-        normal_force = abs(float(contact_force[0]))
         normal_alignment = abs(float(np.dot(np.asarray(contact.frame[:3]), axis)))
-        force_n[side] = max(force_n[side], normal_force)
         alignment[side] = max(alignment[side], normal_alignment)
-        valid[side] |= bool(
-            normal_force >= MINIMUM_ACQUISITION_FORCE_N
-            and normal_alignment >= MINIMUM_CONTACT_NORMAL_ALIGNMENT
-        )
+        if normal_alignment >= MINIMUM_CONTACT_NORMAL_ALIGNMENT:
+            force_n[side] += abs(float(contact_force[0]))
+    # 按每侧对齐接触的合力判定：夹爪力矩上限 1.47 N·m 下夹持力常分摊到多个接触点，
+    # 单点最大值会把稳固夹持误判为失败。
+    for side in valid:
+        valid[side] = force_n[side] >= MINIMUM_ACQUISITION_FORCE_N
     return AcquisitionObservation(
         contact_close_succeeded=contact_close_succeeded,
         fixed_contact_valid=valid["static"],

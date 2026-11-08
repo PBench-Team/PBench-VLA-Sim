@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,8 +17,25 @@ from tasks.common.cadence import (
     CONTROL_TICKS_PER_SAMPLE,
     frames,
 )
+from tasks.common.held_object import HeldBlock
+from tasks.common.motion_style import (
+    STYLE_CHAINED_FAMILIES,
+    STYLE_GRIPPER_TAIL_PROGRESS,
+    STYLE_MIN_RELEASE_OPENING_RAD,
+    STYLE_PRE_CLOSE_SHARE,
+    MotionStyle,
+    gripper_closing_path,
+    gripper_ramp_path,
+    object_pauses,
+    pause_before,
+    pre_close_hold_s,
+    release_rise_path,
+    run_styled_chain,
+    styled_move_frames,
+)
 from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
-from tasks.desk01_v2.expert.models import EpisodePlan
+from tasks.desk01_v2.expert.models import EpisodePlan, JointWaypoint
+from tasks.desk01_v2.expert.planner import PLANNING_TIERS, KinematicCollisionChecker
 from tasks.desk01_v2.expert.quality import (
     MAXIMUM_GRIPPER_PENETRATION_M,
     MINIMUM_CONTACT_NORMAL_ALIGNMENT,
@@ -27,6 +45,7 @@ from tasks.desk01_v2.expert.quality import (
     intended_pad_geoms,
     observe_acquisition,
 )
+from tasks.desk01_v2.expert.style import DESK_MOTION_STYLE_SPEC
 
 MAX_PRE_RELEASE_XY_ERROR_M = 0.020
 UNEXPECTED_CONTACT_DEPTH_TOLERANCE_M = 2e-5
@@ -36,6 +55,11 @@ def _align_action_frames(frames: int) -> int:
     """Round a control-tick budget up to the dataset sampling cadence."""
     every = CONTROL_TICKS_PER_SAMPLE
     return ((frames + every - 1) // every) * every
+
+
+# 风格化执行：下探末段夹爪已在预收，到位后不等收敛直接合爪；按采样概率另停一下
+# （真机 descend 段停顿占 28 %，都在离物块 3 cm 以内）。
+STYLED_PRE_CLOSE_HOLD_FRAMES = 0
 
 
 @dataclass(frozen=True)
@@ -51,8 +75,10 @@ class ExecutionConfig:
     final_settle_frames: int = frames(1.6)
     multi_object_final_settle_frames: int = frames(4.0)
     close_max_frames: int = frames(1.2)
-    close_squeeze_pct: float = 2.5
-    l_block_close_squeeze_pct: float = 2.5
+    # 真机夹持时 leader 指令中位比 follower 低约 10 %，夹爪顶在半扭矩上限；软舵机 kp 19 下
+    # 2.5 % 只出约 0.9 N·m，达不到 3 N 双侧接触。
+    close_squeeze_pct: float = 10.0
+    l_block_close_squeeze_pct: float = 10.0
     joint_convergence_tolerance_rad: float = 0.005
 
 
@@ -77,7 +103,7 @@ def _move_ctrl_or_wait_for_convergence(
 ) -> int:
     """Move to a new control target, or only wait while the joints still lag it."""
     target_q = np.asarray(target_q, dtype=float)
-    ctrl_error = float(np.max(np.abs(arm.d.ctrl[arm.aids] - target_q)))
+    ctrl_error = float(np.max(np.abs(arm.target - target_q)))
     if ctrl_error > 1e-9:
         arm.move_ctrl(target_q, move_frames)
         return move_frames
@@ -85,7 +111,7 @@ def _move_ctrl_or_wait_for_convergence(
     hold = getattr(arm, "action_hold_frames", 1)
     while (
         waited < max_hold_frames
-        and float(np.max(np.abs(arm.qpos() - target_q))) > tolerance_rad
+        and float(np.max(np.abs(arm.pose_qpos() - target_q))) > tolerance_rad
     ):
         if waited + hold > max_hold_frames:
             break
@@ -343,6 +369,161 @@ def _transport_failure_reason(
     return None
 
 
+class _BlendChecker:
+    """``run_styled_chain``'s ``edge_is_clear`` for one object: the corner blends of the
+    styled chain are checked on the live scene under the planner's rules of the stage
+    family (``KinematicCollisionChecker`` at the plan's wall clearance).
+
+    approach / home moves admit no contact; descend admits the descent pads on the
+    target; lift and lower carry the grasped block (its measured in-gripper pose);
+    release and retreat leave it where the release starts.  Families whose state is not
+    known yet (before the grasp) fail, so the reference keeps the planned corner.
+    """
+
+    def __init__(self, env, arm: Arm, object_plan) -> None:
+        tier = (object_plan.geometry or {}).get("planning_tier", "strict")
+        clearance = next(item[2] for item in PLANNING_TIERS if item[0] == tier)
+        self.arm = arm
+        self.checker = KinematicCollisionChecker(env, arm).with_wall_clearance(
+            clearance
+        )
+        self.descent = self.checker.descent_checker()
+        self.block_id = object_plan.block_id
+        self.release_q = next(
+            (
+                np.asarray(item.qpos_rad, dtype=float)
+                for item in object_plan.waypoints
+                if item.stage.startswith("release")
+            ),
+            None,
+        )
+        self.held: HeldBlock | None = None
+
+    def grasped(self, env) -> None:
+        """Fix the block-in-gripper pose measured right after the close."""
+        body = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_BODY, self.block_id)
+        self.held = HeldBlock.at_pose(
+            self.arm,
+            self.block_id,
+            self.arm.pose_qpos(),
+            env.data.xpos[body].copy(),
+            env.data.xquat[body].copy(),
+        )
+
+    def __call__(self, family: str, start: np.ndarray, goal: np.ndarray) -> bool:
+        if family in ("approach", "return_home", "post_release_close"):
+            return self.checker.edge_is_free(start, goal)
+        if family == "descend":
+            return self.descent.edge_is_free(
+                start, goal, pad_contact_body=self.block_id
+            )
+        if self.held is None:
+            return False
+        if family in ("lift", "lower"):
+            return self.checker.edge_is_free(
+                start, goal, pad_contact_body=self.block_id, held=self.held
+            )
+        if family in ("release", "retreat") and self.release_q is not None:
+            with self.held.released_at(self.arm, self.release_q):
+                return self.checker.edge_is_free(
+                    start, goal, pad_contact_body=self.block_id
+                )
+        return False
+
+
+def _stage_family(stage: str) -> str:
+    return stage.removesuffix("_detour")
+
+
+def _styled_groups(
+    waypoints: tuple[JointWaypoint, ...],
+) -> list[tuple[str, tuple[JointWaypoint, ...]]]:
+    """Consecutive waypoints of one stage family move under one time law.
+
+    ``lift`` and ``carry`` merge: a person lifts and transports in one stroke (speed
+    peak in the first third), and the joint path stays the collision-checked one.
+    """
+    groups: list[tuple[str, list[JointWaypoint]]] = []
+    for waypoint in waypoints:
+        family = _stage_family(waypoint.stage)
+        merged = "lift" if family == "carry" else family
+        if groups and groups[-1][0] == merged and merged not in ("close", "release"):
+            groups[-1][1].append(waypoint)
+        else:
+            groups.append((merged, [waypoint]))
+    return [(family, tuple(items)) for family, items in groups]
+
+
+def _styled_home_moves(
+    arm: Arm, plan: EpisodePlan, style: MotionStyle, start: np.ndarray
+) -> list[tuple[str, list[np.ndarray], str]]:
+    """Styled ``(family, path, label)`` moves of the return home from ``start``; the
+    gripper closes on the way (``gripper_closing_path``, as on the real robot)."""
+    moves: list[tuple[str, list[np.ndarray], str]] = []
+    for stage, group in _styled_groups(plan.final_waypoints):
+        path = [np.asarray(item.qpos_rad, dtype=float) for item in group]
+        travel = np.diff(np.array([start, *path])[:, :5], axis=0)
+        if float(np.sum(np.linalg.norm(travel, axis=1))) < 1e-6:
+            continue
+        if stage == "return_home":
+            path = gripper_closing_path(start, path)
+        moves.append((stage, path, stage))
+        start = path[-1]
+    return moves
+
+
+def _run_style_chain(
+    arm: Arm,
+    env,
+    monitor: _ExecutionMonitor,
+    object_plan,
+    body_id: int,
+    chain: list[tuple[str, list[np.ndarray], str]],
+    style: MotionStyle,
+    pauses: dict[str, float],
+    on_release: Callable[[], None] | None = None,
+    edge_is_clear: Callable[[str, np.ndarray, np.ndarray], bool] | None = None,
+) -> tuple[tuple[bool, bool], float] | None:
+    """Execute pending styled ``(family, path, label)`` moves (``run_styled_chain``);
+    empties ``chain``.  ``on_release`` fires when the reference reaches the release;
+    the held payload leaves the feedforward when it reaches the retreat (the block is
+    out of the gripper by then, as in the unchained execution).
+
+    Returns the pad contacts and block height where the reference leaves the lift
+    path (the lift-end measurement of the unchained execution), if a lift ran.
+    """
+    if not chain:
+        return None
+    lifted: tuple[tuple[bool, bool], float] | None = None
+
+    def measure_lift() -> tuple[tuple[bool, bool], float]:
+        return (
+            _pad_contacts(arm, object_plan.block_id),
+            float(env.data.xpos[body_id, 2]),
+        )
+
+    def enter(previous: str | None, family: str, label: str, frames: int) -> None:
+        nonlocal lifted
+        if previous == "lift":
+            lifted = measure_lift()
+        if family == "release":
+            # 物块重量在松爪过程中转给盒子：负载补偿随松爪线性退到 0，指令无跳变。
+            arm.hold_payload(None, fade_frames=frames)
+            if on_release is not None:
+                on_release()
+        monitor.set_stage(
+            f"{object_plan.block_id}/{label}",
+            target=_stage_target(object_plan, label),
+            body_name=object_plan.block_id,
+        )
+
+    run_styled_chain(arm, chain, style, pauses, enter, edge_is_clear)
+    if chain[-1][0] == "lift":
+        lifted = measure_lift()
+    chain.clear()
+    return lifted
+
+
 def execute_episode_plan(
     env,
     targets: dict[str, str | None],
@@ -351,8 +532,16 @@ def execute_episode_plan(
     config: ExecutionConfig | None = None,
     recorder: Any | None = None,
     action_hold_frames: int = ACTION_HOLD_CONTROL_TICKS,
+    style: MotionStyle | None = None,
 ) -> ExecutionResult:
-    """Run one precomputed plan and apply the task's strict final evaluator."""
+    """Run one precomputed plan and apply the task's strict final evaluator.
+
+    Without ``style`` every waypoint is a constant-speed move at the config's joint
+    limits.  With ``style`` the episode starts and ends with a recorded idle, each
+    stage family moves under one human-like time law (sampled duration stretched to
+    the sampled speed caps), short pauses precede descend / lift / retreat, and the
+    release opens by the sampled amount.
+    """
     config = ExecutionConfig() if config is None else config
     if config.max_joint_delta_per_frame_rad <= 0.0:
         raise ValueError("max_joint_delta_per_frame_rad must be positive")
@@ -383,8 +572,14 @@ def execute_episode_plan(
         env.data,
         monitor,
         action_hold_frames=action_hold_frames,
+        gravity_feedforward=True,
     )
     monitor.bind_arm(arm)
+    if style is not None:
+        monitor.set_stage("start_idle")
+        arm.hold_frames(
+            _align_action_frames(round(style.start_idle_s * BASE_CONTROL_HZ))
+        )
     object_results: list[dict[str, Any]] = []
     initial_block_z = {
         block.name: float(
@@ -400,7 +595,12 @@ def execute_episode_plan(
         for block in env.blocks
     }
 
-    for object_plan in plan.object_plans:
+    for object_index, object_plan in enumerate(plan.object_plans):
+        pauses = (
+            {}
+            if style is None
+            else object_pauses(DESK_MOTION_STYLE_SPEC, style, object_index)
+        )
         unexpected_contact_count = len(monitor.contacts)
         holding_gripper: float | None = None
         grasp_contacted = False
@@ -416,8 +616,73 @@ def execute_episode_plan(
             object_plan.block_id,
         )
         pads = intended_pad_geoms(env.model)
-        for waypoint in object_plan.waypoints:
-            if waypoint.stage.startswith("release"):
+        groups = (
+            [(waypoint.stage, (waypoint,)) for waypoint in object_plan.waypoints]
+            if style is None
+            else _styled_groups(object_plan.waypoints)
+        )
+        release_gripper: float | None = None
+        # 风格化执行把相邻的 approach→descend、lift→lower 作为重叠子运动连续执行
+        # （arm.move_chain），交界处不停顿；close、release 与采样的停顿前先执行完。
+        chain: list[tuple[str, list[np.ndarray], str]] = []
+        pre_close_pct = (object_plan.geometry or {}).get("pre_close_gripper_pct")
+        retreat_q = next(
+            (
+                np.asarray(item.qpos_rad, dtype=float)
+                for item in object_plan.waypoints
+                if item.stage.startswith("retreat")
+            ),
+            None,
+        )
+        chained_release = False
+        blend_checker = None if style is None else _BlendChecker(env, arm, object_plan)
+
+        def begin_release(object_plan=object_plan, body_id=body_id) -> None:
+            nonlocal pre_release_xy_error_m
+            monitor.end_retention()
+            pre_release_xy_error_m = float(
+                np.linalg.norm(
+                    env.data.xpos[body_id, :2]
+                    - np.asarray(object_plan.placement.center_m[:2])
+                )
+            )
+
+        def flush(
+            object_plan=object_plan,
+            body_id=body_id,
+            pauses=pauses,
+            chain=chain,
+            blend_checker=blend_checker,
+        ) -> None:
+            nonlocal pads_after_lift, lifted_center_z, holding_gripper, chained_release
+            lifted = _run_style_chain(
+                arm,
+                env,
+                monitor,
+                object_plan,
+                body_id,
+                chain,
+                style,
+                pauses,
+                begin_release,
+                blend_checker,
+            )
+            if lifted is not None:
+                pads_after_lift, lifted_center_z = lifted
+            if chained_release:
+                chained_release = False
+                holding_gripper = None
+                arm.hold_payload(None)
+
+        for stage, group in groups:
+            waypoint = group[-1]
+            if style is not None and (
+                stage not in STYLE_CHAINED_FAMILIES or pause_before(stage, pauses) > 0.0
+            ):
+                flush()
+            if waypoint.stage.startswith("release") and (
+                style is None or retreat_q is None
+            ):
                 monitor.end_retention()
                 pre_release_xy_error_m = float(
                     np.linalg.norm(
@@ -428,7 +693,16 @@ def execute_episode_plan(
             target_q = np.asarray(waypoint.qpos_rad, dtype=float)
             if holding_gripper is not None and not waypoint.stage.startswith("release"):
                 target_q[5] = holding_gripper
-            max_delta = float(np.max(np.abs(env.data.ctrl[arm.aids] - target_q)))
+            if style is not None and stage == "release" and holding_gripper is not None:
+                # 增量按真机口径从持握指令角算起，实际夹爪至少再张开
+                # STYLE_MIN_RELEASE_OPENING_RAD（挤压后指令角比实际角低 10–15°）。
+                opened = max(
+                    holding_gripper + style.release_open_delta_rad,
+                    float(arm.qpos()[5]) + STYLE_MIN_RELEASE_OPENING_RAD,
+                )
+                target_q[5] = min(target_q[5], opened)
+                release_gripper = float(target_q[5])
+            max_delta = float(np.max(np.abs(arm.target - target_q)))
             max_delta_per_frame = _stage_max_joint_delta_per_frame(
                 waypoint.stage,
                 config,
@@ -440,20 +714,31 @@ def execute_episode_plan(
             if waypoint.stage.startswith(("close", "release")):
                 frames = max(frames, config.gripper_segment_frames)
             frames = _align_action_frames(frames)
-            monitor.set_stage(
-                f"{object_plan.block_id}/{waypoint.stage}",
-                target=_stage_target(object_plan, waypoint.stage),
-                body_name=object_plan.block_id,
-            )
+            if style is None or stage not in STYLE_CHAINED_FAMILIES:
+                monitor.set_stage(
+                    f"{object_plan.block_id}/{waypoint.stage}",
+                    target=_stage_target(object_plan, waypoint.stage),
+                    body_name=object_plan.block_id,
+                )
             if waypoint.stage.startswith("close"):
-                target_q[5] = env.data.ctrl[arm.aids][5]
+                target_q[5] = arm.target[5]
                 _move_ctrl_or_wait_for_convergence(
                     arm,
                     target_q,
                     move_frames=config.minimum_segment_frames,
-                    max_hold_frames=config.minimum_segment_frames,
+                    max_hold_frames=(
+                        config.minimum_segment_frames
+                        if style is None
+                        else STYLED_PRE_CLOSE_HOLD_FRAMES
+                    ),
                     tolerance_rad=config.joint_convergence_tolerance_rad,
                 )
+                if style is not None:
+                    arm.hold_frames(
+                        _align_action_frames(
+                            round(pre_close_hold_s(pauses) * BASE_CONTROL_HZ)
+                        )
+                    )
                 grasp_contacted = arm.close_until_contact(
                     [object_plan.block_id],
                     min_pct=1.0,
@@ -469,7 +754,7 @@ def execute_episode_plan(
                     minimum_contact_force_n=(MINIMUM_INITIAL_CONTACT_FORCE_N),
                     minimum_normal_alignment=MINIMUM_CONTACT_NORMAL_ALIGNMENT,
                 )
-                holding_gripper = float(env.data.ctrl[arm.aids][5])
+                holding_gripper = float(arm.target[5])
                 pads_after_close = _pad_contacts(arm, object_plan.block_id)
                 acquisition_observation = observe_acquisition(
                     arm,
@@ -483,22 +768,98 @@ def execute_episode_plan(
                 )
                 if acquisition_failure_reason(acquisition_observation) is None:
                     retention_tracker = monitor.begin_retention(object_plan.block_id)
+                    arm.hold_payload(object_plan.block_id)
+                    if blend_checker is not None:
+                        blend_checker.grasped(env)
             else:
-                _move_ctrl_or_wait_for_convergence(
-                    arm,
-                    target_q,
-                    move_frames=frames,
-                    max_hold_frames=config.minimum_segment_frames,
-                    tolerance_rad=config.joint_convergence_tolerance_rad,
-                )
-                if waypoint.stage == "lift":
+                if style is None:
+                    _move_ctrl_or_wait_for_convergence(
+                        arm,
+                        target_q,
+                        move_frames=frames,
+                        max_hold_frames=config.minimum_segment_frames,
+                        tolerance_rad=config.joint_convergence_tolerance_rad,
+                    )
+                else:
+                    path = []
+                    for item in group[:-1]:
+                        q = np.asarray(item.qpos_rad, dtype=float)
+                        if holding_gripper is not None:
+                            q[5] = holding_gripper
+                        path.append(q)
+                    path.append(target_q)
+                    if stage == "retreat" and release_gripper is not None:
+                        for q in path:
+                            q[5] = release_gripper
+                    arm.hold_frames(
+                        _align_action_frames(
+                            round(pause_before(stage, pauses) * BASE_CONTROL_HZ)
+                        )
+                    )
+                    start = chain[-1][1][-1] if chain else arm.target
+                    # 采样到合爪前犹豫时不预收：到位、停住、再合爪（真机 descend 停顿）。
+                    if (
+                        stage == "descend"
+                        and pre_close_pct is not None
+                        and pre_close_hold_s(pauses) == 0.0
+                    ):
+                        opened = float(np.asarray(start)[5])
+                        pre_close = opened - STYLE_PRE_CLOSE_SHARE * (
+                            opened - arm.grip_rad(pre_close_pct)
+                        )
+                        if pre_close < opened:
+                            path = gripper_ramp_path(
+                                start,
+                                path,
+                                STYLE_GRIPPER_TAIL_PROGRESS,
+                                pre_close,
+                                settle=True,
+                            )
+                    if stage == "release" and retreat_q is not None:
+                        path = release_rise_path(
+                            arm,
+                            target_q,
+                            retreat_q,
+                            float(target_q[5]),
+                            holding_gripper,
+                            float(arm.qpos()[5]),
+                        )
+                    arm_travel = float(
+                        np.sum(
+                            np.linalg.norm(
+                                np.diff(np.array([start, *path])[:, :5], axis=0),
+                                axis=1,
+                            )
+                        )
+                    )
+                    move_frames, profile = styled_move_frames(
+                        arm, stage, [start, *path], style
+                    )
+                    move_frames = _align_action_frames(move_frames)
+                    if stage in STYLE_CHAINED_FAMILIES and arm_travel > 1e-6:
+                        chain.append((stage, path, waypoint.stage))
+                        chained_release = chained_release or stage == "release"
+                    else:
+                        flush()
+                        monitor.set_stage(
+                            f"{object_plan.block_id}/{waypoint.stage}",
+                            target=_stage_target(object_plan, waypoint.stage),
+                            body_name=object_plan.block_id,
+                        )
+                        arm.move_path(path, move_frames, profile)
+                        if stage == "lift":
+                            pads_after_lift = _pad_contacts(arm, object_plan.block_id)
+                            lifted_center_z = float(env.data.xpos[body_id, 2])
+                if waypoint.stage == "lift" and style is None:
                     pads_after_lift = _pad_contacts(
                         arm,
                         object_plan.block_id,
                     )
                     lifted_center_z = float(env.data.xpos[body_id, 2])
-                if waypoint.stage.startswith("release"):
+                if waypoint.stage.startswith("release") and not chained_release:
                     holding_gripper = None
+                    arm.hold_payload(None)
+        flush()
 
         monitor.end_retention()
         monitor.set_stage(
@@ -621,14 +982,37 @@ def execute_episode_plan(
             break
 
     monitor.active_block = None
-    for waypoint in plan.final_waypoints:
+    if style is not None:
+        # retreat 停在盒子上方后回 home（夹爪在途中合上）。retreat 与回 home 连成一条链时，
+        # 两段叠加的速度让柔顺手臂在拐角处内切，A/B 中 19/30 擦到盒壁或桌面（分开 1/30）。
+        home_moves = _styled_home_moves(arm, plan, style, arm.target)
+        if home_moves:
+            home_checker = KinematicCollisionChecker(env, arm)
+            run_styled_chain(
+                arm,
+                home_moves,
+                style,
+                {},
+                lambda _p, _f, label, _n: monitor.set_stage(label, target=np.zeros(3)),
+                lambda _family, start, goal: home_checker.edge_is_free(start, goal),
+            )
+        final_q = np.asarray(plan.final_waypoints[-1].qpos_rad, dtype=float)
+        if not np.allclose(arm.target, final_q):
+            monitor.set_stage("return_home", target=np.zeros(3))
+            move_frames, profile = styled_move_frames(
+                arm, "return_home", [arm.target, final_q], style
+            )
+            arm.move_path([final_q], _align_action_frames(move_frames), profile)
+        monitor.set_stage("end_idle", target=np.zeros(3))
+        arm.hold_frames(_align_action_frames(round(style.end_idle_s * BASE_CONTROL_HZ)))
+    for waypoint in plan.final_waypoints if style is None else ():
         target_q = np.asarray(waypoint.qpos_rad, dtype=float)
-        max_delta = float(np.max(np.abs(env.data.ctrl[arm.aids] - target_q)))
+        max_delta = float(np.max(np.abs(arm.target - target_q)))
         frames = max(
             config.minimum_segment_frames,
             int(math.ceil(max_delta / config.max_joint_delta_per_frame_rad)),
         )
-        if waypoint.stage.startswith("home_close"):
+        if waypoint.stage.startswith("post_release_close"):
             frames = max(frames, config.gripper_segment_frames)
         frames = _align_action_frames(frames)
         monitor.set_stage(
@@ -652,9 +1036,7 @@ def execute_episode_plan(
         and all(item["cycle_success"] for item in object_results)
     )
     home_qpos_error_rad = float(np.max(np.abs(arm.qpos() - ROBOT_INITIAL_QPOS_RAD)))
-    home_ctrl_error_rad = float(
-        np.max(np.abs(env.data.ctrl[arm.aids] - ROBOT_INITIAL_QPOS_RAD))
-    )
+    home_ctrl_error_rad = float(np.max(np.abs(arm.target - ROBOT_INITIAL_QPOS_RAD)))
     robot_home = bool(home_qpos_error_rad <= 0.020 and home_ctrl_error_rad <= 1e-9)
     episode_success = bool(
         final_evaluation["success"]

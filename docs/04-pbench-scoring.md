@@ -88,7 +88,8 @@
    - 转移：在当前场景的冻结副本上做运动学碰撞检查。机械臂与环境：环境碰撞体及含机械臂的
      显式 pair（门、外壳、箱壁接触都是 pair，不受 geom margin 影响）外扩 8 mm，要求间隙 4 mm；
      自碰撞按仿真同样的 margin 0 检查，不得穿透（home 腕部 70°，约 72° 起腕部会碰肩部）。
-     起点或 home 本身更近时以其距离为准。依次尝试直接、先肩部抬臂、腕部最后三条
+     起点或 home 本身更近时以其距离为准。被检查的位形按自身静态重力矩设 `*_flex` 连杆柔度
+     （离 home 10° 内渐隐，与专家前馈同口径），不沿用起点的现场柔度。依次尝试直接、先肩部抬臂、腕部最后三条
      路线，都不通时用固定种子 RRT-Connect 并做捷径平滑。脱离位姿处合拢夹爪不碰撞时先合拢
      再转移，否则到 home 再合拢。执行受阻时重新脱离并规划，最多 2 次。
    - 保持：目标按限速斜坡到 home（转移受阻、手臂停在半路时同样限速），最多跟随 10 秒。
@@ -101,7 +102,7 @@
    `max_rebase_rad`。同一状态结果确定。成功 → `timeout_auto_home`，
    失败 → `timeout_auto_home_failed`。`result.json` 的 `auto_home` 记录 `strategy` 与各阶段
    `phases` 诊断。结果 schema v3 及以前的成绩使用纯 smoothstep 关节插值回位，与 v4
-   在回位环节不可比，历史成绩不重算。
+   在回位环节不可比，历史成绩不重算。v5 起规划碰撞检查计入连杆柔度，v4 缓存不复用。
 3. 静置 1 秒（30 Hz 为 30 帧），继续录像。
 4. 记录 `terminal_eval_frame` 并读取当前状态：`place`、`mechanism`、`remain_on_desk` 满足才得分。
    除 `terminal_only` 外，持续状态 node 还必须在策略控制帧中已有 `first_frame`，因此 runner
@@ -503,7 +504,7 @@ of the microwave, then pull out the drawer`
 
 ## 9. 结果字段要求
 
-`results.jsonl` 每行 `so101-pbench-result-v4`，除现有字段外需补：
+`results.jsonl` 每行 `so101-pbench-result-v5`，除现有字段外需补：
 
 - `milestones[]`：`penalties`（命中的惩罚 id 列表）、`multiplier`、`awarded`
   （= `weight × multiplier`）、`order_index`、`grasp_baseline_z_m`、`preconditioned`（§4.3）、

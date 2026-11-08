@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any
 
+from tasks.common.motion_style import MotionStyle
 from tasks.desk01_v2.environment import make_env
 from tasks.desk01_v2.expert.execution import (
     ACTION_HOLD_CONTROL_TICKS,
@@ -116,8 +117,12 @@ def execute_with_grasp_fallback(
     recorder_factory: Callable[[Any], Any] | None = None,
     env_factory: Callable[[SceneInstance], Any] = make_env,
     action_hold_frames: int = ACTION_HOLD_CONTROL_TICKS,
+    style: MotionStyle | None = None,
 ) -> GraspFallbackResult:
-    """Retry only grasp failures, rebuilding the exact same scene each time."""
+    """Retry only grasp failures, rebuilding the exact same scene each time.
+
+    Every rollout of the episode uses the same ``style``.
+    """
     if max_grasp_attempts <= 0:
         raise ValueError("max_grasp_attempts must be positive")
 
@@ -152,6 +157,7 @@ def execute_with_grasp_fallback(
                     current_plan,
                     failed_block_id,
                     excluded_grasp_candidates=excluded[failed_block_id],
+                    style=style,
                 )
                 attempt_timings["fallback_planning"] = perf_counter() - fallback_started
                 timing_totals["fallback_planning"] += attempt_timings[
@@ -179,6 +185,7 @@ def execute_with_grasp_fallback(
                 config=config,
                 recorder=recorder,
                 action_hold_frames=action_hold_frames,
+                style=style,
             )
             attempt_timings["dynamic_execution"] = perf_counter() - execution_started
             timing_totals["dynamic_execution"] += attempt_timings["dynamic_execution"]

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import mujoco
 import numpy as np
 
+from tasks.assets.desk.model import CUBE_VISUAL_HOLE_DOWN_QUAT
 from tasks.common.robot_asset import SO101_MODEL_XML
 from tasks.common.scene_base import (
     CAMERA_HEIGHT,
@@ -159,7 +160,8 @@ def _piece_xml(piece: PieceInstance) -> str:
           quat="{quat}">
       <freejoint name="{piece.name}_free"/>
       <geom name="{piece.name}_visual" type="mesh" mesh="tic_tac_toe_cube_visual"
-            pos="{-CUBE_HALF_M:.8f} {-CUBE_HALF_M:.8f} {-CUBE_HALF_M:.8f}"
+            pos="{-CUBE_HALF_M:.8f} {-CUBE_HALF_M:.8f} {CUBE_HALF_M:.8f}"
+            quat="{CUBE_VISUAL_HOLE_DOWN_QUAT}"
             rgba="{COLORS[piece.side]}" contype="0" conaffinity="0"
             group="2" mass="0"/>
       <geom name="{piece.name}_collision" type="box"

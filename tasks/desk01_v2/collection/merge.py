@@ -362,6 +362,10 @@ def _aggregate_manifest(
             manifests,
             "cuboid_upright_probability",
         ),
+        "layout_version": _required_same_value(manifests, "layout_version"),
+        "motion_style_version": _required_same_value(
+            manifests, "motion_style_version"
+        ),
         "object_order": _same_value(manifests, "object_order", "left_to_right"),
         "layout_ids": sorted({str(row["layout_id"]) for row in selected_episodes}),
         "layout_id_counts": dict(

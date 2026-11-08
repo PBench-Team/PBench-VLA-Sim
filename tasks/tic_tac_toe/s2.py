@@ -199,7 +199,7 @@ def _synthetic_instance(
     corner: str,
 ) -> TicTacToeInstance:
     base = instantiate_state(state, layout_seed)
-    low, high = active_zone_bounds(zone, yaw_rad)
+    low, high = active_zone_bounds(zone, yaw_rad, base.board)
     inset = 0.0005
     if corner == "low":
         active_xy = low + inset

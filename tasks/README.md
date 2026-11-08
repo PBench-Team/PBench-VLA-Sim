@@ -20,6 +20,8 @@ tasks/
 
 四个任务族的边界、随机布局定义和门禁见 [`ROADMAP.md`](ROADMAP.md)。
 面向操作者的统一验证、采集、合并与发布命令见 [`COMMAND.md`](COMMAND.md)。
+real2sim 对照视频的子智能体分批打标与主智能体终审见
+[`tools/real2sim_review/README.md`](tools/real2sim_review/README.md)。
 
 任务在 S1 至少包含 `README.md` 和一个权威场景目录；进入采集后增加专家执行与数据写入层，
 可行性脚本完成使命后应从活动源码删除，通过 Git 历史追溯，不能长期混在生产入口中。

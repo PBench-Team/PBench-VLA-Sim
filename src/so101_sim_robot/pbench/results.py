@@ -13,7 +13,7 @@ from .rules import ROUNDS, TASK_IDS
 
 # v4: runner auto-home is home_return.auto_home (open, retreat, planned transit); auto_home rows carry
 # "strategy" and "phases".
-RESULT_SCHEMA = "so101-pbench-result-v4"
+RESULT_SCHEMA = "so101-pbench-result-v5"
 SUMMARY_SCHEMA = "so101-pbench-summary-v1"
 
 

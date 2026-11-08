@@ -19,6 +19,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from tasks.common.cadence import CadenceConfig
+from tasks.common.motion_style import MOTION_STYLE_VERSION
 from tasks.common.recorder import (
     ACTION_KEY,
     EEF_ACTION_KEY,
@@ -37,7 +38,10 @@ from tasks.tic_tac_toe.expert.config import (
     shard_schedule,
 )
 from tasks.tic_tac_toe.expert.planning import resolve_expert_plan
-from tasks.tic_tac_toe.expert.probe import ExpertCandidate, TicTacToePickPlaceProbe
+from tasks.tic_tac_toe.expert.probe import (
+    ExpertCandidate,
+    TicTacToePickPlaceProbe,
+)
 from tasks.tic_tac_toe.expert.quality import (
     MAXIMUM_GRIPPER_PENETRATION_M,
     is_recoverable_candidate_failure,
@@ -50,6 +54,7 @@ from tasks.tic_tac_toe.expert.recording import (
     DatasetSnapshotRecorder,
     materialize_step_records,
 )
+from tasks.tic_tac_toe.expert.style import ttt_motion_style
 from tasks.tic_tac_toe.layout import (
     SAMPLING_MODE,
     scene_config,
@@ -200,7 +205,7 @@ def _execute_candidate(
     records: list[StepRecord] = []
     started = perf_counter()
     try:
-        probe.initialize()
+        probe.initialize(candidate)
         result = probe.execute(candidate)
     except Exception as error:
         result = {
@@ -235,6 +240,7 @@ def _write_collection_config(writer: LeRobotV21Writer, args: CollectionConfig) -
         "sampling_mode": SAMPLING_MODE,
         "scene_config": scene_config(),
         "scene_config_sha256": scene_config_sha256(),
+        "motion_style_version": MOTION_STYLE_VERSION,
         "selection": "production",
         "split_manifest": str(args.split_manifest),
         "max_grasp_attempts": args.max_grasp_attempts,
@@ -573,6 +579,13 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
                         "board_position": resolved.instance.board_position,
                         "initial_state": trial.instance,
                         "frame_count": len(records),
+                        "motion_style": (
+                            None
+                            if candidate.geometry_level == "legacy"
+                            else ttt_motion_style(
+                                row["state_id"], int(row["layout_seed"])
+                            ).to_dict()
+                        ),
                     }
                 )
                 print(
@@ -641,6 +654,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         "sampling_mode": SAMPLING_MODE,
         "scene_config": scene_config(),
         "scene_config_sha256": scene_config_sha256(),
+        "motion_style_version": MOTION_STYLE_VERSION,
         "selection": "production",
         "split_manifest_sha256": split_manifest["manifest_sha256"],
         "split_version": split_manifest["version"],

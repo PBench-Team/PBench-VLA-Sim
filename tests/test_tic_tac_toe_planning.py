@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from math import radians
 from types import SimpleNamespace
 
@@ -52,7 +53,7 @@ def test_planner_rejects_initial_robot_contact(monkeypatch) -> None:
 def test_rejection_resamples_only_active_position(monkeypatch) -> None:
     candidate = ExpertCandidate("test", 90.0, 30.0, 0.016)
 
-    def fake_plan(instance, *, max_candidates):
+    def fake_plan(instance, *, max_candidates, **_):
         if instance.sampling_attempt < 2:
             return (), {"accepted": False, "reason": "no_feasible_expert_candidate"}
         return (candidate,), {
@@ -78,7 +79,7 @@ def test_rejection_reports_sampling_exhaustion(monkeypatch) -> None:
     monkeypatch.setattr(
         planning,
         "plan_instance",
-        lambda instance, *, max_candidates: (
+        lambda instance, *, max_candidates, **_: (
             (),
             {"accepted": False, "reason": "no_feasible_expert_candidate"},
         ),
@@ -121,7 +122,8 @@ def test_candidate_qualification_returns_only_the_first_physics_success(
 
     qualified, report = planning._qualify_candidates(object(), candidates)
 
-    assert qualified == (candidates[1],)
+    # Qualification tries the styled geometry first; the winner carries its level.
+    assert qualified == (replace(candidates[1], geometry_level="sampled"),)
     assert [row["candidate"]["name"] for row in report] == ["boundary", "safe"]
     assert [row["success"] for row in report] == [False, True]
     assert len(closed) == 2
@@ -201,7 +203,7 @@ def test_outer_row_offsets_and_release_constants() -> None:
     assert RELEASE_OBJECT_CENTER_Z_M == 0.028
     assert RELEASE_GRIPPER_PCT == 28.0
     assert TRANSPORT_MAXIMUM_RESIDUAL_M == 0.013
-    assert GRASP_SQUEEZE_PCT == 4.0
+    assert GRASP_SQUEEZE_PCT == 10.0
 
 
 @pytest.mark.parametrize(

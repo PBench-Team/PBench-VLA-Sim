@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from tasks.tic_tac_toe.environment import make_env
 from tasks.tic_tac_toe.expert.probe import (
+    STYLED_GEOMETRY_LEVELS,
     ExpertCandidate,
     S2Recorder,
     TicTacToePickPlaceProbe,
@@ -33,9 +34,19 @@ class ResolvedExpertPlan:
 def _qualify_candidates(
     instance: TicTacToeInstance,
     candidates: tuple[ExpertCandidate, ...],
+    geometry_levels: tuple[str, ...] = STYLED_GEOMETRY_LEVELS,
 ) -> tuple[tuple[ExpertCandidate, ...], list[dict[str, Any]]]:
+    """First candidate whose full execution succeeds, trying each geometry level in turn.
+
+    A level degrades only the sampled style geometry (tilt, heights, opening), so a
+    hard sample does not move the active piece to another position.
+    """
     qualification = []
-    for candidate in candidates:
+    for candidate in (
+        replace(static, geometry_level=level)
+        for level in geometry_levels
+        for static in candidates
+    ):
         env = make_env(instance)
         try:
             result = execute_pick_place(env, candidate=candidate)
@@ -75,6 +86,7 @@ def plan_instance(
     instance: TicTacToeInstance,
     *,
     max_candidates: int = 6,
+    geometry_levels: tuple[str, ...] = STYLED_GEOMETRY_LEVELS,
 ) -> tuple[tuple[ExpertCandidate, ...], dict[str, Any]]:
     initial_env = make_env(instance)
     initial_recorder = S2Recorder(initial_env, None)
@@ -154,6 +166,7 @@ def plan_instance(
     qualified_candidates, qualification = _qualify_candidates(
         instance,
         static_candidates,
+        geometry_levels,
     )
     candidates = list(qualified_candidates)
     report["grasp_validation"] = grasp_validation
@@ -175,6 +188,7 @@ def resolve_expert_plan(
     layout_seed: int,
     *,
     max_candidates: int = 6,
+    geometry_levels: tuple[str, ...] = STYLED_GEOMETRY_LEVELS,
 ) -> ResolvedExpertPlan:
     state = state_by_id(state_id)
     rejected_attempts = []
@@ -187,6 +201,7 @@ def resolve_expert_plan(
         candidates, report = plan_instance(
             instance,
             max_candidates=max_candidates,
+            geometry_levels=geometry_levels,
         )
         if candidates:
             report = {

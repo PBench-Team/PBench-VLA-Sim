@@ -73,6 +73,7 @@ BLOCKED_FRAMES = 10  # 25 Hz frames
 MAX_REPLANS = 2
 
 
+
 class _Executor:
     """One control frame per joint target: feed-forward, clip, step physics, capture, track home.
 
@@ -205,6 +206,7 @@ def _retreat(ex: _Executor, grip: float, max_delta: float) -> dict[str, Any]:
         commanded, moved, clear, outcome = 0.0, 0.0, 0, "max_distance"
         for _ in range(int(RETREAT_MAX_M / step_m) + extra):
             commanded = min(commanded + step_m, RETREAT_MAX_M)
+            # The live flex stays: the retreat moves a few centimetres from the measured pose.
             scratch.qpos[:] = d.qpos
             scratch.qpos[arm.qadr[:5]] = q_cmd
             mujoco.mj_kinematics(m, scratch)
@@ -251,6 +253,11 @@ class _Planner:
     margin 0, so self-collision is exact: inflated box pairs report centimetre penetrations that are
     not there, while at margin 0 the wrist and gripper meet the shoulder where the dynamics do
     (wrist about 72 degrees at home, inside the joint range).
+
+    The links sag on the passive ``*_flex`` joints behind the encoders, and the feed-forward only
+    holds the servos.  A checked pose therefore gets the quasi-static flex of that pose
+    (``Arm.static_flex``: ``-bias / k_flex``, faded near home where the wrist rests on the
+    shoulder), never the live flex of the state the copy was taken from.
     """
 
     def __init__(self, scene):
@@ -266,6 +273,7 @@ class _Planner:
                 m.pair_margin[i] = max(m.pair_margin[i], PLAN_MARGIN_M)
         self.data = mujoco.MjData(m)
         self.data.qpos[:] = scene.data.qpos
+        self.arm = scene.arm
         self.qadr = scene.arm.qadr
         self.lo, self.hi = scene.arm.lo, scene.arm.hi
         self.threshold = PLAN_CLEARANCE_M
@@ -274,7 +282,7 @@ class _Planner:
 
     def clearance(self, q) -> tuple[float, float]:
         """(robot-environment, robot-self) distance, ``PLAN_MARGIN_M`` when nothing is that close."""
-        self.data.qpos[self.qadr] = q
+        self.data.qpos[self.arm.flex_qadr] = self.arm.static_flex(q, self.model, self.data)
         mujoco.mj_kinematics(self.model, self.data)
         mujoco.mj_collision(self.model, self.data)
         self.checks += 1

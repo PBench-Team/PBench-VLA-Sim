@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from time import perf_counter
 from typing import Any
 
+from tasks.common.motion_style import MotionStyle
 from tasks.desk01_v2.environment import make_env
 from tasks.desk01_v2.expert import (
     EpisodePlan,
@@ -28,6 +29,7 @@ class PreparedEpisode:
     plan: EpisodePlan | PlanningFailure | None
     reject_reason: str | None
     timings_s: dict[str, float]
+    style: MotionStyle | None = None
 
     @property
     def success(self) -> bool:
@@ -44,6 +46,7 @@ class PreparedEpisode:
             "plan": None if self.plan is None else self.plan.to_dict(),
             "reject_reason": self.reject_reason,
             "timings_s": dict(self.timings_s),
+            "motion_style": None if self.style is None else self.style.to_dict(),
         }
 
 
@@ -55,8 +58,12 @@ def prepare_episode(
     settle_steps: int = 250,
     sampling_mode: str = "task_layout",
     layout_id: str | None = None,
+    style: MotionStyle | None = None,
 ) -> PreparedEpisode:
-    """Materialize exactly one seed, then run physics and planning gates."""
+    """Materialize exactly one seed, then run physics and planning gates.
+
+    ``style`` (normally ``desk_motion_style(layout_seed)``) shapes the plan geometry.
+    """
     attempt_started = perf_counter()
     sampling_started = perf_counter()
     instance = instantiate_scene(
@@ -87,6 +94,7 @@ def prepare_episode(
             plan=None,
             reject_reason="physics_validation_failed",
             timings_s=timings_s,
+            style=style,
         )
 
     planning_started = perf_counter()
@@ -95,6 +103,7 @@ def prepare_episode(
         plan = plan_episode(
             env,
             target_boxes,
+            style=style,
         )
     finally:
         env.close()
@@ -117,6 +126,7 @@ def prepare_episode(
             plan=plan,
             reject_reason=plan.reason,
             timings_s=timings_s,
+            style=style,
         )
 
     timings_s["prepare_episode"] = perf_counter() - attempt_started
@@ -129,6 +139,7 @@ def prepare_episode(
         plan=plan,
         reject_reason=None,
         timings_s=timings_s,
+        style=style,
     )
 
 

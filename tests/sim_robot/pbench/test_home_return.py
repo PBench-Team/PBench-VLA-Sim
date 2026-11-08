@@ -105,7 +105,8 @@ def test_planner_sees_explicit_pair_near_misses():
         scene.data.qpos[scene.arm.qadr] = start
         mujoco.mj_forward(scene.model, scene.data)
         planner = _Planner(scene)
-        env, _ = planner.clearance(np.r_[start[:5], np.radians(20.0)])
+        # Where along the closing it passes depends on the static link sag of this pose.
+        env = min(planner.clearance(np.r_[start[:5], np.radians(g)])[0] for g in (30.0, 25.0, 20.0))
         assert env < PLAN_CLEARANCE_M
         _, info = _plan(scene, start, np.asarray(ROBOT_INITIAL_QPOS_RAD), seed=0)
         assert info["close_first"] is False
@@ -158,5 +159,27 @@ def test_retreat_directions_skip_degenerate_vectors():
         scene.data.site_xpos[scene.arm.tcp] = [base[0], base[1], tcp[2]]
         directions = _retreat_directions(scene)
         assert directions and all(np.all(np.isfinite(v)) for v in directions)
+    finally:
+        scene.close()
+
+
+def test_planner_uses_quasi_static_flex_not_the_live_flex():
+    # The links sag on the passive *_flex joints; a checked pose gets its own static sag, so the live
+    # flex of the state the copy was taken from must not change any clearance.
+    scene = _microwave_stall("3-2_round2")
+    try:
+        flex = np.array([scene.model.joint(f"{n}_flex").qposadr[0]
+                         for n in ("shoulder_lift", "elbow_flex", "wrist_flex")])
+        reach = np.r_[np.radians([0.0, -20.0, 30.0, 40.0, 0.0]), np.radians(20.0)]
+        home = np.asarray(ROBOT_INITIAL_QPOS_RAD)
+        rigid = _Planner(scene)
+        scene.data.qpos[flex] = np.radians([3.0, -2.0, 4.0])
+        live = _Planner(scene)
+        for q in (reach, home):
+            assert live.clearance(q) == rigid.clearance(q)
+        live.clearance(reach)
+        assert np.max(np.abs(live.data.qpos[flex])) > np.radians(0.5)
+        live.clearance(home)
+        assert np.all(live.data.qpos[flex] == 0.0)
     finally:
         scene.close()

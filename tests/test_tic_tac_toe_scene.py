@@ -24,6 +24,7 @@ from tasks.tic_tac_toe.layout import (
     TABLE_SIDE_CLEARANCE_M,
     active_zone,
     active_zone_bounds,
+    board_corners_xy,
     board_to_world_xy,
     cell_local_bounds,
     cell_local_center,
@@ -64,7 +65,7 @@ def test_layout_is_deterministic_and_restores_the_catalog_board() -> None:
     assert {piece.initial_cell: piece.side for piece in first.placed_pieces} == expected
     assert len(first.pieces) == state["occupied_count"] + 1
     assert first.pieces == (*first.placed_pieces, first.active_piece)
-    assert all(piece.yaw_rad == 0.0 for piece in first.placed_pieces)
+    assert all(piece.yaw_rad == first.board.yaw_rad for piece in first.placed_pieces)
     assert first.active_piece.side == state["side_to_move"]
 
 
@@ -94,7 +95,7 @@ def test_layout_resamples_only_active_position_within_the_same_zone() -> None:
     assert first.active_zone == resampled.active_zone
     assert first.active_yaw_rad == resampled.active_yaw_rad
     assert first.active_piece != resampled.active_piece
-    assert first.board == different_seed.board
+    assert first.board.center_xy == BOARD_CENTER_XY_BY_POSITION[first.board_position]
     assert first.board.yaw_rad == 0.0
     assert first.to_dict()["sampling_mode"] == SAMPLING_MODE
     assert validate_instance_geometry(state, first) == []
@@ -112,10 +113,8 @@ def test_layout_resamples_only_active_position_within_the_same_zone() -> None:
 def test_production_has_exact_board_position_quota_and_all_target_cells() -> None:
     split = load_split_manifest(Path("tasks/tic_tac_toe/data/v1_split_seed42.json"))
     rows = production_rows(split)
-    instances = [
-        instantiate_state(row["state_id"], row["layout_seed"])
-        for row in rows
-    ]
+    instances = [instantiate_state(row["state_id"], row["layout_seed"]) for row in rows]
+    load_states_by_id = {state["state_id"]: state for state in load_states()}
     assert Counter(instance.yaw_mode for instance in instances) == {
         "randomized": 150,
     }
@@ -132,11 +131,13 @@ def test_production_has_exact_board_position_quota_and_all_target_cells() -> Non
         len(instance.pieces) == row["occupied_count"] + 1
         for row, instance in zip(rows, instances, strict=True)
     )
-    assert all(
-        instance.board.center_xy
-        == BOARD_CENTER_XY_BY_POSITION[instance.board_position]
-        for instance in instances
-    )
+    # The board stays at its named real-robot position.
+    for instance in instances:
+        assert (
+            instance.board.center_xy
+            == BOARD_CENTER_XY_BY_POSITION[instance.board_position]
+        )
+        assert instance.board.yaw_rad == 0.0
     crossed = [
         instance
         for row, instance in zip(rows, instances, strict=True)
@@ -147,13 +148,30 @@ def test_production_has_exact_board_position_quota_and_all_target_cells() -> Non
     assert len(crossed) == 11
     for row, instance in zip(rows, instances, strict=True):
         active = np.asarray(instance.active_piece.center_m)
-        assert instance.active_zone == active_zone(
-            row["state_id"], row["layout_seed"]
-        )
+        assert instance.active_zone == active_zone(row["state_id"], row["layout_seed"])
         assert active[0] < 0.0 if instance.active_zone == "left" else active[0] > 0.0
         corners = piece_corners_xy(active[:2], instance.active_yaw_rad)
-        board_near_y = instance.board.center_xy[1] - 0.100
-        assert np.max(corners[:, 1]) <= board_near_y - ACTIVE_BOARD_GAP_M + 1e-12
+        board = board_corners_xy(instance.board)
+        if instance.active_zone == instance.board_position.split("_")[0]:
+            # Same side as the board: stay in front of its lowest corner.
+            board_near_y = np.min(board[:, 1])
+            assert np.max(corners[:, 1]) <= board_near_y - ACTIVE_BOARD_GAP_M + 1e-12
+        else:
+            # Open side: may reach past the board's near edge, but never laterally
+            # into the board's footprint.
+            inner = np.max(board[:, 0]) if active[0] > 0.0 else -np.min(board[:, 0])
+            assert np.min(np.abs(corners[:, 0])) >= inner + ACTIVE_BOARD_GAP_M - 1e-12
+        assert (
+            validate_instance_geometry(load_states_by_id[row["state_id"]], instance)
+            == []
+        )
+    open_side = [
+        instance.active_piece.center_m[1]
+        for instance in instances
+        if instance.active_zone != instance.board_position.split("_")[0]
+    ]
+    # Open-side pieces now reach past the old 0.17 m limit in front of the board.
+    assert max(open_side) > 0.19
 
 
 def test_rotated_active_footprint_keeps_table_and_board_clearance() -> None:
@@ -254,8 +272,7 @@ def test_preplaced_board_state_is_preserved_after_settle() -> None:
             piece.name for piece in instance.placed_pieces
         }
         assert all(
-            metrics["preserved"]
-            for metrics in evaluation["preplaced_pieces"].values()
+            metrics["preserved"] for metrics in evaluation["preplaced_pieces"].values()
         )
         assert evaluation["board_state_preserved"] is True
     finally:
@@ -276,8 +293,7 @@ def test_preplaced_pieces_preserve_the_v1_center_jitter() -> None:
             offset = center_local - cell_local_center(piece.initial_cell)
             assert np.all(np.abs(offset) <= PLACED_PIECE_JITTER_M)
             normalized_coordinates.extend(
-                (offset + PLACED_PIECE_JITTER_M)
-                / (2.0 * PLACED_PIECE_JITTER_M)
+                (offset + PLACED_PIECE_JITTER_M) / (2.0 * PLACED_PIECE_JITTER_M)
             )
 
     samples = np.asarray(normalized_coordinates)

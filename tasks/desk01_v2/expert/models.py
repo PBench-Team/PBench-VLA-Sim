@@ -68,6 +68,7 @@ class ObjectPlan:
     grasp_position_residual_m: float = 0.0
     grasp_pinch_axis_score: float = 1.0
     grasp_approach_error_rad: float = 0.0
+    geometry: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -80,6 +81,7 @@ class ObjectPlan:
             "grasp_position_residual_m": self.grasp_position_residual_m,
             "grasp_pinch_axis_score": self.grasp_pinch_axis_score,
             "grasp_approach_error_rad": self.grasp_approach_error_rad,
+            "geometry": self.geometry,
         }
 
 

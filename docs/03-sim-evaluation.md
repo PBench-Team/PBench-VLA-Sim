@@ -121,7 +121,7 @@ outputs/pbench_v1/<provider>/<model_config>/<model_run>/<timestamp_checkpoint_ho
 └── videos/<task_id>_round<round>.mp4
 ```
 
-每条结果使用 `so101-pbench-result-v4`，记录 trial 分数、prompt 终止原因、里程碑首次达成帧、
+每条结果使用 `so101-pbench-result-v5`，记录 trial 分数、prompt 终止原因、里程碑首次达成帧、
 回位方式、门禁诊断、跳过原因、显式初态和最终状态。`success` 仅表示该 trial 得到完整 1.0。
 
 摘要以分数为主，包含所选总分、按任务、按轮次和 9×3 矩阵。只有完整 27 项全部完成时才写

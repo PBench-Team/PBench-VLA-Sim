@@ -27,6 +27,7 @@ ActiveZone = Literal["left", "right"]
 YawMode = Literal["randomized"]
 
 SAMPLING_MODE = "stateful_board_color_sided"
+LAYOUT_VERSION = "tic_tac_toe_layout_v3_open_zone"
 BOARD_CENTER_XY_BY_POSITION: dict[BoardPosition, tuple[float, float]] = {
     "left_rear": (-0.100, 0.300),
     "right_rear": (0.100, 0.300),
@@ -43,6 +44,9 @@ TABLE_EDGE_CLEARANCE_M = 0.060
 TABLE_SIDE_CLEARANCE_M = 0.020
 ACTIVE_BOARD_GAP_M = 0.010
 ACTIVE_CENTERLINE_GAP_M = 0.050
+# 不在棋盘一侧的区域不受棋盘近边限制。真机 grasp 点离底座的 p95 为 25.3 cm，旧仿真只到
+# 20.9 cm；物块远边放到世界 y=0.235（中心离底座约 26 cm）。
+OPEN_ZONE_FAR_EDGE_Y_M = 0.235
 # 颜色决定默认区域，但每个 episode 有 10% 的概率落到对侧区域，让策略不能只靠
 # 物块出现在哪一半桌面来推断颜色。
 CROSS_ZONE_PROBABILITY = 0.10
@@ -84,6 +88,7 @@ class TicTacToeInstance:
         return {
             "state_id": self.state_id,
             "layout_seed": self.layout_seed,
+            "layout_version": LAYOUT_VERSION,
             "sampling_mode": SAMPLING_MODE,
             "sampling_attempt": self.sampling_attempt,
             "board_position": self.board_position,
@@ -112,17 +117,17 @@ def _piece_dict(piece: PieceInstance) -> dict[str, Any]:
 def scene_config() -> dict[str, Any]:
     """Return the complete scene contract embedded in collection manifests."""
     return {
+        "layout_version": LAYOUT_VERSION,
         "sampling_mode": SAMPLING_MODE,
         "board_center_xy_m_by_position": {
             position: list(center)
             for position, center in BOARD_CENTER_XY_BY_POSITION.items()
         },
         "board_position_selection": "layout_seed_mod_3; residues_0_1_left, 2_right",
-        "board_yaw_rad": 0.0,
         "active_piece_count": 1,
         "placed_piece_source": "catalog_board_state",
         "placed_piece_jitter_xy_m": PLACED_PIECE_JITTER_M,
-        "placed_piece_yaw_rad": 0.0,
+        "placed_piece_yaw": "board_yaw",
         "active_zone_by_color": {"black": "left", "white": "right"},
         "cross_zone_probability": CROSS_ZONE_PROBABILITY,
         "active_centerline_gap_m": ACTIVE_CENTERLINE_GAP_M,
@@ -134,6 +139,7 @@ def scene_config() -> dict[str, Any]:
         "table_edge_clearance_m": TABLE_EDGE_CLEARANCE_M,
         "table_side_clearance_m": TABLE_SIDE_CLEARANCE_M,
         "active_board_gap_m": ACTIVE_BOARD_GAP_M,
+        "open_zone_far_edge_y_m": OPEN_ZONE_FAR_EDGE_Y_M,
         "maximum_active_sampling_attempts": MAX_ACTIVE_SAMPLING_ATTEMPTS,
         "cell_success_margin_m": CELL_SUCCESS_MARGIN_M,
         "rng_contract": {
@@ -211,24 +217,57 @@ def active_projection_radius_m(yaw_rad: float) -> float:
     return CUBE_HALF_M * (abs(cos(yaw_rad)) + abs(sin(yaw_rad)))
 
 
+def board_corners_xy(board: BoardInstance) -> np.ndarray:
+    half = BOARD_EXTENT_M / 2.0
+    local = np.array(
+        [[sx * half, sy * half] for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)],
+        dtype=float,
+    )
+    return board_to_world_xy(board, local)
+
+
+def nominal_board(position: BoardPosition) -> BoardInstance:
+    return BoardInstance(center_xy=BOARD_CENTER_XY_BY_POSITION[position])
+
+
 def active_zone_bounds(
-    zone: ActiveZone, yaw_rad: float
+    zone: ActiveZone,
+    yaw_rad: float,
+    board: BoardInstance | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Return center bounds after accounting for the rotated cube footprint."""
+    """Return center bounds after accounting for the rotated cube footprint.
+
+    The zone on the board's side stops in front of the board's actual near edge.
+    The other zone extends to ``OPEN_ZONE_FAR_EDGE_Y_M`` but keeps the gap to the
+    board's lateral extent. ``board=None`` uses the named left board.
+    """
     radius = active_projection_radius_m(yaw_rad)
+    if board is None:
+        board = nominal_board("left_rear")
+    corners = board_corners_xy(board)
+    board_side: ActiveZone = "left" if board.center_xy[0] < 0.0 else "right"
     outer_x = TABLE_WIDTH_M / 2.0 - TABLE_SIDE_CLEARANCE_M - radius
     near_y = TABLE_EDGE_CLEARANCE_M + radius
-    board_near_y = BOARD_CENTER_XY_BY_POSITION["left_rear"][1] - BOARD_EXTENT_M / 2.0
-    front_far_y = board_near_y - ACTIVE_BOARD_GAP_M - radius
     centerline_x = ACTIVE_CENTERLINE_GAP_M / 2.0 + radius
+    if zone not in ("left", "right"):
+        raise ValueError(f"unsupported active zone {zone!r}")
+    if zone == board_side:
+        far_y = float(np.min(corners[:, 1])) - ACTIVE_BOARD_GAP_M - radius
+        inner_x = centerline_x
+    else:
+        far_y = OPEN_ZONE_FAR_EDGE_Y_M - radius
+        board_inner = (
+            float(np.max(corners[:, 0]))
+            if zone == "right"
+            else -float(np.min(corners[:, 0]))
+        )
+        inner_x = max(centerline_x, board_inner + ACTIVE_BOARD_GAP_M + radius)
     if zone == "left":
         low = np.array([-outer_x, near_y], dtype=float)
-        high = np.array([-centerline_x, front_far_y], dtype=float)
-    elif zone == "right":
-        low = np.array([centerline_x, near_y], dtype=float)
-        high = np.array([outer_x, front_far_y], dtype=float)
+        high = np.array([-inner_x, far_y], dtype=float)
     else:
-        raise ValueError(f"unsupported active zone {zone!r}")
+        low = np.array([inner_x, near_y], dtype=float)
+        high = np.array([outer_x, far_y], dtype=float)
     if np.any(high < low):
         raise RuntimeError(f"empty active zone {zone!r} for yaw={yaw_rad}")
     return low, high
@@ -314,7 +353,8 @@ def instantiate_state(
         raise ValueError("sampling_attempt must be non-negative")
     spec = state_by_id(state) if isinstance(state, str) else state
     position = board_position(layout_seed)
-    board = BoardInstance(center_xy=BOARD_CENTER_XY_BY_POSITION[position])
+    # 棋盘固定在命名位置（与真机一致，不抖动）。
+    board = nominal_board(position)
     placed_rng = _placed_layout_rng(spec["state_id"], layout_seed)
     placed_pieces = []
     for cell, side in enumerate(spec["board"]):
@@ -324,19 +364,19 @@ def instantiate_state(
             -PLACED_PIECE_JITTER_M, PLACED_PIECE_JITTER_M, size=2
         )
         center = cell_world_center(board, cell)
-        center[:2] += jitter
+        center[:2] = board_to_world_xy(board, cell_local_center(cell) + jitter)
         placed_pieces.append(
             PieceInstance(
                 name=f"placed_{cell}_{side}",
                 side=side,
                 center_m=tuple(float(value) for value in center),
-                yaw_rad=0.0,
+                yaw_rad=board.yaw_rad,
                 initial_cell=cell,
             )
         )
     zone = active_zone(spec["state_id"], layout_seed)
     yaw_mode, yaw_rad = active_yaw(layout_seed, spec["state_id"])
-    low, high = active_zone_bounds(zone, yaw_rad)
+    low, high = active_zone_bounds(zone, yaw_rad, board)
     position_rng = _active_rng(
         spec["state_id"],
         layout_seed,
@@ -377,27 +417,18 @@ def validate_instance_geometry(
     expected_board_position = board_position(instance.layout_seed)
     if instance.board_position != expected_board_position:
         errors.append("board position does not match the layout seed")
-    expected_board_center = BOARD_CENTER_XY_BY_POSITION[expected_board_position]
-    if (
-        instance.board.center_xy != expected_board_center
-        or instance.board.yaw_rad != 0.0
-    ):
-        errors.append("board does not match its configured rear pose")
-    board_x, board_y = instance.board.center_xy
-    board_half = BOARD_EXTENT_M / 2.0
+    expected_board = nominal_board(expected_board_position)
     if not (
-        -TABLE_WIDTH_M / 2.0 <= board_x - board_half
-        and board_x + board_half <= TABLE_WIDTH_M / 2.0
-        and 0.0 <= board_y - board_half
-        and board_y + board_half <= TABLE_DEPTH_M
+        np.allclose(
+            instance.board.center_xy, expected_board.center_xy, atol=1e-12, rtol=0.0
+        )
+        and instance.board.yaw_rad == 0.0
     ):
-        errors.append("board footprint is outside the table")
+        errors.append("board does not match the named board position")
     expected_pieces = {
         index: side for index, side in enumerate(state["board"]) if side is not None
     }
-    actual_pieces = {
-        piece.initial_cell: piece.side for piece in instance.placed_pieces
-    }
+    actual_pieces = {piece.initial_cell: piece.side for piece in instance.placed_pieces}
     if actual_pieces != expected_pieces:
         errors.append("placed pieces do not match the catalog board")
     for piece in instance.placed_pieces:
@@ -407,8 +438,8 @@ def validate_instance_geometry(
         nominal = cell_local_center(piece.initial_cell)
         if np.any(np.abs(local_center - nominal) > PLACED_PIECE_JITTER_M + 1e-12):
             errors.append(f"{piece.name} exceeds the configured cell jitter")
-        if piece.yaw_rad != 0.0:
-            errors.append(f"{piece.name} yaw is not zero")
+        if piece.yaw_rad != instance.board.yaw_rad:
+            errors.append(f"{piece.name} yaw does not match the board")
         corners = piece_corners_xy(center[:2], piece.yaw_rad)
         if not footprint_inside_cell(instance.board, corners, piece.initial_cell):
             errors.append(f"{piece.name} is not inside its initial cell")
@@ -426,11 +457,13 @@ def validate_instance_geometry(
         errors.append("active piece violates the table-side clearance")
     if min(depth_clearances) < TABLE_EDGE_CLEARANCE_M - 1e-12:
         errors.append("active piece violates the table-edge clearance")
-    _, board_y = instance.board.center_xy
-    board_gap = board_y - board_half - float(np.max(corners[:, 1]))
-    if board_gap < ACTIVE_BOARD_GAP_M - 1e-12:
+    if _footprint_gap_m(corners, board_corners_xy(instance.board)) < (
+        ACTIVE_BOARD_GAP_M - 1e-12
+    ):
         errors.append("active piece violates the board clearance")
-    low, high = active_zone_bounds(instance.active_zone, instance.active_yaw_rad)
+    low, high = active_zone_bounds(
+        instance.active_zone, instance.active_yaw_rad, instance.board
+    )
     if np.any(active[:2] < low - 1e-12) or np.any(active[:2] > high + 1e-12):
         errors.append("active piece center is outside its deterministic zone")
     expected_zone = active_zone(instance.state_id, instance.layout_seed)
@@ -448,6 +481,19 @@ def validate_instance_geometry(
     ):
         errors.append("randomized active yaw is outside the configured range")
     return errors
+
+
+def _footprint_gap_m(first: np.ndarray, second: np.ndarray) -> float:
+    """Separating-axis gap between two convex rectangles given by 4 corners."""
+    gap = -np.inf
+    for corners in (first, second):
+        ordered = corners[[0, 1, 3, 2]]
+        for index in range(2):
+            edge = ordered[index + 1] - ordered[index]
+            axis = np.array([-edge[1], edge[0]]) / np.linalg.norm(edge)
+            a, b = first @ axis, second @ axis
+            gap = max(gap, float(max(b.min() - a.max(), a.min() - b.max())))
+    return gap
 
 
 def representative_states_by_stratum() -> tuple[StateSpec, ...]:
@@ -480,7 +526,9 @@ __all__ = [
     "CELL_LOCAL_BOUNDS_M",
     "CELL_SUCCESS_MARGIN_M",
     "CROSS_ZONE_PROBABILITY",
+    "LAYOUT_VERSION",
     "MAX_ACTIVE_SAMPLING_ATTEMPTS",
+    "OPEN_ZONE_FAR_EDGE_Y_M",
     "PIECE_CENTER_Z_ON_BOARD_M",
     "PLACED_PIECE_JITTER_M",
     "SAMPLING_MODE",
@@ -493,12 +541,14 @@ __all__ = [
     "active_yaw",
     "active_zone",
     "active_zone_bounds",
+    "board_corners_xy",
     "board_to_world_xy",
     "cell_local_bounds",
     "cell_local_center",
     "cell_world_center",
     "footprint_inside_cell",
     "instantiate_state",
+    "nominal_board",
     "piece_corners_xy",
     "representative_state_for_cell",
     "representative_states_by_stratum",

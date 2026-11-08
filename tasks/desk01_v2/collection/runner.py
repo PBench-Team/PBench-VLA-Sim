@@ -15,6 +15,7 @@ from time import perf_counter
 from typing import Any
 
 from tasks.common.cadence import DEFAULT_CADENCE
+from tasks.common.motion_style import MOTION_STYLE_VERSION
 from tasks.common.recorder import (
     VIDEO_KEYS,
     LeRobotV21Writer,
@@ -49,7 +50,8 @@ from tasks.desk01_v2.collection_plan import (
 from tasks.desk01_v2.environment import make_env
 from tasks.desk01_v2.expert.fallback import execute_with_grasp_fallback
 from tasks.desk01_v2.expert.models import EpisodePlan
-from tasks.desk01_v2.layout import CUBOID_UPRIGHT_PROBABILITY
+from tasks.desk01_v2.expert.style import desk_motion_style
+from tasks.desk01_v2.layout import CUBOID_UPRIGHT_PROBABILITY, LAYOUT_VERSION
 
 
 @dataclass
@@ -157,6 +159,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         attempts_run = attempt_index
         global_attempt_slot = attempt_index - 1
         layout_seed = args.seed + global_attempt_slot
+        style = desk_motion_style(layout_seed)
         prepared = prepare_episode(
             scene,
             task_index,
@@ -164,6 +167,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
             settle_steps=args.settle_steps,
             sampling_mode=args.sampling_mode,
             layout_id=args.layout_id,
+            style=style,
         )
         if prepared.plan is not None:
             _update_planning_work(planning_work_totals, prepared.plan)
@@ -198,6 +202,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
                         every=cadence.control_ticks_per_sample,
                     ),
                     action_hold_frames=cadence.action_hold_control_ticks,
+                    style=style,
                 )
                 execution_dict = execution.to_dict()
                 execution_dict["recording_mode"] = RECORDING_MODE
@@ -296,6 +301,7 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
                         block.asset_id: block.orientation
                         for block in prepared.instance.blocks
                     },
+                    "motion_style": style.to_dict(),
                 }
             )
             print(
@@ -417,6 +423,8 @@ def collect(args: CollectionConfig) -> dict[str, Any]:
         "reliability_warning": reliability_warning,
         "sampling_mode": args.sampling_mode,
         "cuboid_upright_probability": CUBOID_UPRIGHT_PROBABILITY,
+        "layout_version": LAYOUT_VERSION,
+        "motion_style_version": MOTION_STYLE_VERSION,
         "object_order": "left_to_right",
         "layout_id": args.layout_id,
         "layout_ids": sorted(

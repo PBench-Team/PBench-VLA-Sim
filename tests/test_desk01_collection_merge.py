@@ -138,6 +138,8 @@ def _make_shard(
         "minimum_reliability_samples": 20,
         "sampling_mode": sampling_mode,
         "cuboid_upright_probability": 0.5,
+        "layout_version": "test_layout",
+        "motion_style_version": "test_style",
         "object_order": "left_to_right",
         "inter_object_transition": "continuous",
         "collection_wall_time_s": 1.0,
