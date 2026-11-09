@@ -910,6 +910,16 @@ class Arm:
         mujoco.mj_kinematics(self.m, f)
         return f.site_xpos[self.tcp].copy()
 
+    def encoder_tcp(self, q_arm) -> np.ndarray:
+        """Rigid-model TCP of the servo (encoder) angles that hold the links at rigid
+        pose ``q_arm``: the links sag ``static_flex`` past the encoders, so this is
+        where FK of the recorded state puts the TCP (the frame of the real-robot
+        statistics), above the physical one."""
+        q = np.asarray(q_arm, float)[:5].copy()
+        if self.flex_qadr.size:
+            q[self.flex_index] -= self.static_flex(q)
+        return self.rigid_tcp(q)
+
     def _approach_err(self, q_arm, approach):
         saved = (self.d.qpos.copy(), self.d.qvel.copy())
         self.set_rigid_qpos(q_arm)

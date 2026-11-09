@@ -374,9 +374,10 @@ class _BlendChecker:
     styled chain are checked on the live scene under the planner's rules of the stage
     family (``KinematicCollisionChecker`` at the plan's wall clearance).
 
-    approach / home moves admit no contact; descend admits the descent pads on the
-    target; lift and lower carry the grasped block (its measured in-gripper pose);
-    release and retreat leave it where the release starts.  Families whose state is not
+    approach admits no contact; descend admits the descent pads on the target; lift and
+    lower carry the grasped block (its measured in-gripper pose); release and retreat
+    leave it where the release starts, and home moves chained after the release admit
+    no contact with it there.  Families whose state is not
     known yet (before the grasp) fail, so the reference keeps the planned corner.
     """
 
@@ -411,7 +412,7 @@ class _BlendChecker:
         )
 
     def __call__(self, family: str, start: np.ndarray, goal: np.ndarray) -> bool:
-        if family in ("approach", "return_home", "post_release_close"):
+        if family == "approach":
             return self.checker.edge_is_free(start, goal)
         if family == "descend":
             return self.descent.edge_is_free(
@@ -428,6 +429,13 @@ class _BlendChecker:
                 return self.checker.edge_is_free(
                     start, goal, pad_contact_body=self.block_id
                 )
+        if (
+            family in ("return_home", "post_release_close")
+            and self.release_q is not None
+        ):
+            # 链在执行前检查：回位接在释放之后时，物块已留在释放处，且不允许任何接触。
+            with self.held.released_at(self.arm, self.release_q):
+                return self.checker.edge_is_free(start, goal)
         return False
 
 
@@ -511,6 +519,10 @@ def _run_style_chain(
             arm.hold_payload(None, fade_frames=frames)
             if on_release is not None:
                 on_release()
+        if family == "return_home":
+            monitor.active_block = None
+            monitor.set_stage(label, target=np.zeros(3))
+            return
         monitor.set_stage(
             f"{object_plan.block_id}/{label}",
             target=_stage_target(object_plan, label),
@@ -595,6 +607,7 @@ def execute_episode_plan(
         for block in env.blocks
     }
 
+    homed = False
     for object_index, object_plan in enumerate(plan.object_plans):
         pauses = (
             {}
@@ -709,7 +722,7 @@ def execute_episode_plan(
             )
             frames = max(
                 config.minimum_segment_frames,
-                int(math.ceil(max_delta / max_delta_per_frame)),
+                math.ceil(max_delta / max_delta_per_frame),
             )
             if waypoint.stage.startswith(("close", "release")):
                 frames = max(frames, config.gripper_segment_frames)
@@ -859,6 +872,17 @@ def execute_episode_plan(
                 if waypoint.stage.startswith("release") and not chained_release:
                     holding_gripper = None
                     arm.hold_payload(None)
+        if (
+            style is not None
+            and object_index == len(plan.object_plans) - 1
+            and chain
+            and chain[-1][0] == "retreat"
+        ):
+            # 最后一个物体：retreat 不在盒子上方停住，直接接回 home（夹爪途中合上）；
+            # 物块是否放稳在回到 home 后再评估。交界按通用重叠，圆角现场检查（retreat 停在盒子
+            # 上方再从静止回 home 时 S3 home 比真机长 27 %）。
+            chain.extend(_styled_home_moves(arm, plan, style, chain[-1][1][-1]))
+            homed = True
         flush()
 
         monitor.end_retention()
@@ -983,9 +1007,9 @@ def execute_episode_plan(
 
     monitor.active_block = None
     if style is not None:
-        # retreat 停在盒子上方后回 home（夹爪在途中合上）。retreat 与回 home 连成一条链时，
-        # 两段叠加的速度让柔顺手臂在拐角处内切，A/B 中 19/30 擦到盒壁或桌面（分开 1/30）。
-        home_moves = _styled_home_moves(arm, plan, style, arm.target)
+        # 最后一个物体的 retreat 已接回 home；中途失败或末段不是
+        # retreat 时从当前位置单独回 home（夹爪在途中合上）。
+        home_moves = [] if homed else _styled_home_moves(arm, plan, style, arm.target)
         if home_moves:
             home_checker = KinematicCollisionChecker(env, arm)
             run_styled_chain(
@@ -1010,7 +1034,7 @@ def execute_episode_plan(
         max_delta = float(np.max(np.abs(arm.target - target_q)))
         frames = max(
             config.minimum_segment_frames,
-            int(math.ceil(max_delta / config.max_joint_delta_per_frame_rad)),
+            math.ceil(max_delta / config.max_joint_delta_per_frame_rad),
         )
         if waypoint.stage.startswith("post_release_close"):
             frames = max(frames, config.gripper_segment_frames)

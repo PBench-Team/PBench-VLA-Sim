@@ -100,3 +100,44 @@ def test_descent_checker_admits_tip_spheres_only_on_side_faces() -> None:
     }
     assert descent.side_only_pad_geoms == tips <= descent.pad_geoms
     assert not checker.side_only_pad_geoms
+
+
+def test_blend_checker_checks_chained_home_moves_with_the_block_released() -> None:
+    # The chain is checked before it runs: a return home chained after the release
+    # must see the block where the release leaves it (not at the grasp), contact-free.
+    from contextlib import contextmanager
+
+    import numpy as np
+
+    from tasks.desk01_v2.expert.execution import _BlendChecker
+
+    state = {"released": False}
+    calls = []
+
+    class Held:
+        @contextmanager
+        def released_at(self, arm, qpos):
+            state["released"] = True
+            try:
+                yield
+            finally:
+                state["released"] = False
+
+    class Checker:
+        def edge_is_free(self, start, goal, **kwargs):
+            calls.append((state["released"], kwargs))
+            return True
+
+    blend = _BlendChecker.__new__(_BlendChecker)
+    blend.arm = None
+    blend.checker = Checker()
+    blend.block_id = "block"
+    blend.release_q = np.zeros(6)
+    blend.held = None
+    q = np.zeros(6)
+    assert not blend("return_home", q, q)
+    assert not calls
+    blend.held = Held()
+    for family in ("return_home", "post_release_close"):
+        assert blend(family, q, q)
+    assert calls == [(True, {}), (True, {})]

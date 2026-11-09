@@ -1636,7 +1636,8 @@ STYLED_OPENING_MARGIN_M = 0.004
 
 
 def _geometry_levels(style: MotionStyle | None) -> tuple[_PlanGeometry, ...]:
-    """Sampled geometry first, then half and zero tilt, then the defaults."""
+    """Sampled geometry first, then a vertical approach with the sampled entry, half and
+    zero tilt, then the defaults."""
     if style is None:
         return (DEFAULT_GEOMETRY,)
     full = _PlanGeometry(
@@ -1656,8 +1657,17 @@ def _geometry_levels(style: MotionStyle | None) -> tuple[_PlanGeometry, ...]:
         approach=(0.5 * style.approach_tilt_rad, style.approach_azimuth_rad),
         place=(0.5 * style.place_tilt_rad, style.place_azimuth_rad),
     )
+    # 回退多来自斜向下探的抓取 IK（v5a 诊断 sampled:pick_ik 155 次），只把下探放竖直、保留
+    # 采样入盒倾角：回退物体的入盒角约 5°，把 S3 均值从采样档的 34° 拉到 23°（真机 32°）。
+    approach_vertical = replace(full, level="approach_vertical", approach=None)
     vertical = replace(full, level="vertical", approach=None, place=None)
-    return (full, half, vertical, replace(DEFAULT_GEOMETRY, check_held_block=True))
+    return (
+        full,
+        approach_vertical,
+        half,
+        vertical,
+        replace(DEFAULT_GEOMETRY, check_held_block=True),
+    )
 
 
 def _line_route(
@@ -1995,7 +2005,7 @@ def _plan_one_object(
     planning_stats: _PlanningStats | None = None,
     style: MotionStyle | None = None,
 ) -> ObjectPlan | None:
-    """First grasp candidate (by priority) that plans, each tried at every geometry level."""
+    """First plan by grasp priority class, then geometry level, then grasp within the class."""
 
     def reject(reason: str) -> None:
         if diagnostics is not None:
@@ -2014,6 +2024,15 @@ def _plan_one_object(
             grasp.candidate_id,
         ),
     )
+    # 同一优先级的抓取先都试采样几何档，再降档：先抓取后几何档时，首个抓取的斜入不可行就
+    # 回退竖直，而同级的另一抓取常能用采样倾角（v5a 诊断：desk 73 个回退物体中 43 个）。
+    priority_groups = [
+        list(group)
+        for _, group in itertools.groupby(
+            ranked_candidates,
+            key=lambda grasp: _target_grasp_priority(grasp, target_box),
+        )
+    ]
     levels = _geometry_levels(style)
     spans: tuple[np.ndarray, np.ndarray] | None = None
     if style is not None:
@@ -2024,14 +2043,16 @@ def _plan_one_object(
         for tier, pinch_min, wall_clearance in PLANNING_TIERS:
             tier_checker = checker.with_wall_clearance(wall_clearance)
             prefix = "" if tier == "strict" else f"{tier}:"
-            for grasp in ranked_candidates:
-                if grasp.candidate_id in excluded_grasp_candidates:
-                    reject(f"{prefix}excluded_after_dynamic_failure")
-                    continue
-                if grasp.required_opening_m > max_opening:
-                    reject(f"{prefix}gripper_opening")
-                    continue
-                for geometry in levels:
+            for group in priority_groups:
+                usable = []
+                for grasp in group:
+                    if grasp.candidate_id in excluded_grasp_candidates:
+                        reject(f"{prefix}excluded_after_dynamic_failure")
+                    elif grasp.required_opening_m > max_opening:
+                        reject(f"{prefix}gripper_opening")
+                    else:
+                        usable.append(grasp)
+                for geometry, grasp in itertools.product(levels, usable):
                     if planning_stats is not None:
                         planning_stats.candidate_full_plans += 1
                     plan, reason = _plan_object_with_geometry(

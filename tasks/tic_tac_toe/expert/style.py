@@ -49,19 +49,25 @@ TTT_MOTION_STYLE_SPEC = MotionStyleSpec(
     },
     # 抓取前最后一段的水平运动方向（相对 base→物体径向）：向外 / 侧向 / 向内的占比。
     azimuth_classes=(0.36, 0.55, 0.09),
-    # 逐物体停顿概率 = 1 - (1 - 真机停顿率) / (1 - 结构停顿率)，结构停顿率是 v4e 试采中没采样到
-    # 停顿的物体在该段的 S3 停顿率（pause_attribution.py）：合爪后从静止起步抬起（0.83）已超过
-    # 真机，抬起前不再采样。
+    # 逐物体停顿概率 = 1 - (1 - 真机停顿率) / (1 - 结构停顿率)，结构停顿率是试采中没采样到
+    # 停顿的物体在该段的 S3 停顿率（pause_attribution.py，v5e 45 条）：合爪后从静止起步抬起
+    # （0.69）、拉长后的放置对准段（0.29）已超过真机（0.56、0.24），不再采样；合爪前 0.28。
     pause_probability={
         "transit": 0.39,
-        "descend": 0.18,
+        "descend": 0.30,
         "lift": 0.0,
-        "descend_place": 0.24,
+        "descend_place": 0.0,
         "retreat": 0.60,
     },
-    # 录制起止静止的采样值乘以这个系数：S3 把起步前、停稳后的慢速段也算进静止，v4e 试采实测
-    # 中位数比采样中位数长（start 1.34 / 1.04 s、end 0.89 / 0.73 s）。
-    idle_scale={"start_idle_s": 0.78, "end_idle_s": 0.82},
+    # 采样值乘以这个系数。起止静止：S3 把起步前、停稳后的慢速段也算进静止，v4e 试采实测
+    # 中位数比采样中位数长（start 1.34 / 1.04 s、end 0.89 / 0.73 s）。放置对准段：松爪以
+    # STYLE_CHAIN_OVERLAP 接在 lower 上，夹爪在 lower 用掉 70 % 时长时就开张，S3 量到松爪起点为止，
+    # 所以按 1 / 0.7 拉长（v4f 0.53 / 0.77 s → v5a 0.71 s）。
+    duration_scale={
+        "start_idle_s": 0.78,
+        "end_idle_s": 0.82,
+        "descend_place_s": 1.0 / 0.7,
+    },
 )
 
 

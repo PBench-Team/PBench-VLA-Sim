@@ -99,12 +99,21 @@ ARC_STEP_M = 0.035
 # approach -> descend 拐角在关节空间用二次 Bezier 圆滑（tasks.common.arm.round_corner），
 # 最后 4 cm 下探保持直线。
 DESCEND_STRAIGHT_M = 0.040
+# 风格化搬运的 pad 高度下限：带着的棋子底面高出棋盘上已放棋子顶面约 2 cm（路径另做碰撞检查）。
+STYLED_MINIMUM_CARRY_PAD_Z_M = 0.075
 
 
 def _align_action_frames(frames: int) -> int:
     """Round a control-tick budget up to the dataset sampling cadence."""
     every = CONTROL_TICKS_PER_SAMPLE
     return ((frames + every - 1) // every) * every
+
+
+def _planar_frame(axis: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Horizontal unit pinch axis and its left normal."""
+    along = np.asarray(axis, dtype=float)[:2]
+    along = along / np.linalg.norm(along)
+    return along, np.array([-along[1], along[0]])
 
 
 @dataclass(frozen=True)
@@ -651,6 +660,29 @@ class TicTacToePickPlaceProbe:
             self.arm.qpos(),
             allow_active_piece=False,
         )
+
+    def _encoder_pad_offset(
+        self,
+        pad: np.ndarray,
+        pinch_axis: np.ndarray,
+        *,
+        grip_pct: float,
+        start_q: np.ndarray,
+        fallback: float,
+    ) -> float:
+        """Height of the encoder-frame TCP (``Arm.encoder_tcp``) above the fixed pad
+        at the pose holding ``pad``; ``fallback`` when the pose is not solvable."""
+        try:
+            q, _, _, _ = self._solve_reference_pose(
+                pad,
+                pinch_axis,
+                grip_pct=grip_pct,
+                start_q=start_q,
+                maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
+            )
+        except RuntimeError:
+            return fallback
+        return float(self.arm.encoder_tcp(q)[2] - pad[2])
 
     def _near_base_pick(self) -> bool:
         return bool(np.linalg.norm(self.env.instance.active_piece.center_m[:2]) < 0.120)
@@ -1868,34 +1900,50 @@ class TicTacToePickPlaceProbe:
             * 100.0
         )
         carry_pad_z = CARRY_OBJECT_CENTER_Z_M + 0.004
+        target_center = self._placement_target(place_axis_deg)
         if shaped:
-            carry_pad_z = float(
-                np.clip(grasp_point[2] + style.carry_rise_m, 0.10, 0.17)
+            # 搬运峰高与松爪高度的真机统计是记录关节角（编码器）FK 的 gripperframe 高度，相对
+            # 抓取时。连杆在编码器之后下垂（伸远、带负载时更多），所以这里按编码器 FK 定高度：
+            # 按物理 pad 高度定时 S3 峰高多 2 cm、松爪高度多 2.4 cm，棋子从约 5 cm 高处落下。
+            grasp_encoder_z = float(self.arm.rigid_tcp(self.arm.qpos())[2])
+            grasp_offset = grasp_encoder_z - float(pick_fixed_pad[2])
+            carry_probe = self._pick_clearance(pick_fixed_pad)
+            place_probe = target_center - NOMINAL_PLACE_CENTER_OFFSET_M * place_axis
+            place_probe[2] = carry_probe[2]
+            carry_offset = 0.5 * (
+                self._encoder_pad_offset(
+                    carry_probe,
+                    pick_axis,
+                    grip_pct=closed_pct,
+                    start_q=self.arm.pose_qpos(),
+                    fallback=grasp_offset,
+                )
+                + self._encoder_pad_offset(
+                    place_probe,
+                    place_axis,
+                    grip_pct=closed_pct,
+                    start_q=self.arm.pose_qpos(),
+                    fallback=grasp_offset,
+                )
             )
-        lift_fixed_pad = self._pick_clearance(pick_fixed_pad)
-        lift_fixed_pad[2] = carry_pad_z
-        lift_q, _, _, _ = self._solve_reference_pose(
-            lift_fixed_pad,
-            pick_axis,
-            grip_pct=closed_pct,
-            start_q=self.arm.pose_qpos(),
-            maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
-        )
-        rotate_fixed_pad = self._pick_clearance(initial_center)
-        rotate_fixed_pad[2] = carry_pad_z
-        rotate_fixed_pad -= NOMINAL_PLACE_CENTER_OFFSET_M * place_axis
-        rotate_q, _, _, _ = self._solve_reference_pose(
-            rotate_fixed_pad,
-            place_axis,
-            grip_pct=closed_pct,
-            start_q=lift_q,
-            maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
-        )
-        # 抓取时测得的物块相对夹爪偏移，与 legacy 一样用于放置补偿（这里在抬起前测）。
-        held_center_offset = (
+            carry_pad_z = float(
+                np.clip(
+                    grasp_encoder_z + style.carry_rise_m - carry_offset,
+                    STYLED_MINIMUM_CARRY_PAD_Z_M,
+                    0.17,
+                )
+            )
+        # 抓取时测得的物块相对夹爪偏移，与 legacy 一样用于放置补偿。这里在抬起前、夹爪仍在
+        # 抓取角时测，按夹持轴坐标转到放置角（不转时抓放角差 150° 落点偏 3 cm，格内余量 1.1 cm）。
+        measured = (
             self.data.xpos[body].copy() - self.data.geom_xpos[self.grasp_refs[0]].copy()
         )
-        target_center = self._placement_target(place_axis_deg)
+        along, across = _planar_frame(self.grasp_axis())
+        place_along, place_across = _planar_frame(place_axis)
+        held_center_offset = measured.copy()
+        held_center_offset[:2] = (measured[:2] @ along) * place_along + (
+            measured[:2] @ across
+        ) * place_across
         place_fixed_pad = (
             target_center
             + np.array([0.0, 0.0, 0.004])
@@ -1907,10 +1955,22 @@ class TicTacToePickPlaceProbe:
         drop_fixed_pad = place_fixed_pad.copy()
         drop_fixed_pad[2] = RELEASE_OBJECT_CENTER_Z_M + 0.004
         if shaped:
-            release_center_z = min(
-                float(initial_center[2]) + style.release_rise_m, carry_pad_z - 0.03
+            release_probe = drop_fixed_pad.copy()
+            release_probe[2] = float(initial_center[2]) + style.release_rise_m + 0.004
+            release_pad_z = (
+                grasp_encoder_z
+                + style.release_rise_m
+                - self._encoder_pad_offset(
+                    release_probe,
+                    place_axis,
+                    grip_pct=closed_pct,
+                    start_q=self.arm.pose_qpos(),
+                    fallback=grasp_offset,
+                )
             )
-            drop_fixed_pad[2] = max(drop_fixed_pad[2], release_center_z + 0.004)
+            drop_fixed_pad[2] = max(
+                drop_fixed_pad[2], min(release_pad_z, carry_pad_z - 0.026)
+            )
         entry_fixed_pad = drop_fixed_pad.copy()
         if tilt_scale > 0.0:
             rise = min(PLACE_ENTRY_HEIGHT_M, carry_pad_z - drop_fixed_pad[2] - 0.01)
@@ -1922,47 +1982,6 @@ class TicTacToePickPlaceProbe:
                 entry_fixed_pad = drop_fixed_pad - rise / math.cos(tilt) * direction
         hover_fixed_pad = entry_fixed_pad.copy()
         hover_fixed_pad[2] = carry_pad_z
-        carry_path = [lift_q, rotate_q]
-        previous_q = rotate_q
-        start_fixed_xy = rotate_fixed_pad[:2].copy()
-        for alpha in np.linspace(0.2, 1.0, 5):
-            waypoint = hover_fixed_pad.copy()
-            waypoint[:2] = (1.0 - alpha) * start_fixed_xy + alpha * hover_fixed_pad[:2]
-            previous_q, _, _, _ = self._solve_reference_pose(
-                waypoint,
-                place_axis,
-                grip_pct=closed_pct,
-                start_q=previous_q,
-                maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
-            )
-            carry_path.append(previous_q)
-        hover_q = previous_q
-        lower_path = []
-        if np.linalg.norm(entry_fixed_pad - drop_fixed_pad) > 1e-6:
-            entry_q, _, _, _ = self._solve_reference_pose(
-                entry_fixed_pad,
-                place_axis,
-                grip_pct=closed_pct,
-                start_q=hover_q,
-                maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
-            )
-            lower_path.append(entry_q)
-            lower_path += self._line_nodes(
-                entry_fixed_pad,
-                drop_fixed_pad,
-                place_axis,
-                grip_pct=closed_pct,
-                start_q=entry_q,
-            )[:-1]
-        drop_q, lower_residual, _, _ = self._solve_reference_pose(
-            drop_fixed_pad,
-            place_axis,
-            grip_pct=closed_pct,
-            start_q=lower_path[-1] if lower_path else hover_q,
-        )
-        lower_path.append(drop_q)
-        transport_path = "box"
-        transport_detail: dict[str, float] = {}
         # 抓取后测得的棋子—夹爪关系：弧线规划与链式运动的圆角检查都按它带着棋子。
         held = HeldBlock.at_pose(
             self.arm,
@@ -1971,6 +1990,64 @@ class TicTacToePickPlaceProbe:
             self.data.xpos[body],
             self.data.xquat[body],
         )
+
+        def box_transport() -> tuple[list[np.ndarray], list[np.ndarray]]:
+            """Vertical lift, level carry to the hover, then the (oblique) entry."""
+            lift_fixed_pad = self._pick_clearance(pick_fixed_pad)
+            lift_fixed_pad[2] = carry_pad_z
+            lift_q, _, _, _ = self._solve_reference_pose(
+                lift_fixed_pad,
+                pick_axis,
+                grip_pct=closed_pct,
+                start_q=self.arm.pose_qpos(),
+                maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
+            )
+            rotate_fixed_pad = self._pick_clearance(initial_center)
+            rotate_fixed_pad[2] = carry_pad_z
+            rotate_fixed_pad -= NOMINAL_PLACE_CENTER_OFFSET_M * place_axis
+            rotate_q, _, _, _ = self._solve_reference_pose(
+                rotate_fixed_pad,
+                place_axis,
+                grip_pct=closed_pct,
+                start_q=lift_q,
+                maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
+            )
+            carry = [lift_q, rotate_q]
+            previous_q = rotate_q
+            start_xy = rotate_fixed_pad[:2].copy()
+            for alpha in np.linspace(0.2, 1.0, 5):
+                waypoint = hover_fixed_pad.copy()
+                waypoint[:2] = (1.0 - alpha) * start_xy + alpha * hover_fixed_pad[:2]
+                previous_q, _, _, _ = self._solve_reference_pose(
+                    waypoint,
+                    place_axis,
+                    grip_pct=closed_pct,
+                    start_q=previous_q,
+                    maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
+                )
+                carry.append(previous_q)
+            lower = []
+            if np.linalg.norm(entry_fixed_pad - drop_fixed_pad) > 1e-6:
+                entry_q, _, _, _ = self._solve_reference_pose(
+                    entry_fixed_pad,
+                    place_axis,
+                    grip_pct=closed_pct,
+                    start_q=previous_q,
+                    maximum_residual_m=TRANSPORT_MAXIMUM_RESIDUAL_M,
+                )
+                lower.append(entry_q)
+                lower += self._line_nodes(
+                    entry_fixed_pad,
+                    drop_fixed_pad,
+                    place_axis,
+                    grip_pct=closed_pct,
+                    start_q=entry_q,
+                )[:-1]
+            return carry, lower
+
+        # 先试弧线；box 路径只在弧线不可行时才求解（它的悬停点在搬运高度、斜入点外侧，
+        # 伸远时 IK 超差会把整个候选否掉，回退到 half_tilt / vertical）。
+        arc = None
         if shaped and not self._near_base_pick():
             arc = self._arc_transport(
                 held=held,
@@ -1983,10 +2060,24 @@ class TicTacToePickPlaceProbe:
                 closed_pct=closed_pct,
                 lift_tilt_rad=style.lift_tilt_rad,
             )
-            if arc is not None:
-                carry_path, lower_path, transport_detail = arc
-                drop_q = lower_path[-1]
-                transport_path = "arc"
+        transport_detail: dict[str, float] = {}
+        if arc is not None:
+            carry_path, lower_path, transport_detail = arc
+            transport_path = "arc"
+            drop_q = lower_path[-1]
+            _, lower_residual, _, _ = self._solve_reference_pose(
+                drop_fixed_pad, place_axis, grip_pct=closed_pct, start_q=drop_q
+            )
+        else:
+            carry_path, lower_path = box_transport()
+            transport_path = "box"
+            drop_q, lower_residual, _, _ = self._solve_reference_pose(
+                drop_fixed_pad,
+                place_axis,
+                grip_pct=closed_pct,
+                start_q=lower_path[-1] if lower_path else carry_path[-1],
+            )
+            lower_path.append(drop_q)
 
         release_gripper_pct = RELEASE_GRIPPER_PCT
         if shaped:

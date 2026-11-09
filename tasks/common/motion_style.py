@@ -16,7 +16,7 @@ import numpy as np
 
 from tasks.common.cadence import BASE_CONTROL_HZ, CONTROL_TICKS_PER_SAMPLE
 
-MOTION_STYLE_VERSION = "human_timing_geometry_v4"
+MOTION_STYLE_VERSION = "human_timing_geometry_v5"
 
 # 风格分布的全部键；lognormal 为 (median, sigma_log, low, high)，单位 s、m/s、°/s、m；
 # normal 为 (mean, std, low, high)，单位 °。
@@ -56,6 +56,10 @@ _NORMAL_KEYS = (
 PAUSE_FAMILIES = ("transit", "descend", "lift", "descend_place", "retreat")
 
 
+# MotionStyleSpec.duration_scale 可缩放的采样时长。
+SCALED_DURATIONS = frozenset({"start_idle_s", "end_idle_s", "descend_place_s"})
+
+
 @dataclass(frozen=True)
 class MotionStyleSpec:
     """One task's motion-style distributions (owned by the task's expert).
@@ -63,7 +67,8 @@ class MotionStyleSpec:
     ``lognormal`` and ``normal`` cover ``_LOGNORMAL_KEYS`` / ``_NORMAL_KEYS`` in that
     sampling order; ``azimuth_classes`` are the outward / lateral / inward shares of the
     final approach direction; ``pause_probability`` gives each ``PAUSE_FAMILIES`` entry's
-    per-object pause probability; ``idle_scale`` scales the sampled start / end idle.
+    per-object pause probability; ``duration_scale`` scales the sampled start / end idle
+    and placing alignment (``SCALED_DURATIONS``) to undo how S3 measures them.
     """
 
     task: str
@@ -71,7 +76,7 @@ class MotionStyleSpec:
     normal: Mapping[str, tuple[float, float, float, float]]
     azimuth_classes: tuple[float, float, float]
     pause_probability: Mapping[str, float]
-    idle_scale: Mapping[str, float]
+    duration_scale: Mapping[str, float]
 
     def __post_init__(self) -> None:
         if tuple(self.lognormal) != _LOGNORMAL_KEYS:
@@ -80,8 +85,10 @@ class MotionStyleSpec:
             raise ValueError(f"{self.task}: normal keys must be {_NORMAL_KEYS}")
         if tuple(self.pause_probability) != PAUSE_FAMILIES:
             raise ValueError(f"{self.task}: pause families must be {PAUSE_FAMILIES}")
-        if not set(self.idle_scale) <= {"start_idle_s", "end_idle_s"}:
-            raise ValueError(f"{self.task}: idle_scale only scales start/end idle")
+        if not set(self.duration_scale) <= SCALED_DURATIONS:
+            raise ValueError(
+                f"{self.task}: duration_scale keys must be in {SCALED_DURATIONS}"
+            )
 
 
 @dataclass(frozen=True)
@@ -151,7 +158,7 @@ def _azimuth(rng: np.random.Generator, classes: tuple[float, float, float]) -> f
 def sample_motion_style(rng: np.random.Generator, spec: MotionStyleSpec) -> MotionStyle:
     """Draw every parameter once, in a fixed order, from ``rng``."""
     ln = {
-        key: _lognormal(rng, value) * spec.idle_scale.get(key, 1.0)
+        key: _lognormal(rng, value) * spec.duration_scale.get(key, 1.0)
         for key, value in spec.lognormal.items()
     }
     nm = {key: _normal(rng, value) for key, value in spec.normal.items()}
@@ -493,12 +500,45 @@ def gripper_closing_path(start: np.ndarray, path: list[np.ndarray]) -> list[np.n
     return gripper_ramp_path(start, path, HOME_CLOSE_PROGRESS)
 
 
+_EXTENT_STEP_RAD = 0.05
+
+
 def _path_extent(arm, path: list[np.ndarray]) -> tuple[float, float]:
     """(largest single-joint travel, rigid TCP path length) along joint waypoints."""
     arm_path = np.array([np.asarray(q, dtype=float)[:5] for q in path])
     joint_travel = float(np.max(np.sum(np.abs(np.diff(arm_path, axis=0)), axis=0)))
     tcp = np.array([arm.rigid_tcp(q) for q in arm_path])
     return joint_travel, float(np.sum(np.linalg.norm(np.diff(tcp, axis=0), axis=1)))
+
+
+def _peak_eef_length(arm, path: list[np.ndarray], profile: str) -> float:
+    """TCP length whose ``profile`` peak speed equals the real peak along ``path``.
+
+    The time law runs on joint arc length, so the TCP speed peaks where the profile
+    speed times the local TCP / joint length ratio peaks (joint-linear path sampled
+    every ``_EXTENT_STEP_RAD``), not at ``profile_peak_factor`` times the mean: with
+    the chord length the desk transport peaked at 1.24 times the sampled cap."""
+    arm_path = np.array([np.asarray(q, dtype=float)[:5] for q in path])
+    dense = [arm_path[:1]]
+    for first, second in itertools.pairwise(arm_path):
+        steps = max(
+            1, math.ceil(float(np.max(np.abs(second - first))) / _EXTENT_STEP_RAD)
+        )
+        dense.append(
+            first + np.linspace(0.0, 1.0, steps + 1)[1:, None] * (second - first)
+        )
+    points = np.concatenate(dense)
+    joint = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    total = float(joint.sum())
+    if total < 1e-9:
+        return 0.0
+    tcp = np.array([arm.rigid_tcp(q) for q in points])
+    ratio = np.linalg.norm(np.diff(tcp, axis=0), axis=1) / np.maximum(joint, 1e-12)
+    mid = (np.cumsum(joint) - 0.5 * joint) / total
+    position, _ = _PROFILES[profile]
+    speed = np.gradient(position, 1.0 / (PROFILE_GRID - 1))
+    local = ratio[np.minimum(np.searchsorted(mid, position), len(ratio) - 1)]
+    return float(np.max(local * speed)) * total / profile_peak_factor(profile)
 
 
 def styled_move_frames(
@@ -530,12 +570,15 @@ def styled_move_frames(
             joint_speed_rad_s=style.transit_joint_rad_s,
         ), "min_jerk"
     if family == "lift":
+        # 时长由采样的搬运峰速与路程定：真机时长随距离变，采样的 lift_s + transport_s 与
+        # 峰速上限彼此独立，取两者较大值时 ttt 47 % 的物体被上限拉长，S3 搬运按距离归一后
+        # 比真机长 23 %（v5e，45 条）。
         return segment_frames(
-            duration_s=style.lift_s + style.transport_s,
+            duration_s=0.0,
             profile="cruise",
             joint_delta_rad=joint,
             joint_speed_rad_s=style.transport_joint_rad_s,
-            eef_length_m=eef,
+            eef_length_m=_peak_eef_length(arm, path, "cruise"),
             eef_speed_m_s=style.transport_eef_m_s,
         ), "cruise"
     if family == "approach":
