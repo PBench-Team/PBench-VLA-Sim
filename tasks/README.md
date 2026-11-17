@@ -55,6 +55,8 @@ real2sim 对照视频的子智能体分批打标与主智能体终审见
 - 专家任务联合采集保存到 `artifacts/datasets/sim/<run_name>/`，其下固定只有
   `desk01/`、`tic_tac_toe/` 两个正式数据集目录；单任务调试产物
   仍保存到 `artifacts/datasets/sim/<task_name>/YYYYMMDDHHmm_<description>/`。
+- 验收后定版的四个仿真训练数据集统一位于 `artifacts/datasets/train/`，入口与来源见
+  [训练数据目录](../../artifacts/datasets/train/README.md)。
 
 - 数据集、权重、MP4 与其他生成产物不进 Git；任务 README、NOTES、结论性 JSON 与代码进 Git。
 - 任务文档正文使用中文；文件与目录使用 ASCII 命名。

@@ -18,7 +18,7 @@
   - 冻结驱动包：`artifacts/tasks/microwave/real2sim/06_freeze/`。
   - 生产回放：`real2sim.py`，与阶段回放逐位一致，成功判据用生产 `success.py`。
   - 导出器：`tasks/common/real2sim_export.py`。入口：`python -m tasks.microwave.real2sim --drives ... --out ...`。
-  - 数据集：`artifacts/datasets/sim/microwave/202611170630_real2sim_v8/`。
+  - 数据集：`artifacts/datasets/train/microwave/`。
     - LeRobot v2.1，三相机，30 Hz，schema 与 desk01 生产数据集相同；
     - episode 序号即真机 episode 序号；
     - 逐帧 trace 的 `real_frame` 可与真机视频对齐。

@@ -20,4 +20,7 @@ Microwave 和 Toaster 不走本入口：数据由真机回放（real2sim）生�
 根目录 `collection_summary.json` 中 `automatic_checks_passed=true` 表示全部采集检查通过。
 每次运行使用新目录，临时分片和日志保留在工作目录。
 
+验收后定版的数据集移入 `artifacts/datasets/train/<dataset_name>/`；当前四个训练数据集
+及来源见 [训练数据目录](../../artifacts/datasets/train/README.md)。
+
 只采一个任务时，在命令末尾增加 `--task desk01`（或 `tic_tac_toe`）。指定渲染 GPU 时，在命令前增加 `MUJOCO_EGL_DEVICE_ID=<index>`。
