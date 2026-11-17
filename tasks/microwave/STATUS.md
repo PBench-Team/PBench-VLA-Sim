@@ -13,5 +13,13 @@
   `archive_v1_kp14_rigid/`、`archive_v1_kp19/`。
 - 肩、肘、腕联合辨识见 [诊断报告](../../../artifacts/tasks/microwave/202611041435_joint_identification/README.md)：
   联合候选未优于仅修肘的完整任务结果，尚未采用。
-- 人工复核、定版与三视角抽样验收尚未完成；回放到 LeRobot 数据集的导出在定版阶段（real2sim 阶段 6）
-  提升进生产，此前不产出新数据集。
+- **2026-11-17 定版并导出训练数据集**：全部 324 条 episode，覆盖率 100 %。
+  - 等级：A / B1 / B2 / B3；B3 是阶段 5b 的 agent 修复，用户审查后入库。
+  - 冻结驱动包：`artifacts/tasks/microwave/real2sim/06_freeze/`。
+  - 生产回放：`real2sim.py`，与阶段回放逐位一致，成功判据用生产 `success.py`。
+  - 导出器：`tasks/common/real2sim_export.py`。入口：`python -m tasks.microwave.real2sim --drives ... --out ...`。
+  - 数据集：`artifacts/datasets/sim/microwave/202611170630_real2sim_v8/`。
+    - LeRobot v2.1，三相机，30 Hz，schema 与 desk01 生产数据集相同；
+    - episode 序号即真机 episode 序号；
+    - 逐帧 trace 的 `real_frame` 可与真机视频对齐。
+  - 三视角抽样验收：用复查库 `artifacts/datasets/sim/real2sim_review/` 代替。

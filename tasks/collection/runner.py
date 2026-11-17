@@ -1,7 +1,8 @@
 """Unified orchestration for the expert-collected simulation datasets.
 
 microwave and toaster are built by real2sim replay of the real datasets instead
-(``artifacts/tasks/<task>/real2sim/``) and are not collected here.
+(``artifacts/tasks/<task>/real2sim/``) and are not collected here; their datasets are exported from the
+frozen drives with ``python -m tasks.<task>.real2sim`` (``tasks/common/real2sim_export.py``).
 """
 
 from __future__ import annotations
