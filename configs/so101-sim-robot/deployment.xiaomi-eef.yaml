@@ -3,13 +3,13 @@ output_root: /work/pengkun/so101-vla-migration/so101-vla-project/outputs
 providers:
   xiaomi:
     label: Xiaomi Robotics XR0
-    project_root: /work/pengkun/xiaomi-robotics-0-so101/xr0
+    project_root: /work/pengkun/so101-vla-migration/xiaomi-robotics-0-so101/xr0
     python: /home/pengkun/.conda/envs/mibot/bin/python
     checkpoint_roots:
-      - /datacache/VLA/checkpoints/xr0
+      - /archive/public/pengkun/VLA/checkpoints/xiaomi/project_xr0
     startup_timeout: 1800
     options:
-      control_mode: eef # joint
-      training_task: desk01_v2
-      qwen_model_path: /datacache/VLA/pretrained/Qwen3-VL-4B-Instruct
+      control_mode: eef
+      training_task: pbench_v1
+      qwen_model_path: /archive/public/pengkun/VLA/pretrained/Qwen3-VL-4B-Instruct
       use_bf16: true

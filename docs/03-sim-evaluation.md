@@ -31,7 +31,7 @@
 ```bash
 CONFIG=configs/so101-sim-robot/deployment.example.yaml
 LAYOUT=configs/so101-sim-robot/pbench_layouts.template.json
-CKPT=/archive/public/pengkun/VLA/checkpoints/openpi/pi05_pbench_so101_joint_full/pbench_so101_joint_full_4gpu_50k_01/30000
+CKPT=/archive/public/pengkun/VLA/checkpoints/openpi/pi05_so101_train_joint_full/<run>/<step>
 
 .venv/bin/so101-sim-robot benchmark \
   --config "$CONFIG" \
@@ -43,8 +43,7 @@ CKPT=/archive/public/pengkun/VLA/checkpoints/openpi/pi05_pbench_so101_joint_full
   --egl-device 1 \
   --parallel-trials 18 \
   --inference-batch-size 1 \
-  --execute-horizon 50 \
-  --control-hz 50
+  --execute-horizon 50
 ```
 
 `--parallel-trials` 是同时运行的独立 MuJoCo trial 数，允许用 `9` 路运行一轮或用 `27` 路
@@ -257,3 +256,20 @@ prompt 标记为 `skipped`，不再调用推理，但 trial 保留已获得分�
 把握分辨 1.0 分需每边 15 次 run、2.0 分需 4 次、0.5 分需 58 次；单次 run 之间 2 分以内的分差
 读不出任何东西。只开 MSAA、关 autotune（当前默认）时的分数方差尚未重测，比较 checkpoint 前
 应先对同一 checkpoint 重复跑几次估计噪声。
+
+## LingBot 两代模型
+
+Provider 为 `lingbot_vla` 和 `lingbot_vla_v2`，使用各自 checkout 和模型解释器。
+在模型环境通过 `scripts.prepare_so101_train` 调用公开准备 API，
+`PYTHONPATH` 需包含本仓 `src`；模型仓 `docs/so101_train.md` 维护具体操作。
+准备入口校验当前四场景 30 Hz 弧度合同，生成独立统计量、训练 YAML 和
+`so101_sim_contract.json`。v1 转换为独立 v3 缓存；v2 直接读取 v2.1，使用
+训练同源 delta 变换。不要沿用旧 50 Hz 的 `pbench_sim_v2` 统计量。
+
+评测 checkpoint 使用 run 下 `checkpoints/global_step_N/hf_ckpt`，准备合同保留在 run 根。
+Worker 校验统计与映射指纹，使用模型自身反变换输出绝对弧度动作，
+固定 30 Hz、chunk 50，推理 batch 仅支持 1；并行 trial 可共享同一 Worker。
+旧真机 checkpoint 缺少仿真合同会被拒绝，不能借用真机 Provider 的归一化动作合同。
+
+Worker/trial 异常时保存 `incomplete_summary.json`；新 run 同时保存不完整
+`summary.json`，不写正式成绩。失败的恢复尝试保留原有摘要。

@@ -448,8 +448,8 @@ def test_openpi_worker_declares_tic_tac_toe_single_dataset(tmp_path: Path) -> No
 @pytest.mark.parametrize(
     "config_name",
     (
-        "pi05_pbench_so101_joint_full",
-        "pi05_pbench_so101_joint_toaster_full",
+        "pi0_so101_train_joint_full",
+        "pi05_so101_train_joint_full",
     ),
 )
 def test_openpi_worker_declares_pbench_training_task(

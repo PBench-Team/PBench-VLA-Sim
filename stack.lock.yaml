@@ -40,4 +40,4 @@ contracts:
 benchmarks:
   pbench_v1:
     rules_source_sha256: a4af0e7824d3ac05d59f7fd08290edd1c805a5e90859545ee34b2566660ec821
-    layout_template_sha256: f97733912001372a10b85f3dc2f7e73ea63b117118e9523c1b04bc1165ac425b
+    layout_template_sha256: 07fc746c58a1275d24481dade0ec1a7853c76dc42fc73f09f88627cf82991b20

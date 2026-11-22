@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import io
-import json
 import os
 import time
 from contextlib import nullcontext
@@ -127,31 +126,25 @@ def _decode_image(value: bytes, role: str) -> Image.Image:
 
 
 def _training_data(cfg, task: str) -> dict:
-    paths = [Path(str(value)).expanduser().resolve() for value in cfg.data.params.train_datasets.train_path]
-    datasets = []
-    for path in paths:
-        files = sorted(path.rglob("*.json"))
-        if not files:
-            raise FileNotFoundError(f"XR0 training annotations are missing: {path}")
-        sample = json.loads(files[0].read_text(encoding="utf-8"))
-        source = Path(str((sample.get("metadata") or {}).get("source_dataset") or ""))
-        if not source.name:
-            raise ValueError(f"XR0 annotation has no source_dataset: {files[0]}")
-        datasets.append(
-            {
-                "name": source.name,
-                "weight": float(len(files)),
-                "robot_type": "sim_so101",
-            }
-        )
-    total = sum(item["weight"] for item in datasets)
-    for item in datasets:
-        item["weight"] /= total
-    return {
-        "task": task,
-        "data_mix": "+".join(item["name"] for item in datasets),
-        "datasets": datasets,
-    }
+    contract = dict(cfg.data.params.train_datasets.get("training_contract") or {})
+    if contract.get("schema") != "xr0-so101-sim-training-v1":
+        raise ValueError("XR0 checkpoint requires training_contract=xr0-so101-sim-training-v1; migrate legacy configs explicitly")
+    if contract.get("robot_type") != "sim_so101" or contract.get("joint_unit") != "radian" or contract.get("gripper_unit") != "radian":
+        raise ValueError("XR0 simulation checkpoint must use sim_so101 joint/gripper radians")
+    if contract.get("coordinate_frame") != "robot_base":
+        raise ValueError("XR0 simulation checkpoint must use robot_base EEF poses")
+    hz = validate_control_hz(
+        cfg.data.params.train_datasets.get("control_hz"),
+        context="Xiaomi simulation training config control_hz",
+    )
+    if contract.get("control_hz") != hz:
+        raise ValueError("XR0 training contract and data control_hz disagree")
+    datasets = contract.get("datasets") or []
+    if not datasets or any(not row.get("name") or not np.isfinite(row.get("weight", -1)) or row.get("weight", -1) <= 0 for row in datasets):
+        raise ValueError("XR0 training_contract requires positive dataset weights")
+    if not np.isclose(sum(row["weight"] for row in datasets), 1.0):
+        raise ValueError("XR0 training_contract dataset weights must sum to one")
+    return {"task": task, "data_mix": "+".join(row["name"] for row in datasets), "datasets": datasets}
 
 
 class XiaomiWorkerAdapter:
@@ -205,18 +198,14 @@ class XiaomiWorkerAdapter:
             CHUNK_SIZE,
         )
         dataset_config = cfg.data.params.train_datasets
+        training_data = _training_data(cfg, self.training_task)
         control_hz = validate_control_hz(
-            getattr(
-                dataset_config,
-                "control_hz",
-                getattr(
-                    dataset_config,
-                    "dataset_fps",
-                    getattr(dataset_config, "fps", 25),
-                ),
-            ),
+            dataset_config.get("control_hz"),
             context="Xiaomi simulation training config control_hz",
         )
+        stats = np.asarray(std)
+        if not np.isfinite(mean).all() or not np.isfinite(stats).all() or (stats < 0).any():
+            raise ValueError("XR0 mean/std must be finite and std non-negative")
 
         model = MIMODEL.build(model_config).to(torch.bfloat16)
         checkpoint = torch.load(weights_path, map_location="cpu", weights_only=False)["module"]
@@ -288,7 +277,7 @@ class XiaomiWorkerAdapter:
                 "inference_seed": True,
                 "multiplex_sessions": True,
             },
-            "training_data": _training_data(cfg, self.training_task),
+            "training_data": training_data,
             "model_metadata": {
                 "control_mode": self.control_mode,
                 "model_action_shape": [CHUNK_SIZE, MODEL_DIM],

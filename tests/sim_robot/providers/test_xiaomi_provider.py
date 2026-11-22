@@ -5,7 +5,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
 from so101_sim_robot.providers.xiaomi.spec import XiaomiPlugin
 from so101_sim_robot.providers.xiaomi.worker import (
     CHUNK_SIZE,
@@ -55,6 +54,8 @@ def test_xiaomi_validates_directory_checkpoint_and_launch(tmp_path: Path, mode: 
     assert launch.env["QWEN3_VL_MODEL"] == str((tmp_path / "qwen").resolve())
     assert launch.argv[launch.argv.index("--control-mode") + 1] == mode
     assert launch.argv[-1] == "--use-bf16"
+    assert launch.env["MIBOT_VLM_PATH"] == str((tmp_path / "qwen").resolve())
+    assert launch.env["PYTHONPATH"] == str(tmp_path.resolve())
 
 
 def test_xiaomi_rejects_invalid_mode_and_incomplete_checkpoint(tmp_path: Path) -> None:
@@ -130,3 +131,38 @@ def test_xiaomi_adapter_is_session_stateless() -> None:
         "episode_id": "episode-2",
         "reset": True,
     }
+
+
+def test_xiaomi_metadata_survives_removal_of_training_files():
+    from types import SimpleNamespace
+
+    from so101_sim_robot.providers.xiaomi.worker import _training_data
+    contract = {
+        "schema": "xr0-so101-sim-training-v1", "robot_type": "sim_so101",
+        "joint_unit": "radian", "gripper_unit": "radian", "coordinate_frame": "robot_base",
+        "control_hz": 30,
+        "datasets": [{"name": "desk01", "robot_type": "sim_so101", "weight": 1.0}],
+    }
+    cfg = SimpleNamespace(data=SimpleNamespace(params=SimpleNamespace(train_datasets={
+        "train_path": ["/nonexistent/training/json"], "training_contract": contract, "control_hz": 30,
+    })))
+    assert _training_data(cfg, "pbench_v1")["data_mix"] == "desk01"
+    cfg.data.params.train_datasets["control_hz"] = 25
+    with pytest.raises(ValueError, match="disagree"):
+        _training_data(cfg, "pbench_v1")
+    del cfg.data.params.train_datasets["control_hz"]
+    with pytest.raises(ValueError, match="control_hz"):
+        _training_data(cfg, "pbench_v1")
+    cfg.data.params.train_datasets["control_hz"] = 30
+    contract["joint_unit"] = "normalized_-100_100"
+    with pytest.raises(ValueError, match="radians"):
+        _training_data(cfg, "pbench_v1")
+
+
+def test_xiaomi_rejects_legacy_config_without_explicit_contract():
+    from types import SimpleNamespace
+
+    from so101_sim_robot.providers.xiaomi.worker import _training_data
+    cfg = SimpleNamespace(data=SimpleNamespace(params=SimpleNamespace(train_datasets={})))
+    with pytest.raises(ValueError, match="training_contract"):
+        _training_data(cfg, "pbench_v1")

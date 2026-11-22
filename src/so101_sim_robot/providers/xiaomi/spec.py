@@ -94,6 +94,8 @@ class XiaomiPlugin:
             {
                 "PYTHONUNBUFFERED": "1",
                 "QWEN3_VL_MODEL": options["qwen_model_path"],
+                "MIBOT_VLM_PATH": options["qwen_model_path"],
+                "PYTHONPATH": config["project_root"],
                 "MPLCONFIGDIR": "/tmp/so101-xiaomi-matplotlib",
             }
         )

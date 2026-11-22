@@ -1,7 +1,7 @@
 # 环境配置
 
 项目使用多个独立 Python 环境：本项目的 uv 环境负责 MuJoCo 仿真、采集和闭环 Runner；
-`starVLA` 的 conda 环境负责训练和 StarVLA Worker。两者通过 Provider IPC 通信。
+`starVLA` 的模型专属环境负责训练和 StarVLA Worker。两者通过 Provider IPC 通信。
 
 ## 路径变量
 
@@ -17,7 +17,7 @@ export RUN_ROOT_DIR="$SO101_WORKSPACE_ROOT/artifacts/checkpoints"
 
 ```bash
 export SO101_PROJECT_ROOT=/work/pengkun/so101-vla-migration/so101-vla-project
-export STARVLA_ROOT=/work/pengkun/starVLA
+export STARVLA_ROOT=/work/pengkun/so101-vla-migration/starVLA
 export DATA_ROOT_DIR=/work/pengkun/so101-vla-migration/artifacts/datasets
 export RUN_ROOT_DIR=/work/pengkun/so101-vla-migration/artifacts/checkpoints
 ```
@@ -45,31 +45,23 @@ MUJOCO_GL=egl uv run python -m tasks.desk01_v2 collect --help
 
 ## 训练环境
 
-StarVLA 继续使用 Python 3.10 conda 环境。首次配置时在模型框架仓执行其安装步骤：
+StarVLA 仿真副本使用 Python 3.10 的本地 `.venv`，依赖只读复用原模型 Conda 环境。
+该副本仅保留本仿真四任务的三相机关节训练，入口与恢复来源见 StarVLA 根目录说明。
+不要在共享 Conda 环境重新执行 editable 安装，以免切换其他任务的源码入口。
 
 ```bash
 cd "$STARVLA_ROOT"
-conda activate starVLA
-pip install -e .
+.venv/bin/python examples/so101_sim_qwenpi_v3/tools/preflight.py
+.venv/bin/python examples/so101_sim_qwenpi_v3/tools/preflight.py --smoke
 ```
 
-基座模型和 checkpoint 不进入任何 Git 仓库。默认可继续放在 StarVLA 的本机
-`playground/` 下，也可以通过 `BASE_VLM` 与 `RUN_ROOT_DIR` 指向统一产物目录。
-
-```bash
-cd "$STARVLA_ROOT"
-export BASE_VLM=/path/to/artifacts/pretrained/Qwen3.5-0.8B
-export DESK01_V2_RECIPE=replace_with_recipe_directory
-export DESK01_V2_LAUNCHER=replace_with_launcher_name
-CUDA_VISIBLE_DEVICES=0,1 \
-  "examples/$DESK01_V2_RECIPE/train_files/$DESK01_V2_LAUNCHER"
-```
-
-训练脚本会进入 `STARVLA_ROOT` 后调用框架入口；配置、DeepSpeed 文件和实验说明也保留在
-StarVLA 的对应 `examples/` 目录。
+四个定版训练数据集位于工作区 `artifacts/datasets/train/`；训练 launcher 默认使用该根目录，
+若已设置全局 `DATA_ROOT_DIR`，须将其改为该目录。具体训练命令与单任务选择见
+`examples/so101_sim_qwenpi_v3/README.md`，资源与后台运行约束见 `examples/TRAINING_RULES.md`。
+基座权重通过本机链接读取，checkpoint 写入 `artifacts/checkpoints/starvla/`，不进入 Git 或同步。
 
 ## 闭环评测
 
 默认入口由本项目环境中的 `so101-sim-robot` Runner 启动模型 Worker。StarVLA Worker 使用
-StarVLA conda Python，通过私有 Unix socket 与 Runner 通信；无需单独启动端口或 Gateway。
+StarVLA 副本的 `.venv/bin/python`，通过私有 Unix socket 与 Runner 通信；无需单独启动端口或 Gateway。
 部署配置与完整命令见 [`03-sim-evaluation.md`](03-sim-evaluation.md)。

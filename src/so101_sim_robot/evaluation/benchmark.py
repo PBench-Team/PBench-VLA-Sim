@@ -12,6 +12,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
 
+from tasks.common.scene_base import CONTACT_PHYSICS_VERSION
+
 from so101_sim_robot.evaluation.session import (
     build_provenance,
     checkpoint_output_parts,
@@ -33,7 +35,6 @@ from so101_sim_robot.providers.registry import load_provider
 from so101_sim_robot.runtime.broker import InferenceBroker
 from so101_sim_robot.runtime.supervisor import WorkerSupervisor
 from so101_sim_robot.simulation.video import VIDEO_CONTRACT
-from tasks.common.scene_base import CONTACT_PHYSICS_VERSION
 
 RUN_SCHEMA = "so101-pbench-run-v1"
 PLAN_SCHEMA = "so101-pbench-plan-v1"
@@ -295,6 +296,7 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
         if output_dir.exists() and any(output_dir.iterdir()):
             raise FileExistsError(f"output directory is not empty: {output_dir}")
         output_dir.mkdir(parents=True, exist_ok=True)
+        results_path.touch()
     else:
         if not config_path.is_file() or not plan_path.is_file():
             raise FileNotFoundError(
@@ -513,6 +515,25 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
         )
         print(json.dumps(summary["selected_score"], indent=2), flush=True)
         return output_dir
+    except BaseException as error:
+        rows = _latest_results(results_path)
+        incomplete = {
+            "schema": "so101-pbench-incomplete-summary-v1",
+            "status": "incomplete",
+            "provider_id": args.provider,
+            "checkpoint": str(prepared.checkpoint),
+            "error": f"{type(error).__name__}: {error}",
+            "official_score": None,
+            "full_suite_completed": False,
+            "completed_trials": [
+                key for key, value in rows.items() if value.get("status") == "completed"
+            ],
+            "results_path": str(results_path),
+        }
+        write_json_atomic(output_dir / "incomplete_summary.json", incomplete)
+        if not (output_dir / "summary.json").exists():
+            write_json_atomic(output_dir / "summary.json", incomplete)
+        raise
     finally:
         if broker is not None:
             broker.close()
