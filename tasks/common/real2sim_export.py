@@ -1,8 +1,7 @@
 """Export frozen real2sim drives as a LeRobot v2.1 dataset (three cameras, ``so101-sim-policy-v1`` contract).
 
-The microwave and toaster datasets are not collected by scripted experts.  They replay the real datasets
-(``artifacts/tasks/<task>/real2sim/``); stage ``06_freeze`` writes one drive per real episode (levels
-A / B1 / B2 / B3).  For every drive this exporter:
+The microwave and toaster datasets replay frozen 30 Hz joint targets bundled under
+``tasks/<task>/data/real2sim_drives/``.  For every drive this exporter:
 1. replays it with the task's ``tasks.<task>.real2sim.replay``;
 2. requires that the arm trajectory equals the frozen stage replay bit for bit and that the task succeeds,
    otherwise the episode is rejected (``trials.jsonl``) and not written;
@@ -16,9 +15,8 @@ Workers write shards; the merge numbers the episodes by real episode index, rewr
 
 The task modules own the entry point and pass themselves in (``tasks/common`` names no task):
 
-    PYTHONPATH=. OMP_NUM_THREADS=1 .venv/bin/python -m tasks.microwave.real2sim \\
-        --drives ../artifacts/tasks/microwave/real2sim/06_freeze \\
-        --out ../artifacts/datasets/sim/microwave/<YYYYMMDDHHmm>_real2sim_v8 --workers 16 --gpu 3
+    MUJOCO_GL=egl uv run --no-sync python -m tasks.microwave.real2sim \\
+        --output-dir ./datasets/microwave --workers 8 --egl-device 0
 """
 
 from __future__ import annotations
@@ -32,6 +30,7 @@ import shutil
 import subprocess
 import time
 from collections import Counter
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -172,12 +171,24 @@ def _jsonl(p: Path) -> list[dict[str, Any]]:
     return [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
 
 
-def merge(module: str, shards: list[Path], out: Path, drives: Path, save_preview: bool) -> dict[str, Any]:
+def merge(
+    module: str,
+    shards: list[Path],
+    out: Path,
+    drives: Path,
+    save_preview: bool,
+    *,
+    expected_episodes: int | None = None,
+    wall_s: float | None = None,
+    copy_shards: bool = False,
+    manifest_output_dir: Path | None = None,
+) -> dict[str, Any]:
     import pyarrow as pa
     import pyarrow.parquet as pq
 
     from tasks.common.recorder import VIDEO_KEYS, validate_episode_files
 
+    transfer = shutil.copy2 if copy_shards else shutil.move
     order = _task_module(module).task_order()
     eps, rejected = [], []
     for sd in shards:
@@ -192,6 +203,8 @@ def merge(module: str, shards: list[Path], out: Path, drives: Path, save_preview
             i = e["episode_index"]
             eps.append({"shard": sd, "old": i, "length": e["length"], "task": e["tasks"][0], "stats": stats[i],
                         "trial": tri[i]})
+    if expected_episodes is not None and len(eps) != expected_episodes:
+        raise RuntimeError(f"merged {len(eps)}/{expected_episodes} episodes")
     eps.sort(key=lambda e: e["trial"]["trial"]["real_episode"])
     for sub in ("data/chunk-000", "meta/expert_traces", *(f"videos/chunk-000/{k}" for k in VIDEO_KEYS)):
         (out / sub).mkdir(parents=True, exist_ok=True)
@@ -213,9 +226,12 @@ def merge(module: str, shards: list[Path], out: Path, drives: Path, save_preview
         sums = {}
         for k in keys:
             dst = out / "videos/chunk-000" / k / f"{new_name}.mp4"
-            shutil.move(str(sd / "videos/chunk-000" / k / f"{old_name}.mp4"), dst)
+            transfer(str(sd / "videos/chunk-000" / k / f"{old_name}.mp4"), dst)
             sums[k] = hashlib.sha256(dst.read_bytes()).hexdigest()
-        shutil.move(str(sd / "meta/expert_traces" / f"{old_name}.json"), out / "meta/expert_traces" / f"{new_name}.json")
+        transfer(
+            str(sd / "meta/expert_traces" / f"{old_name}.json"),
+            out / "meta/expert_traces" / f"{new_name}.json",
+        )
         st = dict(e["stats"])
         for name, vals in cols.items():
             st[name] = _vec_stats(np.asarray(vals)[:, None])
@@ -249,56 +265,188 @@ def merge(module: str, shards: list[Path], out: Path, drives: Path, save_preview
     from tasks.common.cadence import DEFAULT_CADENCE
 
     manifest = {
-        "schema": SCHEMA, "task_module": module, "drives": str(drives.resolve()), "output_dir": str(out.resolve()),
+        "schema": SCHEMA,
+        "task_module": module,
+        "drives": str(drives.resolve()),
+        "output_dir": str((manifest_output_dir or out).resolve()),
         "recording_mode": RECORDING_MODE, "observation_action_alignment": OBSERVATION_ACTION_ALIGNMENT,
         "dataset_fps": FPS, "cadence": str(DEFAULT_CADENCE), "save_preview": save_preview,
-        "episode_order": "real_episode", "episodes": len(eps), "frames": offset,
+        "episode_order": "real_episode", "episodes": len(eps), "saved_episodes": len(eps),
+        "expected_episodes": expected_episodes if expected_episodes is not None else len(eps),
+        "frames": offset,
         "levels": dict(levels), "per_task": {str(order.index(t)): c for t, c in sorted(per_task.items(),
                                                                                     key=lambda x: order.index(x[0]))},
         "rejected": [{"clip": r["trial"].get("clip"), "reason": r.get("reject_reason")} for r in rejected],
+        "automatic_checks_passed": not rejected and (expected_episodes is None or len(eps) == expected_episodes),
         "code": {"so101_vla_project_git": rev, "dirty": dirty},
         "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
+    if wall_s is not None:
+        manifest["wall_s"] = wall_s
     (meta_dir / "collection_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
     return manifest
 
 
-def main(module: str, argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(description=f"real2sim export ({module})")
-    ap.add_argument("--drives", type=Path, required=True, help="06_freeze dir (drives/*.npz)")
-    ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--gpu", default="0", help="EGL device index")
-    ap.add_argument("--clips", nargs="*", help="subset (smoke test)")
-    ap.add_argument("--no-preview", action="store_true")
-    a = ap.parse_args(argv)
-    if a.out.exists() and any(a.out.iterdir()):
-        raise SystemExit(f"{a.out} is not empty")
-    os.environ["MUJOCO_GL"] = "egl"
-    os.environ["MUJOCO_EGL_DEVICE_ID"] = str(a.gpu)
-    paths = sorted((a.drives / "drives").glob("*.npz"))
-    if a.clips:
-        paths = [p for p in paths if p.stem in set(a.clips)]
+def _resolve_drive_dir(drives: Path) -> Path:
+    drive_dir = drives / "drives" if (drives / "drives").is_dir() else drives
+    if not drive_dir.is_dir() or not any(drive_dir.glob("*.npz")):
+        raise FileNotFoundError(f"no *.npz drives found under {drives}")
+    return drive_dir
+
+
+def export_dataset(
+    module: str,
+    drives: Path,
+    output_dir: Path,
+    *,
+    work_dir: Path | None = None,
+    workers: int = 8,
+    egl_device: int | None = None,
+    clips: Sequence[str] | None = None,
+    save_preview: bool = True,
+    keep_work: bool = False,
+) -> dict[str, Any]:
+    if workers <= 0:
+        raise ValueError("workers must be positive")
+    if egl_device is not None and egl_device < 0:
+        raise ValueError("egl_device must be non-negative")
+    output_dir = Path(output_dir).resolve()
+    drives = Path(drives).resolve()
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise FileExistsError(f"output already exists: {output_dir}")
+    used_default_work = work_dir is None
+    work = (
+        output_dir.parent / ".work" / output_dir.name
+        if used_default_work
+        else Path(work_dir).resolve()
+    )
+    if work == output_dir or output_dir in work.parents or work in output_dir.parents:
+        raise ValueError("output_dir and work_dir must not overlap")
+    if work.exists():
+        raise FileExistsError(f"work directory already exists: {work}")
+
+    drive_dir = _resolve_drive_dir(drives)
+    paths = sorted(drive_dir.glob("*.npz"))
+    if clips:
+        wanted = set(clips)
+        paths = [p for p in paths if p.stem in wanted]
+    if not paths:
+        raise FileNotFoundError(f"no matching *.npz drives under {drive_dir}")
+
     metas = [(json.loads(str(np.load(p)["meta"])), p) for p in paths]
     metas.sort(key=lambda mp: mp[0]["real_episode"])
     jobs = [(i, str(p)) for i, (_, p) in enumerate(metas)]
-    work = a.out.parent / f".{a.out.name}_export_work"
-    if work.exists():
-        shutil.rmtree(work)
     work.mkdir(parents=True)
-    n = max(1, min(a.workers, len(jobs)))
+    n = max(1, min(workers, len(jobs)))
     # longest first spreads the load: give every shard a mix by dealing round-robin over sorted lengths
     by_len = sorted(jobs, key=lambda j: -len(np.load(j[1])["q30"]))
     shard_jobs = [by_len[k::n] for k in range(n)]
     shard_dirs = [work / f"shard_{k:02d}" for k in range(n)]
     t0 = time.time()
-    # spawn: the task module imported mujoco before MUJOCO_GL was set; fresh workers pick up EGL
-    with ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn")) as ex:
-        results = [r for rs in ex.map(_shard, [(module, str(sd), sj, not a.no_preview)
-                                                for sd, sj in zip(shard_dirs, shard_jobs)]) for r in rs]
+
+    prev_gl = os.environ.get("MUJOCO_GL")
+    prev_egl = os.environ.get("MUJOCO_EGL_DEVICE_ID")
+    os.environ["MUJOCO_GL"] = "egl"
+    if egl_device is not None:
+        os.environ["MUJOCO_EGL_DEVICE_ID"] = str(egl_device)
+    try:
+        # spawn: the task module imported mujoco before MUJOCO_GL was set; fresh workers pick up EGL
+        with ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn")) as ex:
+            results = [
+                r
+                for rs in ex.map(
+                    _shard,
+                    [(module, str(sd), sj, save_preview) for sd, sj in zip(shard_dirs, shard_jobs)],
+                )
+                for r in rs
+            ]
+    finally:
+        if prev_gl is None:
+            os.environ.pop("MUJOCO_GL", None)
+        else:
+            os.environ["MUJOCO_GL"] = prev_gl
+        if prev_egl is None:
+            os.environ.pop("MUJOCO_EGL_DEVICE_ID", None)
+        else:
+            os.environ["MUJOCO_EGL_DEVICE_ID"] = prev_egl
+
     bad = [r for r in results if not r["written"]]
-    man = merge(module, shard_dirs, a.out, a.drives, not a.no_preview)
-    shutil.rmtree(work)
-    print(json.dumps({"episodes": man["episodes"], "frames": man["frames"], "levels": man["levels"],
-                      "rejected": bad, "wall_s": round(time.time() - t0)}), flush=True)
+    if bad:
+        (work / "export_failure.json").write_text(
+            json.dumps({"rejected": bad, "total": len(jobs)}, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        raise RuntimeError(f"real2sim export rejected {len(bad)}/{len(jobs)} episodes; work retained at {work}")
+    staged = work / "_merged"
+    man = merge(
+        module,
+        shard_dirs,
+        staged,
+        drives,
+        save_preview,
+        expected_episodes=len(jobs),
+        wall_s=round(time.time() - t0, 1),
+        copy_shards=keep_work,
+        manifest_output_dir=output_dir,
+    )
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    if output_dir.exists():
+        output_dir.rmdir()
+    try:
+        staged.rename(output_dir)
+    except OSError:
+        shutil.move(str(staged), str(output_dir))
+    if not keep_work:
+        shutil.rmtree(work)
+        if used_default_work and work.parent.exists() and not any(work.parent.iterdir()):
+            work.parent.rmdir()
+    return man
+
+
+def _build_parser(module: str) -> argparse.ArgumentParser:
+    default_drives = getattr(_task_module(module), "DEFAULT_DRIVES_DIR", None)
+    ap = argparse.ArgumentParser(description=f"real2sim export ({module})")
+    ap.add_argument("--output-dir", type=Path, required=True)
+    ap.add_argument(
+        "--drives",
+        type=Path,
+        default=default_drives,
+        required=default_drives is None,
+        help="directory containing *.npz drives (default: bundled drives)",
+    )
+    ap.add_argument("--work-dir", type=Path, help="temporary shard directory")
+    ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--egl-device", type=int, help="EGL device index")
+    ap.add_argument("--clips", nargs="*", help="subset (smoke test)")
+    ap.add_argument("--no-preview", action="store_true")
+    ap.add_argument("--keep-work", action="store_true")
+    return ap
+
+
+def main(module: str, argv: list[str] | None = None) -> None:
+    a = _build_parser(module).parse_args(argv)
+    man = export_dataset(
+        module,
+        a.drives,
+        a.output_dir,
+        work_dir=a.work_dir,
+        workers=a.workers,
+        egl_device=a.egl_device,
+        clips=a.clips,
+        save_preview=not a.no_preview,
+        keep_work=a.keep_work,
+    )
+    print(
+        json.dumps(
+            {
+                "episodes": man["episodes"],
+                "frames": man["frames"],
+                "levels": man["levels"],
+                "rejected": man["rejected"],
+                "wall_s": man.get("wall_s"),
+                "automatic_checks_passed": man["automatic_checks_passed"],
+            }
+        ),
+        flush=True,
+    )
 

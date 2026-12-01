@@ -562,16 +562,24 @@ def collect_all(
     staging_root: Path | None = None,
     workers: int = 1,
     no_preview_videos: bool = False,
+    keep_work: bool = False,
 ) -> dict[str, Any]:
     """Collect all nine D1-D5 tasks and merge them into one dataset."""
     if workers <= 0:
         raise ValueError("workers must be positive")
     output_root = output_root.resolve()
+    used_default_staging = staging_root is None
     staging_root = (
-        output_root.parent / f".{output_root.name}_task_shards"
-        if staging_root is None
+        output_root.parent / ".work" / output_root.name
+        if used_default_staging
         else Path(staging_root).resolve()
     )
+    if (
+        output_root == staging_root
+        or output_root in staging_root.parents
+        or staging_root in output_root.parents
+    ):
+        raise ValueError("output_dir and work_dir must not overlap")
     if output_root.exists() or staging_root.exists():
         raise FileExistsError(
             f"output or task staging directory already exists: {output_root}"
@@ -718,6 +726,14 @@ def collect_all(
     (output_root / "meta" / "collection_summary.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False) + "\n"
     )
+    if not keep_work:
+        shutil.rmtree(staging_root)
+        if (
+            used_default_staging
+            and staging_root.parent.exists()
+            and not any(staging_root.parent.iterdir())
+        ):
+            staging_root.parent.rmdir()
     return summary
 
 

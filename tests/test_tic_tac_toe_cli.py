@@ -17,19 +17,3 @@ def test_collection_cli_has_no_scene_version_or_preview_switch() -> None:
     assert not hasattr(args, "preview_every")
     assert not hasattr(args, "selection")
     assert args.output_dir == Path("out")
-
-
-def test_collect_all_cli_defaults_to_four_parallel_shards() -> None:
-    args = _build_parser().parse_args(
-        [
-            "collect-all",
-            "--output-dir",
-            "dataset",
-            "--shard-root",
-            "shards",
-        ]
-    )
-    assert args.output_dir == Path("dataset")
-    assert args.shard_root == Path("shards")
-    assert args.num_shards == 4
-    assert args.workers == 4

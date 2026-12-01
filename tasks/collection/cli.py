@@ -18,32 +18,38 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     collect = commands.add_parser(
         "collect",
-        help="collect selected production datasets through one entry point",
+        help="collect or export selected simulation datasets through one entry point",
     )
     collect.add_argument(
-        "--output-root",
+        "--output-dir",
         type=Path,
         required=True,
-        help="root containing desk01 and tic_tac_toe",
+        help="root directory containing desk01, tic_tac_toe, microwave, toaster_v2",
     )
     collect.add_argument(
-        "--work-root",
+        "--work-dir",
         type=Path,
-        help="temporary shard/evidence root (defaults beside output-root)",
+        help="temporary shard directory (defaults to <output-dir>/.work)",
     )
     collect.add_argument(
         "--task",
         action="append",
         choices=TASK_NAMES,
-        help="task family to collect; repeat as needed (default: both)",
+        help="task family to generate; repeat as needed (default: all four)",
     )
     collect.add_argument(
-        "--max-workers",
+        "--workers",
         type=int,
-        default=10,
-        help="per-task worker cap (default: 10); desk01 caps at 9, tic_tac_toe at 4",
+        default=8,
+        help="per-task worker count (default: 8); desk01 caps at 9, tic_tac_toe at 4",
     )
-    collect.add_argument("--no-preview-videos", action="store_true")
+    collect.add_argument("--egl-device", type=int, help="EGL device index")
+    collect.add_argument(
+        "--no-preview",
+        action="store_true",
+        help="skip preview videos where supported (desk01, microwave, toaster_v2)",
+    )
+    collect.add_argument("--keep-work", action="store_true")
     collect.add_argument(
         "--dry-run",
         action="store_true",
@@ -56,11 +62,13 @@ def main() -> None:
     args = _parser().parse_args()
     try:
         report = collect_datasets(
-            args.output_root,
+            args.output_dir,
             tasks=args.task,
-            work_root=args.work_root,
-            max_workers=args.max_workers,
-            save_preview=not args.no_preview_videos,
+            work_dir=args.work_dir,
+            workers=args.workers,
+            egl_device=args.egl_device,
+            save_preview=not args.no_preview,
+            keep_work=args.keep_work,
             dry_run=args.dry_run,
         )
     except CollectionRunError as error:

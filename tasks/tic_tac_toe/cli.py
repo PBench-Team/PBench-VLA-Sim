@@ -23,23 +23,6 @@ def _build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--num-shards", type=int, default=1)
     collect.add_argument("--limit", type=int)
     collect.add_argument("--overwrite", action="store_true")
-    collect_all = commands.add_parser(
-        "collect-all", help="collect production shards in parallel and merge them"
-    )
-    collect_all.add_argument("--output-dir", type=Path, required=True)
-    collect_all.add_argument("--shard-root", type=Path, required=True)
-    collect_all.add_argument(
-        "--split-manifest",
-        type=Path,
-        default=Path("tasks/tic_tac_toe/data/v1_split_seed42.json"),
-    )
-    collect_all.add_argument("--max-grasp-attempts", type=int, default=6)
-    collect_all.add_argument("--num-shards", type=int, default=4)
-    collect_all.add_argument("--workers", type=int, default=4)
-    merge = commands.add_parser("merge", help="merge completed production shards")
-    merge.add_argument("--shard", type=Path, action="append", required=True)
-    merge.add_argument("--output-dir", type=Path, required=True)
-    merge.add_argument("--expected-episodes", type=int, default=150)
     return parser
 
 
@@ -67,27 +50,6 @@ def main() -> None:
                 limit=args.limit,
                 overwrite=args.overwrite,
             )
-        )
-        print(json.dumps(manifest, ensure_ascii=False, indent=2))
-    elif args.command == "collect-all":
-        from tasks.tic_tac_toe.expert.runner import collect_all_shards
-
-        report = collect_all_shards(
-            args.output_dir,
-            args.shard_root,
-            split_manifest=args.split_manifest,
-            max_grasp_attempts=args.max_grasp_attempts,
-            num_shards=args.num_shards,
-            workers=args.workers,
-        )
-        print(json.dumps(report, ensure_ascii=False, indent=2))
-    elif args.command == "merge":
-        from tasks.tic_tac_toe.expert.merge import merge_shards
-
-        manifest = merge_shards(
-            args.shard,
-            args.output_dir,
-            expected_episodes=args.expected_episodes,
         )
         print(json.dumps(manifest, ensure_ascii=False, indent=2))
 

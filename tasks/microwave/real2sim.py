@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import mujoco
@@ -27,6 +28,7 @@ from tasks.microwave.config import sample_episode_config
 from tasks.microwave.environment import make_env
 from tasks.microwave.success import evaluate_task
 
+DEFAULT_DRIVES_DIR = Path(__file__).resolve().parent / "data" / "real2sim_drives"
 INIT_FIELDS = ("door_angle_rad", "drawer_extension_m", "lever_angle_rad")
 
 
@@ -94,7 +96,7 @@ def task_order() -> list[str]:
     return [t.instruction for t in sorted(TASKS, key=lambda t: t.task_index)]
 
 
-__all__ = ["make_episode_env", "replay", "task_order"]
+__all__ = ["DEFAULT_DRIVES_DIR", "make_episode_env", "replay", "task_order"]
 
 
 if __name__ == "__main__":

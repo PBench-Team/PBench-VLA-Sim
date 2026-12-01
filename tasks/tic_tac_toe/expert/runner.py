@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,12 +54,13 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
 
 def collect_all_shards(
     output_dir: Path,
-    shard_root: Path,
+    shard_root: Path | None = None,
     *,
     split_manifest: Path,
     max_grasp_attempts: int = 6,
     num_shards: int = DEFAULT_NUM_SHARDS,
     workers: int = DEFAULT_WORKERS,
+    keep_work: bool = False,
 ) -> dict[str, Any]:
     """Collect production shards in parallel, then merge and validate them."""
     if num_shards < 2:
@@ -66,7 +68,18 @@ def collect_all_shards(
     if workers <= 0:
         raise ValueError("workers must be positive")
     output_dir = Path(output_dir).resolve()
-    shard_root = Path(shard_root).resolve()
+    used_default_shard_root = shard_root is None
+    shard_root = (
+        output_dir.parent / ".work" / output_dir.name
+        if used_default_shard_root
+        else Path(shard_root).resolve()
+    )
+    if (
+        output_dir == shard_root
+        or output_dir in shard_root.parents
+        or shard_root in output_dir.parents
+    ):
+        raise ValueError("output_dir and work_dir must not overlap")
     split_manifest = Path(split_manifest).resolve()
     if output_dir.exists():
         raise FileExistsError(f"output already exists: {output_dir}")
@@ -141,12 +154,25 @@ def collect_all_shards(
         shards_passed
         and report.get("merge", {}).get("automatic_checks_passed") is True
     )
-    _write_json(shard_root / "parallel_collection_report.json", report)
     if not report["automatic_checks_passed"]:
+        _write_json(shard_root / "parallel_collection_report.json", report)
         raise RuntimeError(
             "tic-tac-toe parallel collection failed; "
             f"evidence retained at {shard_root}"
         )
+    meta_dir = output_dir / "meta"
+    meta_dir.mkdir(parents=True, exist_ok=True)
+    _write_json(meta_dir / "collection_summary.json", report)
+    if keep_work:
+        _write_json(shard_root / "parallel_collection_report.json", report)
+    else:
+        shutil.rmtree(shard_root)
+        if (
+            used_default_shard_root
+            and shard_root.parent.exists()
+            and not any(shard_root.parent.iterdir())
+        ):
+            shard_root.parent.rmdir()
     return report
 
 

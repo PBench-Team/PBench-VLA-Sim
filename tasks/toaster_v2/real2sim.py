@@ -16,6 +16,7 @@ samples are taken there: observation = state before the tick, action = the pendi
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import mujoco
@@ -29,6 +30,7 @@ from tasks.toaster_v2.instance import instance_from_profile
 from tasks.toaster_v2.layout import scene_for_layout
 from tasks.toaster_v2.success import capture_task_state, evaluate_task
 
+DEFAULT_DRIVES_DIR = Path(__file__).resolve().parent / "data" / "real2sim_drives"
 SETTLE_TICKS = 15          # 0.5 s at home before the task state is captured
 FINAL_SETTLE_TICKS = 36    # 1.2 s at home after the last target
 
@@ -86,7 +88,14 @@ def task_order() -> list[str]:
     return [t.instruction for t in sorted(TASKS, key=lambda t: int(t.task_id[4:]))]
 
 
-__all__ = ["FINAL_SETTLE_TICKS", "SETTLE_TICKS", "make_episode_env", "replay", "task_order"]
+__all__ = [
+    "DEFAULT_DRIVES_DIR",
+    "FINAL_SETTLE_TICKS",
+    "SETTLE_TICKS",
+    "make_episode_env",
+    "replay",
+    "task_order",
+]
 
 
 if __name__ == "__main__":

@@ -63,7 +63,8 @@ def test_collect_all_shards_collects_in_parallel_then_merges(
     assert merged["output_dir"] == output_dir
     assert merged["expected_episodes"] == 6
     assert report["automatic_checks_passed"] is True
-    saved = json.loads((shard_root / "parallel_collection_report.json").read_text())
+    assert not shard_root.exists()
+    saved = json.loads((output_dir / "meta" / "collection_summary.json").read_text())
     assert saved == report
 
 
