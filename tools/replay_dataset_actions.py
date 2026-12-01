@@ -29,13 +29,13 @@ DATASET_TO_TASK = {
     "desk01": "desk01_v2",
     "microwave": "microwave",
     "tic_tac_toe": "tic_tac_toe",
-    "toaster": "toaster_v2",
+    "toaster_v2": "toaster_v2",
 }
 EXPECTED_EPISODES = {
     "desk01": 422,
     "microwave": 324,
     "tic_tac_toe": 150,
-    "toaster": 430,
+    "toaster_v2": 430,
 }
 
 
@@ -84,13 +84,10 @@ def _load_controls(path: Path, control_key: str) -> tuple[np.ndarray, int]:
     return controls, task_indices.pop()
 
 
-def _drive(
-    env: Any,
+def _clip_actions(
+    model: Any,
     actions: np.ndarray,
-    *,
-    dataset_fps: int,
-) -> dict[str, float]:
-    model, data = env.model, env.data
+) -> tuple[np.ndarray, np.ndarray, float]:
     actuators = np.asarray(
         [
             mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, name)
@@ -100,6 +97,17 @@ def _drive(
     control_range = np.asarray(model.actuator_ctrlrange[actuators], dtype=np.float64)
     clipped = np.clip(actions, control_range[:, 0], control_range[:, 1])
     maximum_clip = float(np.max(np.abs(clipped - actions), initial=0.0))
+    return actuators, clipped, maximum_clip
+
+
+def _drive(
+    env: Any,
+    actions: np.ndarray,
+    *,
+    dataset_fps: int,
+) -> dict[str, float]:
+    model, data = env.model, env.data
+    actuators, clipped, maximum_clip = _clip_actions(model, actions)
     started = perf_counter()
     for tick, target in enumerate(clipped):
         data.ctrl[actuators] = target
@@ -112,8 +120,8 @@ def _drive(
     }
 
 
-def _desk_env(metadata: Mapping[str, Any]) -> tuple[Any, dict[str, str | None]]:
-    from tasks.desk01_v2.catalog import get_scene
+def _desk_env(metadata: Mapping[str, Any]) -> tuple[Any, dict[str, str | None], str]:
+    from tasks.desk01_v2.catalog import build_instruction, get_scene
     from tasks.desk01_v2.environment import make_env
     from tasks.desk01_v2.layout import instantiate_scene
 
@@ -132,7 +140,7 @@ def _desk_env(metadata: Mapping[str, Any]) -> tuple[Any, dict[str, str | None]]:
     if actual_orientations != metadata.get("block_orientations"):
         raise ValueError("reconstructed DESK01 block orientations differ from manifest")
     targets = dict(scene["tasks"][task_index]["targets"])
-    return make_env(instance), targets
+    return make_env(instance), targets, build_instruction(scene, targets)
 
 
 def _replay_desk(
@@ -141,12 +149,12 @@ def _replay_desk(
     control_key: str,
     dataset_fps: int,
 ) -> dict[str, Any]:
-    env, targets = _desk_env(metadata)
+    env, targets, expected_instruction = _desk_env(metadata)
     try:
         actions, task_index = _load_controls(
             _episode_path(root, int(metadata["episode_index"])), control_key
         )
-        if task_index != int(metadata["task_index"]):
+        if _task_name(root, task_index) != expected_instruction:
             raise ValueError("DESK01 parquet task_index differs from manifest")
         timing = _drive(env, actions, dataset_fps=dataset_fps)
         evaluation = env.evaluate(targets)
@@ -176,6 +184,7 @@ def _replay_tic_tac_toe(
     control_key: str,
     dataset_fps: int,
 ) -> dict[str, Any]:
+    from tasks.tic_tac_toe.catalog import instruction_for
     from tasks.tic_tac_toe.environment import make_env
     from tasks.tic_tac_toe.layout import instantiate_state
 
@@ -194,7 +203,10 @@ def _replay_tic_tac_toe(
         expected_task = int(metadata["optimal_cell"]) + (
             0 if metadata["side_to_move"] == "black" else 9
         )
-        if task_index != expected_task:
+        expected_instruction = instruction_for(
+            metadata["side_to_move"], int(metadata["optimal_cell"])
+        )
+        if _task_name(root, task_index) != expected_instruction:
             raise ValueError("tic-tac-toe parquet task_index differs from manifest")
         timing = _drive(env, actions, dataset_fps=dataset_fps)
         evaluation = env.evaluate()
@@ -210,16 +222,6 @@ def _replay_tic_tac_toe(
         env.close()
 
 
-def _microwave_initial_position(config: Any, task_id: str) -> float:
-    if task_id in {"open_door", "close_door"}:
-        return float(config.initial_pose.door_angle_rad)
-    if task_id in {"pull_drawer", "push_drawer"}:
-        return float(config.initial_pose.drawer_extension_m)
-    if task_id in {"turn_knob_left_to_right", "turn_knob_right_to_left"}:
-        return float(config.initial_pose.lever_angle_rad)
-    raise ValueError(f"{task_id} has no mechanism initial position")
-
-
 def _replay_microwave(
     root: Path,
     metadata: Mapping[str, Any],
@@ -227,57 +229,38 @@ def _replay_microwave(
     dataset_fps: int,
 ) -> dict[str, Any]:
     from tasks.microwave.catalog import get_task
-    from tasks.microwave.config import MicrowaveEpisodeConfig
-    from tasks.microwave.environment import make_env
-    from tasks.microwave.success import evaluate_task
+    from tasks.microwave.real2sim import replay
 
-    config = MicrowaveEpisodeConfig.from_dict(metadata["episode_config"])
-    spec = get_task(str(metadata["task_id"]))
-    env = make_env(episode_config=config)
+    actions, task_index = _load_controls(
+        _episode_path(root, int(metadata["episode_index"])), control_key
+    )
+    spec = get_task(int(metadata["task_index"]))
+    if _task_name(root, task_index) != spec.instruction:
+        raise ValueError("microwave parquet task_index differs from manifest")
+    started = perf_counter()
+    env, result = replay(dict(metadata), actions)
+    wall = perf_counter() - started
     try:
-        actions, task_index = _load_controls(
-            _episode_path(root, int(metadata["episode_index"])), control_key
-        )
-        if task_index != int(metadata["task_index"]):
-            raise ValueError("microwave parquet task_index differs from manifest")
-        timing = _drive(env, actions, dataset_fps=dataset_fps)
-        if spec.is_long_horizon:
-            evaluation = evaluate_task(
-                env,
-                spec,
-                completed_steps=spec.steps,
-                step_results=[
-                    {
-                        "success": True,
-                        "task_id": step,
-                        "evidence": "ordered_dataset_action_sequence",
-                    }
-                    for step in spec.steps
-                ],
-            )
-        elif spec.task_id == "place_tiramisu_in_drawer":
-            evaluation = evaluate_task(env, spec)
-        else:
-            evaluation = evaluate_task(
-                env,
-                spec,
-                initial_position=_microwave_initial_position(config, spec.task_id),
-            )
+        _, _, maximum_clip = _clip_actions(env.model, actions)
+        evaluation = result["evaluation"]
         return {
             "task": spec.task_id,
-            "success": bool(evaluation["success"]),
-            "failure_reason": evaluation.get("failure_reason") or (
-                None if evaluation["success"] else "target_not_reached"
-            ),
+            "clip": metadata.get("clip"),
+            "source": metadata.get("source"),
+            "success": bool(result["success"]),
+            "failure_reason": evaluation.get("failure_reason")
+            or (None if result["success"] else "target_not_reached"),
             "evaluation": evaluation,
             "frames": len(actions),
-            **timing,
+            "duration_s": len(actions) / dataset_fps,
+            "physics_wall_time_s": wall,
+            "maximum_action_clip_rad": maximum_clip,
         }
     finally:
         env.close()
 
 
-def _toaster_metadata(root: Path) -> list[dict[str, Any]]:
+def _trials_metadata(root: Path) -> list[dict[str, Any]]:
     rows = []
     for trial in _read_jsonl(root / "meta" / "trials.jsonl"):
         if trial.get("episode_index") is None:
@@ -293,49 +276,50 @@ def _replay_toaster(
     dataset_fps: int,
 ) -> dict[str, Any]:
     from tasks.toaster_v2.catalog import get_task
-    from tasks.toaster_v2.environment import make_env
-    from tasks.toaster_v2.instance import instance_for_task
-    from tasks.toaster_v2.layout import scene_for_layout
-    from tasks.toaster_v2.success import capture_task_state, evaluate_task
+    from tasks.toaster_v2.real2sim import replay
 
+    actions, task_index = _load_controls(
+        _episode_path(root, int(metadata["episode_index"])), control_key
+    )
     spec = get_task(str(metadata["task_id"]))
-    layout_id = int(metadata["layout_id"])
-    scene = scene_for_layout(layout_id)
-    env = make_env(scene=scene, instance=instance_for_task(spec, scene=scene))
+    if _task_name(root, task_index) != spec.instruction:
+        raise ValueError("toaster parquet task_index differs from task catalog")
+    started = perf_counter()
+    env, result = replay(dict(metadata), actions)
+    wall = perf_counter() - started
     try:
-        initial_state = capture_task_state(env)
-        actions, task_index = _load_controls(
-            _episode_path(root, int(metadata["episode_index"])), control_key
-        )
-        if _task_name(root, task_index) != spec.instruction:
-            raise ValueError("toaster parquet task_index differs from task catalog")
-        timing = _drive(env, actions, dataset_fps=dataset_fps)
-        evaluation = evaluate_task(
-            env,
-            spec,
-            initial_state=initial_state,
-            completed_steps=spec.steps,
-            robot_home_qpos_rad=env.initial_qpos(),
-        )
+        _, _, maximum_clip = _clip_actions(env.model, actions)
+        evaluation = result["evaluation"]
         return {
             "task": spec.task_id,
-            "layout_id": layout_id,
+            "layout": int(metadata["layout"]),
+            "clip": metadata.get("clip"),
             "source": metadata.get("source"),
-            "success": bool(evaluation["success"]),
-            "failure_reason": evaluation["failure_reason"],
+            "success": bool(result["success"]),
+            "failure_reason": evaluation.get("failure_reason"),
             "evaluation": evaluation,
             "frames": len(actions),
-            **timing,
+            "duration_s": len(actions) / dataset_fps,
+            "physics_wall_time_s": wall,
+            "maximum_action_clip_rad": maximum_clip,
         }
     finally:
         env.close()
 
 
 def _metadata(root: Path, dataset: str) -> list[dict[str, Any]]:
-    if dataset == "toaster":
-        return _toaster_metadata(root)
+    if dataset in {"microwave", "toaster_v2"}:
+        return _trials_metadata(root)
     manifest = _read_json(root / "meta" / "collection_manifest.json")
     return sorted(manifest["selected_episodes"], key=lambda row: row["episode_index"])
+
+
+def _validate_unique_episode_indices(
+    dataset: str,
+    metadata: list[dict[str, Any]],
+) -> None:
+    if len({int(row["episode_index"]) for row in metadata}) != len(metadata):
+        raise ValueError(f"{dataset} dataset contains duplicate episode_index entries")
 
 
 def _validate_complete_dataset(
@@ -350,6 +334,21 @@ def _validate_complete_dataset(
             f"{dataset} dataset is incomplete: info={recorded}, "
             f"metadata={len(metadata)}, expected={expected}"
         )
+    _validate_unique_episode_indices(dataset, metadata)
+
+
+def _validate_partial_dataset(
+    root: Path,
+    dataset: str,
+    metadata: list[dict[str, Any]],
+) -> None:
+    recorded = int(_read_json(root / "meta" / "info.json")["total_episodes"])
+    if not metadata or recorded != len(metadata):
+        raise ValueError(
+            f"{dataset} partial dataset is inconsistent: info={recorded}, "
+            f"metadata={len(metadata)}"
+        )
+    _validate_unique_episode_indices(dataset, metadata)
 
 
 def _worker(
@@ -376,7 +375,7 @@ def _worker(
             row = _replay_tic_tac_toe(
                 dataset_root, metadata, control_key, dataset_fps
             )
-        elif dataset == "toaster":
+        elif dataset == "toaster_v2":
             row = _replay_toaster(
                 dataset_root, metadata, control_key, dataset_fps
             )
@@ -462,6 +461,7 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--allow-partial", action="store_true")
     parser.add_argument(
         "--control-key",
         choices=("pos_action", "observation.pos_state"),
@@ -470,8 +470,13 @@ def main() -> None:
     args = parser.parse_args()
     if args.workers < 1:
         parser.error("--workers must be positive")
+    if args.limit is not None and args.limit < 1:
+        parser.error("--limit must be positive")
     metadata = _metadata(args.dataset_root, args.dataset)
-    _validate_complete_dataset(args.dataset_root, args.dataset, metadata)
+    if args.allow_partial:
+        _validate_partial_dataset(args.dataset_root, args.dataset, metadata)
+    else:
+        _validate_complete_dataset(args.dataset_root, args.dataset, metadata)
     dataset_fps = _dataset_fps(args.dataset_root)
     if args.limit is not None:
         metadata = metadata[: args.limit]

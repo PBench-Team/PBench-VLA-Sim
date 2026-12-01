@@ -19,8 +19,7 @@ Z 轴向上、米制、Medium 分辨率；运行时使用 `scale="1 1 1"`。
 用覆盖 20° 初始姿态的 52×36×37 mm 包围区作硬门禁，禁止分解结果在原 STL 的空域中
 产生占用。面包机不再包含任务专用的隐藏支撑或导轨碰撞；20° 倾斜初态完全由 CoACD
 生成的真实 CAD 碰撞承载。槽位范围只用无碰撞 site 表达成功判据。面包、按钮正面和
-滑杆手柄继续使用精确规则 primitive。几何扫描证据及校验和记录在
-`tasks/toaster/feasibility/NOTES.md`；20° 在四来源严格抓取路径全部通过前仍是 provisional。
+滑杆手柄继续使用精确规则 primitive。碰撞分解的逐部件参数与校验和记录在同目录 `collision_spec.json` 与 `collision/manifest.json`。
 
 生成命令（不应在仿真启动时执行）：
 

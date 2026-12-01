@@ -86,4 +86,4 @@ PYTHONPATH=. uv run --no-sync python tools/replay_dataset_actions.py desk01 \
   --workers 4
 ```
 
-位置参数支持：`desk01`、`tic_tac_toe`、`microwave`、`toaster`。
+位置参数支持：`desk01`、`tic_tac_toe`、`microwave`、`toaster_v2`；验证子集数据集（如通过 `--clips`、`--scene`/`--task` 或采集时的 `--limit` 生成）时请附加 `--allow-partial`。

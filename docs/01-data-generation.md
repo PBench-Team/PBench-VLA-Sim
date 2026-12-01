@@ -86,4 +86,4 @@ PYTHONPATH=. uv run --no-sync python tools/replay_dataset_actions.py desk01 \
   --workers 4
 ```
 
-Supported dataset positional names: `desk01`, `tic_tac_toe`, `microwave`, `toaster`.
+Supported dataset positional names: `desk01`, `tic_tac_toe`, `microwave`, `toaster_v2`. Pass `--allow-partial` when verifying a subset dataset (such as one produced by `--clips`, `--scene`/`--task`, or collection `--limit`).
