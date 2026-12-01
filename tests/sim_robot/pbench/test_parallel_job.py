@@ -106,27 +106,27 @@ def test_parallel_scheduler_limits_processes_and_serializes_results(
             return self.returncode
 
     monkeypatch.setattr(benchmark.subprocess, "Popen", FakeTrialProcess)
-    output_dir = tmp_path / "output"
-    job_configs = [
-        benchmark._trial_job_config(
-            output_dir=output_dir,
-            task_id=f"1-{index}",
-            round_id=1,
-            rule={"prompts": []},
-            layout={},
-            trial_hash=f"hash-{index}",
-            provider_metadata={},
-            control={},
+    seed_dirs = {42: tmp_path / "output/seed42", 43: tmp_path / "output/seed43"}
+    jobs = [
+        (
+            f"seed{seed}/1-{index}_round1",
+            benchmark._trial_job_config(
+                output_dir=seed_dirs[seed],
+                task_id=f"1-{index}",
+                round_id=1,
+                rule={"prompts": []},
+                layout={},
+                trial_hash=f"hash-{seed}-{index}",
+                provider_metadata={},
+                control={},
+            ),
         )
-        for index in (1, 2, 3)
+        for seed, index in ((42, 1), (42, 2), (43, 1))
     ]
-    existing = {}
     benchmark._run_trial_jobs(
         repo_root=tmp_path,
         source_root=tmp_path,
-        output_dir=output_dir,
-        results_path=output_dir / "results.jsonl",
-        job_configs=job_configs,
+        jobs=jobs,
         args=SimpleNamespace(
             response_timeout=10.0,
             parallel_trials=2,
@@ -136,10 +136,12 @@ def test_parallel_scheduler_limits_processes_and_serializes_results(
             path=tmp_path / "broker.sock", token="secret", errors=[]
         ),
         supervisor=SimpleNamespace(process=SimpleNamespace(poll=lambda: None)),
-        existing=existing,
     )
 
     assert max_running == 2
     assert egl_devices == ["3", "4", "3"]
-    assert len(load_jsonl(output_dir / "results.jsonl")) == 3
-    assert set(existing) == {"1-1_round1", "1-2_round1", "1-3_round1"}
+    rows = {
+        seed: load_jsonl(path / "results.jsonl") for seed, path in seed_dirs.items()
+    }
+    assert [row["trial_id"] for row in rows[42]] == ["1-1_round1", "1-2_round1"]
+    assert [row["trial_hash"] for row in rows[43]] == ["hash-43-1"]

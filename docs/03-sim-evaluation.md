@@ -16,8 +16,8 @@
 | `--model-gpu ID` | 模型使用的 GPU | 第一个 EGL GPU |
 | `--egl-device ID` | MuJoCo 渲染 GPU，可重复传入并轮转 | 必填 |
 | `--max-duration-s N` | 覆盖所有 prompt 的最大执行时间 | 使用规则值 |
-| `--inference-seed N` | 模型请求随机种子 | `42` |
-| `--record-physics` | 保存逐控制步物理状态、动作和接触诊断，支持无 GPU 回放 | 关闭 |
+| `--inference-seeds LIST` | 推理随机种子，如 `42-46`、`42` 或 `1,7,13`；每个种子一份完整成绩 | `42-46` |
+| `--record-physics` | 保存逐控制步物理状态、动作和接触诊断，支持无 GPU 回放，并生成卡死报告 | 关闭 |
 
 `--execute-horizon` 不能超过 Provider 握手声明的模型 `chunk_size`。
 `--inference-batch-size` 与 action chunk 无关。27 路环境并行可使用
@@ -45,6 +45,11 @@ CKPT=/archive/public/pengkun/VLA/checkpoints/openpi/pi05_so101_train_joint_full/
   --inference-batch-size 1 \
   --execute-horizon 50
 ```
+
+默认按 `--inference-seeds 42-46` 跑 5 个推理种子：模型只加载一次，5×27 个 trial 进入同一个并行池，
+每个种子写一份完整成绩，顶层汇总 5 份分数与均值 ± 标准差。单次 27 trial 的总分标准差约 1 分，
+正式成绩和 checkpoint 对比一律报告多种子结果，原因见「结果可复现性」。调试时可用
+`--inference-seeds 42` 只跑一个种子，目录结构不变。
 
 `--parallel-trials` 是同时运行的独立 MuJoCo trial 数，允许用 `9` 路运行一轮或用 `27` 路
 运行完整套件。模型只加载一份，各 trial 通过 Broker 使用独立 session；
@@ -80,7 +85,7 @@ uv run so101-sim-robot benchmark ... \
 ```
 
 同时给出 `--task-id` 和 `--round` 时取交集。无选择参数时必须提供完整 27 套布局，否则在
-启动 Worker 前拒绝。`--inference-seed` 只控制模型随机性，不参与场景布局。
+启动 Worker 前拒绝。推理种子只控制模型随机性，不参与场景布局。
 
 逐关节回位容差默认为 `0.04 rad`，可重复覆盖：
 
@@ -110,15 +115,29 @@ Provider 声明值、CLI 覆盖值和最终有效值。
 
 ```text
 outputs/pbench_v1/<provider>/<model_config>/<model_run>/<timestamp_checkpoint_horizon>/
-├── config.json
-├── pbench_plan.json
-├── results.jsonl
-├── summary.json
-├── summary.md
-├── worker.log
-├── jobs/<trial_id>/{config.json,result.json,runner.log}
-└── videos/<task_id>_round<round>.mp4
+├── multiseed.json          # 种子列表
+├── summary.json            # so101-pbench-multiseed-summary-v1：各种子分数、均值、sd、95% CI
+├── summary.md              # 5 份成绩 + 均值 ± sd，逐任务与逐 trial 明细
+├── worker.log              # 共享模型 Worker
+└── seed<N>/                # 每个种子一份完整单次评测
+    ├── config.json
+    ├── pbench_plan.json
+    ├── results.jsonl
+    ├── summary.json        # so101-pbench-summary-v1
+    ├── summary.md
+    ├── lock_report.json    # 仅 --record-physics
+    ├── jobs/<trial_id>/{config.json,result.json,runner.log}
+    ├── physics/<trial_id>/{model.mjb,trace.npz}   # 仅 --record-physics
+    └── videos/<task_id>_round<round>.mp4
 ```
+
+只跑一个种子时同样写入 `seed<N>/` 和顶层汇总（sd 记为空）。顶层汇总要求各种子的 checkpoint、规则、布局、物理版本和控制参数完全一致，
+只允许推理种子与只读的物理记录开关不同；可用
+`so101-sim-robot aggregate <输出目录>` 从已有 `seed<N>/` 重建汇总。
+
+`--record-physics` 时每个种子另写 `lock_report.json`：策略阶段某手臂关节偏离指令 >0.1 rad、
+速度 <0.1 rad/s 且执行器出力 ≥90% 上限，持续 ≥1 s 记为一次卡死，并列出期间法向力最大的
+机器人—环境接触对，用于区分推门、压杆一类正常顶住与夹住固定物、卡入几何体等异常锁死。
 
 每条结果使用 `so101-pbench-result-v5`，记录 trial 分数、prompt 终止原因、里程碑首次达成帧、
 回位方式、门禁诊断、跳过原因、显式初态和最终状态。`success` 仅表示该 trial 得到完整 1.0。
@@ -137,6 +156,9 @@ Provider 握手和推理路径，属于不可变配置。
 <完整命令> \
   --resume /absolute/path/to/pbench/output
 ```
+
+多种子输出按 `multiseed.json` 的种子列表恢复：已完成的 trial 跳过，未创建的种子目录新建；
+恢复时可省略 `--inference-seeds`；若传入必须与原列表相同。没有 `multiseed.json` 的旧式平铺输出不能恢复。
 
 `--resume` 与 `--output-dir` 不能同时使用。并行数和 EGL 设备可以调整，固定批推理配置不能改变。
 包含已移除动力学覆盖字段的旧配置需新建输出目录运行，不自动改写旧结果。
@@ -243,7 +265,7 @@ prompt 标记为 `skipped`，不再调用推理，但 trial 保留已获得分�
   形状不同，关掉 autotune 也消不掉。批内部则是干净的：同一行的输出与批里放了谁、是否
   padding 无关。
 - 同卡型、同版本驱动与 JAX/MuJoCo。`stack.lock.yaml` 锁了 mujoco 与 openpi commit，驱动没锁。
-- `--inference-seed`、冻结规则与布局一致，即 `config.json` 的 `immutable` 块相同。
+- 推理种子、冻结规则与布局一致，即 `config.json` 的 `immutable` 块相同。
 
 关掉 autotune 的代价是单次推理 130.6 ms → 210.4 ms、trial 墙钟约 +26%，Worker warmup 反而省
 7.8 s。推理占 trial 墙钟的 74–78%，`--parallel-trials` 的收益正是来自重叠这段等待。临时要回
@@ -254,8 +276,10 @@ prompt 标记为 `skipped`，不再调用推理，但 trial 保留已获得分�
 集中在 4 个双峰格（`3-1` 二三轮、`1-2` 一轮、`2-2` 三轮，各自在 0 与 1.0 之间摆动），贡献 63%
 的方差，另有 9 格完全确定、14 格小抖动。两项都开时比较 checkpoint，以 95%/80%
 把握分辨 1.0 分需每边 15 次 run、2.0 分需 4 次、0.5 分需 58 次；单次 run 之间 2 分以内的分差
-读不出任何东西。只开 MSAA、关 autotune（当前默认）时的分数方差尚未重测，比较 checkpoint 前
-应先对同一 checkpoint 重复跑几次估计噪声。
+读不出任何东西。当前默认（开 MSAA、关 autotune）下，π₀ `49999` 在种子 42–46 上为
+8.53/8.69/6.70/7.89/9.43，8.25 ± 1.02（sd），95% CI ±1.27；波动集中在 `1-1`、`1-2`、`2-1`
+的夹取成败，卡死报告中的锁死平均每次只损失约 0.1 分。因此默认跑 5 个种子，比较 checkpoint
+时两边使用同一组种子和布局。
 
 ## LingBot 两代模型
 

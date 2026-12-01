@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .config import load_config
 from .pbench.layouts import selected_trials
+from .pbench.multiseed import parse_seeds
 from .pbench.rules import ROUNDS, SUITE_ID, TASK_IDS
 
 JOINT_NAMES = (
@@ -29,6 +30,7 @@ def build_parser() -> argparse.ArgumentParser:
     benchmark = subparsers.add_parser(
         "benchmark",
         help="run or resume explicit-layout PBench v1 trials",
+        allow_abbrev=False,  # e.g. a stray --inference-seed must not match --inference-seeds
     )
     benchmark.add_argument(
         "--config",
@@ -57,15 +59,31 @@ def build_parser() -> argparse.ArgumentParser:
     benchmark.add_argument("--control-hz", type=int, choices=(25, 30, 50))
     benchmark.add_argument("--execute-horizon", type=int, default=8)
     benchmark.add_argument(
-        "--record-physics", action="store_true",
+        "--record-physics",
+        action="store_true",
         help="Save per-step MuJoCo states, actions and contact diagnostics for replay",
     )
     benchmark.add_argument("--action-ema-alpha", type=float, default=1.0)
-    benchmark.add_argument("--inference-seed", type=int, default=42)
+    benchmark.add_argument(
+        "--inference-seeds",
+        help="model inference seeds, e.g. 42-46, 42 or 1,7,13; one seed<N>/ run "
+        "and one full score per seed (default 42-46; on --resume, omit to reuse "
+        "the output's seeds)",
+    )
     benchmark.add_argument("--response-timeout", type=float, default=300.0)
     destinations = benchmark.add_mutually_exclusive_group()
     destinations.add_argument("--output-dir", type=Path)
     destinations.add_argument("--resume", type=Path)
+    aggregate = subparsers.add_parser(
+        "aggregate",
+        help="rebuild the multi-seed summary from seed<N>/ runs of an output directory",
+        allow_abbrev=False,
+    )
+    aggregate.add_argument("output_dir", type=Path)
+    aggregate.add_argument(
+        "--inference-seeds",
+        help="seeds to aggregate (default: multiseed.json, else all seed*/)",
+    )
     return parser
 
 
@@ -97,6 +115,13 @@ def _home_tolerances(values: Sequence[str]) -> tuple[float, ...]:
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.inference_seeds is not None:
+        try:
+            args.inference_seeds = parse_seeds(args.inference_seeds)
+        except ValueError as error:
+            parser.error(f"--inference-seeds: {error}")
+    if args.command == "aggregate":
+        return args
     if any(value < 0 for value in args.egl_device) or any(
         value < 0 for value in args.model_gpu
     ):
@@ -123,8 +148,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         or not 0.0 < args.action_ema_alpha <= 1.0
     ):
         parser.error("--action-ema-alpha must be finite and in (0, 1]")
-    if args.inference_seed < 0:
-        parser.error("--inference-seed must be non-negative")
     if args.task_ids and len(args.task_ids) != len(set(args.task_ids)):
         parser.error("--task-id values must be unique")
     if args.rounds and len(args.rounds) != len(set(args.rounds)):
@@ -137,8 +160,35 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return args
 
 
+def _aggregate(args: argparse.Namespace) -> None:
+    from .evaluation.benchmark import write_multiseed_summary
+    from .pbench.multiseed import read_manifest
+
+    output_dir = args.output_dir.expanduser().resolve()
+    seeds = args.inference_seeds or read_manifest(output_dir)
+    if seeds is None:
+        seeds = tuple(
+            sorted(
+                int(path.name[4:])
+                for path in output_dir.glob("seed*")
+                if path.is_dir() and path.name[4:].isdigit()
+            )
+        )
+    if not seeds:
+        raise SystemExit(f"no seed<N>/ runs under {output_dir}")
+    summary = write_multiseed_summary(output_dir, tuple(seeds))
+    score = summary["selected_score"]
+    print(
+        f"{output_dir}: seeds={list(seeds)} scores={score['scores']} "
+        f"mean={score['mean']:.3f} sd={score['sd']} /{score['out_of']}"
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(argv)
+    if args.command == "aggregate":
+        _aggregate(args)
+        return
     os.environ["MUJOCO_GL"] = "egl"
     from .evaluation.benchmark import run_evaluation
 

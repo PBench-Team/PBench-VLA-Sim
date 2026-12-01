@@ -23,7 +23,7 @@ def test_pbench_defaults_to_all_27_trials() -> None:
     args = parse_args(BASE)
     assert len(args.selected_trials) == 27
     assert args.home_tolerances_rad == (0.04,) * 6
-    assert args.inference_seed == 42
+    assert args.inference_seeds is None
     assert args.model_gpu == [0]
     assert args.egl_device == [0]
     assert args.parallel_trials == 1

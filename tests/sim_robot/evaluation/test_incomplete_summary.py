@@ -42,7 +42,7 @@ def test_worker_failure_writes_incomplete_summary_and_closes(monkeypatch, tmp_pa
         layout_file=tmp_path / "layout.json",
         execute_horizon=8,
         action_ema_alpha=1.0,
-        inference_seed=42,
+        inference_seeds=(42,),
         home_tolerances_rad=(0.04,) * 6,
         max_duration_s=None,
         record_physics=False,
@@ -56,5 +56,5 @@ def test_worker_failure_writes_incomplete_summary_and_closes(monkeypatch, tmp_pa
     assert summary["status"] == "incomplete"
     assert summary["official_score"] is None
     assert summary["full_suite_completed"] is False
-    assert (output / "results.jsonl").is_file()
+    assert json.loads((output / "multiseed.json").read_text())["seeds"] == [42]
     assert closed == [True]

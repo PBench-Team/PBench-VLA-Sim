@@ -2,17 +2,6 @@ schema_version: 5
 output_root: /work/pengkun/so101-vla-migration/so101-vla-project/outputs
 
 providers:
-  starvla:
-    label: StarVLA
-    project_root: /work/pengkun/so101-vla-migration/starVLA
-    python: /work/pengkun/so101-vla-migration/starVLA/.venv/bin/python
-    checkpoint_roots:
-      - /work/pengkun/so101-vla-migration/artifacts/checkpoints/starvla
-    startup_timeout: 600
-    options:
-      use_bf16: true
-      unnorm_key: new_embodiment
-
   openpi:
     label: OpenPI π0 / π0.5
     project_root: /work/pengkun/so101-vla-migration/openpi
@@ -25,17 +14,6 @@ providers:
         - pi0_so101_train_joint_full
         - pi05_so101_train_joint_full
       data_home: /archive/public/pengkun/VLA/pretrained/openpi
-
-  smolvla:
-    label: SmolVLA
-    project_root: /work/pengkun/lerobot
-    python: /home/pengkun/.conda/envs/lerobot/bin/python
-    checkpoint_roots:
-      - /archive/public/pengkun/VLA/checkpoints/smolvla
-    startup_timeout: 1200
-    options:
-      training_task: desk01_v2
-      use_amp: true
 
   xiaomi:
     label: Xiaomi Robotics XR0
@@ -54,7 +32,6 @@ providers:
     project_root: /work/pengkun/lingbot-vla
     python: /home/pengkun/.conda/envs/lingbotvla-v1-inference/bin/python
     checkpoint_roots:
-      - /work/pengkun/so101-vla-migration/artifacts/checkpoints/lingbot_vla
       - /archive/public/pengkun/VLA/checkpoints/lingbot_vla
     startup_timeout: 1200
     options:
@@ -65,7 +42,6 @@ providers:
     project_root: /work/pengkun/lingbot-vla-v2-lpai
     python: /home/pengkun/.conda/envs/lingbotvla-v2-inference/bin/python
     checkpoint_roots:
-      - /work/pengkun/so101-vla-migration/artifacts/checkpoints/lingbot_vla_v2
       - /archive/public/pengkun/VLA/checkpoints/lingbot_vla_v2
     startup_timeout: 1200
     options:
