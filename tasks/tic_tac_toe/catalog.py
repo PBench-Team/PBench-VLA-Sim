@@ -201,43 +201,6 @@ def build_stats() -> dict:
     }
 
 
-def display_meta() -> dict:
-    return {
-        "schema_version": CATALOG_SCHEMA_VERSION,
-        "task_name": TASK_NAME,
-        "side_order": list(SIDE_ORDER),
-        "bucket_order": list(BUCKET_ORDER),
-        "tactic_order": list(TACTIC_ORDER),
-        "cell_names": list(CELL_NAMES),
-        "default_filter": {"bucket_id": "black_n4", "tactic": "win_now"},
-        "labels": {
-            "sides": {"black": "执黑", "white": "执白"},
-            "tactics": {
-                "win_now": "立即获胜",
-                "block": "阻挡威胁",
-                "strategic": "策略落子",
-            },
-        },
-        "geometry_m": {
-            "table": [0.45, 0.45, 0.015],
-            "board": [0.2, 0.2, 0.018],
-            "cube": [0.03, 0.03, 0.03],
-        },
-        "colors": {
-            "table": "#bf5938",
-            "board": "#858b93",
-            "divider": "#62676f",
-            "black": "#111111",
-            "white": "#f5f5f0",
-        },
-        "instructions": INSTRUCTIONS,
-    }
-
-
-def catalog_payload() -> dict:
-    return {"states": load_states(), "stats": build_stats(), "meta": display_meta()}
-
-
 def validate_catalog() -> list[str]:
     errors: list[str] = []
     states = load_states()
@@ -276,8 +239,6 @@ __all__ = [
     "StateSpec",
     "bucket_id",
     "build_stats",
-    "catalog_payload",
-    "display_meta",
     "instruction_for",
     "load_states",
     "state_id",

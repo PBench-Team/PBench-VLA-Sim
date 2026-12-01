@@ -9,7 +9,7 @@ import pytest
 
 from so101_sim_robot.pbench.scenes import _set_free_body_pose, make_scene
 from so101_sim_robot.pbench.scoring import WITHDRAWAL_PROBE_TARGET_RAD, joint_withdrawal
-from tools.sim_robot.check_toaster_contact_release import hold_snapshot
+from tasks.common.scene_base import ROBOT_JOINT_NAMES
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures/pbench/red_box_contact.json"
 MICROWAVE_FIXTURE = (
@@ -248,13 +248,57 @@ def test_toaster_release_pairs_are_local_to_gripper_and_entire_top_cover():
         env.close()
 
 
+def _hold_toaster_stall_snapshot(
+    model: mujoco.MjModel,
+    fixture: dict,
+    *,
+    physics_steps: int,
+) -> dict:
+    def geom_name(geom_id: int) -> str:
+        return mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, geom_id) or ""
+
+    def jaw_top_cover_contacts(data: mujoco.MjData) -> list[dict]:
+        contacts = []
+        for contact in data.contact:
+            names = [geom_name(int(contact.geom1)), geom_name(int(contact.geom2))]
+            if any(n.startswith(("fixed_jaw", "moving_jaw")) for n in names) and any(
+                n.startswith("toaster_top_cover_") for n in names
+            ):
+                contacts.append({"geoms": names, "dim": int(contact.dim)})
+        return contacts
+
+    state = np.asarray(fixture["state_before"], dtype=np.float64)
+    spec = int(fixture["state_spec"])
+    assert state.shape == (mujoco.mj_stateSize(model, spec),)
+    qadr = np.asarray([int(model.joint(n).qposadr[0]) for n in ROBOT_JOINT_NAMES])
+    aids = np.asarray([model.actuator(n).id for n in ROBOT_JOINT_NAMES])
+
+    data = mujoco.MjData(model)
+    mujoco.mj_setState(model, data, state, spec)
+    mujoco.mj_forward(model, data)
+    initial_contacts = jaw_top_cover_contacts(data)
+
+    mujoco.mj_setState(model, data, state, spec)
+    data.ctrl[aids] = fixture["command_rad"]
+    initial = data.qpos[qadr].copy()
+    for _ in range(physics_steps):
+        mujoco.mj_step(model, data)
+    motion = np.abs(data.qpos[qadr] - initial)
+    return {
+        "max_arm_motion_rad": float(np.max(motion[:5])),
+        "initial_contacts": initial_contacts,
+    }
+
+
 def test_real_toaster_stall_state_releases_with_local_top_cover_pair():
     fixture = json.loads(TOASTER_FIXTURE.read_text(encoding="utf-8"))
 
     current = make_scene("2-1", fixture["layout"])
     try:
         assert current.model.opt.noslip_iterations == 5
-        released = hold_snapshot(current.model, fixture, physics_steps=250)
+        released = _hold_toaster_stall_snapshot(
+            current.model, fixture, physics_steps=250
+        )
         assert released["max_arm_motion_rad"] > fixture["acceptance"][
             "v5_min_arm_motion_rad"
         ]

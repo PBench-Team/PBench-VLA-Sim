@@ -281,7 +281,6 @@ def _write_source_snapshot(writer: LeRobotV21Writer) -> dict[str, Any]:
         "tasks/tic_tac_toe/expert/config.py",
         "tasks/tic_tac_toe/expert/merge.py",
         "tasks/tic_tac_toe/expert/planning.py",
-        "tasks/tic_tac_toe/expert/preflight.py",
         "tasks/tic_tac_toe/expert/probe.py",
         "tasks/tic_tac_toe/expert/quality.py",
         "tasks/tic_tac_toe/expert/recording.py",

@@ -536,3 +536,19 @@ def test_release_command_crosses_the_squeeze_gap_first() -> None:
     assert gap[5] == 0.2
     # Without a gap (measured opening not above the command) it is one move.
     assert len(release_rise_path(_HeightArm(), drop, above, 0.5, -0.05, -0.06)) == 1
+
+
+def test_sag_shift_weight_fades_near_home() -> None:
+    import numpy as np
+
+    from tasks.common.arm import sag_shift_weight
+    from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
+
+    home = ROBOT_INITIAL_QPOS_RAD.copy()
+    half = home.copy()
+    half[1] += np.radians(5.0)
+    far = home.copy()
+    far[1] += np.radians(15.0)
+    np.testing.assert_allclose(sag_shift_weight(home), 0.0, atol=1e-12)
+    np.testing.assert_allclose(sag_shift_weight(half), 0.5, atol=1e-6)
+    np.testing.assert_allclose(sag_shift_weight(far), 1.0, atol=1e-12)

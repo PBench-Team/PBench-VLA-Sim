@@ -19,7 +19,18 @@ from tasks.common.cadence import (
     frames,
     physics_steps,
 )
-from tasks.common.real_joints import sag_shift_weight
+
+SAG_SHIFT_FADE_DEG = 10.0
+
+
+def sag_shift_weight(arm_rad: np.ndarray) -> np.ndarray:
+    """Fade gravity-sag compensation near home (``[..., >=4]`` -> ``[0, 1]``)."""
+    from tasks.common.scene_base import ROBOT_INITIAL_QPOS_RAD
+
+    away = np.abs(
+        np.asarray(arm_rad, dtype=float)[..., :4] - ROBOT_INITIAL_QPOS_RAD[:4]
+    ).max(axis=-1)
+    return np.clip(np.degrees(away) / SAG_SHIFT_FADE_DEG, 0.0, 1.0)
 
 JOINTS = (
     "shoulder_pan",
