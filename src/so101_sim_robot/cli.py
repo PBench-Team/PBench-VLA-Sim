@@ -190,6 +190,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         _aggregate(args)
         return
     os.environ["MUJOCO_GL"] = "egl"
+    from .evaluation.session import repository_paths
+
+    repository_paths()
     from .evaluation.benchmark import run_evaluation
 
     run_evaluation(args, load_config(args.config))
