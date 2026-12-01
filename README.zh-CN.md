@@ -11,7 +11,7 @@
   - `desk01`（422 条）与 `tic_tac_toe`（150 条）：通过脚本专家直接规划并采集；
   - `microwave`（324 条）与 `toaster_v2`（430 条）：源自由真机数据迁移的 real-to-sim 轨迹，仓库内置定版后的 30 Hz 冻结关节目标驱动包（`tasks/<task>/data/real2sim_drives/`），可直接逐位物理回放并渲染导出。
 - **完整的 PBench v1 评测协议**：9 个任务 × 3 轮（共 27 组显式布局 trial），支持连续子任务 prompt、里程碑分步计分、碰撞感知 auto-home 与多种子汇总。
-- **隔离式策略接入架构**：仿真 Runner 与模型 Worker 通过 Unix socket 通信（`so101-sim-policy-v1` 关节弧度 / `so101-sim-policy-v2` 基座系末端位姿），无需混装 MuJoCo 与模型依赖。内置开箱即用的 `dummy` 参考实现及 6 个模型适配器（`openpi`、`starvla`、`smolvla`、`xiaomi`、`lingbot_vla`、`lingbot_vla_v2`）。
+- **隔离式策略接入架构**：仿真 Runner 与模型 Worker 通过 Unix socket 通信（`so101-sim-policy-v1` 关节弧度 / `so101-sim-policy-v2` 基座系末端位姿），无需混装 MuJoCo 与模型依赖。内置开箱即用的 `dummy` 参考实现及 5 个模型适配器（`openpi`、`starvla`、`xiaomi`、`lingbot_vla`、`lingbot_vla_v2`）。
 
 ## 安装
 
@@ -61,14 +61,14 @@ uv run --no-sync so101-sim-robot benchmark \
 
 ```text
 configs/so101-sim-robot/
-├── deployment.example.yaml        # 部署配置模板（含 dummy 及 6 个模型 Provider）
+├── deployment.example.yaml        # 部署配置模板（含 dummy 及 5 个模型 Provider）
 └── pbench_layouts.template.json   # PBench v1 冻结的 27 套显式布局
 docs/zh-CN/                        # 中文文档（英文主文档在 docs/）
 src/so101_sim_robot/
 ├── evaluation/                    # 评测编排与多种子汇总
 ├── pbench/                        # 规则、显式布局、计分器与 auto-home
 ├── protocol/                      # 握手与动作合同校验
-├── providers/                     # Provider 注册表、dummy 模板与 6 个模型适配
+├── providers/                     # Provider 注册表、dummy 模板与 5 个模型适配
 ├── runtime/                       # Unix socket IPC、Broker、Supervisor 与 Worker 主循环
 └── simulation/                    # 控制器、观测、物理录制与三相机视频写入
 tasks/

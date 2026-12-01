@@ -11,7 +11,7 @@ MuJoCo 3.5.0 digital twin of the real-world **SO101 PBench** manipulation benchm
   - `desk01` (422 episodes) and `tic_tac_toe` (150 episodes) via scripted motion experts.
   - `microwave` (324 episodes) and `toaster_v2` (430 episodes) via deterministic MuJoCo replay of bundled frozen real-to-sim joint-target drives (`tasks/<task>/data/real2sim_drives/`).
 - **Complete PBench v1 Protocol**: 9 tasks × 3 rounds (27 explicit-layout trials), multi-prompt chaining, per-milestone scoring, collision-checked auto-home, and multi-seed summary aggregation.
-- **Process-Isolated Policy Integration**: Runner and policy workers communicate over Unix sockets (`so101-sim-policy-v1` joint radians / `so101-sim-policy-v2` base-frame EEF), keeping MuJoCo isolated from model dependencies. Includes a ready-to-run `dummy` reference provider plus 6 reference adapters (`openpi`, `starvla`, `smolvla`, `xiaomi`, `lingbot_vla`, `lingbot_vla_v2`).
+- **Process-Isolated Policy Integration**: Runner and policy workers communicate over Unix sockets (`so101-sim-policy-v1` joint radians / `so101-sim-policy-v2` base-frame EEF), keeping MuJoCo isolated from model dependencies. Includes a ready-to-run `dummy` reference provider plus 5 reference adapters (`openpi`, `starvla`, `xiaomi`, `lingbot_vla`, `lingbot_vla_v2`).
 
 ## Installation
 
@@ -61,7 +61,7 @@ For full 9×3 multi-seed evaluation and custom model integration, see [PBench Ev
 
 ```text
 configs/so101-sim-robot/
-├── deployment.example.yaml        # Deployment config template (dummy + 6 model providers)
+├── deployment.example.yaml        # Deployment config template (dummy + 5 model providers)
 └── pbench_layouts.template.json   # Frozen 27-trial explicit layouts for PBench v1
 docs/                              # English docs (Chinese translations in docs/zh-CN/)
 src/so101_sim_robot/

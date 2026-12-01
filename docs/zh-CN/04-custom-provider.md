@@ -4,7 +4,7 @@
 
 评测 Runner 通过私有 Unix domain socket（`so101-sim-worker-v3`）在**独立子进程**中拉起策略 Worker，使模型依赖（PyTorch、JAX、Transformers 等）与仿真环境（MuJoCo）完全隔离。
 
-建议以内置 [`dummy`](../../src/so101_sim_robot/providers/dummy/) 作为最小起步模板，并以 [`openpi`](../../src/so101_sim_robot/providers/openpi/)、[`starvla`](../../src/so101_sim_robot/providers/starvla/)、[`smolvla`](../../src/so101_sim_robot/providers/smolvla/)、[`xiaomi`](../../src/so101_sim_robot/providers/xiaomi/)、[`lingbot_vla`](../../src/so101_sim_robot/providers/lingbot_vla/) 和 [`lingbot_vla_v2`](../../src/so101_sim_robot/providers/lingbot_vla_v2/) 作为真实模型适配参考。
+建议以内置 [`dummy`](../../src/so101_sim_robot/providers/dummy/) 作为最小起步模板，并以 [`openpi`](../../src/so101_sim_robot/providers/openpi/)、[`starvla`](../../src/so101_sim_robot/providers/starvla/)、[`xiaomi`](../../src/so101_sim_robot/providers/xiaomi/)、[`lingbot_vla`](../../src/so101_sim_robot/providers/lingbot_vla/) 和 [`lingbot_vla_v2`](../../src/so101_sim_robot/providers/lingbot_vla_v2/) 作为真实模型适配参考。
 
 ## 策略协议合同
 

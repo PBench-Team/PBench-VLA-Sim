@@ -37,17 +37,6 @@ providers:
     options:
       use_bf16: true
 
-  smolvla:
-    label: SmolVLA
-    project_root: /path/to/lerobot
-    python: /path/to/lerobot/.venv/bin/python
-    checkpoint_roots:
-      - /path/to/checkpoints/smolvla
-    startup_timeout: 1200
-    options:
-      training_task: pbench_v1
-      use_amp: true
-
   xiaomi:
     label: Xiaomi Robotics XR0
     project_root: /path/to/xiaomi-robotics/xr0

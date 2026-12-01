@@ -39,7 +39,6 @@ def test_config_is_strict_and_registry_discovers_plugins(tmp_path: Path) -> None
         "lingbot_vla",
         "lingbot_vla_v2",
         "openpi",
-        "smolvla",
         "starvla",
         "xiaomi",
     ]

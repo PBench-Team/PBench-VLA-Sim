@@ -29,7 +29,6 @@ def test_model_framework_imports_are_confined_to_provider_workers() -> None:
         if relative in {
             "providers/starvla/worker.py",
             "providers/openpi/worker.py",
-            "providers/smolvla/worker.py",
             "providers/xiaomi/worker.py",
         }:
             continue

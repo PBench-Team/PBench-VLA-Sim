@@ -4,7 +4,7 @@
 
 The evaluation runner launches policies in a **separate Python process** over a private Unix domain socket (`so101-sim-worker-v3`), so your model environment (PyTorch, JAX, Transformers, etc.) stays completely isolated from MuJoCo (`so101-sim-robot`).
 
-Use the built-in [`dummy`](../src/so101_sim_robot/providers/dummy/) provider as a minimal starter template, and [`openpi`](../src/so101_sim_robot/providers/openpi/), [`starvla`](../src/so101_sim_robot/providers/starvla/), [`smolvla`](../src/so101_sim_robot/providers/smolvla/), [`xiaomi`](../src/so101_sim_robot/providers/xiaomi/), [`lingbot_vla`](../src/so101_sim_robot/providers/lingbot_vla/), and [`lingbot_vla_v2`](../src/so101_sim_robot/providers/lingbot_vla_v2/) as reference adapters.
+Use the built-in [`dummy`](../src/so101_sim_robot/providers/dummy/) provider as a minimal starter template, and [`openpi`](../src/so101_sim_robot/providers/openpi/), [`starvla`](../src/so101_sim_robot/providers/starvla/), [`xiaomi`](../src/so101_sim_robot/providers/xiaomi/), [`lingbot_vla`](../src/so101_sim_robot/providers/lingbot_vla/), and [`lingbot_vla_v2`](../src/so101_sim_robot/providers/lingbot_vla_v2/) as reference adapters.
 
 ## Policy Contracts
 
