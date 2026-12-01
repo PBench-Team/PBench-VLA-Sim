@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "so101-sim-robot"
 version = "0.5.0"
 description = "Provider-independent SO101 simulation evaluation runner"
-readme = "docs/03-sim-evaluation.md"
+readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "MIT"}
 dependencies = [
@@ -27,7 +27,7 @@ so101-sim-robot = "so101_sim_robot.cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-license-files = ["licenses/so101-sim-robot-MIT.txt"]
+license-files = ["LICENSE"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

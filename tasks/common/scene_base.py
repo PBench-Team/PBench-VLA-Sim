@@ -28,9 +28,9 @@ ROBOT_SUPPORT_CENTER_M = np.array([
 ])
 ROBOT_SUPPORT_RGBA = "0.45 0.45 0.45 1"
 
-# 服务器 EGL 渲染时，方向光 shadow map 会在无限地面的远处/掠射角区域产生
-# shadow acne 噪点（Mac 渲染无此问题）。地面只保留碰撞、不参与渲染（alpha=0），
-# 背景色改由 flat skybox 提供，保证两台机器渲染一致。
+# Headless EGL 渲染时，方向光 shadow map 会在无限地面的远处/掠射角区域产生
+# shadow acne 噪点。地面只保留碰撞、不参与渲染（alpha=0），
+# 背景色改由 flat skybox 提供，保证跨平台渲染一致。
 GROUND_RGBA = "0.42 0.46 0.5 0"
 SKYBOX_TEXTURE_XML = (
     '<texture type="skybox" builtin="flat" rgb1="0.66 0.71 0.78" '
@@ -92,10 +92,10 @@ ROBOT_JOINT_NAMES = (
     "wrist_roll",
     "gripper",
 )
-# 收缩初态，单位为 rad。取真机四个数据集第 0 帧 observation.pos_state 经 real_joints
-# 换算后的中位数（pan 3.4°、lift −105.2°、elbow 90.25° 顶住肘部卡位、夹爪 −6.7°）。
+# 收缩初态，单位为 rad。取四个真机数据集第 0 帧 observation.pos_state 换算后的中位数
+# （pan 3.4°、lift −105.2°、elbow 90.25° 顶住肘部卡位、夹爪 −6.7°）。
 # 例外：wrist 真机为 73.6°，仿真腕部/夹爪碰撞盒在约 70.6° 就压到肩部，所以取 70°；
-# wrist_roll 各条散布大，取 0。证据：artifacts/tasks/desk01_v2/202611032037_home_elbow_limit/。
+# wrist_roll 各条散布大，取 0。
 ROBOT_INITIAL_QPOS_RAD = np.radians([3.4, -105.2, 90.25, 70.0, 0.0, -6.7])
 
 
@@ -159,8 +159,7 @@ def _third_person_camera_xml(side: str) -> str:
 def rig_worldbody_xml() -> str:
     """返回所有任务共用的实验台：灯光、地面、机器人底座支撑和两个第三视角相机。
 
-    **不含桌面**。需要桌面的任务自行拼接 :func:`table_geom_xml`，这样 fridge、stove
-    这类不在桌面上做的任务不会被迫带上一张 450 mm 的桌子。
+    **不含桌面**。需要桌面的任务自行拼接 :func:`table_geom_xml`。
     """
     support = ROBOT_SUPPORT_CENTER_M
     support_half = (

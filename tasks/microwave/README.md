@@ -1,13 +1,18 @@
 # Microwave 仿真任务
 
-场景使用 2026-08-23 微波炉 STEP/STL 总装和提拉米苏夹取物，复用 SO101、橙色桌面、三相机及
-LeRobot v2.1 公共契约。微波炉布局固定在桌面右后方，旋钮中心在世界 `x=0`（真机回放标定，见
-[资产 README](../assets/microwave/README.md)）；不随 episode 移动微波炉、机器人或相机。
+场景使用微波炉 STL 总装和提拉米苏夹取物，复用 SO101、橙色桌面、三相机及 LeRobot v2.1 公共契约。微波炉布局固定在桌面右后方，旋钮中心在世界 `x=0`（见 [资产说明](../assets/microwave/README.md)）；不随 episode 移动微波炉、机器人或相机。
 
-仿真数据不再由脚本专家生成，改为逐条回放真机 `microwave_v21`（real2sim）：统一映射原样通过为
-A 级，只改任务开始时机构或物体初值为 B1，单步局部动作修复为 B2。流程、判据和进度在
-`artifacts/tasks/microwave/real2sim/`（`PLAN.md`、`STATUS.md`），当前状态见 [`STATUS.md`](STATUS.md)。
-真机数据和关节换算见 [`REAL_DATA.md`](REAL_DATA.md)。
+本任务不使用脚本专家，仿真数据集由仓库内置的 324 条冻结 real2sim 驱动轨迹（`data/real2sim_drives/`）逐位回放并离线渲染三视角生成。导出命令：
+
+```bash
+uv run --no-sync python -m tasks.collection collect \
+  --output-dir ./datasets/so101_sim \
+  --task microwave --workers 8 --egl-device 0
+
+# 单条抽样导出
+uv run --no-sync python -m tasks.microwave.real2sim \
+  --output-dir ./tmp/microwave_smoke --clips ep000 --workers 1 --egl-device 0 --no-preview
+```
 
 ## 任务目录
 
@@ -36,11 +41,7 @@ task10 编译提拉米苏。
 | 文件 | 内容 |
 | --- | --- |
 | `catalog.py` | 11 项任务的 `task_index`、初态、指令和有序 `steps` |
-| `config.py` | `MicrowaveEpisodeConfig`：机构初态、提拉米苏位姿；路径/节奏等字段只为读取旧专家数据集保留 |
+| `config.py` | `MicrowaveEpisodeConfig`：机构初态与提拉米苏位姿 |
 | `environment.py` | `make_env(pose, episode_config=, tiramisu_pose=)` 与三相机渲染 |
+| `real2sim.py` | 冻结驱动轨迹（`data/real2sim_drives/`）的 MuJoCo 逐位回放与导出入口 |
 | `success.py` | 任务与步骤判据、提拉米苏放置度量 |
-
-## 历史数据
-
-`artifacts/datasets/sim/microwave/202608252356_real_quota_v1/` 与 `202608261740_real_quota_v2/`
-是旧舵机下脚本专家采集的数据集，只读保留；对应专家代码已于 2026-11-03 删除。

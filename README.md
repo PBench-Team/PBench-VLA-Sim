@@ -1,92 +1,100 @@
-# SO101 VLA 项目仓
+# SO101 Sim Benchmark (PBench Digital Twin)
 
-本仓库统一管理 SO101 多任务仿真项目的 MuJoCo 3.5.0 环境、机器人与场景资产、任务定义、
-显式布局、成功判据、专家采集、PBench 和多 Provider 闭环评测。模型框架与训练配方由
-`starVLA`、OpenPI 等模型仓维护。评测 Runner 与模型 Worker 虽然同仓编排，仍使用独立 Python 环境运行。
-工作区跨仓协作与版本升级规则见 `docs/00-repository-maintenance.md`。
+[English](README.md) | [中文](README.zh-CN.md)
 
-## 目录
+MuJoCo 3.5.0 digital twin of the real-world **SO101 PBench** manipulation benchmark, providing reproducible **LeRobot v2.1** dataset generation across 4 task families (1,326 episodes at 30 Hz) and isolated **9×3 PBench v1** closed-loop policy evaluation.
 
-```text
-tasks/                    # 权威任务工作区；每个任务维护唯一环境、布局与成功判据
-src/so101_sim_robot/
-├── evaluation/           # PBench 编排与持久化
-├── pbench/               # 冻结规则、显式布局、连续 prompt、计分与汇总
-├── simulation/           # 控制、观测与三相机单文件拼接视频原语
-├── protocol/             # so101-sim-policy-v1 合同
-├── providers/            # Provider API、registry 与模型专属 Worker
-└── runtime/              # Broker、IPC、framing、supervisor 与 Worker 基建
-tests/sim_robot/          # 与上述生产包镜像组织的评测框架测试
-configs/                  # 服务器部署配置示例
-docs/                     # 项目说明
-```
+## Features
 
-根目录 `tasks/<task>` 始终是任务环境、初始化和成功判据的唯一权威实现。评测编排不导入
-具体任务插件，模型库依赖只允许出现在 `providers/<provider>/worker.py`。
+- **Simulation Assets & Scenes**: Vendored SO101 MJCF model (`so101-contact-v8-series-compliance`) and 4 task environments (`desk01_v2`, `tic_tac_toe`, `microwave`, `toaster_v2`) sharing a 3-camera rig (`wrist`, `left_rear`, `right_rear`, 480×640).
+- **Reproducible 30 Hz Dataset Generation**:
+  - `desk01` (422 episodes) and `tic_tac_toe` (150 episodes) via scripted motion experts.
+  - `microwave` (324 episodes) and `toaster_v2` (430 episodes) via deterministic MuJoCo replay of bundled frozen real-to-sim joint-target drives (`tasks/<task>/data/real2sim_drives/`).
+- **Complete PBench v1 Protocol**: 9 tasks × 3 rounds (27 explicit-layout trials), multi-prompt chaining, per-milestone scoring, collision-checked auto-home, and multi-seed summary aggregation.
+- **Process-Isolated Policy Integration**: Runner and policy workers communicate over Unix sockets (`so101-sim-policy-v1` joint radians / `so101-sim-policy-v2` base-frame EEF), keeping MuJoCo isolated from model dependencies. Includes a ready-to-run `dummy` reference provider plus 6 reference adapters (`openpi`, `starvla`, `smolvla`, `xiaomi`, `lingbot_vla`, `lingbot_vla_v2`).
 
-默认评测输出按 `<provider>/<model_config>/<model_run>/<timestamp_checkpoint>/` 分层，同时保留模型
-配置、训练运行和 checkpoint step。所有任务统一将 `wrist | left_rear | right_rear` 横向拼接为一个
-MP4。
+## Installation
 
-## 外部依赖
-
-首次运行前设置明确的 checkout 与产物路径：
+Requires Python ≥ 3.12, [`uv`](https://docs.astral.sh/uv/), and an NVIDIA GPU with EGL support on Linux.
 
 ```bash
-export SO101_PROJECT_ROOT=/path/to/so101-vla-project
-export STARVLA_ROOT=/path/to/starVLA
-export DATA_ROOT_DIR=/path/to/artifacts/datasets
-export RUN_ROOT_DIR=/path/to/artifacts/checkpoints
-```
-
-仿真、评测和采集使用本项目的 Python ≥3.12 uv 环境：
-
-```bash
-cd "$SO101_PROJECT_ROOT"
 uv sync
-uv run python -m tasks.desk01_v2 collect --help
-```
-
-测试依赖按需安装：
-
-```bash
+# Optional test and lint tools:
 uv sync --extra dev
 ```
 
-使用 `uv run so101-sim-robot benchmark --suite pbench_v1` 运行显式布局的 9×3
-连续任务评测。
+## Quickstart
 
-协议、部署配置与运行示例见 [`docs/03-sim-evaluation.md`](docs/03-sim-evaluation.md)。
+### 1. Generate Simulation Datasets
 
-训练使用 `starVLA` 的 Python 3.10 conda 环境；配方保存在 StarVLA 的 `examples/`：
+Generate all 4 datasets in LeRobot v2.1 + GR00T `modality.json` format through one command:
 
 ```bash
-cd "$STARVLA_ROOT"
-export DESK01_V2_RECIPE=replace_with_recipe_directory
-export DESK01_V2_LAUNCHER=replace_with_launcher_name
-CUDA_VISIBLE_DEVICES=0,1 \
-  "examples/$DESK01_V2_RECIPE/train_files/$DESK01_V2_LAUNCHER"
+MUJOCO_GL=egl uv run --no-sync python -m tasks.collection collect \
+  --output-dir ./datasets/so101_sim \
+  --workers 8 \
+  --egl-device 0
 ```
 
-训练脚本要求显式提供 `STARVLA_ROOT`、`DATA_ROOT_DIR` 和 `RUN_ROOT_DIR`，不依赖三个仓库
-必须放在同一父目录。
+Select specific tasks with `--task` (e.g., `--task desk01 --task microwave`). See [Data Generation](docs/01-data-generation.md) for output layout, schema, and single-task commands.
 
-OpenPI 仿真 Worker 使用 `/work/pengkun/openpi/.venv` 的 Python 3.11，通过允许列表中的
-TrainConfig 校验 MuJoCo 弧度制输入输出。OpenPI checkpoint 必须指定到精确数字 step 目录，不能
-传入 config 或 run 目录让评测自动选择最新权重。
+### 2. Run a PBench v1 Smoke Test
 
-## 生命周期与数据约定
+The repository ships a minimal `dummy` hold-pose policy and a default config that works out of the box:
 
-- 新任务遵循 `tasks/README.md` 的 S0–S6 门禁。
-- 各任务族的边界与实施顺序见
-  [`tasks/ROADMAP.md`](tasks/ROADMAP.md)。
-- S2 多视角视频人工验收完成后才能进入专家采集。
-- 数据集使用 LeRobot v2.1；关节与 EEF 旋转使用弧度，EEF 位置使用米。
-- attempt 全部记录到 `trials.jsonl`；闭环结果必须保存 `results.jsonl` 和 `summary.json`。
-- 数据集、权重、MP4、日志和虚拟环境不进入 Git。
+```bash
+uv run --no-sync so101-sim-robot benchmark \
+  --config configs/so101-sim-robot/deployment.example.yaml \
+  --suite pbench_v1 \
+  --layout-file configs/so101-sim-robot/pbench_layouts.template.json \
+  --provider dummy \
+  --checkpoint . \
+  --egl-device 0 \
+  --task-id 1-1 --round 1 \
+  --inference-seeds 42 \
+  --max-duration-s 5
+```
 
-## 版本对应
+For full 9×3 multi-seed evaluation and custom model integration, see [PBench Evaluation](docs/02-pbench-evaluation.md) and [Custom Provider Integration](docs/04-custom-provider.md).
 
-`migration-manifest.yaml` 记录本次迁移来源；`stack.lock.yaml` 锁定 MuJoCo 版本、SO101 模型资产
-manifest、StarVLA、仿真协议和 benchmark 文件 SHA-256。项目版本由当前项目仓 HEAD 表示；每次正式
-训练和评测都保存 Provider 握手、锁定版本和实际运行配置。
+## Repository Layout
+
+```text
+configs/so101-sim-robot/
+├── deployment.example.yaml        # Deployment config template (dummy + 6 model providers)
+└── pbench_layouts.template.json   # Frozen 27-trial explicit layouts for PBench v1
+docs/                              # English docs (Chinese translations in docs/zh-CN/)
+src/so101_sim_robot/
+├── evaluation/                    # Benchmark orchestration and multi-seed summary
+├── pbench/                        # Rules, explicit layouts, scoring, and auto-home
+├── protocol/                      # Handshake and action contract validation
+├── providers/                     # Provider registry, dummy template, and 6 adapters
+├── runtime/                       # Unix-socket IPC, broker, supervisor, worker loop
+└── simulation/                    # Control, observations, physics trace, and video writer
+tasks/
+├── assets/                        # Robot and scene MJCF/STL/collision assets
+├── collection/                    # Unified 4-task dataset generation CLI
+├── common/                        # Task-agnostic control, camera rig, recorder, real2sim export
+├── desk01_v2/                     # D1–D5 tabletop pick-and-sort task + scripted expert
+├── tic_tac_toe/                   # Stateful board cube placement + scripted expert
+├── microwave/                     # Door/drawer/knob/tiramisu task + frozen real2sim drives
+└── toaster_v2/                    # Bread/slider/button task + frozen real2sim drives
+tools/                             # Layout rendering, action replay, and physics trace tools
+tests/                             # Unit, protocol, physics, and boundary tests
+```
+
+## Documentation
+
+| Topic | English | 中文 |
+| --- | --- | --- |
+| Data Generation & Schema | [01-data-generation.md](docs/01-data-generation.md) | [01-data-generation.md](docs/zh-CN/01-data-generation.md) |
+| PBench Evaluation Runner | [02-pbench-evaluation.md](docs/02-pbench-evaluation.md) | [02-pbench-evaluation.md](docs/zh-CN/02-pbench-evaluation.md) |
+| PBench v1 Scoring Rules | [03-pbench-scoring.md](docs/03-pbench-scoring.md) | [03-pbench-scoring.md](docs/zh-CN/03-pbench-scoring.md) |
+| Custom Provider Integration | [04-custom-provider.md](docs/04-custom-provider.md) | [04-custom-provider.md](docs/zh-CN/04-custom-provider.md) |
+| Task Workspace Overview | [tasks/README.md](tasks/README.md) | — |
+
+## License
+
+- Code and evaluation runner: [MIT License](LICENSE).
+- `tasks/assets/robotstudio_so101/`: Derived from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) (`robotstudio_so101`), licensed under [Apache-2.0](tasks/assets/robotstudio_so101/LICENSE); see [PROVENANCE.md](tasks/assets/robotstudio_so101/PROVENANCE.md).
+- Custom CAD scene assets under `tasks/assets/{desk,microwave,tic_tac_toe,toaster}/`: See each asset's `README.md` and `manifest.json`.

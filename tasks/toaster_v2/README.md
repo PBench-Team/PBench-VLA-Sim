@@ -1,9 +1,16 @@
 # Toaster v2
 
-对齐 `toaster_v21` 真机数据集（430 条）的仿真任务。仿真数据由真机 episode 逐条回放得到
-（real2sim）：统一映射原样通过为 A 级，只改任务开始时的面包片初始位置为 B1，单步局部动作
-修复为 B2。不使用脚本专家，也不做子轨迹拼接。流程、判据和进度在
-`artifacts/tasks/toaster_v2/real2sim/`（`PLAN.md`、`STATUS.md`），当前状态见 [`STATUS.md`](STATUS.md)。
+包含 10 个子任务（430 条轨迹）的面包机桌面装配与交互仿真任务。本任务不使用脚本专家，仿真数据集由仓库内置的冻结 real2sim 驱动轨迹（`data/real2sim_drives/`）逐位回放并离线渲染三视角生成。导出命令：
+
+```bash
+uv run --no-sync python -m tasks.collection collect \
+  --output-dir ./datasets/so101_sim \
+  --task toaster_v2 --workers 8 --egl-device 0
+
+# 单条抽样导出
+uv run --no-sync python -m tasks.toaster_v2.real2sim \
+  --output-dir ./tmp/toaster_smoke --clips ep000000 --workers 1 --egl-device 0 --no-preview
+```
 
 ## 合同
 
@@ -13,12 +20,10 @@
 - **初始摆放按格，不按任务。** 两片面包的起始座位来自真机逐格实测（`catalog.INITIAL_PROFILE_BY_CELL`）；
   四个分裂格的逐条差异在 `catalog.EPISODE_INITIAL_PROFILE`，`initial_profile_for(layout, task, episode=)`
   按 episode 选摆法。
-- **面包片在座位内的偏移**用 `instance_from_profile(..., slice_jitter={片: (along, across)})` 注入，
-  这是 real2sim B1 的变量。
-- **配额 430 条**，与真机逐格对应，见 `ids.REAL_DATASET_QUOTA`。
+- **面包片在座位内的偏移**用 `instance_from_profile(..., slice_jitter={片: (along, across)})` 注入。
+- **配额 430 条**，各布局与任务配额见 `ids.REAL_DATASET_QUOTA`。
 
-布局与真机 episode（2026-11-03 按 v1 开环回放逐布局重定，±5 mm 复核，见 real2sim `01_baseline/`；
-2026-11-05 加入串联柔度后面包机再重定，见 `artifacts/tasks/toaster_v2/202611051400_series_compliance/`）：
+五个固定布局与 episode 对应关系：
 
 | ID | 真机 episode | 面包机 XY (m) | 容器 XY (m) |
 | --- | --- | --- | --- |
@@ -42,8 +47,7 @@ profile 给出 `(left 片, right 片)` 两个座位加按键与滑杆端点。
 | 前盒 + 右槽 | L1 task8 整格；L3 task8 与 L1/L3 task9 的少数 episode |
 
 对半分的四个格子：L1 task8 六条在前盒、四条在左槽；L3 task8 三条在盒、七条在左槽；
-L1/L3 task9 各六条在后盒、四条在右槽。依据是 430 条首帧的容器掩膜计数
-（`artifacts/tasks/toaster_v2/202609191500_placement_fix/`）。
+L1/L3 task9 各六条在后盒、四条在右槽。
 
 ## 代码
 
@@ -54,8 +58,8 @@ L1/L3 task9 各六条在后盒、四条在右槽。依据是 430 条首帧的容
 | `layout.py` | 五个布局；`shifted_scene` 供网格搜索 |
 | `instance.py` | 座位位姿、面包片偏移、机构端点 |
 | `environment.py` | `make_env(scene, instance=)` |
+| `real2sim.py` | 冻结驱动轨迹（`data/real2sim_drives/`）的 MuJoCo 逐位回放与导出入口 |
 | `success.py` | `evaluate_task`：各步终态、非目标保持、回 home |
 | `validation.py` | 初始状态静置检查 |
-| `replay/trace.py` | 回放逐拍记录 `ReplayTrace` 与手臂碰撞报告 `arm_collisions` |
 
-局部修复用的夹爪指垫 IK 在 `tasks/common/tool_ik.py`。无显示的服务器上设 `MUJOCO_GL=egl`。
+无显示服务器上需设置 `MUJOCO_GL=egl`。

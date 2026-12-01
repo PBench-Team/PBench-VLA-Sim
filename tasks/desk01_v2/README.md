@@ -73,30 +73,20 @@ segment 配额。
 ## 采集
 
 ```bash
-# 正式全量采集；最终输出为 <root>/desk01 单个合并数据集
-MUJOCO_GL=egl uv run --locked python -m tasks.collection collect \
-  --output-root ../artifacts/datasets/sim/<run>_desk_only \
-  --work-root ../artifacts/tasks/collection/<run>_desk_only \
-  --task desk01 --max-workers 3
+# 全量 9 个子任务（422 条），输出至 <output-dir>/desk01
+MUJOCO_GL=egl uv run --no-sync python -m tasks.collection collect \
+  --output-dir ./datasets/so101_sim \
+  --task desk01 \
+  --workers 8 \
+  --egl-device 0
 
-# 单个 task 仅用于专家调试；输出到 <root>/D4/task0_lerobot_v21
-MUJOCO_GL=egl uv run --locked python -m tasks.desk01_v2 collect \
-  --output-root ../artifacts/tasks/desk01_v2/<run>_single_task \
+# 仅调试单个子任务（输出至 <output-dir>/D4/task0_lerobot_v21）
+MUJOCO_GL=egl uv run --no-sync python -m tasks.desk01_v2 collect \
+  --output-dir ./tmp/desk01_single_task \
   --scene D4 --task 0
 ```
 
-单任务采集允许输出根目录已经存在，但目标 task 目录必须不存在。`--scene` 与 `--task` 必须
-同时给出；单任务目录不得作为正式训练数据发布。
-
-抖动验收是离线工具，不属于生产任务包：
-
-```bash
-python tools/sim_robot/analyze_desk01_jitter.py DATASET_ROOT --episode 0 \
-  --output jitter.json --annotated-preview jitter_annotated.mp4
-```
-
-判据使用实际关节相对动作目标的双固定相机运动学投影；连续至少 3 帧的 P90 反向修正达到
-0.5 px 即报告持续抖动。
+单任务调试模式需同时指定 `--scene` 与 `--task`，不支持 `--work-dir`、`--keep-work` 与多线程。
 
 ## 代码结构
 
