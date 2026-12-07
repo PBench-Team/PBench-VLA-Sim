@@ -1,8 +1,8 @@
-# SO101 Sim Benchmark (PBench Digital Twin)
+# PBench-VLA-Sim
 
 [English](README.md) | [中文](README.zh-CN.md)
 
-MuJoCo 3.5.0 digital twin of the real-world **SO101 PBench** manipulation benchmark, providing reproducible **LeRobot v2.1** dataset generation across 4 task families (1,326 episodes at 30 Hz) and isolated **9×3 PBench v1** closed-loop policy evaluation.
+Official MuJoCo 3.5.0 simulation benchmark (digital twin) for **PBench** on the SO101 arm, providing reproducible **LeRobot v2.1** dataset generation across 4 task families (1,326 episodes at 30 Hz) and isolated **9×3 PBench v1** closed-loop VLA policy evaluation.
 
 ## Features
 
@@ -18,6 +18,8 @@ MuJoCo 3.5.0 digital twin of the real-world **SO101 PBench** manipulation benchm
 Requires Python ≥ 3.12, [`uv`](https://docs.astral.sh/uv/), and an NVIDIA GPU with EGL support on Linux.
 
 ```bash
+git clone https://github.com/PBench-Team/PBench-VLA-Sim.git
+cd PBench-VLA-Sim
 uv sync
 # Optional test and lint tools:
 uv sync --extra dev
@@ -68,7 +70,7 @@ src/so101_sim_robot/
 ├── evaluation/                    # Benchmark orchestration and multi-seed summary
 ├── pbench/                        # Rules, explicit layouts, scoring, and auto-home
 ├── protocol/                      # Handshake and action contract validation
-├── providers/                     # Provider registry, dummy template, and 6 adapters
+├── providers/                     # Provider registry, dummy template, and 5 adapters
 ├── runtime/                       # Unix-socket IPC, broker, supervisor, worker loop
 └── simulation/                    # Control, observations, physics trace, and video writer
 tasks/
@@ -95,6 +97,6 @@ tests/                             # Unit, protocol, physics, and boundary tests
 
 ## License
 
-- Code and evaluation runner: [MIT License](LICENSE).
+- Code and evaluation runner: [Apache-2.0 License](LICENSE).
 - `tasks/assets/robotstudio_so101/`: Derived from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) (`robotstudio_so101`), licensed under [Apache-2.0](tasks/assets/robotstudio_so101/LICENSE); see [PROVENANCE.md](tasks/assets/robotstudio_so101/PROVENANCE.md).
 - Custom CAD scene assets under `tasks/assets/{desk,microwave,tic_tac_toe,toaster}/`: See each asset's `README.md` and `manifest.json`.

@@ -1,8 +1,8 @@
-# SO101 仿真 Benchmark（PBench 数字孪生）
+# PBench-VLA-Sim
 
 [English](README.md) | [中文](README.zh-CN.md)
 
-基于 MuJoCo 3.5.0 构建的 **SO101 PBench** 真机评测数字孪生仓库，核心提供 **4 类任务（共 1,326 条 30 Hz 轨迹）的可复现 LeRobot v2.1 数据生成** 与 **9×3 PBench v1 闭环评测接入**。
+**PBench** 具身操作评测基准的官方 MuJoCo 3.5.0 仿真数字孪生仓库（基于 SO101 机械臂），核心提供 **4 类任务（共 1,326 条 30 Hz 轨迹）的可复现 LeRobot v2.1 数据生成** 与 **9×3 PBench v1 闭环 VLA 评测接入**。
 
 ## 核心功能
 
@@ -18,6 +18,8 @@
 环境要求：Python ≥ 3.12、[`uv`](https://docs.astral.sh/uv/)，以及支持 EGL 无头渲染的 Linux NVIDIA GPU 环境。
 
 ```bash
+git clone https://github.com/PBench-Team/PBench-VLA-Sim.git
+cd PBench-VLA-Sim
 uv sync
 # 按需安装测试与代码检查依赖：
 uv sync --extra dev
@@ -95,6 +97,6 @@ tests/                             # 单元、协议、物理与边界回归测�
 
 ## 许可证
 
-- 本仓库源码与评测框架：[MIT License](LICENSE)。
+- 本仓库源码与评测框架：[Apache-2.0 License](LICENSE)。
 - `tasks/assets/robotstudio_so101/`：基于 [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) 的 `robotstudio_so101` 标定修改，遵循 [Apache-2.0](tasks/assets/robotstudio_so101/LICENSE)，详见 [PROVENANCE.md](tasks/assets/robotstudio_so101/PROVENANCE.md)。
 - 其余自定义场景资产（`tasks/assets/{desk,microwave,tic_tac_toe,toaster}/`）说明见各自目录的 `README.md` 与 `manifest.json`。

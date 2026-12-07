@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "so101-sim-robot"
 version = "0.5.0"
-description = "Provider-independent SO101 simulation evaluation runner"
+description = "PBench-VLA-Sim: MuJoCo simulation benchmark and closed-loop VLA evaluation runner for PBench"
 readme = "README.md"
 requires-python = ">=3.12"
-license = {text = "MIT"}
+license = {text = "Apache-2.0"}
 dependencies = [
     "imageio[ffmpeg]>=2.34.0",
     "mujoco==3.5.0",
