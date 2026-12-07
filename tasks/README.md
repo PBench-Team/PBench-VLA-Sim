@@ -1,25 +1,27 @@
-# 任务工作区（`tasks/`）
+# Task Workspace (`tasks/`)
 
-`tasks/` 统一维护 SO101 仿真资产、环境定义、成功判据、专家采集与冻结 real2sim 驱动回放；数据生成与闭环评测共用同一套场景实现。
+[English](README.md) | [中文](README.zh-CN.md)
 
-## 目录结构
+`tasks/` maintains the SO101 simulation assets, environment definitions, success criteria, scripted expert collectors, and frozen real2sim drive replay pipelines; dataset generation and closed-loop PBench evaluation share the exact same scene implementations.
+
+## Directory Layout
 
 ```text
 tasks/
-├── assets/         # 机器人与场景资产（robotstudio_so101、desk、tic_tac_toe、microwave、toaster）
-├── collection/     # 四任务统一数据生成入口（python -m tasks.collection collect）
-├── common/         # 任务无关公共层（arm、cadence、eef_pose、placement、recorder、real2sim_export、scene_base）
-├── desk01_v2/      # D1–D5 桌面连续夹取与分拣（422 条，脚本专家）
-├── tic_tac_toe/    # 井字棋指定格位放置（150 条，脚本专家）
-├── microwave/      # 微波炉长程操作（324 条，冻结 real2sim 驱动回放）
-└── toaster_v2/     # 面包机装配与开关操作（430 条，冻结 real2sim 驱动回放）
+├── assets/         # Robot and scene assets (robotstudio_so101, desk, tic_tac_toe, microwave, toaster)
+├── collection/     # Unified 4-task dataset generation CLI (python -m tasks.collection collect)
+├── common/         # Task-agnostic shared layer (arm, cadence, eef_pose, placement, recorder, real2sim_export, scene_base)
+├── desk01_v2/      # D1–D5 sequential tabletop pick-and-sort (422 episodes, scripted expert)
+├── tic_tac_toe/    # Stateful board cell placement (150 episodes, scripted expert)
+├── microwave/      # Long-horizon microwave manipulation (324 episodes, frozen real2sim drive replay)
+└── toaster_v2/     # Toaster assembly and switch manipulation (430 episodes, frozen real2sim drive replay)
 ```
 
-## 核心不变量
+## Core Invariants
 
-1. **单一场景源**：数据生成与 PBench 闭环评测共用各任务目录的环境构建、英文指令与成功判据。
-2. **统一初始与回位协议**：episode 从 `common/scene_base.py::ROBOT_INITIAL_QPOS_RAD` 出发，结束后不重置物体并碰撞检查回到同一姿态。
-3. **公共层边界**：`common/` 不反向导入 `tasks.assets.*` 或具体任务模块；各任务参数保留在自身目录内。
-4. **统一数据合同**：全部任务输出 30 Hz、弧度制 LeRobot v2.1 + GR00T `modality.json`（三路 480×640 相机，`observation.pos_state`/`pos_action` 与 `observation.eef_state`/`eef_action`）。
+1. **Single Source of Scenes**: Dataset generation and PBench closed-loop evaluation share each task directory's environment builder, English instructions, and success predicates.
+2. **Unified Initial & Return-Home Protocol**: Every episode starts from `common/scene_base.py::ROBOT_INITIAL_QPOS_RAD` and returns to the same pose with collision checking after completion without resetting scene objects.
+3. **Shared-Layer Boundary**: `common/` never imports `tasks.assets.*` or task-specific modules; task-specific parameters remain isolated inside their own directories.
+4. **Unified Dataset Contract**: All tasks output 30 Hz radian-space LeRobot v2.1 + GR00T `modality.json` datasets (three 480×640 cameras, `observation.pos_state`/`pos_action`, and `observation.eef_state`/`eef_action`).
 
-数据生成命令见 [数据生成指南](../docs/zh-CN/01-data-generation.md)（[English](../docs/01-data-generation.md)）。
+For dataset generation commands, see [Data Generation](../docs/01-data-generation.md) ([中文](../docs/zh-CN/01-data-generation.md)).

@@ -8,10 +8,10 @@
 
 | 任务（`--task`） | 生成方式 | Episode 数 | 指令数 | 任务说明 |
 | --- | --- | ---: | ---: | --- |
-| `desk01` | 脚本专家在线采集 | 422 | 9 | [`tasks/desk01_v2/README.md`](../../tasks/desk01_v2/README.md) |
-| `tic_tac_toe` | 脚本专家在线采集 | 150 | 18 | [`tasks/tic_tac_toe/README.md`](../../tasks/tic_tac_toe/README.md) |
-| `microwave` | 内置冻结 real2sim 驱动回放 | 324 | 11 | [`tasks/microwave/README.md`](../../tasks/microwave/README.md) |
-| `toaster_v2` | 内置冻结 real2sim 驱动回放 | 430 | 10 | [`tasks/toaster_v2/README.md`](../../tasks/toaster_v2/README.md) |
+| `desk01` | 脚本专家在线采集 | 422 | 9 | [`tasks/desk01_v2/README.zh-CN.md`](../../tasks/desk01_v2/README.zh-CN.md) |
+| `tic_tac_toe` | 脚本专家在线采集 | 150 | 18 | [`tasks/tic_tac_toe/README.zh-CN.md`](../../tasks/tic_tac_toe/README.zh-CN.md) |
+| `microwave` | 内置冻结 real2sim 驱动回放 | 324 | 11 | [`tasks/microwave/README.zh-CN.md`](../../tasks/microwave/README.zh-CN.md) |
+| `toaster_v2` | 内置冻结 real2sim 驱动回放 | 430 | 10 | [`tasks/toaster_v2/README.zh-CN.md`](../../tasks/toaster_v2/README.zh-CN.md) |
 | **合计** | | **1,326** | **48** | |
 
 > **关于 real2sim 任务**：`microwave` 与 `toaster_v2` 的原始数据来自真机遥操轨迹迁移，真机到仿真的完整清洗/修复管线不随本开源仓分发；仓库内置了最终定版的 30 Hz 关节目标驱动包（`tasks/microwave/data/real2sim_drives/` 与 `tasks/toaster_v2/data/real2sim_drives/`），导出时会在 MuJoCo 中逐位核对仿真轨迹一致性（`lib_qpos`）、复核 `success.py` 成功判据并重新渲染三视角视频。

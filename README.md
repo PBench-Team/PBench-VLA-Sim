@@ -93,7 +93,7 @@ tests/                             # Unit, protocol, physics, and boundary tests
 | PBench Evaluation Runner | [02-pbench-evaluation.md](docs/02-pbench-evaluation.md) | [02-pbench-evaluation.md](docs/zh-CN/02-pbench-evaluation.md) |
 | PBench v1 Scoring Rules | [03-pbench-scoring.md](docs/03-pbench-scoring.md) | [03-pbench-scoring.md](docs/zh-CN/03-pbench-scoring.md) |
 | Custom Provider Integration | [04-custom-provider.md](docs/04-custom-provider.md) | [04-custom-provider.md](docs/zh-CN/04-custom-provider.md) |
-| Task Workspace Overview | [tasks/README.md](tasks/README.md) | — |
+| Task Workspace Overview | [tasks/README.md](tasks/README.md) | [tasks/README.zh-CN.md](tasks/README.zh-CN.md) |
 
 ## License
 

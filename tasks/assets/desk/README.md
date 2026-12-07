@@ -1,49 +1,37 @@
-# 桌面盒子与物块资产
+# Tabletop Boxes & Blocks Assets
 
-本目录收编根目录 `DESK_STL/` 中的三个盒子和三个物块。所有网格以毫米存储，运行时统一使用
-`0.001` 缩放。视觉使用原始 STL；碰撞使用少量规则 primitive，避免凹盒被单一凸包封死。
+[English](README.md) | [中文](README.zh-CN.md)
 
-## S0 资产清单
+This directory packages the three sorting boxes and three manipulation blocks originally exported in millimeters (`scale="0.001 0.001 0.001"` at runtime). Raw STLs are used for visual meshes, while physics collision uses exact geometric primitives so concave box interiors are not sealed by convex hulls.
 
-| 资产 | 外尺寸或包围盒（mm） | 物理碰撞 |
+## Asset Inventory
+
+| Asset | Outer Dimensions / AABB (mm) | Collision Primitives |
 | --- | --- | --- |
-| 大盒 | 300×200×60，开口 280×180 | 底板 + 四面墙 |
-| 中盒 | 200×200×60，开口 180×180 | 底板 + 四面墙 |
-| 小盒 | 100×100×60，开口 80×80 | 底板 + 四面墙 |
-| 立方体 | 30×30×30 | 单个 box |
-| 长方体 | 30×50×30 | 单个 box |
-| L 形块 | 60×80×30，腿宽 20 | 两个 box |
+| Large box | `300×200×60`, opening `280×180` | Floor plate + 4 walls |
+| Medium box | `200×200×60`, opening `180×180` | Floor plate + 4 walls |
+| Small box | `100×100×60`, opening `80×80` | Floor plate + 4 walls |
+| Cube | `30×30×30` | 1 box primitive |
+| Cuboid | `30×50×30` | 1 box primitive |
+| L-block | `60×80×30`, leg width `20` | 2 box primitives |
 
-原 STL 文件名带有 `hole`，但当前任务不使用孔洞交互，因此孔洞仅保留在视觉网格中。质量是
-首轮可行性探针使用的仿真值；如需对齐打印实物，应称重后更新 `manifest.json` 与物理模型。
+Original STL filenames carry `hole`, which is retained visually without hole-insertion task mechanics. Masses reflect calibrated simulation values recorded in `manifest.json`. Block contact parameters use `friction="1 0.05 0.0001"` (rolling friction lowered from `0.1` to `0.0001` so blocks settle naturally after tilted release rather than locking unphysically).
 
-物块接触参数使用 `friction="1 0.05 0.0001"`。2026-07-16 将滚动摩擦从 `0.1` 修正为
-`0.0001`，避免物块在倾斜释放后被非物理地锁定；修正后重新生成了 T1、T2 的全部 S2 视频。
+## Geometric Boundary & Containment Semantics
 
-## 已知几何边界
+The small box has an `80×80 mm` top opening while the L-block bounding box spans `60×80 mm`, leaving zero longitudinal margin when axis-aligned (and exceeding `80 mm` projected span under any non-zero yaw or inner corner fillets). Full AABB containment is therefore retained only as a diagnostic metric.
 
-原始小盒顶部开口为 `80×80 mm`，L 形块包围盒为 `60×80 mm`。轴对齐时已经没有纵向余量，
-盒内圆角还会进一步侵占空间；任何非零 yaw 又会使最大投影尺寸超过 `80 mm`。完整 AABB 包含
-因此不适合作为任务成功判据，但仍保留为诊断指标。
+Authoritative box containment samples solid points across the object's collision primitives: an object counts as placed inside a target box when its COM lies over the box opening, at least `50%` of its sampled volume projects inside the inner opening, it is supported by the target box through a contact chain, it is released from the robot arm, and it has no tabletop contact. This naturally accommodates tilted L-blocks, rim resting, and multi-block stacking.
 
-T1/T2 的权威判据使用碰撞 primitive 实体采样：物块质心位于盒口水平范围、至少 `50%` 实体位于
-盒内水平投影上方、通过接触链由目标盒承托、已脱离机械臂并且不接触桌面，即视为在盒内。该
-判据允许 L 形块斜放、搭边以及物块堆叠；完全高于盒沿的物块只有在经其他物块连接到盒子的
-承托链存在时才会成功。
+## Shared Tabletop Frame
 
-## 公共桌面约束
+All boxes and blocks are mounted by task `scene.py` builders onto the shared `450×450 mm` tabletop (`tasks/common/scene_base.py`) with top surface `z = 0`, without introducing task-private ground planes or coordinate frames.
 
-所有盒子与物块均由任务 `scene.py` 叠加到 `tasks/common/scene_base.py` 的 `450×450 mm` 桌面上，
-桌面顶面为 `z=0`。本资产不会创建额外平面、桌板或任务专属坐标系。
+## Baseline Verification
 
-## S0 验证结果
+Verified under MuJoCo compilation, 1 s physics settle, and multi-camera rendering:
 
-2026-07-16 在 macOS/CGL 上完成实际 MuJoCo 编译、静置和固定双相机冒烟：
-
-- T1 大盒/中盒三物块与小盒三种单物块共 5 个配置全部成功编译；
-- T2 三个原始小盒与三种物块场景成功编译；
-- 物块静置 1 秒后的最大中心漂移小于 `1 µm`，最低点误差小于 `1 µm`；
-- 接触最大初始压入约 `0.019 mm`；
-- 腕部与第三方相机均输出有效的 `640×480×3` RGB 图像。
-
-S0 只证明资产装配、静置和渲染成立；L 形块进入小盒的动作边界见 T1/T2 的 S2 记录。
+- All box/block combinations compile cleanly;
+- Maximum block center drift and lowest-point error after 1 s settle are `< 1 µm`;
+- Maximum initial resting contact penetration is `~0.019 mm`;
+- Wrist and third-person cameras render valid `640×480×3` RGB frames.

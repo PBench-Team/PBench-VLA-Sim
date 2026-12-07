@@ -93,10 +93,10 @@ tests/                             # 单元、协议、物理与边界回归测�
 | PBench 闭环评测运行 | [02-pbench-evaluation.md](docs/zh-CN/02-pbench-evaluation.md) | [02-pbench-evaluation.md](docs/02-pbench-evaluation.md) |
 | PBench v1 计分规范 | [03-pbench-scoring.md](docs/zh-CN/03-pbench-scoring.md) | [03-pbench-scoring.md](docs/03-pbench-scoring.md) |
 | 自定义模型接入指南 | [04-custom-provider.md](docs/zh-CN/04-custom-provider.md) | [04-custom-provider.md](docs/04-custom-provider.md) |
-| 任务工作区总览 | [tasks/README.md](tasks/README.md) | — |
+| 任务工作区总览 | [tasks/README.zh-CN.md](tasks/README.zh-CN.md) | [tasks/README.md](tasks/README.md) |
 
 ## 许可证
 
 - 本仓库源码与评测框架：[Apache-2.0 License](LICENSE)。
 - `tasks/assets/robotstudio_so101/`：基于 [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) 的 `robotstudio_so101` 标定修改，遵循 [Apache-2.0](tasks/assets/robotstudio_so101/LICENSE)，详见 [PROVENANCE.md](tasks/assets/robotstudio_so101/PROVENANCE.md)。
-- 其余自定义场景资产（`tasks/assets/{desk,microwave,tic_tac_toe,toaster}/`）说明见各自目录的 `README.md` 与 `manifest.json`。
+- 其余自定义场景资产（`tasks/assets/{desk,microwave,tic_tac_toe,toaster}/`）说明见各自目录的 `README.zh-CN.md`（英文 `README.md`）与 `manifest.json`。

@@ -1,38 +1,21 @@
-# 井字棋棋盘资产
+# Tic-Tac-Toe Board Asset
 
-本目录保存井字棋仿真任务使用的九宫格棋盘网格。任务标识为
-`tic_tac_toe`；`board game` 仅适合作为面向用户的显示名称，不作为目录或
-Python 模块名称。
+[English](README.md) | [中文](README.zh-CN.md)
 
-## 资产清单
+This directory stores the 3×3 grid board mesh used by the `tic_tac_toe` simulation task.
 
-| 资产 | 文件 | 说明 |
+## Asset Inventory
+
+| Asset | File | Description |
 | --- | --- | --- |
-| 棋盘 | `raw/tic_tac_toe_board.stl` | 原始二进制 STL，仅作为视觉网格保存 |
+| Board | `raw/tic_tac_toe_board.stl` | Binary STL visual mesh |
 
-棋盘文件由原始文件
-`井字棋九宫格_薄壁定外形_200x200x40mm - Part 1 (1).stl`
-移动并重命名而来。量化信息和哈希见 [`manifest.json`](manifest.json)。
+Geometric bounds, triangle count, and SHA-256 checksum are pinned in [`manifest.json`](manifest.json).
 
-## 单位与视觉约定
+## Units & Visual Conventions
 
-STL 顶点实际包围盒约为 `0.2 × 0.2 × 0.018 m`，因此当前记录为已按米导出，
-运行时应使用 `scale="1 1 1"`，不能套用桌面资产常用的毫米转米 `0.001` 缩放。
-后续场景接入时仍需通过 MuJoCo 编译再次确认。
+The STL vertex AABB spans `0.2 × 0.2 × 0.018 m` (exported directly in meters), so runtime MJCF loading uses `scale="1 1 1"` rather than the `0.001` millimeter-to-meter scale used by `desk` assets. The board is rendered with a gray material defined in the task scene XML.
 
-棋盘应在任务场景中使用灰色材质渲染。STL 不包含材质或颜色信息，颜色不写入
-原始网格文件。
+## Piece Reuse
 
-## 棋子复用
-
-黑、白棋子均复用已有正方体网格：
-
-`../desk/raw/cube.stl`
-
-场景中使用同一个网格的两个材质实例分别表示黑色和白色，不复制棋子 STL，
-也不修改 `desk` 资产。
-
-## 当前范围
-
-本目录当前只完成棋盘原始网格入库。棋盘的碰撞表达、九宫格交互、落子规则、
-成功判据和 `tasks/tic_tac_toe/scene.py` 留待任务场景设计阶段确定。
+Black and white pieces reuse the shared `30 mm` cube mesh from `../desk/raw/cube.stl` with two material instances (black and white) in [`tasks/tic_tac_toe/`](../../tic_tac_toe/README.md), avoiding duplicate STL geometry.
