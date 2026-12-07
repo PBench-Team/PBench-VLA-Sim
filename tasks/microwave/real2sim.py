@@ -1,6 +1,6 @@
 """Replay one frozen real2sim drive of a microwave episode (production export of the real2sim pipeline).
 
-A drive pack (``artifacts/tasks/microwave/real2sim/06_freeze/``) holds, per real episode, the final 30 Hz
+A bundled drive pack (``tasks/microwave/data/real2sim_drives/``) holds, per real episode, the final 30 Hz
 actuator targets ``q30`` of its level (A / B1 / B2 / B3) and the scene parameters: tiramisu pose and initial
 mechanism state.  ``replay`` drives them exactly as the real2sim stage replay does:
 - the arm starts at ``q30[0]`` (sim home, start of the home bridge);

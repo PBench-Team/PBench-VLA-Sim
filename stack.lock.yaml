@@ -20,7 +20,7 @@ contracts:
   pbench_rules: so101-pbench-rules-v1
   pbench_layouts: so101-pbench-layouts-v1
   pbench_run: so101-pbench-run-v1
-  pbench_result: so101-pbench-result-v1
+  pbench_result: so101-pbench-result-v5
   pbench_summary: so101-pbench-summary-v1
   sim_action:
     joint: so101-absolute-joint-mujoco-radians-v1

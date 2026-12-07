@@ -43,7 +43,7 @@ def handshake() -> dict:
             "multiplex_sessions": True,
         },
         "training_data": {
-            "task": "desk01_v2",
+            "task": "desk01",
             "data_mix": "test_mix",
             "datasets": [
                 {"name": "dataset", "weight": 1.0, "robot_type": "sim_so101"}
@@ -98,7 +98,7 @@ def test_valid_handshake_and_actions() -> None:
     value = validate_handshake(handshake())
     assert value["chunk_size"] == 8
     assert value["training_data"]["datasets"][0]["name"] == "dataset"
-    assert value["training_data"]["task"] == "desk01_v2"
+    assert value["training_data"]["task"] == "desk01"
     actions = validate_actions(np.zeros((8, 6)), 8)
     assert actions.shape == (8, 6)
 

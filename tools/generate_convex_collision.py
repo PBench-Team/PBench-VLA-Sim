@@ -273,6 +273,7 @@ def generate(spec_path: Path, *, force: bool = False) -> Path:
         )
         if output_dir.exists():
             shutil.rmtree(output_dir)
+        temporary.chmod(0o755)
         temporary.replace(output_dir)
     except BaseException:
         shutil.rmtree(temporary, ignore_errors=True)

@@ -8,13 +8,13 @@ All four benchmark task families generate datasets in **LeRobot v2.1 + GR00T `mo
 
 | Task (`--task`) | Source | Episodes | Instructions | Definition |
 | --- | --- | ---: | ---: | --- |
-| `desk01` | Scripted expert | 422 | 9 | [`tasks/desk01_v2/README.md`](../tasks/desk01_v2/README.md) |
+| `desk01` | Scripted expert | 422 | 9 | [`tasks/desk01/README.md`](../tasks/desk01/README.md) |
 | `tic_tac_toe` | Scripted expert | 150 | 18 | [`tasks/tic_tac_toe/README.md`](../tasks/tic_tac_toe/README.md) |
 | `microwave` | Bundled frozen real2sim drives | 324 | 11 | [`tasks/microwave/README.md`](../tasks/microwave/README.md) |
-| `toaster_v2` | Bundled frozen real2sim drives | 430 | 10 | [`tasks/toaster_v2/README.md`](../tasks/toaster_v2/README.md) |
+| `toaster` | Bundled frozen real2sim drives | 430 | 10 | [`tasks/toaster/README.md`](../tasks/toaster/README.md) |
 | **Total** | | **1,326** | **48** | |
 
-> **Note on real2sim tasks**: `microwave` and `toaster_v2` originate from real-robot trajectories adapted into simulation. While the raw real-robot conversion pipeline is not part of this repository, the finalized 30 Hz joint-target drive packs (`tasks/microwave/data/real2sim_drives/` and `tasks/toaster_v2/data/real2sim_drives/`) are bundled so every episode reproduces deterministically in MuJoCo (`lib_qpos` bit-exact verification + production `success.py` check + 3-camera rendering).
+> **Note on real2sim tasks**: `microwave` and `toaster` originate from real-robot trajectories adapted into simulation. While the raw real-robot conversion pipeline is not part of this repository, the finalized 30 Hz joint-target drive packs (`tasks/microwave/data/real2sim_drives/` and `tasks/toaster/data/real2sim_drives/`) are bundled so every episode reproduces deterministically in MuJoCo (`lib_qpos` bit-exact verification + production `success.py` check + 3-camera rendering).
 
 ## Unified Collection Command
 
@@ -32,11 +32,11 @@ Common options:
 | Flag | Meaning | Default |
 | --- | --- | --- |
 | `--output-dir PATH` | Destination root containing `<task>/` subdirectories | Required |
-| `--task NAME` | Repeatable (`desk01`, `tic_tac_toe`, `microwave`, `toaster_v2`) | All four |
+| `--task NAME` | Repeatable (`desk01`, `tic_tac_toe`, `microwave`, `toaster`) | All four |
 | `--workers N` | Per-task worker count (`desk01` caps at 9, `tic_tac_toe` at 4) | `8` |
 | `--egl-device ID` | GPU index for headless EGL rendering | Unset |
 | `--work-dir PATH` | Temporary shard directory | `<output-dir>/.work` |
-| `--no-preview` | Skip concatenated preview videos (`desk01`, `microwave`, `toaster_v2`) | Off |
+| `--no-preview` | Skip concatenated preview videos (`desk01`, `microwave`, `toaster`) | Off |
 | `--keep-work` | Keep temporary shards after successful merge | Off |
 | `--dry-run` | Print resolved plan without running simulation | Off |
 
@@ -50,18 +50,18 @@ Common options:
 
 ```bash
 # Single DESK01 sub-task (writes to <output-dir>/<scene>/task<index>_lerobot_v21)
-MUJOCO_GL=egl uv run --no-sync python -m tasks.desk01_v2 collect \
+MUJOCO_GL=egl uv run --no-sync python -m tasks.desk01 collect \
   --output-dir ./tmp/desk01_debug --scene D4 --task 0
 
 # First 15 tic-tac-toe episodes
 MUJOCO_GL=egl uv run --no-sync python -m tasks.tic_tac_toe collect \
   --limit 15 --output-dir ./tmp/tic_sample15
 
-# Subset of microwave or toaster_v2 frozen real2sim drives
+# Subset of microwave or toaster frozen real2sim drives
 uv run --no-sync python -m tasks.microwave.real2sim \
   --output-dir ./tmp/microwave_smoke --clips ep000 --workers 1 --egl-device 0 --no-preview
 
-uv run --no-sync python -m tasks.toaster_v2.real2sim \
+uv run --no-sync python -m tasks.toaster.real2sim \
   --output-dir ./tmp/toaster_smoke --clips ep000000 --workers 1 --egl-device 0 --no-preview
 ```
 
@@ -77,13 +77,13 @@ Each dataset follows LeRobot v2.1 (`data/chunk-000/`, `videos/chunk-000/`, `meta
 
 ## Open-Loop Action Replay Check
 
-Verify archived `pos_action` or `observation.pos_state` trajectories in MuJoCo:
+Verify archived `pos_action` (default) or `observation.pos_state` (`--control-key observation.pos_state`) trajectories in MuJoCo:
 
 ```bash
-PYTHONPATH=. uv run --no-sync python tools/replay_dataset_actions.py desk01 \
+uv run --no-sync python tools/replay_dataset_actions.py desk01 \
   --dataset-root ./datasets/so101_sim/desk01 \
   --output-dir ./tmp/desk01_replay \
   --workers 4
 ```
 
-Supported dataset positional names: `desk01`, `tic_tac_toe`, `microwave`, `toaster_v2`. Pass `--allow-partial` when verifying a subset dataset (such as one produced by `--clips`, `--scene`/`--task`, or collection `--limit`).
+Supported dataset positional names: `desk01`, `tic_tac_toe`, `microwave`, `toaster`. Pass `--allow-partial` when verifying a subset dataset (such as one produced by `--clips`, `--scene`/`--task`, or collection `--limit`).

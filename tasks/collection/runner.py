@@ -1,7 +1,7 @@
 """Unified orchestration for generating all four SO101 simulation datasets.
 
 - ``desk01`` and ``tic_tac_toe`` run scripted experts with parallel sharding.
-- ``microwave`` and ``toaster_v2`` replay bundled frozen real2sim drives
+- ``microwave`` and ``toaster`` replay bundled frozen real2sim drives
   (``tasks/<task>/data/real2sim_drives/``) and render three cameras offline.
 """
 
@@ -15,7 +15,7 @@ from typing import Any
 
 from tasks.common.cadence import DEFAULT_CADENCE
 
-TASK_NAMES = ("desk01", "tic_tac_toe", "microwave", "toaster_v2")
+TASK_NAMES = ("desk01", "tic_tac_toe", "microwave", "toaster")
 DATASET_DIR_NAMES = {task: task for task in TASK_NAMES}
 
 
@@ -101,7 +101,7 @@ def _collect_one(
     egl_device: int | None,
 ) -> dict[str, Any]:
     if task == "desk01":
-        from tasks.desk01_v2.collection.runner import collect_all
+        from tasks.desk01.collection.runner import collect_all
 
         return collect_all(
             output_dir,
@@ -125,7 +125,7 @@ def _collect_one(
             workers=min(workers, DEFAULT_NUM_SHARDS),
             keep_work=keep_work,
         )
-    if task in {"microwave", "toaster_v2"}:
+    if task in {"microwave", "toaster"}:
         import importlib
 
         from tasks.common.real2sim_export import export_dataset

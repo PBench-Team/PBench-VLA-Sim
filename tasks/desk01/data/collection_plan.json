@@ -1,0 +1,175 @@
+{
+  "schema": "desk01_collection_plan_v2",
+  "task": "desk01",
+  "object_order": "left_to_right",
+  "scenes": [
+    {
+      "scene_id": "D1",
+      "tasks": [
+        {
+          "task_index": 0,
+          "segments": [
+            {
+              "layout_id": "blue_left_red_right",
+              "sampling_mode": "task_layout",
+              "seed": 700000,
+              "max_attempts": 300,
+              "episodes": 50
+            }
+          ]
+        },
+        {
+          "task_index": 1,
+          "segments": [
+            {
+              "layout_id": "blue_right_red_left",
+              "sampling_mode": "task_layout",
+              "seed": 710000,
+              "max_attempts": 400,
+              "episodes": 50
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scene_id": "D2",
+      "tasks": [
+        {
+          "task_index": 0,
+          "segments": [
+            {
+              "layout_id": "medium_left_5cm",
+              "sampling_mode": "task_layout",
+              "seed": 720000,
+              "max_attempts": 200,
+              "episodes": 50
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scene_id": "D3",
+      "tasks": [
+        {
+          "task_index": 0,
+          "segments": [
+            {
+              "layout_id": "medium_right_5cm",
+              "sampling_mode": "task_layout",
+              "seed": 730000,
+              "max_attempts": 300,
+              "episodes": 50
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scene_id": "D4",
+      "tasks": [
+        {
+          "task_index": 0,
+          "segments": [
+            {
+              "layout_id": "red_left_yellow_right",
+              "sampling_mode": "task_layout_restricted",
+              "seed": 920000,
+              "max_attempts": 2000,
+              "episodes": 20
+            },
+            {
+              "layout_id": "red_right_yellow_left",
+              "sampling_mode": "task_layout_restricted",
+              "seed": 921000,
+              "max_attempts": 3000,
+              "episodes": 30
+            }
+          ]
+        },
+        {
+          "task_index": 1,
+          "segments": [
+            {
+              "layout_id": "red_left_yellow_right",
+              "sampling_mode": "task_layout_restricted",
+              "seed": 930000,
+              "max_attempts": 2000,
+              "episodes": 20
+            },
+            {
+              "layout_id": "red_right_yellow_left",
+              "sampling_mode": "task_layout_restricted",
+              "seed": 931000,
+              "max_attempts": 3000,
+              "episodes": 30
+            }
+          ]
+        },
+        {
+          "task_index": 2,
+          "segments": [
+            {
+              "layout_id": "red_left_yellow_right",
+              "sampling_mode": "task_layout_restricted",
+              "seed": 940000,
+              "max_attempts": 800,
+              "episodes": 8
+            },
+            {
+              "layout_id": "red_right_yellow_left",
+              "sampling_mode": "task_layout_restricted",
+              "seed": 941000,
+              "max_attempts": 1300,
+              "episodes": 13
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scene_id": "D5",
+      "tasks": [
+        {
+          "task_index": 0,
+          "segments": [
+            {
+              "layout_id": "box_middle_right",
+              "sampling_mode": "task_layout",
+              "seed": 770000,
+              "max_attempts": 300,
+              "episodes": 20
+            },
+            {
+              "layout_id": "box_middle_left",
+              "sampling_mode": "task_layout",
+              "seed": 771000,
+              "max_attempts": 450,
+              "episodes": 30
+            }
+          ]
+        },
+        {
+          "task_index": 1,
+          "segments": [
+            {
+              "layout_id": "box_middle_right",
+              "sampling_mode": "task_layout",
+              "seed": 780000,
+              "max_attempts": 300,
+              "episodes": 20
+            },
+            {
+              "layout_id": "box_middle_left",
+              "sampling_mode": "task_layout",
+              "seed": 781000,
+              "max_attempts": 465,
+              "episodes": 31
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

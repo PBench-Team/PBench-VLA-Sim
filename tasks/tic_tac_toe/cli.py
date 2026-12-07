@@ -16,7 +16,7 @@ def _build_parser() -> argparse.ArgumentParser:
     collect.add_argument(
         "--split-manifest",
         type=Path,
-        default=Path("tasks/tic_tac_toe/data/v1_split_seed42.json"),
+        default=Path(__file__).resolve().parent / "data" / "v1_split_seed42.json",
     )
     collect.add_argument("--max-grasp-attempts", type=int, default=6)
     collect.add_argument("--shard-index", type=int, default=0)

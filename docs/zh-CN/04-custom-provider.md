@@ -20,9 +20,9 @@ Worker 握手元数据须二选一声明控制空间（由 [`contracts.py`](../.
 
 ## 三步接入流程
 
-### 第一步：实现 `src/so101_sim_robot/providers/<my_policy>/spec.py`
+### 第一步：创建 `src/so101_sim_robot/providers/<my_policy>/__init__.py` 与 `spec.py`
 
-[`registry.py`](../../src/so101_sim_robot/providers/registry.py) 会自动扫描符合 `^[a-z][a-z0-9_]*$` 的包并加载导出的 `PLUGIN`（实现 [`ProviderPlugin`](../../src/so101_sim_robot/providers/api.py)）：
+[`registry.py`](../../src/so101_sim_robot/providers/registry.py) 会自动扫描符合 `^[a-z][a-z0-9_]*$` 的 **Python 子包**（因此目录内必须包含 `__init__.py`，空文件即可）并加载 `spec.py` 中导出的 `PLUGIN`（实现 [`ProviderPlugin`](../../src/so101_sim_robot/providers/api.py)）：
 
 - `descriptor`：`ProviderDescriptor(id="<my_policy>", label="...", gpu_counts=(1,), inference_batch_sizes=(1,))`
 - `validate_config(raw)`：调用 `providers/common.py` 的 `validate_base_config(raw, self.descriptor.id, option_keys)`。
@@ -35,7 +35,11 @@ Worker 握手元数据须二选一声明控制空间（由 [`contracts.py`](../.
 
 调用 [`runtime/worker.py`](../../src/so101_sim_robot/runtime/worker.py) 的 `run_worker(adapter)`，适配器实现以下方法：
 
-- `load()`：加载模型并填充 `self.metadata`（其中 `provider_id` 与解析后的 `model_path` 必须与传入 `--checkpoint` 一致）。
+- `load()`：加载模型并填充 `self.metadata`（最小完整示例可直接参考 [`dummy/worker.py`](../../src/so101_sim_robot/providers/dummy/worker.py) 的 `load()`）。握手严格校验以下字段：
+  - `protocol_version`、`provider_id`（与 `--provider` 一致）、`adapter_version`、`model_path`（解析后与 `--checkpoint` 一致）、`robot_type`、`chunk_size`、`control_hz`；
+  - `observation_spec`：`{"images": [...三路相机规格，含 role、target_size、geometry、color_space="RGB"、encoding...], "states": [...], "prompt": True}`（`jpeg` 须带 `"quality"`，`png` 不可带 `"quality"`）；
+  - `action_spec`：严格匹配所选 v1 关节或 v2 末端空间合同；
+  - `capabilities`：`{"reset": True, "inference_seed": <bool>, "multiplex_sessions": <bool>}`（使用 `--parallel-trials > 1` 要求 `multiplex_sessions` 与 `inference_seed` 均为 `True`；使用 `--inference-batch-size > 1` 还须声明 `batching` 元数据并在适配器上实现 `infer_batch(requests)`）。
 - `warmup()`：Worker 启动时无条件调用，若无需预热可返回 `{}`。
 - `reset(session_id, episode_id, prompt)`：每个子任务 prompt 开始前重置策略会话状态。
 - `infer(session_id, observation)`：读取 `observation["images"][role]`（图像字节）、`observation["states"][state_key]`、`observation["prompt"]` 以及（当 `capabilities.inference_seed` 为 `True` 时的）`observation["inference_seed"]`，返回 `{"actions": shape=(chunk_size, dim) 的数组}`。

@@ -16,7 +16,7 @@ def test_dry_run_resolves_final_dataset_directories(tmp_path: Path) -> None:
         "desk01",
         "tic_tac_toe",
         "microwave",
-        "toaster_v2",
+        "toaster",
     ]
     assert report["work_dir"] == str((output_dir / ".work").resolve())
     assert report["expert_hz"] == 30
@@ -118,7 +118,7 @@ def test_unknown_task_is_rejected(tmp_path: Path) -> None:
 def test_bundled_real2sim_drives_exist_for_microwave_and_toaster() -> None:
     from tasks.common.real2sim_export import _resolve_drive_dir
     from tasks.microwave.real2sim import DEFAULT_DRIVES_DIR as microwave_drives
-    from tasks.toaster_v2.real2sim import DEFAULT_DRIVES_DIR as toaster_drives
+    from tasks.toaster.real2sim import DEFAULT_DRIVES_DIR as toaster_drives
 
     assert len(list(_resolve_drive_dir(microwave_drives).glob("*.npz"))) == 324
     assert len(list(_resolve_drive_dir(toaster_drives).glob("*.npz"))) == 430
@@ -244,7 +244,7 @@ def test_desk01_single_task_cli_rejects_work_dir_and_keep_work(
 ) -> None:
     import sys
 
-    from tasks.desk01_v2 import cli
+    from tasks.desk01 import cli
 
     monkeypatch.setattr(
         sys,

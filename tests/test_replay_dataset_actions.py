@@ -67,7 +67,7 @@ def test_replay_rejects_retired_50_hz_dataset(tmp_path: Path) -> None:
 
 
 def test_real2sim_metadata_reads_accepted_trials_sorted(tmp_path: Path) -> None:
-    for dataset in ("microwave", "toaster_v2"):
+    for dataset in ("microwave", "toaster"):
         root = tmp_path / dataset
         (root / "meta").mkdir(parents=True)
         rows = [

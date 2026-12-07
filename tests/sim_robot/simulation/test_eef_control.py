@@ -7,9 +7,9 @@ from so101_sim_robot.simulation.eef_control import EefActionController
 from so101_sim_robot.simulation.observation import ObservationBuilder
 from tasks.common.arm import Arm
 from tasks.common.eef_pose import EefPoseHelper
-from tasks.desk01_v2.catalog import get_scene
-from tasks.desk01_v2.environment import make_env
-from tasks.desk01_v2.layout import instantiate_scene
+from tasks.desk01.catalog import get_scene
+from tasks.desk01.environment import make_env
+from tasks.desk01.layout import instantiate_scene
 
 
 def _environment():

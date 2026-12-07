@@ -50,7 +50,7 @@ CARRY_OBJECT_CENTER_Z_M = 0.120
 RELEASE_OBJECT_CENTER_Z_M = 0.028
 RETURN_CLEARANCE_FIXED_PAD_Z_M = 0.145
 # Segment length follows the joint distance to cover, the same way
-# ``desk01_v2.expert.execution`` derives it, so that a far cell costs more
+# ``desk01.expert.execution`` derives it, so that a far cell costs more
 # control ticks than a near one instead of every cell costing the same.
 # Joint speed caps: 1 rad/s, 0.5 rad/s near the cube.
 MAX_JOINT_DELTA_PER_FRAME_RAD = 1.0 / BASE_CONTROL_HZ

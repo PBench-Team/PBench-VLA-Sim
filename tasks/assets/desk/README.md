@@ -25,7 +25,7 @@ Authoritative box containment samples solid points across the object's collision
 
 ## Shared Tabletop Frame
 
-All boxes and blocks are mounted by task `scene.py` builders onto the shared `450×450 mm` tabletop (`tasks/common/scene_base.py`) with top surface `z = 0`, without introducing task-private ground planes or coordinate frames.
+All boxes and blocks are mounted by task `environment.py` builders onto the shared `450×450 mm` tabletop (`tasks/common/scene_base.py`) with top surface `z = 0`, without introducing task-private ground planes or coordinate frames.
 
 ## Baseline Verification
 
@@ -35,3 +35,7 @@ Verified under MuJoCo compilation, 1 s physics settle, and multi-camera renderin
 - Maximum block center drift and lowest-point error after 1 s settle are `< 1 µm`;
 - Maximum initial resting contact penetration is `~0.019 mm`;
 - Wrist and third-person cameras render valid `640×480×3` RGB frames.
+
+## License
+
+Released under the repository's [Apache-2.0 License](../../../LICENSE).

@@ -333,5 +333,5 @@
   "acceptance": {
     "v5_min_arm_motion_rad": 0.25
   },
-  "note": "Full mjSTATE_INTEGRATION snapshot including velocity, controls, external forces, and solver warmstart. Hold the recorded command for 5 s at the 1 ms physics timestep. Carried over to the v8 robot (2026-11-05): passive *_flex joints at 0 with zero velocity, everything else copied by name (artifacts/tasks/toaster_v2/202611052200_compliance_merge/convert_stall_fixture.py)."
+  "note": "Full mjSTATE_INTEGRATION snapshot including velocity, controls, external forces, and solver warmstart. Hold the recorded command for 5 s at the 1 ms physics timestep. Carried over to the v8 robot (2026-11-05 series-compliance calibration): passive *_flex joints at 0 with zero velocity, everything else copied by name."
 }

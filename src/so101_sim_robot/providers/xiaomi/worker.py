@@ -153,7 +153,7 @@ class XiaomiWorkerAdapter:
         model_path,
         config_path,
         control_mode="joint",
-        training_task="desk01_v2",
+        training_task="desk01",
         use_bf16=True,
     ):
         self.model_path = Path(model_path).expanduser().resolve()
@@ -429,7 +429,7 @@ def main():
     parser.add_argument("--model-path", required=True)
     parser.add_argument("--config-path", required=True)
     parser.add_argument("--control-mode", choices=("joint", "eef"), default="joint")
-    parser.add_argument("--training-task", default="desk01_v2")
+    parser.add_argument("--training-task", default="desk01")
     parser.add_argument("--use-bf16", action="store_true")
     args = parser.parse_args()
     run_worker(

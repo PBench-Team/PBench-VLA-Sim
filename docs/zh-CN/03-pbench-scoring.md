@@ -72,7 +72,7 @@
 | 终止 | 条件 |
 | --- | --- |
 | `policy_returned_home` | 机械臂先离开 home 容差，此后六关节全部回到容差内并**连续 1 秒**保持。立即结束本 prompt 并判终态。 |
-| `timeout` | 帧数达到 `ceil(max_duration_s × control_hz)`；规则默认 `max_duration_s = 120 s`（30 Hz 为 3600 帧）。 |
+| `timeout` | 帧数达到 `ceil(max_duration_s × control_hz)`；规则按子任务设为 `120 s`（`1-1`、`1-3`、`3-3` 子任务一）或 `180 s`（其余全部多步子任务），可通过 `--max-duration-s` 覆盖。 |
 
 ### 3.4 prompt 收尾
 
@@ -229,10 +229,10 @@ auto-home 与静置不计——否则 runner 自己的插值路径扫过物体�
 | `blue_cube_touched` | 机器人触碰 `blue_cube` | 1-3 全部策略控制帧 | `blue_cube_remains` | **×0**（直接失败） |
 | `not_policy_home` | 1-3 本 prompt 不是以 `policy_returned_home` 结束 | 本 prompt 收尾 | `blue_cube_remains` | **×0**（直接失败） |
 | `toaster_order` | 面包机**涉及开关的子任务**内实际首次达成顺序与规范序不一致 | 本子任务策略控制帧 | 见 §5.1 | ×0.5 |
-| `toaster_foreign_bread` | 本子任务 `grasp`/`place` 目标以外的面包片：连续接触 ≥ 1.0 s（25 帧）**或**不再接触本 prompt 起始座位的碰撞几何（底板/壁/口沿） | 本子任务策略控制帧 | 本子任务内全部 `grasp` 与 `place` node（`mechanism` 不受影响） | ×0.5 |
+| `toaster_foreign_bread` | 本子任务 `grasp`/`place` 目标以外的面包片：连续接触 ≥ 1.0 s（30 Hz 为 30 帧）**或**不再接触本 prompt 起始座位的碰撞几何（底板/壁/口沿） | 本子任务策略控制帧 | 本子任务内全部 `grasp` 与 `place` node（`mechanism` 不受影响） | ×0.5 |
 | `microwave_early_tiramisu` | 机器人触碰过 `tiramisu` | **子任务一**策略控制帧 | `tiramisu_grasp` 与 `tiramisu_place` | ×0.5 |
 
-同一 node 命中多条 ×0.5 时**取乘积**（最低 0.25）。
+同一 node 命中多条 ×0.5 时**取乘积**（单个 node 最多同时命中两条 ×0.5，因此最低为 0.25）。
 
 `toaster_foreign_bread` 不再对瞬时误触或盒内滑动扣分。接触计数按**连续策略控制帧**累加，
 中间断开则清零；连续接触满 1 秒（30 Hz 为 30 帧）才 latch。位移不看欧氏距离，也不用放置用的
@@ -506,7 +506,7 @@ of the microwave, then pull out the drawer`
 
 ## 9. 结果字段要求
 
-`results.jsonl` 每行 `so101-pbench-result-v5`，除现有字段外需补：
+`results.jsonl` 每行遵循 `so101-pbench-result-v5`，包含以下关键计分与诊断字段：
 
 - `milestones[]`：`penalties`（命中的惩罚 id 列表）、`multiplier`、`awarded`
   （= `weight × multiplier`）、`order_index`、`grasp_baseline_z_m`、`preconditioned`（§4.3）、

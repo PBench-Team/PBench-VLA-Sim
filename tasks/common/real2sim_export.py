@@ -256,12 +256,25 @@ def merge(
     levels = Counter(e["trial"]["trial"]["level"] for e in eps)
     per_task = Counter(e["task"] for e in eps)
     try:
-        rev = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False,
-                             cwd=Path(__file__).resolve().parents[2]).stdout.strip()
-        dirty = bool(subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True, check=False,
-                                    cwd=Path(__file__).resolve().parents[2]).stdout.strip())
+        repo_root = Path(__file__).resolve().parents[2]
+        rev_res = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=repo_root,
+        )
+        status_res = subprocess.run(
+            ["git", "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=repo_root,
+        )
+        rev = rev_res.stdout.strip() if rev_res.returncode == 0 else None
+        dirty = bool(status_res.stdout.strip()) if status_res.returncode == 0 else True
     except OSError:
-        rev, dirty = None, None
+        rev, dirty = None, True
     from tasks.common.cadence import DEFAULT_CADENCE
 
     manifest = {
@@ -278,7 +291,7 @@ def merge(
                                                                                     key=lambda x: order.index(x[0]))},
         "rejected": [{"clip": r["trial"].get("clip"), "reason": r.get("reject_reason")} for r in rejected],
         "automatic_checks_passed": not rejected and (expected_episodes is None or len(eps) == expected_episodes),
-        "code": {"so101_vla_project_git": rev, "dirty": dirty},
+        "code": {"git_rev": rev, "dirty": dirty},
         "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
     if wall_s is not None:

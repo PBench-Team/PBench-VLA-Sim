@@ -27,3 +27,7 @@ The tiramisu visual mesh spans approximately `35.3 × 35.3 × 22.7 mm`. Physics 
 uv run --extra collision-assets python tools/generate_convex_collision.py \
   tasks/assets/microwave/collision_spec.json --force
 ```
+
+## License
+
+Released under the repository's [Apache-2.0 License](../../../LICENSE).

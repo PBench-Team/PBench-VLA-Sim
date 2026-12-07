@@ -73,7 +73,7 @@ def test_config_rejects_removed_dataset_roots(tmp_path: Path) -> None:
             {
                 "schema_version": 5,
                 "output_root": str(tmp_path / "outputs"),
-                "dataset_roots": {"desk01_v2": str(tmp_path / "datasets")},
+                "dataset_roots": {"desk01": str(tmp_path / "datasets")},
                 "providers": {"test_provider": {}},
             }
         ),
@@ -100,7 +100,7 @@ def test_schema_v5_has_no_dataset_sampling_configuration(tmp_path: Path) -> None
     assert "dataset_roots" not in value
 
     raw = yaml.safe_load(config_path.read_text())
-    raw["dataset_roots"] = {"desk01_v2": str(tmp_path / "legacy")}
+    raw["dataset_roots"] = {"desk01": str(tmp_path / "legacy")}
     config_path.write_text(yaml.safe_dump(raw), encoding="utf-8")
     with pytest.raises(ValueError, match="unknown keys: dataset_roots"):
         load_config(config_path)

@@ -71,7 +71,8 @@ def repository_paths() -> RepositoryPaths:
     repo_root = source_root.parent
     if not (repo_root / "tasks").is_dir():
         raise FileNotFoundError(
-            f"project tasks directory does not exist: {repo_root / 'tasks'}"
+            f"project tasks directory does not exist: {repo_root / 'tasks'} "
+            "(run so101-sim-robot from a repository checkout installed via `uv sync`)"
         )
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))

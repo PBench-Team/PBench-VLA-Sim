@@ -27,8 +27,8 @@ from tasks.common.scene_base import THIRD_PERSON_CAMERA_NAMES, make_renderer
 
 SOURCE_TASK = {
     "1-1": "tic_tac_toe",
-    "1-2": "desk01_v2",
-    "1-3": "desk01_v2",
+    "1-2": "desk01",
+    "1-3": "desk01",
     "2-1": "toaster",
     "2-2": "toaster",
     "2-3": "toaster",
@@ -112,11 +112,10 @@ def _vstack(images: list[np.ndarray], gap: int = 10, bg: int = 245) -> np.ndarra
 
 
 def _default_output(task_id: str, stamp: str) -> Path:
-    workspace = ROOT.parent
     return (
-        workspace
-        / "artifacts"
-        / "tasks"
+        ROOT
+        / "outputs"
+        / "layout_renders"
         / SOURCE_TASK[task_id]
         / f"{stamp}_pbench_{task_id}_layout"
     )
@@ -161,7 +160,7 @@ def main() -> None:
     selected = selected_trials(args.task_ids, args.rounds)
     raw = json.loads(args.layout_file.expanduser().resolve().read_text(encoding="utf-8"))
     layouts = validate_layouts(raw, selected)
-    stamp = datetime.now().strftime("%Y%m%d%H%M")
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     shared = args.output_dir.expanduser().resolve() if args.output_dir else None
     if shared is not None:
         shared.mkdir(parents=True, exist_ok=True)

@@ -11,10 +11,10 @@ tasks/
 ├── assets/         # Robot and scene assets (robotstudio_so101, desk, tic_tac_toe, microwave, toaster)
 ├── collection/     # Unified 4-task dataset generation CLI (python -m tasks.collection collect)
 ├── common/         # Task-agnostic shared layer (arm, cadence, eef_pose, placement, recorder, real2sim_export, scene_base)
-├── desk01_v2/      # D1–D5 sequential tabletop pick-and-sort (422 episodes, scripted expert)
+├── desk01/         # D1–D5 sequential tabletop pick-and-sort (422 episodes, scripted expert)
 ├── tic_tac_toe/    # Stateful board cell placement (150 episodes, scripted expert)
 ├── microwave/      # Long-horizon microwave manipulation (324 episodes, frozen real2sim drive replay)
-└── toaster_v2/     # Toaster assembly and switch manipulation (430 episodes, frozen real2sim drive replay)
+└── toaster/        # Toaster assembly and switch manipulation (430 episodes, frozen real2sim drive replay)
 ```
 
 ## Core Invariants

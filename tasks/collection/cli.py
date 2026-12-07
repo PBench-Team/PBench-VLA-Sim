@@ -24,7 +24,7 @@ def _parser() -> argparse.ArgumentParser:
         "--output-dir",
         type=Path,
         required=True,
-        help="root directory containing desk01, tic_tac_toe, microwave, toaster_v2",
+        help="root directory containing desk01, tic_tac_toe, microwave, toaster",
     )
     collect.add_argument(
         "--work-dir",
@@ -47,7 +47,7 @@ def _parser() -> argparse.ArgumentParser:
     collect.add_argument(
         "--no-preview",
         action="store_true",
-        help="skip preview videos where supported (desk01, microwave, toaster_v2)",
+        help="skip preview videos where supported (desk01, microwave, toaster)",
     )
     collect.add_argument("--keep-work", action="store_true")
     collect.add_argument(

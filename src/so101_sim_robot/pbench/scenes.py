@@ -211,7 +211,7 @@ class PBenchScene:
         """
         if self.kind != "toaster":
             return ()
-        from tasks.toaster_v2.success import seat_geometry
+        from tasks.toaster.success import seat_geometry
 
         mujoco.mj_forward(self.model, self.data)
         bread_body = _body_id(self.model, self.logical_bodies[target])
@@ -410,14 +410,14 @@ class PBenchScene:
         }
 
     def _desk_place(self, target: str, destination: str) -> tuple[bool, dict[str, Any]]:
-        from tasks.desk01_v2.success import placement_metrics
+        from tasks.desk01.success import placement_metrics
 
         metrics = placement_metrics(self.model, self.data, self.boxes, self.blocks)
         value = metrics[target][destination]
         return _contained_without_rest(value), value
 
     def _remain_on_desk(self, target: str) -> tuple[bool, dict[str, Any]]:
-        from tasks.desk01_v2.success import placement_metrics
+        from tasks.desk01.success import placement_metrics
 
         metrics = placement_metrics(self.model, self.data, self.boxes, self.blocks)
         by_box = metrics[target]
@@ -434,7 +434,7 @@ class PBenchScene:
     def _toaster_place(
         self, target: str, destination: str
     ) -> tuple[bool, dict[str, Any]]:
-        from tasks.toaster_v2.success import bread_target_metrics
+        from tasks.toaster.success import bread_target_metrics
 
         body_name = self.logical_bodies[target]
         bread = body_name.removeprefix("toaster_bread_")
@@ -472,8 +472,8 @@ class PBenchScene:
 
     def _mechanism(self, target: str, destination: str) -> tuple[bool, dict[str, Any]]:
         if self.kind == "toaster":
-            from tasks.toaster_v2.instance import ROCKER_JOINT_NAME, SLIDER_JOINT_NAME
-            from tasks.toaster_v2.success import slider_endpoint, switch_endpoint
+            from tasks.toaster.instance import ROCKER_JOINT_NAME, SLIDER_JOINT_NAME
+            from tasks.toaster.success import slider_endpoint, switch_endpoint
 
             if target == "slider":
                 value = _joint_qpos(self.env, SLIDER_JOINT_NAME)
@@ -557,7 +557,7 @@ class PBenchScene:
         }
         mechanisms: dict[str, float] = {}
         if self.kind == "toaster":
-            from tasks.toaster_v2.instance import ROCKER_JOINT_NAME, SLIDER_JOINT_NAME
+            from tasks.toaster.instance import ROCKER_JOINT_NAME, SLIDER_JOINT_NAME
 
             mechanisms = {
                 "switch_qpos_rad": _joint_qpos(self.env, ROCKER_JOINT_NAME),
@@ -661,8 +661,8 @@ def _make_desk(layout: dict[str, Any]) -> PBenchScene:
 def _make_toaster(layout: dict[str, Any]) -> PBenchScene:
     from tasks.assets.toaster.model import ToasterScene
     from tasks.common.arm import Arm
-    from tasks.toaster_v2.environment import make_env
-    from tasks.toaster_v2.instance import BreadPose, ToasterInstance
+    from tasks.toaster.environment import make_env
+    from tasks.toaster.instance import BreadPose, ToasterInstance
 
     toaster = layout["toaster"]
     front = layout["front_box"]

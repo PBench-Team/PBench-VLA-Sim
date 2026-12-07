@@ -99,14 +99,14 @@ class FakeTree:
 
 def _checkpoint(
     root: Path,
-    config_name: str = "pi0_sim_so101_desk01_v2",
+    config_name: str = "pi0_sim_so101_desk01",
 ) -> Path:
     checkpoint = root / f"checkpoints/{config_name}/run/1000"
     checkpoint.mkdir(parents=True)
     (checkpoint / "_CHECKPOINT_METADATA").write_text("{}", encoding="utf-8")
     (checkpoint / "params").mkdir()
     (checkpoint / "params/_METADATA").write_text("{}", encoding="utf-8")
-    norm = checkpoint / "assets/desk01_v2/norm_stats.json"
+    norm = checkpoint / "assets/desk01/norm_stats.json"
     norm.parent.mkdir(parents=True)
     norm.write_text("{}", encoding="utf-8")
     return checkpoint
@@ -127,7 +127,7 @@ def _raw_config(root: Path, python: Path, data_home: Path) -> dict:
         "checkpoint_roots": [str(root / "checkpoints")],
         "startup_timeout": 1200,
         "options": {
-            "config_names": ["pi0_sim_so101_desk01_v2"],
+            "config_names": ["pi0_sim_so101_desk01"],
             "data_home": str(data_home),
         },
     }
@@ -149,8 +149,8 @@ def _fake_modules(
     model_type: FakeModelType = FakeModelType.PI0,
     sim_units: bool = True,
     repo_ids: tuple[str, ...] = ("dataset_d1", "dataset_d2"),
-    config_name: str = "pi0_sim_so101_desk01_v2",
-    repo_id: str = "desk01_v2",
+    config_name: str = "pi0_sim_so101_desk01",
+    repo_id: str = "desk01",
     valid_transforms: bool = True,
     control_hz: int = 25,
 ) -> dict[str, types.ModuleType]:
@@ -250,7 +250,7 @@ def test_openpi_spec_requires_exact_complete_step(tmp_path: Path) -> None:
     assert config["python"] == str(python)
     assert plugin.validate_checkpoint(config, checkpoint) == checkpoint.resolve()
     launch = plugin.build_worker_launch(config, checkpoint, (7,))
-    assert launch.argv[-2:] == ("--config-name", "pi0_sim_so101_desk01_v2")
+    assert launch.argv[-2:] == ("--config-name", "pi0_sim_so101_desk01")
     assert launch.env["CUDA_VISIBLE_DEVICES"] == "7"
     assert launch.env["OPENPI_DATA_HOME"] == str(data_home.resolve())
     assert launch.startup_timeout == 1200
@@ -291,7 +291,7 @@ def test_openpi_spec_rejects_bad_config(tmp_path: Path) -> None:
     raw["options"]["config_names"] *= 2
     with pytest.raises(ValueError, match="duplicates"):
         OpenPIPlugin().validate_config(raw)
-    raw["options"]["config_names"] = ["pi0_sim_so101_desk01_v2"]
+    raw["options"]["config_names"] = ["pi0_sim_so101_desk01"]
     (data_home / "big_vision/paligemma_tokenizer.model").unlink()
     with pytest.raises(FileNotFoundError, match="tokenizer"):
         OpenPIPlugin().validate_config(raw)
@@ -301,7 +301,7 @@ def test_openpi_worker_maps_radians_training_data_and_request_seed(tmp_path: Pat
     checkpoint = _checkpoint(tmp_path)
     data_home = _data_home(tmp_path)
     policy = FakePolicy()
-    adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01_v2")
+    adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01")
     modules = _fake_modules(tmp_path, policy)
     with (
         mock.patch.dict(sys.modules, modules),
@@ -330,7 +330,7 @@ def test_openpi_worker_maps_radians_training_data_and_request_seed(tmp_path: Pat
     assert [
         item["name"] for item in adapter.metadata["training_data"]["datasets"]
     ] == ["dataset_d1", "dataset_d2"]
-    assert adapter.metadata["training_data"]["task"] == "desk01_v2"
+    assert adapter.metadata["training_data"]["task"] == "desk01"
     assert {
         item["robot_type"] for item in adapter.metadata["training_data"]["datasets"]
     } == {"sim_so101"}
@@ -347,7 +347,7 @@ def test_openpi_worker_maps_radians_training_data_and_request_seed(tmp_path: Pat
 def test_openpi_worker_declares_50_hz_from_train_config(tmp_path: Path) -> None:
     checkpoint = _checkpoint(tmp_path)
     data_home = _data_home(tmp_path)
-    adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01_v2")
+    adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01")
     modules = _fake_modules(tmp_path, FakePolicy(), control_hz=50)
     with (
         mock.patch.dict(sys.modules, modules),
@@ -388,7 +388,7 @@ def test_openpi_worker_fixed_batch_pads_and_preserves_request_determinism(
             },
         ),
     ):
-        adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01_v2")
+        adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01")
         adapter.load()
         first_batch = adapter.infer_batch(
             [("control-a", first_observation), ("control-b", second_observation)]
@@ -492,7 +492,7 @@ def test_openpi_worker_rejects_incompatible_policy_batch_api(tmp_path: Path) -> 
         pytest.raises(RuntimeError, match="missing internal attributes"),
     ):
         OpenPIWorkerAdapter(
-            checkpoint, "pi0_sim_so101_desk01_v2"
+            checkpoint, "pi0_sim_so101_desk01"
         ).load()
 
 
@@ -512,7 +512,7 @@ def test_openpi_worker_rejects_incompatible_train_config(
 ) -> None:
     checkpoint = _checkpoint(tmp_path)
     data_home = _data_home(tmp_path)
-    adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01_v2")
+    adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01")
     with (
         mock.patch.dict(sys.modules, _fake_modules(tmp_path, FakePolicy(), **kwargs)),
         mock.patch.dict("os.environ", {"OPENPI_DATA_HOME": str(data_home)}),
@@ -525,7 +525,7 @@ def test_openpi_worker_rejects_bad_actions_and_seed(tmp_path: Path) -> None:
     checkpoint = _checkpoint(tmp_path)
     data_home = _data_home(tmp_path)
     policy = FakePolicy()
-    adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01_v2")
+    adapter = OpenPIWorkerAdapter(checkpoint, "pi0_sim_so101_desk01")
     modules = _fake_modules(tmp_path, policy)
     observation = {
         "images": {role: _png(0) for role in ("wrist", "left_rear", "right_rear")},

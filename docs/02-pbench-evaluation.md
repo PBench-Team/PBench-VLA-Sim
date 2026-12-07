@@ -57,7 +57,8 @@ uv run --no-sync so101-sim-robot benchmark \
 | `--inference-seeds SPEC` | Seed list, e.g. `42-46`, `42`, or `1,7,13` | `42-46` |
 | `--control-hz {25,30,50}` | Override worker-declared control cadence | From handshake |
 | `--home-tolerance JOINT=RAD` | Override per-joint home tolerance (repeatable) | `0.04 rad` |
-| `--max-duration-s S` | Override per-prompt timeout in seconds | `120 s` (per rule) |
+| `--max-duration-s S` | Override per-prompt timeout in seconds | `120 s` or `180 s` (per rule) |
+| `--response-timeout S` | Per-request Worker RPC timeout in seconds | `300 s` |
 | `--action-ema-alpha A` | Optional EMA smoothing factor in `(0, 1]` | `1.0` |
 | `--record-physics` | Save per-step `model.mjb`, `trace.npz`, and `lock_report.json` | Off |
 | `--output-dir PATH` | Explicit output directory | Auto under `output_root` |
@@ -89,7 +90,7 @@ Resume an interrupted run (completed trials are skipped after verifying immutabl
 uv run --no-sync so101-sim-robot benchmark ... --resume /path/to/run_dir
 ```
 
-Rebuild multi-seed summaries from existing `seed<N>/` folders:
+Rebuild multi-seed summaries from existing `seed<N>/` folders (optionally pass `--inference-seeds SPEC` to aggregate a specific seed subset):
 
 ```bash
 uv run --no-sync so101-sim-robot aggregate /path/to/run_dir

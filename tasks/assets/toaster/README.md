@@ -38,3 +38,7 @@ Materials are generated directly from the Bambu PLA filament hex codes encoded i
 - **Coordinate frames**: Housing, bread slices, slider rail/handle, and internal rocker share the toaster assembly frame. The two buttons are exported in local part coordinates and translated by `(-0.014, -0.0655, 0.070) m` (white) and `(-0.036, -0.0655, 0.070) m` (black) to center inside the `x = ±36 mm` button-frame apertures (`8 mm` protrusion when released). `bread_box_part_1/2` share an interlocking dual-compartment frame (`2.921 mm` X-AABB overlap) moved rigidly as a single container unit rotated 90° CCW, while keeping separate child body names for `front` / `rear` task semantics.
 - **Rocker switch**: Hinged about `Z` at `(0, -0.030, 0.070) m`; rotating the rocker from `0` to `0.160 rad` drives an `8 mm` opposing slide stroke across the coupled black (left) and white (right) buttons.
 - **Slider stroke (`13.85 mm`)**: The left gray handle and slider shoe travel vertically along `Z` inside the fixed black rail's inner pocket (`z = 60.10..105.95 mm` pocket vs `z = 67.00..99.00 mm` shoe = `13.85 mm` stroke). Because the CAD exports the slider at mid-stroke, runtime shifts the slider up by `SLIDER_HOME_LIFT_M = 6.95 mm` to its upper home stop with joint range `[-0.01385, 0] m`.
+
+## License
+
+Released under the repository's [Apache-2.0 License](../../../LICENSE).

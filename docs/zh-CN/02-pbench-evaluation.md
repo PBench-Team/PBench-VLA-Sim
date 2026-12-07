@@ -57,7 +57,8 @@ uv run --no-sync so101-sim-robot benchmark \
 | `--inference-seeds SPEC` | 推理种子列表，如 `42-46`、`42`、`1,7,13` | `42-46` |
 | `--control-hz {25,30,50}` | 显式覆盖 Worker 声明的控制频率 | 使用握手值 |
 | `--home-tolerance JOINT=RAD` | 覆盖单关节回位容差（可重复传入） | `0.04 rad` |
-| `--max-duration-s S` | 覆盖每个子任务的最大时长（秒） | `120 s`（按规则） |
+| `--max-duration-s S` | 覆盖每个子任务的最大时长（秒） | `120 s` 或 `180 s`（按规则） |
+| `--response-timeout S` | 单次 Worker RPC 请求超时秒数 | `300 s` |
 | `--action-ema-alpha A` | 可选动作 EMA 平滑系数，范围 `(0, 1]` | `1.0` |
 | `--record-physics` | 保存逐拍 `model.mjb`、`trace.npz` 与卡死诊断 `lock_report.json` | 关闭 |
 | `--output-dir PATH` | 指定输出目录 | 自动按层生成 |
@@ -89,7 +90,7 @@ outputs/pbench_v1/<provider>/<model_config>/<model_run>/<timestamp_checkpoint_ho
 uv run --no-sync so101-sim-robot benchmark ... --resume /path/to/run_dir
 ```
 
-从已有 `seed<N>/` 重建多种子汇总：
+从已有 `seed<N>/` 重建多种子汇总（可选附加 `--inference-seeds SPEC` 仅汇总指定种子子集）：
 
 ```bash
 uv run --no-sync so101-sim-robot aggregate /path/to/run_dir

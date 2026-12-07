@@ -10,9 +10,9 @@ import pytest
 
 
 def _desk_env():
-    from tasks.desk01_v2.catalog import get_scene
-    from tasks.desk01_v2.environment import make_env
-    from tasks.desk01_v2.layout import instantiate_scene
+    from tasks.desk01.catalog import get_scene
+    from tasks.desk01.environment import make_env
+    from tasks.desk01.layout import instantiate_scene
 
     scene = get_scene("D1")
     return make_env(scene, instance=instantiate_scene(scene, 300000, task_index=0))
@@ -25,7 +25,7 @@ def _microwave_env():
 
 
 def _toaster_env():
-    from tasks.toaster_v2.environment import make_env
+    from tasks.toaster.environment import make_env
 
     return make_env()
 
@@ -56,7 +56,7 @@ def _camera_config(model: mujoco.MjModel) -> dict[str, tuple[np.ndarray, np.ndar
     return config
 
 
-def test_formal_tasks_share_the_toaster_v2_camera_config() -> None:
+def test_formal_tasks_share_the_toaster_camera_config() -> None:
     reference_env = _toaster_env()
     try:
         reference = _camera_config(reference_env.model)

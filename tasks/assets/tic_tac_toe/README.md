@@ -19,3 +19,7 @@ The STL vertex AABB spans `0.2 × 0.2 × 0.018 m` (exported directly in meters),
 ## Piece Reuse
 
 Black and white pieces reuse the shared `30 mm` cube mesh from `../desk/raw/cube.stl` with two material instances (black and white) in [`tasks/tic_tac_toe/`](../../tic_tac_toe/README.md), avoiding duplicate STL geometry.
+
+## License
+
+Released under the repository's [Apache-2.0 License](../../../LICENSE).

@@ -1,1 +1,1 @@
-"""Task-independent helpers shared by v2 task probes and experts."""
+"""Task-independent helpers shared by task probes and experts."""

@@ -26,7 +26,8 @@ BATCH_ADAPTER_VERSIONS = {
 TASK_BY_CONFIG = {
     "pi0_so101_train_joint_full": "pbench_v1",
     "pi05_so101_train_joint_full": "pbench_v1",
-    "pi0_sim_so101_desk01_v2": "desk01_v2",
+    "pi0_sim_so101_desk01": "desk01",
+    "pi0_sim_so101_desk01_v2": "desk01",
     "pi0_sim_so101_tic_tac_toe_full": "tic_tac_toe",
 }
 

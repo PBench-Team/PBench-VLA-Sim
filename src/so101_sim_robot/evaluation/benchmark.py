@@ -614,9 +614,11 @@ def run_evaluation(args: Any, deployment: dict[str, Any]) -> Path:
             )
         for seed in seeds:
             _finish_seed_run(run_dirs[seed], selected, args, prepared)
+            (run_dirs[seed] / "incomplete_summary.json").unlink(missing_ok=True)
         if base_control["record_physics"]:
             _write_lock_reports(run_dirs, base_control["control_hz"])
         summary = write_multiseed_summary(output_dir, seeds)
+        (output_dir / "incomplete_summary.json").unlink(missing_ok=True)
         score = summary["selected_score"]
         print(
             json.dumps(

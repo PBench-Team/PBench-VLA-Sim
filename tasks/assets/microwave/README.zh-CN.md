@@ -22,9 +22,7 @@ transform，把所有零件变换到 STEP 根总装系后再写入 `raw/`。这�
   最外表面到桌面后边缘的净距为 `11 mm`，最低点落在桌面 `z=0`，旋钮转轴中心的
   世界 `x=0`。该位置是原布局（旋钮 `x=0`、根 `y=0.426`）平移 `(0, +10) mm`：
   2026-11-03 按真实舵机模型和关节零点、以真机 `pos_action` 回放 `microwave_v21`，
-  `(0, +15) mm` 通过最多（`artifacts/tasks/microwave/202611031703_kinematic_v1`）；
-  2026-11-05 加入串联柔度后再重定 `(0, -5) mm`
-  （`artifacts/tasks/toaster_v2/202611051400_series_compliance`）。
+  `(0, +15) mm` 通过最多；2026-11-05 加入串联柔度后再重定 `(0, -5) mm`。
 - 抽屉沿 `-Y` 拉出，行程 `0–110 mm`。
 - 门绕右前侧 `+Z` 轴旋转，范围 `0–150°`。
 - 旋钮绕 `+Y` 轴旋转。STEP 外观是右端点 `q=0°`，左端点为 `q=-90°`，中间
@@ -46,3 +44,7 @@ transform，把所有零件变换到 STEP 根总装系后再写入 `raw/`。这�
 uv run --extra collision-assets python tools/generate_convex_collision.py \
   tasks/assets/microwave/collision_spec.json --force
 ```
+
+## 许可证
+
+遵循本仓库根目录 [Apache-2.0 License](../../../LICENSE)。

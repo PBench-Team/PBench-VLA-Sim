@@ -20,9 +20,9 @@ Choose one of two contracts in your worker's handshake metadata (validated by [`
 
 ## 3-Step Integration Guide
 
-### Step 1: Create `src/so101_sim_robot/providers/<my_policy>/spec.py`
+### Step 1: Create `src/so101_sim_robot/providers/<my_policy>/__init__.py` and `spec.py`
 
-Providers are auto-discovered by [`registry.py`](../src/so101_sim_robot/providers/registry.py) from package directories matching `^[a-z][a-z0-9_]*$` that export `PLUGIN` implementing [`ProviderPlugin`](../src/so101_sim_robot/providers/api.py):
+Providers are auto-discovered by [`registry.py`](../src/so101_sim_robot/providers/registry.py) as **Python packages** matching `^[a-z][a-z0-9_]*$` (so an empty `__init__.py` file in `<my_policy>/` is required) that export `PLUGIN` in `spec.py` implementing [`ProviderPlugin`](../src/so101_sim_robot/providers/api.py):
 
 - `descriptor`: `ProviderDescriptor(id="<my_policy>", label="...", gpu_counts=(1,), inference_batch_sizes=(1,))`
 - `validate_config(raw)`: call `validate_base_config(raw, self.descriptor.id, option_keys)` from `providers/common.py`.
@@ -35,7 +35,11 @@ Providers are auto-discovered by [`registry.py`](../src/so101_sim_robot/provider
 
 Call `run_worker(adapter)` from [`runtime/worker.py`](../src/so101_sim_robot/runtime/worker.py) with an adapter implementing:
 
-- `load()`: load weights and populate `self.metadata` (must include matching `provider_id` and resolved `model_path` equal to `--checkpoint`).
+- `load()`: load weights and populate `self.metadata` (see [`dummy/worker.py`](../src/so101_sim_robot/providers/dummy/worker.py) `load()` for the exact minimal dictionary). Validated fields:
+  - `protocol_version`, `provider_id` (matching `--provider`), `adapter_version`, `model_path` (resolved path equal to `--checkpoint`), `robot_type`, `chunk_size`, `control_hz`;
+  - `observation_spec`: `{"images": [...3 camera specs with role, target_size, geometry, color_space="RGB", encoding...], "states": [...], "prompt": True}` (`jpeg` encoding requires `"quality"`, `png` forbids it);
+  - `action_spec`: matching the selected v1 joint or v2 EEF contract;
+  - `capabilities`: `{"reset": True, "inference_seed": <bool>, "multiplex_sessions": <bool>}` (`--parallel-trials > 1` requires both `multiplex_sessions` and `inference_seed` to be `True`; `--inference-batch-size > 1` additionally requires `batching` metadata and an `infer_batch(requests)` method on the adapter).
 - `warmup()`: called unconditionally during startup; return a summary dict (e.g. `{}`).
 - `reset(session_id, episode_id, prompt)`: reset per-session policy state before each prompt.
 - `infer(session_id, observation)`: receive `observation["images"][role]` (PNG/JPEG bytes), `observation["states"][state_key]`, `observation["prompt"]`, and `observation["inference_seed"]` (when `capabilities.inference_seed` is `True`); return `{"actions": array_of_shape_(chunk_size, dim)}`.

@@ -1,7 +1,7 @@
 """Per-episode motion style of the tic-tac-toe expert (``tasks.common.motion_style``).
 
 分布取自真机遥操数据集 tic_tac_toe_v21 的分段统计（lognormal 中位数与 σ_log，或正态均值与
-标准差），见 ``artifacts/tasks/desk01_v2/202611062055_sim_real_gap/README.md`` §2。
+标准差）。
 """
 
 from __future__ import annotations

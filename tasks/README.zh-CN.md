@@ -11,10 +11,10 @@ tasks/
 ├── assets/         # 机器人与场景资产（robotstudio_so101、desk、tic_tac_toe、microwave、toaster）
 ├── collection/     # 四任务统一数据生成入口（python -m tasks.collection collect）
 ├── common/         # 任务无关公共层（arm、cadence、eef_pose、placement、recorder、real2sim_export、scene_base）
-├── desk01_v2/      # D1–D5 桌面连续夹取与分拣（422 条，脚本专家）
+├── desk01/         # D1–D5 桌面连续夹取与分拣（422 条，脚本专家）
 ├── tic_tac_toe/    # 井字棋指定格位放置（150 条，脚本专家）
 ├── microwave/      # 微波炉长程操作（324 条，冻结 real2sim 驱动回放）
-└── toaster_v2/     # 面包机装配与开关操作（430 条，冻结 real2sim 驱动回放）
+└── toaster/        # 面包机装配与开关操作（430 条，冻结 real2sim 驱动回放）
 ```
 
 ## 核心不变量

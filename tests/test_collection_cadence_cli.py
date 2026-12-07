@@ -4,7 +4,7 @@ import pytest
 
 from tasks.collection.cli import _parser as unified_parser
 from tasks.common.real2sim_export import _build_parser as real2sim_parser
-from tasks.desk01_v2.cli import _parser as desk01_parser
+from tasks.desk01.cli import _parser as desk01_parser
 from tasks.tic_tac_toe.cli import _build_parser as tic_tac_toe_parser
 
 CASES = (

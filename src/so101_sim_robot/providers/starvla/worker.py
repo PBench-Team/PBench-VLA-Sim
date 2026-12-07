@@ -97,7 +97,7 @@ class StarVLAWorkerAdapter:
         }
         if isinstance(legacy.get("training_data"), dict):
             training_data = dict(legacy["training_data"])
-            training_data.setdefault("task", "desk01_v2")
+            training_data.setdefault("task", "desk01")
             datasets = []
             for item in training_data.get("datasets", []):
                 normalized = dict(item)

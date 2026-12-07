@@ -8,8 +8,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from tasks.common.recorder import VIDEO_KEYS
-from tasks.desk01_v2.collection import merge as merge_module
-from tasks.desk01_v2.collection import runner as runner_module
+from tasks.desk01.collection import merge as merge_module
+from tasks.desk01.collection import runner as runner_module
 
 
 def _write_jsonl(path: Path, rows: list[dict]) -> None:
@@ -107,7 +107,7 @@ def _make_shard(
     )
     manifest = {
         "schema": "lerobot_v2.1_tricam",
-        "task": "desk01_v2",
+        "task": "desk01",
         "scene_catalog_sha256": "catalog-hash",
         "video_keys": list(VIDEO_KEYS),
         "requested_episodes": 1,

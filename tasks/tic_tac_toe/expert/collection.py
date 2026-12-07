@@ -289,16 +289,20 @@ def _write_source_snapshot(writer: LeRobotV21Writer) -> dict[str, Any]:
         relative: hashlib.sha256((project_root / relative).read_bytes()).hexdigest()
         for relative in relative_paths
     }
-    git_result = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=project_root,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
     git_head = os.environ.get("SO101_SOURCE_GIT_HEAD")
-    if git_head is None and git_result.returncode == 0:
-        git_head = git_result.stdout.strip()
+    if git_head is None:
+        try:
+            git_result = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=project_root,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+        except OSError:
+            git_result = None
+        if git_result is not None and git_result.returncode == 0:
+            git_head = git_result.stdout.strip()
     payload = {"git_head": git_head, "files_sha256": hashes}
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     payload["snapshot_sha256"] = hashlib.sha256(canonical).hexdigest()

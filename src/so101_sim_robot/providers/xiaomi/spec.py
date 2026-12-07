@@ -23,7 +23,7 @@ class XiaomiPlugin:
         mode = options.get("control_mode", "joint")
         if mode not in {"joint", "eef"}:
             raise ValueError("xiaomi.options.control_mode must be joint or eef")
-        training_task = options.get("training_task", "desk01_v2")
+        training_task = options.get("training_task", "desk01")
         if not isinstance(training_task, str) or not training_task.strip():
             raise ValueError("xiaomi.options.training_task must be non-empty")
         qwen_value = options.get("qwen_model_path")

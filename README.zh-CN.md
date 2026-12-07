@@ -6,10 +6,10 @@
 
 ## 核心功能
 
-- **仿真资产与场景**：内置标定后的 SO101 MJCF 模型（`so101-contact-v8-series-compliance`）与 4 类任务环境（`desk01_v2`、`tic_tac_toe`、`microwave`、`toaster_v2`），统一三视角相机（`wrist`、`left_rear`、`right_rear`，480×640）。
+- **仿真资产与场景**：内置标定后的 SO101 MJCF 模型（`so101-contact-v8-series-compliance`）与 4 类任务环境（`desk01`、`tic_tac_toe`、`microwave`、`toaster`），统一三视角相机（`wrist`、`left_rear`、`right_rear`，480×640）。
 - **可复现的 30 Hz 数据生成**：
   - `desk01`（422 条）与 `tic_tac_toe`（150 条）：通过脚本专家直接规划并采集；
-  - `microwave`（324 条）与 `toaster_v2`（430 条）：源自由真机数据迁移的 real-to-sim 轨迹，仓库内置定版后的 30 Hz 冻结关节目标驱动包（`tasks/<task>/data/real2sim_drives/`），可直接逐位物理回放并渲染导出。
+  - `microwave`（324 条）与 `toaster`（430 条）：源自由真机数据迁移的 real-to-sim 轨迹，仓库内置定版后的 30 Hz 冻结关节目标驱动包（`tasks/<task>/data/real2sim_drives/`），可直接逐位物理回放并渲染导出。
 - **完整的 PBench v1 评测协议**：9 个任务 × 3 轮（共 27 组显式布局 trial），支持连续子任务 prompt、里程碑分步计分、碰撞感知 auto-home 与多种子汇总。
 - **隔离式策略接入架构**：仿真 Runner 与模型 Worker 通过 Unix socket 通信（`so101-sim-policy-v1` 关节弧度 / `so101-sim-policy-v2` 基座系末端位姿），无需混装 MuJoCo 与模型依赖。内置开箱即用的 `dummy` 参考实现及 5 个模型适配器（`openpi`、`starvla`、`xiaomi`、`lingbot_vla`、`lingbot_vla_v2`）。
 
@@ -24,6 +24,8 @@ uv sync
 # 按需安装测试与代码检查依赖：
 uv sync --extra dev
 ```
+
+> 请在克隆的仓库工作区目录内通过 `uv sync`（可编辑安装）运行；评测与采集依赖仓内 `tasks/` 目录，不支持脱离源码树的独立 wheel 安装。
 
 ## 快速开始
 
@@ -77,10 +79,10 @@ tasks/
 ├── assets/                        # 机器人与场景 MJCF/STL/凸碰撞资产
 ├── collection/                    # 四任务统一数据生成入口
 ├── common/                        # 任务无关控制、相机 rig、数据写盘与 real2sim 导出
-├── desk01_v2/                     # D1–D5 桌面夹取分拣任务与脚本专家
+├── desk01/                        # D1–D5 桌面夹取分拣任务与脚本专家
 ├── tic_tac_toe/                   # 井字棋指定格位放置任务与脚本专家
 ├── microwave/                     # 微波炉长程任务与冻结 real2sim 驱动包
-└── toaster_v2/                    # 面包机任务与冻结 real2sim 驱动包
+└── toaster/                       # 面包机任务与冻结 real2sim 驱动包
 tools/                             # 布局渲染、开环动作回放与物理轨迹单步复现工具
 tests/                             # 单元、协议、物理与边界回归测试
 ```
@@ -99,4 +101,4 @@ tests/                             # 单元、协议、物理与边界回归测�
 
 - 本仓库源码与评测框架：[Apache-2.0 License](LICENSE)。
 - `tasks/assets/robotstudio_so101/`：基于 [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) 的 `robotstudio_so101` 标定修改，遵循 [Apache-2.0](tasks/assets/robotstudio_so101/LICENSE)，详见 [PROVENANCE.md](tasks/assets/robotstudio_so101/PROVENANCE.md)。
-- 其余自定义场景资产（`tasks/assets/{desk,microwave,tic_tac_toe,toaster}/`）说明见各自目录的 `README.zh-CN.md`（英文 `README.md`）与 `manifest.json`。
+- 其余自定义场景资产（`tasks/assets/{desk,microwave,tic_tac_toe,toaster}/`）：同样遵循 [Apache-2.0 License](LICENSE)，几何参数与溯源说明见各自目录的 `README.zh-CN.md`（英文 `README.md`）与 `manifest.json`。

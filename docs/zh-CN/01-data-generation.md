@@ -8,13 +8,13 @@
 
 | 任务（`--task`） | 生成方式 | Episode 数 | 指令数 | 任务说明 |
 | --- | --- | ---: | ---: | --- |
-| `desk01` | 脚本专家在线采集 | 422 | 9 | [`tasks/desk01_v2/README.zh-CN.md`](../../tasks/desk01_v2/README.zh-CN.md) |
+| `desk01` | 脚本专家在线采集 | 422 | 9 | [`tasks/desk01/README.zh-CN.md`](../../tasks/desk01/README.zh-CN.md) |
 | `tic_tac_toe` | 脚本专家在线采集 | 150 | 18 | [`tasks/tic_tac_toe/README.zh-CN.md`](../../tasks/tic_tac_toe/README.zh-CN.md) |
 | `microwave` | 内置冻结 real2sim 驱动回放 | 324 | 11 | [`tasks/microwave/README.zh-CN.md`](../../tasks/microwave/README.zh-CN.md) |
-| `toaster_v2` | 内置冻结 real2sim 驱动回放 | 430 | 10 | [`tasks/toaster_v2/README.zh-CN.md`](../../tasks/toaster_v2/README.zh-CN.md) |
+| `toaster` | 内置冻结 real2sim 驱动回放 | 430 | 10 | [`tasks/toaster/README.zh-CN.md`](../../tasks/toaster/README.zh-CN.md) |
 | **合计** | | **1,326** | **48** | |
 
-> **关于 real2sim 任务**：`microwave` 与 `toaster_v2` 的原始数据来自真机遥操轨迹迁移，真机到仿真的完整清洗/修复管线不随本开源仓分发；仓库内置了最终定版的 30 Hz 关节目标驱动包（`tasks/microwave/data/real2sim_drives/` 与 `tasks/toaster_v2/data/real2sim_drives/`），导出时会在 MuJoCo 中逐位核对仿真轨迹一致性（`lib_qpos`）、复核 `success.py` 成功判据并重新渲染三视角视频。
+> **关于 real2sim 任务**：`microwave` 与 `toaster` 的原始数据来自真机遥操轨迹迁移，真机到仿真的完整清洗/修复管线不随本开源仓分发；仓库内置了最终定版的 30 Hz 关节目标驱动包（`tasks/microwave/data/real2sim_drives/` 与 `tasks/toaster/data/real2sim_drives/`），导出时会在 MuJoCo 中逐位核对仿真轨迹一致性（`lib_qpos`）、复核 `success.py` 成功判据并重新渲染三视角视频。
 
 ## 统一数据生成命令
 
@@ -32,11 +32,11 @@ MUJOCO_GL=egl uv run --no-sync python -m tasks.collection collect \
 | 参数 | 含义 | 默认值 |
 | --- | --- | --- |
 | `--output-dir PATH` | 最终输出根目录（其下生成各 `<task>/` 数据集目录） | 必填 |
-| `--task NAME` | 选择生成任务，可重复传入（`desk01` / `tic_tac_toe` / `microwave` / `toaster_v2`） | 全部四个 |
+| `--task NAME` | 选择生成任务，可重复传入（`desk01` / `tic_tac_toe` / `microwave` / `toaster`） | 全部四个 |
 | `--workers N` | 单任务并发 worker 数（`desk01` 上限 9，`tic_tac_toe` 上限 4） | `8` |
 | `--egl-device ID` | 指定 EGL 渲染 GPU 编号 | 不指定 |
 | `--work-dir PATH` | 临时分片工作目录 | `<output-dir>/.work` |
-| `--no-preview` | 跳过三画面拼接预览视频（适用于 `desk01`、`microwave`、`toaster_v2`） | 关闭 |
+| `--no-preview` | 跳过三画面拼接预览视频（适用于 `desk01`、`microwave`、`toaster`） | 关闭 |
 | `--keep-work` | 合并成功后保留临时分片目录 | 关闭 |
 | `--dry-run` | 只打印解析后的采集计划，不写盘 | 关闭 |
 
@@ -50,18 +50,18 @@ MUJOCO_GL=egl uv run --no-sync python -m tasks.collection collect \
 
 ```bash
 # 仅采 DESK01 单个子任务（输出到 <output-dir>/<scene>/task<index>_lerobot_v21）
-MUJOCO_GL=egl uv run --no-sync python -m tasks.desk01_v2 collect \
+MUJOCO_GL=egl uv run --no-sync python -m tasks.desk01 collect \
   --output-dir ./tmp/desk01_debug --scene D4 --task 0
 
 # 仅采 Tic-Tac-Toe 前 15 条
 MUJOCO_GL=egl uv run --no-sync python -m tasks.tic_tac_toe collect \
   --limit 15 --output-dir ./tmp/tic_sample15
 
-# 抽样导出单个 microwave / toaster_v2 冻结驱动
+# 抽样导出单个 microwave / toaster 冻结驱动
 uv run --no-sync python -m tasks.microwave.real2sim \
   --output-dir ./tmp/microwave_smoke --clips ep000 --workers 1 --egl-device 0 --no-preview
 
-uv run --no-sync python -m tasks.toaster_v2.real2sim \
+uv run --no-sync python -m tasks.toaster.real2sim \
   --output-dir ./tmp/toaster_smoke --clips ep000000 --workers 1 --egl-device 0 --no-preview
 ```
 
@@ -77,13 +77,13 @@ uv run --no-sync python -m tasks.toaster_v2.real2sim \
 
 ## 开环动作回放验收
 
-可用于复核数据集中的 `pos_action` 或 `observation.pos_state` 在仿真中的实际开环成功率：
+可用于复核数据集中的 `pos_action`（默认）或 `observation.pos_state`（通过 `--control-key observation.pos_state` 指定）在仿真中的实际开环成功率：
 
 ```bash
-PYTHONPATH=. uv run --no-sync python tools/replay_dataset_actions.py desk01 \
+uv run --no-sync python tools/replay_dataset_actions.py desk01 \
   --dataset-root ./datasets/so101_sim/desk01 \
   --output-dir ./tmp/desk01_replay \
   --workers 4
 ```
 
-位置参数支持：`desk01`、`tic_tac_toe`、`microwave`、`toaster_v2`；验证子集数据集（如通过 `--clips`、`--scene`/`--task` 或采集时的 `--limit` 生成）时请附加 `--allow-partial`。
+位置参数支持：`desk01`、`tic_tac_toe`、`microwave`、`toaster`；验证子集数据集（如通过 `--clips`、`--scene`/`--task` 或采集时的 `--limit` 生成）时请附加 `--allow-partial`。

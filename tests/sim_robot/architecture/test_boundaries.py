@@ -45,8 +45,10 @@ def test_common_layers_do_not_import_concrete_tasks() -> None:
             text = path.read_text(encoding="utf-8")
             if (
                 "so101_sim_robot.tasks" in text
-                or "tasks.desk01_v2" in text
+                or "tasks.desk01" in text
                 or "tasks.tic_tac_toe" in text
+                or "tasks.microwave" in text
+                or "tasks.toaster" in text
             ):
                 offenders.append(path.relative_to(PACKAGE).as_posix())
     assert offenders == []

@@ -123,8 +123,7 @@ def blocked_microwave(case_id: str):
 
 # The legacy-pair negative controls ((False, False): the condim-6 pair kept the jaw on the door) were
 # dropped with the v8 series link compliance: from these rigid-arm terminal states (*_flex at 0) the
-# compliant arm withdraws through the legacy pair too (checked 2026-11-05,
-# artifacts/tasks/toaster_v2/202611052200_compliance_merge/diag/negative_controls.py).
+# compliant arm withdraws through the legacy pair too (checked 2026-11-05 under v8 series compliance).
 @pytest.mark.parametrize("case_id", ["3-2_round2", "3-3_round3"])
 @pytest.mark.parametrize("local_surface_pair,expected", [(True, True)])
 def test_microwave_withdrawal_with_local_surface_pair(
@@ -171,7 +170,7 @@ def test_microwave_withdrawal_with_local_surface_pair(
 
 
 def test_toaster_slider_retains_legacy_joint_friction():
-    from tasks.toaster_v2.environment import make_env
+    from tasks.toaster.environment import make_env
 
     env = make_env()
     try:
@@ -199,7 +198,7 @@ def test_toaster_release_pairs_are_local_to_gripper_and_entire_top_cover():
         TOASTER_RELEASE_ROBOT_GEOMS,
         toaster_static_collision_geom_names,
     )
-    from tasks.toaster_v2.environment import make_env
+    from tasks.toaster.environment import make_env
 
     env = make_env()
     try:

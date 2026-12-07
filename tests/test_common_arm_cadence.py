@@ -433,7 +433,7 @@ def test_object_pauses_are_reproducible_and_differ_between_objects() -> None:
     import numpy as np
 
     from tasks.common.motion_style import object_pauses, sample_motion_style
-    from tasks.desk01_v2.expert.style import DESK_MOTION_STYLE_SPEC as spec
+    from tasks.desk01.expert.style import DESK_MOTION_STYLE_SPEC as spec
 
     styles = [
         sample_motion_style(np.random.default_rng(seed), spec) for seed in range(20)

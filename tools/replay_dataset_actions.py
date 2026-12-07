@@ -11,6 +11,7 @@ import argparse
 import json
 import math
 import os
+import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime
@@ -22,20 +23,27 @@ import mujoco
 import numpy as np
 import pyarrow.parquet as pq
 
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
 from tasks.common.arm import JOINTS
 from tasks.common.cadence import SUPPORTED_RATES_HZ, physics_steps
 
 DATASET_TO_TASK = {
-    "desk01": "desk01_v2",
+    "desk01": "desk01",
     "microwave": "microwave",
     "tic_tac_toe": "tic_tac_toe",
-    "toaster_v2": "toaster_v2",
+    "toaster": "toaster",
 }
 EXPECTED_EPISODES = {
     "desk01": 422,
     "microwave": 324,
     "tic_tac_toe": 150,
-    "toaster_v2": 430,
+    "toaster": 430,
 }
 
 
@@ -121,9 +129,9 @@ def _drive(
 
 
 def _desk_env(metadata: Mapping[str, Any]) -> tuple[Any, dict[str, str | None], str]:
-    from tasks.desk01_v2.catalog import build_instruction, get_scene
-    from tasks.desk01_v2.environment import make_env
-    from tasks.desk01_v2.layout import instantiate_scene
+    from tasks.desk01.catalog import build_instruction, get_scene
+    from tasks.desk01.environment import make_env
+    from tasks.desk01.layout import instantiate_scene
 
     scene = get_scene(str(metadata["scene_id"]))
     task_index = int(metadata.get("scene_task_index", metadata["task_index"]))
@@ -275,8 +283,8 @@ def _replay_toaster(
     control_key: str,
     dataset_fps: int,
 ) -> dict[str, Any]:
-    from tasks.toaster_v2.catalog import get_task
-    from tasks.toaster_v2.real2sim import replay
+    from tasks.toaster.catalog import get_task
+    from tasks.toaster.real2sim import replay
 
     actions, task_index = _load_controls(
         _episode_path(root, int(metadata["episode_index"])), control_key
@@ -308,7 +316,7 @@ def _replay_toaster(
 
 
 def _metadata(root: Path, dataset: str) -> list[dict[str, Any]]:
-    if dataset in {"microwave", "toaster_v2"}:
+    if dataset in {"microwave", "toaster"}:
         return _trials_metadata(root)
     manifest = _read_json(root / "meta" / "collection_manifest.json")
     return sorted(manifest["selected_episodes"], key=lambda row: row["episode_index"])
@@ -375,7 +383,7 @@ def _worker(
             row = _replay_tic_tac_toe(
                 dataset_root, metadata, control_key, dataset_fps
             )
-        elif dataset == "toaster_v2":
+        elif dataset == "toaster":
             row = _replay_toaster(
                 dataset_root, metadata, control_key, dataset_fps
             )
@@ -483,32 +491,32 @@ def main() -> None:
     args.output_dir.mkdir(parents=True, exist_ok=False)
     results_path = args.output_dir / "results.jsonl"
     results: dict[int, dict[str, Any]] = {}
-    with results_path.open("w", encoding="utf-8") as handle:
-        with ProcessPoolExecutor(max_workers=min(args.workers, len(metadata))) as pool:
-            futures = {
-                pool.submit(
-                    _worker,
-                    args.dataset,
-                    str(args.dataset_root),
-                    row,
-                    args.control_key,
-                    dataset_fps,
-                ): int(row["episode_index"])
-                for row in metadata
-            }
-            for completed, future in enumerate(as_completed(futures), start=1):
-                row = future.result()
-                results[int(row["episode_index"])] = row
-                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-                handle.flush()
-                if completed % 25 == 0 or completed == len(futures):
-                    successes = sum(int(item["success"]) for item in results.values())
-                    print(
-                        f"{args.dataset}: {completed}/{len(futures)} "
-                        f"success={successes}/{completed}",
-                        flush=True,
-                    )
+    with ProcessPoolExecutor(max_workers=min(args.workers, len(metadata))) as pool:
+        futures = {
+            pool.submit(
+                _worker,
+                args.dataset,
+                str(args.dataset_root),
+                row,
+                args.control_key,
+                dataset_fps,
+            ): int(row["episode_index"])
+            for row in metadata
+        }
+        for completed, future in enumerate(as_completed(futures), start=1):
+            row = future.result()
+            results[int(row["episode_index"])] = row
+            if completed % 25 == 0 or completed == len(futures):
+                successes = sum(int(item["success"]) for item in results.values())
+                print(
+                    f"{args.dataset}: {completed}/{len(futures)} "
+                    f"success={successes}/{completed}",
+                    flush=True,
+                )
     ordered = [results[index] for index in sorted(results)]
+    with results_path.open("w", encoding="utf-8") as handle:
+        for row in ordered:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     summary = _summary(
         ordered,
         args.dataset,
