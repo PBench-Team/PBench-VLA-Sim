@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
 
 from so101_sim_robot.providers.api import ProviderDescriptor, WorkerLaunch
@@ -96,7 +98,9 @@ class XiaomiPlugin:
                 "QWEN3_VL_MODEL": options["qwen_model_path"],
                 "MIBOT_VLM_PATH": options["qwen_model_path"],
                 "PYTHONPATH": config["project_root"],
-                "MPLCONFIGDIR": "/tmp/so101-xiaomi-matplotlib",
+                "MPLCONFIGDIR": str(
+                    Path(tempfile.gettempdir()) / f"so101-xiaomi-matplotlib-{os.getuid()}"
+                ),
             }
         )
         return WorkerLaunch(

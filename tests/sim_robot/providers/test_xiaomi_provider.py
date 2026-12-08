@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
 import pytest
+
 from so101_sim_robot.providers.xiaomi.spec import XiaomiPlugin
 from so101_sim_robot.providers.xiaomi.worker import (
     CHUNK_SIZE,
@@ -56,6 +59,9 @@ def test_xiaomi_validates_directory_checkpoint_and_launch(tmp_path: Path, mode: 
     assert launch.argv[-1] == "--use-bf16"
     assert launch.env["MIBOT_VLM_PATH"] == str((tmp_path / "qwen").resolve())
     assert launch.env["PYTHONPATH"] == str(tmp_path.resolve())
+    assert launch.env["MPLCONFIGDIR"] == str(
+        Path(tempfile.gettempdir()) / f"so101-xiaomi-matplotlib-{os.getuid()}"
+    )
 
 
 def test_xiaomi_rejects_invalid_mode_and_incomplete_checkpoint(tmp_path: Path) -> None:

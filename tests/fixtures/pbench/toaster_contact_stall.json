@@ -1,7 +1,7 @@
 {
   "schema": "so101-toaster-contact-stall-fixture-v1",
   "mujoco_version": "3.5.0",
-  "source": "cistn01 pbench 20260920141656_19999_h50/2-1_round2 exact seed-42 rerun",
+  "source": "pbench 20260920141656_19999_h50/2-1_round2 exact seed-42 rerun",
   "source_model_sha256": "52556eafe8f512b650cb324c475ea06b7c08aabe4b97c75ce7fd4510fe244d15",
   "source_trace_sha256": "85230fd991c08b2b78714e4259e49174756abd0a54712bcc332509ee9124ba6a",
   "trace_index": 6799,
