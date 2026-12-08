@@ -2,7 +2,18 @@
 
 [English](README.md) | [中文](README.zh-CN.md)
 
-**PBench** 具身操作评测基准的官方 MuJoCo 3.5.0 仿真数字孪生仓库（基于 SO101 机械臂），核心提供 **4 类任务（共 1,326 条 30 Hz 轨迹）的可复现 LeRobot v2.1 数据生成** 与 **9×3 PBench v1 闭环 VLA 评测接入**。
+[![Project Page](https://img.shields.io/badge/Project%20Page-PrototypeBench-2563eb)](https://pbench-team.github.io/PrototypeBench/)
+[![Paper](https://img.shields.io/badge/Paper-PDF-b31b1b)](https://pbench-team.github.io/PrototypeBench/assets/PrototypeBench_Paper.pdf)
+[![Dataset (Sim)](https://img.shields.io/badge/Dataset%20%28Sim%29-PBench--Sim-f59e0b)](https://huggingface.co/datasets/PBench/PBench-Sim)
+[![Dataset (Real)](https://img.shields.io/badge/Dataset%20%28Real%29-PBench--Real-f59e0b)](https://huggingface.co/datasets/PBench/PBench-Real)
+
+**PrototypeBench（PBench）** 是一个面向真实世界、基于可复现 3D 打印场景的具身操作评测基准。**PBench-VLA-Sim** 是其基于 SO-101 机械臂的官方 MuJoCo 3.5.0 仿真数字孪生仓库，将真机场景资产、三视角相机配置与 PBench v1 评测协议完整引入仿真环境，支持 **4 类任务（共 1,326 条 30 Hz 轨迹）的可复现 LeRobot v2.1 数据生成**、隔离式 **9×3 闭环 VLA 策略评测** 与 **Sim-vs-Real 对比分析**。
+
+<p align="center">
+  <img src="docs/assets/sim_real.png" alt="Toaster 场景下 SO-101 真机与 MuJoCo 3.5.0 仿真三视角相机对比" width="96%">
+  <br>
+  <em>Toaster 场景下 SO-101 真机与 MuJoCo 3.5.0 仿真数字孪生的三视角相机对应关系（<code>wrist</code>、<code>left_rear</code>、<code>right_rear</code>）。</em>
+</p>
 
 ## 核心功能
 
@@ -12,6 +23,20 @@
   - `microwave`（324 条）与 `toaster`（430 条）：源自由真机数据迁移的 real-to-sim 轨迹，仓库内置定版后的 30 Hz 冻结关节目标驱动包（`tasks/<task>/data/real2sim_drives/`），可直接逐位物理回放并渲染导出。
 - **完整的 PBench v1 评测协议**：9 个任务 × 3 轮（共 27 组显式布局 trial），支持连续子任务 prompt、里程碑分步计分、碰撞感知 auto-home 与多种子汇总。
 - **隔离式策略接入架构**：仿真 Runner 与模型 Worker 通过 Unix socket 通信（`so101-sim-policy-v1` 关节弧度 / `so101-sim-policy-v2` 基座系末端位姿），无需混装 MuJoCo 与模型依赖。内置开箱即用的 `dummy` 参考实现及 5 个模型适配器（`openpi`、`starvla`、`xiaomi`、`lingbot_vla`、`lingbot_vla_v2`）。
+
+<p align="center">
+  <img src="docs/assets/sim_tasks.png" alt="四个 MuJoCo 3.5.0 仿真任务环境：Tic-Tac-Toe、Desk、Toaster 与 Microwave（left_rear 视角）" width="82%">
+  <br>
+  <em>四个 MuJoCo 3.5.0 仿真任务环境（<code>Tic-Tac-Toe</code>、<code>Desk</code>、<code>Toaster</code>、<code>Microwave</code>；<code>left_rear</code> 相机视角）。</em>
+</p>
+
+## 系统架构
+
+PBench-VLA-Sim 通过 Unix domain socket 将 **MuJoCo Runner** 与 **Policy Worker** 进行进程级解耦，使仿真环境无需混装 PyTorch、JAX 等模型依赖。策略端仅需实现 `v1`（6 维关节弧度）或 `v2`（7 维基座系末端位姿）动作合同即可接入；详见 [自定义 Provider 接入指南](docs/zh-CN/04-custom-provider.md)。
+
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="进程隔离架构：MuJoCo Runner 与 Policy Worker 通过 Unix Socket (v1/v2) 通信" width="100%">
+</p>
 
 ## 安装
 
@@ -96,6 +121,23 @@ tests/                             # 单元、协议、物理与边界回归测�
 | PBench v1 计分规范 | [03-pbench-scoring.md](docs/zh-CN/03-pbench-scoring.md) | [03-pbench-scoring.md](docs/03-pbench-scoring.md) |
 | 自定义模型接入指南 | [04-custom-provider.md](docs/zh-CN/04-custom-provider.md) | [04-custom-provider.md](docs/04-custom-provider.md) |
 | 任务工作区总览 | [tasks/README.zh-CN.md](tasks/README.zh-CN.md) | [tasks/README.md](tasks/README.md) |
+
+## 引用
+
+如果 PrototypeBench 或 PBench-VLA-Sim 对你的研究有帮助，请引用：
+
+```bibtex
+@article{xia2026prototypebench,
+  title   = {PrototypeBench: Real-World Robot Evaluation with Reproducible Scenes,
+             Automated Scene Switching, and Process Understanding},
+  author  = {Xia, Guoyang and Peng, Kun and Liao, Zeyu and L{\"u}, Chenbo and Yu, Haofu
+             and Zhang, Shuwen and Li, Yueyan and Wang, Haibo and Li, Dapeng and Ke, Zundi
+             and Cui, Mengke and Li, Guanlin and Ji, Hongjin and Sun, Luoyang and Li, Fengfa
+             and Ren, Lei and Wang, Xiaojie and Yuan, Caixia and Feng, Fangxiang},
+  journal = {arXiv preprint},
+  year    = {2026}
+}
+```
 
 ## 许可证
 

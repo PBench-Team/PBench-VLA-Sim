@@ -2,7 +2,18 @@
 
 [English](README.md) | [中文](README.zh-CN.md)
 
-Official MuJoCo 3.5.0 simulation benchmark (digital twin) for **PBench** on the SO101 arm, providing reproducible **LeRobot v2.1** dataset generation across 4 task families (1,326 episodes at 30 Hz) and isolated **9×3 PBench v1** closed-loop VLA policy evaluation.
+[![Project Page](https://img.shields.io/badge/Project%20Page-PrototypeBench-2563eb)](https://pbench-team.github.io/PrototypeBench/)
+[![Paper](https://img.shields.io/badge/Paper-PDF-b31b1b)](https://pbench-team.github.io/PrototypeBench/assets/PrototypeBench_Paper.pdf)
+[![Dataset (Sim)](https://img.shields.io/badge/Dataset%20%28Sim%29-PBench--Sim-f59e0b)](https://huggingface.co/datasets/PBench/PBench-Sim)
+[![Dataset (Real)](https://img.shields.io/badge/Dataset%20%28Real%29-PBench--Real-f59e0b)](https://huggingface.co/datasets/PBench/PBench-Real)
+
+**PrototypeBench (PBench)** is a real-world-first robot evaluation benchmark built around reproducible 3D-printed scenes. **PBench-VLA-Sim** is its official MuJoCo 3.5.0 digital twin on the SO-101 arm, bringing the real-world assets, 3-camera rig, and PBench v1 protocol into simulation for reproducible **LeRobot v2.1** dataset generation (1,326 episodes across 4 task families at 30 Hz), isolated **9×3** closed-loop VLA policy evaluation, and sim-vs-real comparison.
+
+<p align="center">
+  <img src="docs/assets/sim_real.png" alt="Real SO-101 vs. MuJoCo 3.5.0 3-camera correspondence on the Toaster scene" width="96%">
+  <br>
+  <em>Real SO-101 vs. MuJoCo 3.5.0 digital twin across the 3-camera rig (<code>wrist</code>, <code>left_rear</code>, <code>right_rear</code>) on the Toaster scene.</em>
+</p>
 
 ## Features
 
@@ -12,6 +23,20 @@ Official MuJoCo 3.5.0 simulation benchmark (digital twin) for **PBench** on the 
   - `microwave` (324 episodes) and `toaster` (430 episodes) via deterministic MuJoCo replay of bundled frozen real-to-sim joint-target drives (`tasks/<task>/data/real2sim_drives/`).
 - **Complete PBench v1 Protocol**: 9 tasks × 3 rounds (27 explicit-layout trials), multi-prompt chaining, per-milestone scoring, collision-checked auto-home, and multi-seed summary aggregation.
 - **Process-Isolated Policy Integration**: Runner and policy workers communicate over Unix sockets (`so101-sim-policy-v1` joint radians / `so101-sim-policy-v2` base-frame EEF), keeping MuJoCo isolated from model dependencies. Includes a ready-to-run `dummy` reference provider plus 5 reference adapters (`openpi`, `starvla`, `xiaomi`, `lingbot_vla`, `lingbot_vla_v2`).
+
+<p align="center">
+  <img src="docs/assets/sim_tasks.png" alt="Four simulated MuJoCo 3.5.0 task environments: Tic-Tac-Toe, Desk, Toaster, and Microwave (left_rear view)" width="82%">
+  <br>
+  <em>The four simulated MuJoCo 3.5.0 task environments (<code>Tic-Tac-Toe</code>, <code>Desk</code>, <code>Toaster</code>, <code>Microwave</code>; <code>left_rear</code> camera view).</em>
+</p>
+
+## Architecture
+
+PBench-VLA-Sim decouples the **MuJoCo Runner** from the **Policy Worker** across a Unix domain socket, keeping simulation completely isolated from model dependencies (PyTorch, JAX, etc.). Policies connect via either the `v1` (6-DoF joint radians) or `v2` (7-DoF base-frame EEF) contract; see [Custom Provider Integration](docs/04-custom-provider.md).
+
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="Process-isolated architecture: MuJoCo Runner communicating with Policy Worker over Unix Socket (v1/v2)" width="100%">
+</p>
 
 ## Installation
 
@@ -96,6 +121,23 @@ tests/                             # Unit, protocol, physics, and boundary tests
 | PBench v1 Scoring Rules | [03-pbench-scoring.md](docs/03-pbench-scoring.md) | [03-pbench-scoring.md](docs/zh-CN/03-pbench-scoring.md) |
 | Custom Provider Integration | [04-custom-provider.md](docs/04-custom-provider.md) | [04-custom-provider.md](docs/zh-CN/04-custom-provider.md) |
 | Task Workspace Overview | [tasks/README.md](tasks/README.md) | [tasks/README.zh-CN.md](tasks/README.zh-CN.md) |
+
+## Citation
+
+If you find PrototypeBench or PBench-VLA-Sim useful in your research, please cite:
+
+```bibtex
+@article{xia2026prototypebench,
+  title   = {PrototypeBench: Real-World Robot Evaluation with Reproducible Scenes,
+             Automated Scene Switching, and Process Understanding},
+  author  = {Xia, Guoyang and Peng, Kun and Liao, Zeyu and L{\"u}, Chenbo and Yu, Haofu
+             and Zhang, Shuwen and Li, Yueyan and Wang, Haibo and Li, Dapeng and Ke, Zundi
+             and Cui, Mengke and Li, Guanlin and Ji, Hongjin and Sun, Luoyang and Li, Fengfa
+             and Ren, Lei and Wang, Xiaojie and Yuan, Caixia and Feng, Fangxiang},
+  journal = {arXiv preprint},
+  year    = {2026}
+}
+```
 
 ## License
 

@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 310" width="100%" height="100%" role="img" aria-label="MuJoCo Runner and Policy Worker Process Isolation Architecture">
+  <defs>
+    <style>
+      .sans { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+
+    <filter id="softShadow" x="-5%" y="-6%" width="110%" height="116%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0F172A" flood-opacity="0.05"/>
+    </filter>
+    <filter id="badgeShadow" x="-8%" y="-12%" width="116%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3.5" flood-color="#0F172A" flood-opacity="0.10"/>
+    </filter>
+
+    <marker id="arrowRight" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrowLeft" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7C3AED"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Clean Canvas -->
+  <rect x="2" y="2" width="1076" height="306" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Vertical Dashed Process Isolation Line (background layer) -->
+  <line x1="540" y1="22" x2="540" y2="288" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="6 5"/>
+
+  <!-- ===================================================================== -->
+  <!-- LEFT CARD: MuJoCo Runner (x: 32..392, w: 360, y: 28..282, h: 254)     -->
+  <!-- ===================================================================== -->
+  <rect x="32" y="28" width="360" height="254" rx="16" fill="#F5F9FF" stroke="#BFDBFE" stroke-width="1.5" filter="url(#softShadow)"/>
+
+  <!-- Header -->
+  <rect x="52" y="48" width="42" height="42" rx="11" fill="#DBEAFE"/>
+  <path d="M63 80 H83 M73 80 V71 L80 63 L74 56" fill="none" stroke="#2563EB" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="73" cy="71" r="2.2" fill="#2563EB"/>
+  <circle cx="80" cy="63" r="2.2" fill="#2563EB"/>
+  <path d="M71.5 56 L76 54 M74 56 L70.5 53" stroke="#2563EB" stroke-width="2" stroke-linecap="round"/>
+
+  <text x="106" y="67" class="sans" font-size="17" font-weight="700" fill="#0F172A">MuJoCo Runner</text>
+  <text x="106" y="85" class="sans" font-size="12" font-weight="500" fill="#64748B">Simulator Env · MuJoCo 3.5.0</text>
+
+  <!-- 3 Clean Module Rows -->
+  <rect x="52" y="108" width="320" height="44" rx="10" fill="#FFFFFF" stroke="#DBEAFE" stroke-width="1.2"/>
+  <circle cx="72" cy="130" r="4" fill="#2563EB"/>
+  <text x="86" y="134.5" class="sans" font-size="13" font-weight="600" fill="#1E293B">SO-101 Arm &amp; 4 Printable Scenes</text>
+
+  <rect x="52" y="162" width="320" height="44" rx="10" fill="#FFFFFF" stroke="#DBEAFE" stroke-width="1.2"/>
+  <circle cx="72" cy="184" r="4" fill="#2563EB"/>
+  <text x="86" y="188.5" class="sans" font-size="13" font-weight="600" fill="#1E293B">3-Camera Rig &amp; 30 Hz Physics</text>
+
+  <rect x="52" y="216" width="320" height="44" rx="10" fill="#FFFFFF" stroke="#DBEAFE" stroke-width="1.2"/>
+  <circle cx="72" cy="238" r="4" fill="#2563EB"/>
+  <text x="86" y="242.5" class="sans" font-size="13" font-weight="600" fill="#1E293B">PBench 9×3 Scoring &amp; Auto-Home</text>
+
+
+  <!-- ===================================================================== -->
+  <!-- RIGHT CARD: Policy Worker (x: 688..1048, w: 360, y: 28..282, h: 254)  -->
+  <!-- ===================================================================== -->
+  <rect x="688" y="28" width="360" height="254" rx="16" fill="#F7F5FF" stroke="#DDD6FE" stroke-width="1.5" filter="url(#softShadow)"/>
+
+  <!-- Header -->
+  <rect x="708" y="48" width="42" height="42" rx="11" fill="#EDE9FE"/>
+  <circle cx="721" cy="61" r="3.2" fill="#7C3AED"/>
+  <circle cx="737" cy="61" r="3.2" fill="#7C3AED"/>
+  <circle cx="721" cy="77" r="3.2" fill="#7C3AED"/>
+  <circle cx="737" cy="77" r="3.2" fill="#A78BFA"/>
+  <path d="M724.5 61 H733.5 M721 64.5 V73.5 M737 64.5 V73.5 M724.5 77 H733.5 M723.5 63.5 L734.5 74.5" stroke="#7C3AED" stroke-width="1.8"/>
+
+  <text x="762" y="67" class="sans" font-size="17" font-weight="700" fill="#0F172A">Policy Worker</text>
+  <text x="762" y="85" class="sans" font-size="12" font-weight="500" fill="#64748B">Isolated Model Venv · PyTorch / JAX</text>
+
+  <!-- Row 1: Dependency Isolation -->
+  <rect x="708" y="108" width="320" height="44" rx="10" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.2"/>
+  <circle cx="728" cy="130" r="4" fill="#7C3AED"/>
+  <text x="742" y="134.5" class="sans" font-size="13" font-weight="600" fill="#1E293B">Zero MuJoCo Dependency Coupling</text>
+
+  <!-- Adapter Grid Card -->
+  <rect x="708" y="162" width="320" height="98" rx="10" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.2"/>
+  <text x="722" y="183" class="sans" font-size="11" font-weight="700" letter-spacing="0.3" fill="#64748B">PLUGGABLE VLA PROVIDERS</text>
+
+  <!-- Clean 3x2 Provider Pills -->
+  <rect x="720" y="193" width="94" height="25" rx="6" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+  <text x="767" y="209.5" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#5B21B6">openpi</text>
+
+  <rect x="821" y="193" width="94" height="25" rx="6" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+  <text x="868" y="209.5" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#5B21B6">starvla</text>
+
+  <rect x="922" y="193" width="94" height="25" rx="6" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+  <text x="969" y="209.5" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#5B21B6">xiaomi</text>
+
+  <rect x="720" y="224" width="94" height="25" rx="6" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+  <text x="767" y="240.5" text-anchor="middle" class="mono" font-size="10" font-weight="600" fill="#5B21B6">lingbot_vla</text>
+
+  <rect x="821" y="224" width="94" height="25" rx="6" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1"/>
+  <text x="868" y="240.5" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#5B21B6">lingbot_vla_v2</text>
+
+  <rect x="922" y="224" width="94" height="25" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="969" y="240.5" text-anchor="middle" class="mono" font-size="10" font-weight="600" fill="#475569">dummy / +new</text>
+
+
+  <!-- ===================================================================== -->
+  <!-- CENTER OVERLAY: Unix Socket Bridge & Arrows (x: 392..688, mid: 540)   -->
+  <!-- ===================================================================== -->
+  <!-- Top Isolation Pill -->
+  <rect x="456" y="26" width="168" height="28" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="540" y="44" text-anchor="middle" class="sans" font-size="11" font-weight="700" letter-spacing="0.4" fill="#475569">PROCESS ISOLATION</text>
+
+  <!-- White Halo Mask behind Upper Label so dashed line never touches text -->
+  <rect x="436" y="73" width="208" height="39" rx="8" fill="#FFFFFF"/>
+  <text x="540" y="90" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#1D4ED8">Observations &amp; Prompt</text>
+  <text x="540" y="106" text-anchor="middle" class="sans" font-size="11" font-weight="500" fill="#64748B">3× RGB Images · State · Instruction</text>
+
+  <!-- Upper Arrow: Runner -> Worker -->
+  <circle cx="392" cy="120" r="4" fill="#2563EB"/>
+  <line x1="392" y1="120" x2="684" y2="120" stroke="#2563EB" stroke-width="2.4" marker-end="url(#arrowRight)"/>
+
+  <!-- Center Unix Socket Hub Card -->
+  <rect x="432" y="138" width="216" height="66" rx="13" fill="#0F172A" filter="url(#badgeShadow)"/>
+  <text x="540" y="160" text-anchor="middle" class="sans" font-size="12" font-weight="700" letter-spacing="0.6" fill="#F8FAFC">UNIX SOCKET</text>
+
+  <!-- v1 / v2 Contract Pills inside Hub -->
+  <rect x="444" y="170" width="92" height="24" rx="6" fill="#1E293B" stroke="#475569" stroke-width="1"/>
+  <text x="490" y="186" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#93C5FD">v1 · Joint</text>
+
+  <rect x="544" y="170" width="92" height="24" rx="6" fill="#1E293B" stroke="#475569" stroke-width="1"/>
+  <text x="590" y="186" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#DDD6FE">v2 · EEF</text>
+
+  <!-- Lower Arrow: Worker -> Runner -->
+  <circle cx="688" cy="222" r="4" fill="#7C3AED"/>
+  <line x1="688" y1="222" x2="396" y2="222" stroke="#7C3AED" stroke-width="2.4" marker-end="url(#arrowLeft)"/>
+
+  <!-- White Halo Mask behind Lower Label so dashed line never touches text -->
+  <rect x="436" y="230" width="208" height="39" rx="8" fill="#FFFFFF"/>
+  <text x="540" y="247" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#6D28D9">Action Chunk</text>
+  <text x="540" y="263" text-anchor="middle" class="sans" font-size="11" font-weight="500" fill="#64748B">6-DoF Joint rad  or  7-DoF Base EEF</text>
+</svg>
