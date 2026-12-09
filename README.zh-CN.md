@@ -3,6 +3,7 @@
 [English](README.md) | [中文](README.zh-CN.md)
 
 [![Project Page](https://img.shields.io/badge/Project%20Page-PrototypeBench-2563eb)](https://pbench-team.github.io/PrototypeBench/)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.13404-b31b1b)](https://arxiv.org/abs/2612.13404)
 [![Paper](https://img.shields.io/badge/Paper-PDF-b31b1b)](https://pbench-team.github.io/PrototypeBench/assets/PrototypeBench_Paper.pdf)
 [![Dataset (Sim)](https://img.shields.io/badge/Dataset%20%28Sim%29-PBench--Sim-f59e0b)](https://huggingface.co/datasets/PBench/PBench-Sim)
 [![Dataset (Real)](https://img.shields.io/badge/Dataset%20%28Real%29-PBench--Real-f59e0b)](https://huggingface.co/datasets/PBench/PBench-Real)
@@ -134,7 +135,7 @@ tests/                             # 单元、协议、物理与边界回归测�
              and Zhang, Shuwen and Li, Yueyan and Wang, Haibo and Li, Dapeng and Ke, Zundi
              and Cui, Mengke and Li, Guanlin and Ji, Hongjin and Sun, Luoyang and Li, Fengfa
              and Ren, Lei and Wang, Xiaojie and Yuan, Caixia and Feng, Fangxiang},
-  journal = {arXiv preprint},
+  journal = {arXiv preprint arXiv:2612.13404},
   year    = {2026}
 }
 ```
